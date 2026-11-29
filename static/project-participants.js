@@ -27,7 +27,8 @@
   sites.id = "project-participants-panel";
   sites.className = "card commercial-side-panel";
   sites.hidden = true;
-  sites.append(ui("summary", "Linked Projects"), projects, siteStatus);
+  const siteHeading = ui("summary", "Linked Projects");
+  sites.append(siteHeading, projects, siteStatus);
   document.getElementById("project-workspace-side").append(sites);
 
   let selection = null, fileRevision = null, record = null, generation = 0, directory = {accounts:[],contacts:[]}, roleSelection = {};
@@ -60,7 +61,7 @@
       const row = el("li"), label = window.ClassifireDocumentBoard.linkedRecordLabel(bid.project_no, bid);
       if (bid.availability === "available" && bid.source) {
         const open = el("button", label);
-        open.type = "button"; open.className = "text-button";
+        open.type = "button"; open.className = "text-button record-title-link";
         open.onclick = () => void window.CeasefireProject.openLinkedProject(bid, open);
         row.append(open);
       } else row.textContent = label;
@@ -68,6 +69,7 @@
       if (bid.availability === "unverified") row.append(" · ", ui("small", "Availability not yet verified"));
       list.append(row);
     }
+    window.ClassifireDocumentBoard.setCountedLabel(siteHeading, "Linked Projects", list.childElementCount);
     projects.replaceChildren();
     if (list.childElementCount) projects.append(list);
     else if (!data.scan_pending && !data.error_count) projects.append(ui("p", "No linked projects."));
@@ -204,7 +206,7 @@
         role.addEventListener("change",()=>{roleSelection[kind] = role.value;});
         const field = el("div"); field.className = "field"; field.append(label, role);
         const search = window.ClassifireCommercialDirectory.field(labelId, {
-          kind, isCurrent: () => !!selection && !saving && canEdit() && !host.inert && !pane.inert,
+          kind, requireSavedSelection:true, isCurrent: () => !!selection && !saving && canEdit() && !host.inert && !pane.inert,
           account: () => ({id: window.CeasefireProjectPane.primaryParties().accounts}),
           read: () => "", onInput() {}, message: value => text(note, value),
           filter: (item, directory) => (kind !== "contacts" || contactCompanyIsLinked(item, directory, companyIds)) &&
@@ -214,11 +216,14 @@
         group.prepend(field, search.element);
       }
       if (group.childElementCount) host.append(group, note);
-      host.closest("details").hidden = !group.childElementCount;
+      const panel = host.closest("details"), heading = panel.querySelector("summary");
+      const partyIds = new Set(recorded);
+      if (primary) partyIds.add(primaryId);
+      for (const id of linked.keys()) partyIds.add(canonicalId(id));
+      window.ClassifireDocumentBoard.setCountedLabel(heading, kind === "accounts" ? "Linked Companies" : "Linked Contacts", partyIds.size);
+      panel.hidden = false;
       const list = group.querySelector('.project-party-cards');
       if (list) {
-        const heading = host.closest('details').querySelector('summary');
-        heading.id = host.id + '-heading';
         window.ClassifireCrmActivity.sizeList(list, 1, heading);
       }
     }
@@ -305,6 +310,7 @@
     loading = saving = retriedScan = false;
     sites.hidden = true;
     sites.open = false;
+    text(siteHeading, "Linked Projects");
     for (const host of Object.values(hosts)) {
       const panel = host.closest("details");
       host.hidden = panel.hidden = true; panel.open = false; host.replaceChildren();

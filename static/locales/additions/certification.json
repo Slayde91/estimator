@@ -1,8 +1,8 @@
 {
-  "PDF cover sheet (PDF, up to 10 MB and 25 pages)": [
-    "PDF 표지(PDF, 최대 10MB 및 25페이지)",
-    "Pabalat na PDF (PDF, hanggang 10 MB at 25 pahina)",
-    "Trang bìa PDF (PDF, tối đa 10 MB và 25 trang)"
+  "Main PDF cover sheet": [
+    "기본 PDF 표지",
+    "Pangunahing pabalat ng PDF",
+    "Trang bìa PDF chính"
   ],
   "Remove cover sheet": [
     "표지 제거",
@@ -61,7 +61,7 @@
   ],
   "Address": [
     "주소",
-    "Address",
+    "Adres",
     "Địa chỉ"
   ],
   "Location/Area": [
@@ -293,5 +293,25 @@
     "{0}은 위에 명시된 제조업체로부터 시험 및 인증된 시스템에 따라 수동 방화 제품을 공급하고 설치하도록 승인받았습니다. 본인은 적절한 자격을 갖추고 있으며 위에서 참조한 관련 법규와 표준에 대한 충분한 실무 지식을 보유하고 있습니다. 이 진술서의 정보는 본인이 아는 한 사실이며 정확합니다.",
     "Ang {0} ay inaprubahan ng mga tagagawang nakalista sa itaas na magsuplay at mag-install ng mga produktong passive fire protection alinsunod sa mga sistemang nasubukan at sertipikado. Ako ay isang taong may naaangkop na kwalipikasyon at may mahusay na praktikal na kaalaman sa mga kaugnay na code at pamantayang binanggit sa itaas. Ang impormasyong nakapaloob sa pahayag na ito ay totoo at tama sa abot ng aking kaalaman.",
     "{0} được các nhà sản xuất nêu trên chấp thuận cung cấp và lắp đặt sản phẩm bảo vệ chống cháy thụ động theo các hệ thống đã được thử nghiệm và chứng nhận. Tôi là người có trình độ phù hợp và có kiến thức thực tiễn tốt về các quy chuẩn và tiêu chuẩn liên quan được dẫn chiếu ở trên. Theo hiểu biết của tôi, thông tin trong tuyên bố này là đúng sự thật và chính xác."
+  ],
+  "The relevant Standards listed in the NZBC as follows:": [
+    "NZBC에 명시된 관련 표준은 다음과 같습니다:",
+    "Ang mga kaugnay na pamantayan na nakalista sa NZBC ay ang mga sumusunod:",
+    "Các tiêu chuẩn liên quan được liệt kê trong NZBC như sau:"
+  ],
+  "The relevant clauses of the NZBC as follows:": [
+    "관련 NZBC 조항은 다음과 같습니다:",
+    "Ang mga kaugnay na sugnay ng NZBC ay ang mga sumusunod:",
+    "Các điều khoản NZBC liên quan như sau:"
+  ],
+  "The following additional Standards (if applicable)": [
+    "다음 추가 표준(해당하는 경우)",
+    "Ang mga sumusunod na karagdagang pamantayan (kung naaangkop)",
+    "Các tiêu chuẩn bổ sung sau đây (nếu áp dụng)"
+  ],
+  "Other practices, standards, or reports (such as Fire Safety or Disabled Access reports) relied upon or that modify the NZBC or Standards for this certification": [
+    "이 인증에서 근거로 삼거나 NZBC 또는 표준을 수정하는 기타 관행, 표준 또는 보고서(예: 화재 안전 또는 장애인 접근성 보고서)",
+    "Iba pang mga gawain, pamantayan o ulat (gaya ng mga ulat sa kaligtasan sa sunog o pag-access ng may kapansanan) na pinagbatayan o nagbabago sa NZBC o mga pamantayan para sa sertipikasyong ito",
+    "Các thông lệ, tiêu chuẩn hoặc báo cáo khác (như báo cáo An toàn cháy hoặc Tiếp cận cho người khuyết tật) được sử dụng làm căn cứ hoặc sửa đổi NZBC hay các tiêu chuẩn cho chứng nhận này"
   ]
 }

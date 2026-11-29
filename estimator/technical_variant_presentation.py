@@ -7,6 +7,7 @@ from .technical_discovery import canonical_frl, present_frl_text
 from .technical_configuration_text import clean_configuration_text
 from .firefly_steel_presentation import firefly_structural_fields
 from .technical_display import readable_technical_text
+from .technical_description_text import flow_description
 from .technical_table_navigation import field_tables
 
 
@@ -64,7 +65,7 @@ def _source_code(cells, parent):
 
 def _configuration(record, fields):
     facets = record.get('filter_values', {})
-    size = _short(fields.get('Service Size / Configuration', ''))
+    size = _short(flow_description(fields.get('Service Size / Configuration', ''), service_configuration=True))
     service = _short(fields.get('Service') or ', '.join(facets.get('services', [])))
     barrier = fields.get('Barrier Construction') or ', '.join(facets.get('substrate', []))
     # Keep separate barrier ratings. A trailing restatement of the selected
@@ -156,8 +157,9 @@ def variant_display(data, key):
     if entry is None or key not in data['_technical_public_records']:
         return {}
     raw_title, addresses, display = entry
+    caption = data.get('_scope_decisions', {}).get(key, {}).get('caption', {})
     if key not in data.get('_manual_technical_sources', {}):
-        return dict(display)
+        return {**display, **caption}
     item = data['_technical_public_records'][key]
     fields = _fields(item)
     code = fields.get('ID')
@@ -171,4 +173,4 @@ def variant_display(data, key):
     if item['title'] != raw_title:
         current['title'] = item['title'].replace(key, code)
         current['subtitle'] = ' — '.join(filter(None, [code, current['configuration']]))
-    return current
+    return {**current, **caption}

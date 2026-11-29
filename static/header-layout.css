@@ -28,6 +28,7 @@
   }
   .app-header .header-status-row .header-tagline { flex:1; margin:0; }
   .app-header .header-status-row .status-label { flex:none; margin:0; }
+  .workspace-save-status { display:inline-flex; align-items:center; gap:6px; font-size:.75rem; font-weight:600; }
   html[dir="rtl"] .app-header .header-tagline { direction: rtl; }
   .app-header .header-navigation-stack {
     display: flex;
@@ -174,7 +175,7 @@
     .app-header { --header-logo-width: 130px; }
     .app-header .brand-logo { aspect-ratio: auto; }
     .app-header .header-status-row { flex-wrap:wrap; gap:4px; }
-    .app-header .header-status-row .status-label { order:-1; margin-inline-start:auto; }
+    .app-header .header-status-row .workspace-save-status { order:-1; margin-inline-start:auto; }
     .app-header .header-status-row .header-tagline { flex-basis:100%; font-size:11px; }
     .app-header .header-navigation-stack { width: 100%; gap: 4px; }
     /* Eleven destinations fit in two rows; labels can wrap within each target. */
@@ -195,6 +196,25 @@
 }
 @media print {
   #header-project-actions { display: none !important; }
+  #main > #header-tagline {
+    margin: 0 0 12px;
+    color: #222;
+    font-size: 10pt;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    break-after: avoid;
+  }
+  #main > #header-tagline .header-tagline-visual { display: none; }
+  #main > #header-tagline #header-tagline-label {
+    position: static !important;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
   .app-header { grid-template-columns: minmax(0, 1fr) minmax(0, 200px); }
   .app-header .brand-stack { width: 100%; max-width: 430px; }
   .app-header .header-status-row { grid-column:1/-1; }
@@ -205,3 +225,319 @@
 /* The saved Project label remains compact and is now a keyboard-accessible shortcut. */
 .header-project-name{border:0;font-family:inherit;text-align:end;cursor:pointer}
 .header-project-name:focus-visible{outline:2px solid #332600;outline-offset:2px}
+
+#modern-pane-toggle { display:none; }
+
+@media screen {
+  html:not([data-theme-layout="sidebar"]) .app-header #modern-pane-toggle {
+    position: absolute;
+    top: 7px;
+    right: max(4px, env(safe-area-inset-right));
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+  html:not([data-theme-layout="sidebar"]) #modern-pane-toggle svg { width: 16px; height: 16px; transform: rotate(90deg); }
+  html:not([data-theme-layout="sidebar"]) #modern-pane-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  html:not([data-theme-layout="sidebar"]) #modern-pane-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (min-width: 721px) {
+    html:not([data-theme-layout="sidebar"]) .app-header { padding-right: max(30px, calc((100vw - 1600px) / 2), calc(26px + env(safe-area-inset-right))); }
+  }
+  html:not([data-theme-layout="sidebar"]) .modern-pane-compact .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 4px max(44px, calc(36px + env(safe-area-inset-right))) 4px 8px;
+
+    & .brand-stack { display: contents; }
+    & :is(.brand, .header-project-identity, .header-status-row, .nav-page-label) { display: none; }
+    & .header-navigation-stack, & #header-destinations { width: fit-content; }
+    & #header-destinations { zoom: 1; }
+    & nav { display: flex; justify-content: center; padding: 2px; gap: 2px; }
+    & .nav-icon { --nav-art-size: 18px; width: 36px; min-width: 0; height: 32px; min-height: 0; padding: 4px; }
+
+    @media (max-width: 500px) {
+      & nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+  }
+}
+
+/* The Modern themes keep the existing destinations, project shortcut and save
+   actions together in a left pane. Only its navigation list needs to scroll. */
+@media screen {
+  html:root[data-theme-layout="sidebar"] {
+    --modern-pane-width: 212px;
+    --pane-surface: #fff;
+    --pane-ink: #292929;
+    --pane-muted: #565656;
+    --pane-border: #dedede;
+    --pane-active: #202020;
+    --pane-active-hover: #383838;
+    --pane-hover: #f1f1f1;
+    --pane-hover-ink: #171717;
+    --pane-focus: #545454;
+    &:not([data-theme="modern-simple"]) {
+      --pane-surface: var(--theme-header);
+      --pane-ink: var(--theme-nav-ink);
+      --pane-muted: var(--muted);
+      --pane-border: var(--line);
+      --pane-active: var(--theme-button);
+      --pane-active-hover: var(--theme-button-hover);
+      --pane-hover: var(--theme-soft);
+      --pane-hover-ink: var(--accent);
+      --pane-focus: var(--theme-focus);
+    }
+    & body:has(> .app-header) { padding-left: var(--modern-pane-width); }
+    & .app-header {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: var(--modern-pane-width);
+      height: 100dvh;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      padding: 16px 12px;
+      background: var(--pane-surface);
+      color: var(--pane-ink);
+      border: 0;
+      border-right: 1px solid var(--pane-border);
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    & .app-header::before { content: none; }
+    & .app-header .brand-stack {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 52px;
+      margin-bottom: 12px;
+      gap: 4px;
+      padding: 0 0 10px;
+      border-bottom: 1px solid var(--pane-border);
+    }
+    & .app-header .brand { flex: 1; min-width: 0; }
+    & .app-header .brand-logo { width: 154px; max-width: 100%; height: auto; }
+    & #modern-pane-toggle {
+      display: grid;
+      place-items: center;
+      align-self: flex-start;
+      width: 28px;
+      height: 28px;
+      padding: 4px;
+      flex-shrink: 0;
+      color: var(--pane-muted);
+      background: transparent;
+      border: 0;
+      border-radius: 6px;
+    }
+    & #modern-pane-toggle svg { width: 16px; height: 16px; }
+    & #modern-pane-toggle .pane-chevron { transform-box: fill-box; transform-origin: center; }
+    & #modern-pane-toggle[aria-expanded="false"] .pane-chevron { transform: scaleX(-1); }
+    & #modern-pane-toggle:is(:hover,:focus-visible) { background: var(--pane-hover); color: var(--pane-hover-ink); }
+    & #modern-pane-toggle:focus-visible { outline: 2px solid var(--pane-focus); outline-offset: -2px; }
+    & .app-header .header-navigation-stack {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      gap: 0;
+      align-items: stretch;
+    }
+    & .app-header .header-navigation {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      overscroll-behavior: contain;
+      width: 100%;
+      zoom: 1;
+    }
+    & #header-navigation-stack nav {
+      display: flex;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      width: 100%;
+      gap: 3px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    & #header-navigation-stack nav .nav-icon {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 12px;
+      width: 100%;
+      height: auto;
+      min-width: 0;
+      min-height: 42px;
+      padding: 9px 12px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 550;
+      line-height: 1.35;
+      color: var(--pane-ink);
+      background: transparent;
+      border: 0;
+      border-radius: 7px;
+      box-shadow: none;
+    }
+    & #header-navigation-stack nav .nav-page-label { height: auto; width: auto; max-width: none; text-align: start; }
+    & #header-navigation-stack nav .nav-icon svg { width: 19px; height: 19px; stroke-width: 1.75; }
+    & #header-navigation-stack nav .nav-icon:hover { background: var(--pane-hover); color: var(--pane-hover-ink); }
+    & #header-navigation-stack nav .nav-icon.active { background: var(--pane-active); color: #fff; }
+    & #header-navigation-stack nav .nav-icon:focus-visible { outline: 2px solid var(--pane-focus); outline-offset: -3px; }
+    & #header-navigation-stack nav .nav-icon.active:focus-visible { outline-color: #fff; }
+    & #header-navigation-stack :is(.section-navigation-menu,.calculator-navigation-menu) {
+      position: fixed;
+      width: min(224px, calc(100vw - var(--modern-pane-width) - 8px));
+      max-height: calc(100dvh - 12px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 5px;
+      background: #fff;
+      color: var(--pane-ink);
+      border: 1px solid var(--pane-border);
+      border-radius: 8px;
+      box-shadow: 0 5px 16px #0002;
+    }
+    & .app-header .section-navigation-subgroup {
+      position: static;
+      width: 100%;
+      padding: 2px 0 2px 12px;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+    }
+    & #header-navigation-stack nav :is(.section-navigation-choice,.calculator-navigation-choice) {
+      color: var(--pane-ink);
+      background: transparent;
+      box-shadow: none;
+      font-weight: 500;
+      text-align: start;
+      border-radius: 4px;
+    }
+    & #header-navigation-stack nav :is(.section-navigation-choice,.calculator-navigation-choice):is(:hover,:focus-visible,[aria-pressed="true"]) {
+      color: var(--pane-hover-ink);
+      background: var(--pane-hover);
+    }
+    & .app-header .header-project-identity {
+      margin-top: 8px;
+      padding: 12px 8px 0;
+      border-top: 1px solid var(--pane-border);
+      align-items: flex-start;
+      flex-shrink: 0;
+      text-align: start;
+    }
+    & .app-header #header-project-name {
+      padding: 4px 0;
+      margin: 0;
+      color: var(--pane-ink);
+      background: transparent;
+      text-align: start;
+      text-transform: none;
+      border: 0;
+      font-size: 13px;
+    }
+    & .app-header #header-project-name:hover { text-decoration: underline; }
+    & .app-header .header-status-row { display: block; padding: 0 8px; }
+    & #main > #header-tagline {
+      display: grid;
+      position: relative;
+      margin: 0 0 14px;
+      padding: 2px 0 10px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
+    }
+    & #main > #header-tagline::before, & #main > #header-tagline .header-tagline-visual {
+      grid-area: 1 / 1;
+      min-width: 0;
+    }
+    /* Reserve the finished phrase's height while the visual text types and wraps. */
+    & #main > #header-tagline::before { content: attr(title) "_"; visibility: hidden; }
+    & #main > #header-tagline:has(.tagline-brand)::before { font-weight: 700; }
+    & .app-header #project-save-state {
+      background: transparent;
+      color: var(--pane-muted);
+      border: 0;
+      font-size: 12px;
+      font-weight: 450;
+      padding: 0;
+    }
+    & body:has(> #header-project-actions:not([hidden])) .app-header { padding-bottom: 70px; }
+    & #header-project-actions {
+      left: 18px;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      right: auto;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+    & #header-project-actions .button {
+      width: 42px;
+      height: 42px;
+      min-width: 42px;
+      min-height: 42px;
+      padding: 9px;
+      border-radius: 7px;
+    }
+    & #header-project-actions .save-button { background: var(--pane-active); color: #fff; border-color: var(--pane-active); }
+    & #header-project-actions .save-button:hover { background: var(--pane-active-hover); }
+    & #header-project-actions .project-attachment-zone { color: var(--pane-ink); border-color: var(--pane-border); }
+    & #header-project-actions .project-attachment-zone:is(:hover,.is-dragover) {
+      background: var(--pane-hover); color: var(--pane-hover-ink); border-color: var(--pane-focus);
+    }
+
+    & body.modern-pane-compact {
+      --modern-pane-width: 60px;
+      & .app-header { padding: 8px 5px; }
+      & .app-header .brand-stack { min-height: 0; padding: 0 0 6px; justify-content: flex-end; margin-bottom: 6px; }
+      & .app-header :is(.brand, .header-project-identity, .header-status-row, .nav-page-label) { display: none; }
+      & #main > #header-tagline { display: none; }
+      & #header-navigation-stack nav .nav-icon { justify-content: center; padding: 9px 0; }
+      @media (width > 800px) {
+        & #header-project-actions { flex-direction: column; gap: 6px; left: 9px; }
+        &:has(> #header-project-actions:not([hidden])) .app-header { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+        &:has(> #header-project-actions:not([hidden]) #open-time-clock:not([hidden])) .app-header { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
+      }
+    }
+    @media (max-width: 800px) {
+      --modern-pane-width: 60px;
+      & body.modern-pane-compact:has(> #header-project-actions:not([hidden])) .app-header { padding-bottom: 8px; }
+      & #header-project-actions { left: auto; right: 10px; border: 1px solid var(--pane-border); border-radius: 9px; padding: 3px; }
+      & body:not(.modern-pane-compact) .app-header { width: min(252px, calc(100vw - 48px)); padding: 8px 10px; box-shadow: 5px 0 18px #0002; }
+      & body:not(.modern-pane-compact) :is(.section-navigation,.calculator-navigation) { flex-direction: column; }
+      & body:not(.modern-pane-compact) #header-navigation-stack :is(.section-navigation-menu,.calculator-navigation-menu) {
+        position: static;
+        width: 100%;
+        max-width: none;
+        max-height: none;
+        overflow: visible;
+        border: 0;
+        box-shadow: none;
+        padding-inline-start: 16px;
+      }
+      & body:not(.modern-pane-compact) #header-project-actions { left: 18px; right: auto; border: 0; }
+    }
+  }
+}

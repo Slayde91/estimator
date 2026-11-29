@@ -180,9 +180,9 @@ class ProjectPaneTests(unittest.TestCase):
         self.assertEqual(native["project_follow_up"], {"actions":legacy_actions(reminder)})
         for entry in native["estimates"]:
             self.assertFalse(reminder.keys() & entry["workspace"]["estimate"].keys())
-        cleared = self.save(old_request(follow_up_date=""))
-        self.assertEqual(cleared["details"]["next_action"], reminder["next_action"])
-        self.assertEqual(cleared["file"]["follow_up_date"], "")
+        with self.assertRaisesRegex(ValidationError, "follow-up date"):
+            self.save(old_request(follow_up_date=""))
+        self.assertEqual(self.read()["file"]["follow_up_date"], reminder["follow_up_date"])
         self.assertEqual(self.other.read_bytes(), other)
 
     def test_date_only_decision_retry_and_new_action_after_long_history(self):
@@ -204,6 +204,20 @@ class ProjectPaneTests(unittest.TestCase):
         result = self.save(self.request(follow_up_actions=[*long_history, new_action]))
         self.assertEqual(len(result["project_follow_up"]["history"]), 111)
         self.assertEqual(result["file"]["next_action"], new_action["next_action"])
+
+    def test_existing_undated_reminder_can_travel_with_unrelated_edits(self):
+        project = json.loads(self.path.read_bytes())
+        project["project_follow_up"] = {"next_action":"Historic site visit", "follow_up_date":""}
+        self.path.write_text(json.dumps(project), encoding="utf8")
+        original, = self.read()["details"]["follow_up_actions"]
+        saved = self.save(self.request(contact_phone="0400 111 222"))
+        self.assertEqual(saved["project_follow_up"], {"actions":[original]})
+        for rows in ([{**original, "next_action":"Revised visit"}],
+                     [{**original, "status":"Completed"}],
+                     [original, {**original, "id":str(uuid4())}]):
+            with self.assertRaisesRegex(ValidationError, "follow-up date"):
+                self.save(self.request(follow_up_actions=rows))
+        self.assertEqual(self.read()["details"]["follow_up_actions"], [original])
 
     def test_project_actions_and_history_commit_once_and_only_to_the_selected_file(self):
         untouched = self.other.read_bytes()

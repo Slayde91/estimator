@@ -53,8 +53,9 @@ class ThemeAssetTests(unittest.TestCase):
         for edition in self.servers:
             with self.subTest(edition=edition):
                 for name, mime in [('theme.js', 'text/javascript; charset=utf-8'), ('theme.css', 'text/css; charset=utf-8'),
+                                   ('cyberpunk.css', 'text/css; charset=utf-8'), ('icons/cyberpunk-controls.svg', 'image/svg+xml'),
                                    ('laser.css', 'text/css; charset=utf-8'), ('laser-steel.svg', 'image/svg+xml'),
-                                   ('home-steel-frame.png', 'image/png'),
+                                   ('home-dashboards.css', 'text/css'),
                                    ('header-layout.css', 'text/css; charset=utf-8'), ('workspace-art.css', 'text/css; charset=utf-8'), ('header-steel-spray.png', 'image/png'), ('header-steel-board.png', 'image/png'), ('header-ductwork.png', 'image/png'), ('header-firestopping.png', 'image/png'), ('header-estimate.png', 'image/png'),
                                    ('icons/navigation-help.jpg', 'image/jpeg'), ('icons/navigation-takeoffs.jpg', 'image/jpeg')]:
                     status, headers, payload = self.get(edition, '/' + name)
@@ -71,7 +72,9 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertIn(b'id="theme-toggle" type="button"', html)
                 self.assertIn(b'href="/theme.css"', html)
                 self.assertIn(b'href="/laser.css"', html)
-                self.assertIn(b'src="/home-steel-frame.png"', html)
+                self.assertIn(b'href="/home-dashboards.css"', html)
+                self.assertIn(b'id="home-dashboards-root"', html)
+                self.assertNotIn(b'src="/home-steel-frame.png"', html)
                 self.assertIn(b'href="/header-layout.css"', html)
                 self.assertIn(b'href="/workspace-art.css"', html)
                 self.assertNotIn(b'src="/header-steel-spray.png"', html)
@@ -79,14 +82,14 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertNotIn(b'src="/header-ductwork.png"', html)
                 self.assertNotIn(b'src="/header-firestopping.png"', html)
                 self.assertNotIn(b'src="/header-estimate.png"', html)
-                self.assertIn(b'src="/theme.js" defer', html)
+                self.assertLess(html.index(b'<script src="/theme.js"></script>'), html.index(b'href="/brand-boot.css"'))
                 if edition == 'standard':
                     self.assertNotIn(b'/takeoffs.js', html)
         self.assertEqual(before, {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in self.folder.glob('*.sqlite3')})
 
     def test_theme_routes_keep_the_exact_asset_boundary(self):
         for edition in self.servers:
-            for route in ('/theme.js/extra', '/theme.css/extra', '/laser.css/extra', '/laser-steel.svg/extra', '/home-steel-frame.png/extra', '/theme-settings.json', '/header-layout.css/extra', '/workspace-art.css/extra', '/header-steel-spray.png/extra', '/header-steel-board.png/extra', '/header-ductwork.png/extra', '/header-firestopping.png/extra', '/header-estimate.png/extra'):
+            for route in ('/theme.js/extra', '/theme.css/extra', '/laser.css/extra', '/laser-steel.svg/extra', '/home-dashboards.css/extra', '/theme-settings.json', '/header-layout.css/extra', '/workspace-art.css/extra', '/header-steel-spray.png/extra', '/header-steel-board.png/extra', '/header-ductwork.png/extra', '/header-firestopping.png/extra', '/header-estimate.png/extra'):
                 with self.subTest(edition=edition, route=route):
                     self.assertEqual(self.get(edition, route)[0], 404)
 

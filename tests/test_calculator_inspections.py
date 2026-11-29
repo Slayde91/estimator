@@ -165,6 +165,18 @@ class CalculatorInspectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, 'valid source estimate'):
             normalize_calculator_inspections(updated)
 
+    def test_profile_signature_image_survives_inspection_save_and_pdf(self):
+        buf = BytesIO()
+        Image.new('RGBA', (117, 21), '#112233').save(buf, 'PNG')
+        signature = 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+        register = _register(self.duct, [75])
+        register['entries'][0].update(signature=signature, signature_details={
+            'member_id': str(uuid4()), 'name': 'Inspection signer', 'date': '2026-01-02'})
+        saved = normalize_calculator_inspections({'duct': register})['duct']
+        self.assertEqual(saved['entries'][0]['signature'], signature)
+        pdf = PdfReader(BytesIO(render_calculator_inspections(saved, {}, 'duct', company=DEFAULTS)))
+        self.assertTrue(any(image.image.size == (117, 21) for page in pdf.pages for image in page.images))
+
     def test_reject_invalid_inspection_date_and_signature_details(self):
         register = _register(self.duct, [74])
         entry = register['entries'][0]

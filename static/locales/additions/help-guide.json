@@ -1,0 +1,147 @@
+{
+  "Place a count marker on the drawing.": [
+    "도면에 수량 집계용 마커를 배치합니다.",
+    "Maglagay ng pananda sa guhit para sa pagbibilang.",
+    "Đặt dấu đếm trên bản vẽ."
+  ],
+  "Place a text call-out. In Defect Reports or Service Plans, use a call-out to mark the item on the drawing.": [
+    "도면에 텍스트 인출선을 배치합니다. ‘결함 보고서’나 ‘설비 도면’에서는 인출선으로 항목의 위치를 표시합니다.",
+    "Maglagay ng call-out na may teksto. Sa «Mga ulat ng depekto» o «Mga plano ng mga serbisyo», gumamit ng call-out upang markahan ang lokasyon ng item sa guhit.",
+    "Đặt chú dẫn dạng văn bản. Trong “Báo cáo khiếm khuyết” hoặc “Bản vẽ hệ thống kỹ thuật”, dùng chú dẫn để đánh dấu vị trí của mục trên bản vẽ."
+  ],
+  "Outline a wall or floor to measure its net area.": [
+    "벽이나 바닥의 윤곽을 따라 그려 순면적을 측정합니다.",
+    "Sundan ang hangganan ng dingding o sahig para masukat ang netong lawak nito.",
+    "Vẽ đường bao của tường hoặc sàn để đo diện tích thuần."
+  ],
+  "On the Quotes board, drag a card one stage forward to sign off. To move it back, confirm which signatures will be cleared.": [
+    "견적 보드에서 카드를 다음 단계로 한 칸 끌어 서명하세요. 이전 단계로 되돌리려면 어떤 서명을 지울지 확인하세요.",
+    "Sa board na “Mga quote”, i-drag ang card sa susunod na yugto para lumagda. Para ibalik ito sa naunang yugto, kumpirmahin kung aling mga lagda ang mabubura.",
+    "Trên bảng “Báo giá”, kéo thẻ sang giai đoạn kế tiếp để ký xác nhận. Để chuyển thẻ về giai đoạn trước, hãy xác nhận những chữ ký sẽ bị xóa."
+  ],
+  "Open a dashboard to see your work. Select a record to open it, or use the header to switch sections.": [
+    "대시보드를 열어 맡은 업무를 확인하세요. 기록을 선택하면 해당 기록이 열립니다. 다른 섹션으로 이동하려면 상단 메뉴를 사용하세요.",
+    "Buksan ang dashboard para makita ang iyong mga gawain. Pumili ng tala para buksan ito, o gamitin ang menu sa itaas para lumipat ng seksyon.",
+    "Mở bảng điều khiển để xem công việc của bạn. Chọn một bản ghi để mở hoặc dùng thanh đầu trang để chuyển mục."
+  ],
+  "Find or add the company and its contacts. Link them to a project so the team can find the right people.": [
+    "회사와 담당자를 찾거나 추가하세요. 팀원이 알맞은 담당자를 찾을 수 있도록 프로젝트에 연결하세요.",
+    "Hanapin o idagdag ang kumpanya at mga contact nito. Iugnay sila sa proyekto para madaling mahanap ng koponan ang tamang tao.",
+    "Tìm hoặc thêm công ty và người liên hệ. Liên kết họ với dự án để nhóm có thể tìm đúng người."
+  ],
+  "Record new enquiries in Leads. Add a follow-up date, then convert the lead to a project when it is ready.": [
+    "새 문의는 ‘잠재 고객’에 기록하세요. 후속 연락 날짜를 추가하고 준비가 되면 잠재 고객을 프로젝트로 전환하세요.",
+    "Itala ang mga bagong pagtatanong sa “Mga potensyal na kliyente”. Magtakda ng petsa ng follow-up at gawing proyekto ang tala kapag handa na ito.",
+    "Ghi nhận yêu cầu mới trong mục “Khách hàng tiềm năng”. Thêm ngày theo dõi rồi chuyển khách hàng tiềm năng thành dự án khi đã sẵn sàng."
+  ],
+  "Choose New for a new job, or load an existing project. Enter the main client, site address and primary contact, then save.": [
+    "새 작업은 ‘새로 만들기’를 선택하고 기존 프로젝트는 불러오세요. 주 고객, 현장 주소, 주 연락처를 입력한 후 저장하세요.",
+    "Piliin ang “Bago” para sa bagong trabaho, o buksan ang kasalukuyang proyekto. Ilagay ang pangunahing kliyente, address ng lugar ng trabaho at pangunahing contact, saka i-save.",
+    "Chọn “Mới” cho công việc mới hoặc tải dự án hiện có. Nhập khách hàng chính, địa chỉ công trường và người liên hệ chính rồi lưu."
+  ],
+  "From Project Details, choose Create Quote. Link an estimate or add line items, then check the total and terms.": [
+    "‘프로젝트 정보’에서 ‘견적서 만들기’를 선택하세요. 견적을 연결하거나 개별 항목을 추가한 후 합계와 약관을 확인하세요.",
+    "Sa “Mga detalye ng proyekto”, piliin ang “Gumawa ng panipi”. Iugnay ang isang pagtatantiya o magdagdag ng mga item, saka suriin ang kabuuan at mga tuntunin.",
+    "Trong “Thông tin dự án”, chọn “Tạo báo giá”. Liên kết dự toán hoặc thêm từng hạng mục rồi kiểm tra tổng tiền và điều khoản."
+  ],
+  "Sign Quoted by to move the quote to Review. Sign Reviewed by to move it to Presented.": [
+    "‘견적 작성자’에 서명하면 견적서가 ‘검토’ 상태로 바뀝니다. ‘검토자’에 서명하면 ‘제안 완료’ 상태로 바뀝니다.",
+    "Pumirma sa “Naghanda ng alok na presyo” para ilipat ang quote sa “Pagsusuri”. Pumirma sa “Sinuri ni” para ilipat ito sa “Naipresenta”.",
+    "Ký vào “Người lập báo giá” để chuyển báo giá sang “Xem xét”. Ký vào “Người rà soát” để chuyển sang “Đã trình bày”."
+  ],
+  "Use the Quotes, Work Orders and Purchase Orders tabs to track documents. Create a work order from its quote and a purchase order from its work order.": [
+    "‘견적’, ‘작업 지시서’, ‘구매 주문서’ 탭에서 문서를 추적하세요. 견적서에서 작업 지시서를 만들고 해당 작업 지시서에서 구매 주문서를 만드세요.",
+    "Subaybayan ang mga dokumento sa mga tab na “Mga quote”, “Mga utos sa trabaho” at “Mga purchase order”. Mula sa quote, gumawa ng utos sa trabaho. Mula rito, gumawa ng purchase order.",
+    "Theo dõi chứng từ trong các thẻ “Báo giá”, “Lệnh công việc” và “Đơn đặt hàng”. Tạo lệnh công việc từ báo giá và tạo đơn đặt hàng từ lệnh công việc đó."
+  ],
+  "Open the project, then choose Documents to generate a PDF or Excel file. Open Revision history to download an earlier version.": [
+    "프로젝트를 열고 ‘문서’를 선택해 PDF 또는 Excel 파일을 만드세요. 이전 버전을 다운로드하려면 ‘수정 이력’을 여세요.",
+    "Buksan ang proyekto at piliin ang “Mga dokumento” para gumawa ng PDF o Excel file. Buksan ang “Kasaysayan ng mga rebisyon” para mag-download ng naunang bersyon.",
+    "Mở dự án rồi chọn “Tài liệu” để tạo tệp PDF hoặc Excel. Mở “Lịch sử sửa đổi” để tải phiên bản trước."
+  ],
+  "Use the project’s schedules, inspection registers, certificates and safe work method statements (SWMS) to prepare the records the job needs.": [
+    "프로젝트의 일람표, 검사 대장, 인증서, 안전 작업 절차서(SWMS)를 사용해 작업에 필요한 기록을 준비하세요.",
+    "Ihanda ang mga tala para sa trabaho gamit ang mga talaan, rehistro ng inspeksyon, sertipiko at dokumento ng ligtas na paraan ng pagtatrabaho (SWMS) ng proyekto.",
+    "Dùng bảng kê, sổ đăng ký kiểm tra, chứng nhận và bản mô tả biện pháp làm việc an toàn (SWMS) của dự án để chuẩn bị hồ sơ cần thiết."
+  ],
+  "Under Forms, start a record from a template or open an assigned record. Complete the required fields and save.": [
+    "‘양식’에서 템플릿으로 새 기록을 만들거나 자신에게 배정된 기록을 여세요. 필수 항목을 입력하고 저장하세요.",
+    "Sa “Mga form”, gumawa ng tala mula sa template o buksan ang talang nakatalaga sa iyo. Punan ang mga kinakailangang field at i-save.",
+    "Trong “Biểu mẫu”, tạo bản ghi từ mẫu hoặc mở bản ghi được giao. Điền các trường bắt buộc rồi lưu."
+  ],
+  "Open or add an estimate in the project. Enter quantities, products, crews, wastage and any access or travel costs.": [
+    "프로젝트에서 견적을 열거나 추가하세요. 수량, 제품, 작업조, 자재 손실률과 현장 접근 또는 출장에 드는 비용을 입력하세요.",
+    "Buksan o idagdag ang pagtatantiya sa proyekto. Ilagay ang dami, produkto, mga pangkat ng manggagawa, inaasahang nasasayang na materyal at anumang gastos sa pag-access sa lugar o pagbiyahe.",
+    "Mở hoặc thêm dự toán trong dự án. Nhập khối lượng, sản phẩm, tổ đội, hao hụt và các chi phí tiếp cận công trường hoặc đi lại."
+  ],
+  "Check the material and labour breakdowns, resolve flagged inputs and review the Estimate Summary. Save the project.": [
+    "자재비와 인건비 내역을 확인하고 표시된 입력 문제를 해결하세요. ‘견적 요약’을 검토한 후 프로젝트를 저장하세요.",
+    "Suriin ang detalye ng materyales at paggawa. Ayusin ang mga input na may babala, suriin ang “Buod ng pagtatantiya” at i-save ang proyekto.",
+    "Kiểm tra chi tiết vật tư và nhân công, xử lý các dữ liệu nhập được đánh dấu rồi xem “Tóm tắt dự toán”. Lưu dự án."
+  ],
+  "For duct or steel, choose the treatment, enter dimensions and quantities in the schedule, then review the summary. Use Factor Calcs to work out a steel section factor.": [
+    "덕트나 강재의 경우 처리 방법을 선택하고 일람표에 치수와 수량을 입력한 후 요약을 확인하세요. 강재의 단면계수는 ‘계수 계산’에서 구하세요.",
+    "Para sa duct o bakal, piliin ang treatment, ilagay ang mga sukat at dami sa talaan, saka suriin ang buod. Gamitin ang “Mga pagkalkula ng salik” para kalkulahin ang section factor ng bakal.",
+    "Đối với ống gió hoặc thép, chọn biện pháp xử lý, nhập kích thước và khối lượng vào bảng kê rồi xem phần tổng hợp. Dùng “Tính hệ số” để tính hệ số tiết diện thép."
+  ],
+  "For Firestopping, describe the penetration, select materials and enter the quantity. Check the item price and add it to the Firestopping Schedule to include it in the estimate.": [
+    "‘방화 관통부 밀봉’에서 관통부를 설명하고 자재를 선택한 후 수량을 입력하세요. 항목 가격을 확인하고 ‘방화 관통부 밀봉 일람표’에 추가하면 견적에 반영됩니다.",
+    "Sa “Pagseselyong panlaban sa sunog”, ilarawan ang butas na tinatagos, piliin ang materyales at ilagay ang dami. Suriin ang presyo ng item at idagdag ito sa “Talaan ng pagseselyong panlaban sa sunog” para maisama sa pagtatantiya.",
+    "Trong “Bịt kín chống cháy”, mô tả vị trí xuyên qua kết cấu, chọn vật liệu và nhập số lượng. Kiểm tra giá hạng mục rồi thêm vào “Bảng kê bịt kín chống cháy” để đưa vào dự toán."
+  ],
+  "Choose Steel, Duct, Walls/Floors, Defect Reports or Service Plans and upload the drawing PDF.": [
+    "‘강재’, ‘덕트’, ‘벽/바닥’, ‘결함 보고서’, ‘설비 도면’ 중 하나를 선택하고 도면 PDF를 업로드하세요.",
+    "Piliin ang “Bakal”, “Duct”, “Mga pader/sahig”, “Mga ulat ng depekto” o “Mga plano ng mga serbisyo”, saka i-upload ang PDF ng drawing.",
+    "Chọn “Thép”, “Ống gió”, “Tường/sàn”, “Báo cáo khiếm khuyết” hoặc “Bản vẽ hệ thống kỹ thuật”, sau đó tải bản vẽ PDF lên."
+  ],
+  "For measurements, calibrate the page or viewport against a known dimension. Trace lengths or areas, or place count markers.": [
+    "측정할 때는 알고 있는 치수를 기준으로 페이지나 뷰포트의 축척을 보정하세요. 선이나 면적의 경계를 따라 그리거나 수량 표식을 배치하세요.",
+    "Para magsukat, itugma ang sukat ng pahina o viewport sa isang kilalang dimensyon. Sundan ang mga linya o hangganan ng lugar, o maglagay ng mga marka para sa pagbilang.",
+    "Để đo, hãy hiệu chỉnh tỷ lệ trang hoặc khung nhìn theo một kích thước đã biết. Vẽ theo đường cần đo, bao quanh vùng cần tính diện tích hoặc đặt các dấu đếm."
+  ],
+  "For steel and ductwork, review and confirm the register items, then preview the transfer to the calculator.": [
+    "강재와 덕트는 대장의 항목을 검토하고 확정한 후 계산기로 전송할 내용을 미리 확인하세요.",
+    "Para sa bakal at ductwork, suriin at kumpirmahin ang mga item sa rehistro. Tingnan ang preview ng mga ililipat sa calculator.",
+    "Với thép và hệ thống ống gió, hãy kiểm tra và xác nhận các hạng mục trong sổ đăng ký rồi xem trước dữ liệu sẽ chuyển sang công cụ tính."
+  ],
+  "In Defect Reports, add a defect, then its barriers and services. In Service Plans, start with the barrier.": [
+    "‘결함 보고서’에서는 결함을 추가한 다음 관련 방화 구획 구조와 관통 설비를 추가하세요. ‘설비 도면’에서는 구획 구조부터 입력하세요.",
+    "Sa “Mga ulat ng depekto”, idagdag muna ang depekto, kasunod ang mga harang at instalasyong dumaraan sa mga ito. Sa “Mga plano ng mga serbisyo”, magsimula sa harang.",
+    "Trong “Báo cáo khiếm khuyết”, thêm khiếm khuyết rồi thêm các kết cấu ngăn cháy và hệ thống kỹ thuật liên quan. Trong “Bản vẽ hệ thống kỹ thuật”, bắt đầu từ kết cấu ngăn cháy."
+  ],
+  "In Pricing Library, choose Main Library for shared rates or Current Project for job-specific rates. Review prices and yields, then save or apply your changes.": [
+    "‘가격 라이브러리’에서 공용 단가는 ‘기본 라이브러리’를, 해당 작업의 단가는 ‘현재 프로젝트’를 선택하세요. 가격과 단위당 시공량을 검토한 후 변경 사항을 저장하거나 적용하세요.",
+    "Sa “Library ng presyo”, piliin ang “Pangunahing library” para sa mga rate na ginagamit ng lahat o “Kasalukuyang proyekto” para sa mga rate ng trabahong iyon. Suriin ang mga presyo at saklaw bawat yunit, saka i-save o ilapat ang mga pagbabago.",
+    "Trong “Thư viện đơn giá”, chọn “Thư viện chính” cho đơn giá dùng chung hoặc “Dự án hiện tại” cho đơn giá riêng của công việc. Kiểm tra giá và định mức rồi lưu hoặc áp dụng thay đổi."
+  ],
+  "Export Excel downloads the pricing template with the current values. To update prices, edit the workbook, import it and review the changes before saving.": [
+    "‘Excel 내보내기’를 선택하면 현재 값이 담긴 가격 템플릿을 다운로드합니다. 가격을 갱신하려면 통합 문서를 수정한 다음 가져와서 변경 사항을 검토하고 저장하세요.",
+    "Piliin ang “I-export ang Excel” para i-download ang template ng presyo na may kasalukuyang mga halaga. Para baguhin ang presyo, i-edit ang workbook, i-import ito at suriin ang mga pagbabago bago i-save.",
+    "Chọn “Xuất Excel” để tải mẫu đơn giá chứa các giá trị hiện tại. Để cập nhật giá, chỉnh sửa sổ làm việc, nhập lại rồi kiểm tra thay đổi trước khi lưu."
+  ],
+  "Use Firestopping Library to find reusable items. Open their Technical Library references and check the source report against the installation conditions.": [
+    "‘방화 관통부 밀봉 라이브러리’에서 재사용할 수 있는 항목을 찾으세요. 각 항목이 참조하는 ‘기술 라이브러리’ 자료를 열고 원본 보고서의 조건이 실제 시공 조건과 일치하는지 확인하세요.",
+    "Hanapin sa “Library ng pagseselyong panlaban sa sunog” ang mga item na magagamit muli. Buksan ang mga sanggunian nito sa “Library ng teknikal” at itugma ang mga kondisyon ng pagkakabit sa orihinal na ulat.",
+    "Tìm các hạng mục có thể dùng lại trong “Thư viện bịt kín chống cháy”. Mở các tài liệu tham chiếu trong “Thư viện kỹ thuật” rồi đối chiếu báo cáo gốc với điều kiện lắp đặt."
+  ],
+  "Open Schedule to see who is assigned to each job. Select a shift for its work order, location and times.": [
+    "근무 일정을 열어 각 작업에 배정된 사람을 확인하세요. 근무조를 선택하면 작업 지시서, 장소, 시간을 확인할 수 있습니다.",
+    "Buksan ang iskedyul para makita kung sino ang nakatalaga sa bawat trabaho. Pumili ng shift para makita ang utos sa trabaho, lokasyon at oras nito.",
+    "Mở lịch làm việc để xem ai được phân công cho từng công việc. Chọn một ca để xem lệnh công việc, địa điểm và giờ làm."
+  ],
+  "Clock in and out to record hours. Use Time entries to check the hours and Reports to review totals.": [
+    "출퇴근 시각을 기록해 근무 시간을 남기세요. ‘근무 시간 기록’에서 근무 시간을 확인하고 ‘보고서’에서 합계를 검토하세요.",
+    "Mag-clock in at mag-clock out para maitala ang oras ng trabaho. Tingnan ang mga oras sa “Mga tala ng oras ng trabaho” at suriin ang kabuuan sa “Mga ulat”.",
+    "Chấm công vào và ra để ghi lại giờ làm. Kiểm tra số giờ trong “Bản ghi giờ làm” và xem tổng số giờ trong “Báo cáo”."
+  ],
+  "Set your language, appearance and personal signature. Team administrators can manage members, access, company details and document numbering.": [
+    "언어, 화면 모양, 개인 서명을 설정하세요. 팀 관리자는 팀원, 접근 권한, 회사 정보, 문서 번호 체계를 관리할 수 있습니다.",
+    "Itakda ang iyong wika, hitsura ng app at personal na lagda. Maaaring pamahalaan ng mga administrador ng koponan ang mga miyembro, pahintulot sa pag-access, detalye ng kumpanya at paglalagay ng numero sa mga dokumento.",
+    "Thiết lập ngôn ngữ, giao diện và chữ ký cá nhân. Quản trị viên nhóm có thể quản lý thành viên, quyền truy cập, thông tin công ty và cách đánh số chứng từ."
+  ],
+  "Takeoffs button legend": [
+    "수량 산출 버튼 범례",
+    "Gabay sa mga button sa pagsukat ng dami",
+    "Chú giải nút bóc tách khối lượng"
+  ]
+}

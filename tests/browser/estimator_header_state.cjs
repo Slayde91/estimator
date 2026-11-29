@@ -1,8 +1,10 @@
+const {previewTheme, modernThemes, themeIds, themeColors}=require('./theme_navigation.cjs');
 const {fillProjectDetails}=require('./project_actions.cjs');
 // Main section tabs, saved project names and Firestopping controls use
 // real endpoints in an isolated synthetic project folder, never the live app.
 const { chromium, expect } = require('@playwright/test');
 const { chooseCalculator } = require('./calculator_actions.cjs');
+const { referenceFixtureArgs } = require('./reference_fixture.cjs');
 const { clickProjectControl, createNewProject } = require('./project_actions.cjs');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
@@ -14,7 +16,7 @@ const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const assets = ['static/app.js', 'static/index.html', 'static/styles.css', 'static/penetration.js', 'static/penetration.css', 'static/calculators.js', 'static/icons/schedule-add.png', 'static/icons/takeoff-transfer.png'];
 const assetHashes = Object.fromEntries(assets.map(name => [name, sha256(fs.readFileSync(path.join(root, name)))]));
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output, ...referenceFixtureArgs()], { cwd: root, windowsHide: true });
 let logs = '', browser, page, info, releaseHeld;
 server.stderr.on('data', chunk => { logs += chunk; });
 const ready = new Promise((resolve, reject) => {
@@ -61,7 +63,6 @@ async function checkFirestoppingFields(name) {
 async function checkEstimateHeadingAndTabs() {
   await chooseCalculator(page, 'Duct');
   await expect(page.locator('#calculator-title')).toBeVisible();
-  const titleSize = await page.locator('#calculator-title').evaluate(el => getComputedStyle(el).fontSize);
   await page.getByRole('button', { name: 'Estimates', exact: true }).click();
   await settledEstimate();
   const heading = page.getByRole('heading', { name: 'Estimate', level: 1, exact: true });
@@ -70,16 +71,20 @@ async function checkEstimateHeadingAndTabs() {
   const paints = [];
   for (const width of [1915, 913, 390]) {
     await page.setViewportSize({ width, height: 930 });
-    for (const theme of ['ceasefire', 'midnight', 'ocean', 'forest', 'slate']) {
-      await page.evaluate(name => { document.documentElement.dataset.theme = name; }, theme);
+    for (const theme of themeIds) {
+      await page.evaluate(previewTheme,theme);
+      const titleSize = await page.locator('#calculator-title').evaluate(el => getComputedStyle(el).fontSize);
       await expect(heading).toHaveCSS('font-size', titleSize);
+      const sidebar=modernThemes.includes(theme), classic=theme==='ceasefire', angular=theme==='cyberpunk-classifire';
+      const colors=classic ? {} : await themeColors(page,['theme-navigation','theme-edge','theme-focus','theme-on-nav','ink','muted']);
       for (const [id, background] of [['main-section-tabs', 'rgb(13, 11, 14)'], ['main-output-tabs', 'rgb(9, 11, 14)']]) {
         const strip = page.locator('#' + id), tabs = strip.getByRole('tab');
         await tabs.first().focus();
         await tabs.first().press('End');
         await expect(tabs.last()).toBeFocused();
         await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
-        await expect(tabs.last()).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
+        await expect(tabs.last()).toHaveCSS('outline-style','solid');
+        await expect(tabs.last()).toHaveCSS('outline-color',sidebar ? colors['theme-focus'] : 'rgb(255, 255, 255)');
         await expect(tabs.last()).toBeInViewport();
         await tabs.last().press('Home');
         await expect(tabs.first()).toBeFocused();
@@ -88,23 +93,28 @@ async function checkEstimateHeadingAndTabs() {
           return { background:s.backgroundColor, corners:[s.borderTopLeftRadius,s.borderTopRightRadius,s.borderBottomLeftRadius,s.borderBottomRightRadius],
             inactiveFill:tab.backgroundColor, inactiveText:tab.color, scroll:s.overflowX };
         });
-        assert.equal(paint.background, background);
+        const stripBackground=sidebar || angular ? 'rgba(0, 0, 0, 0)' : classic ? background : colors['theme-navigation'];
+        assert.equal(paint.background,stripBackground);
         const divider = await strip.evaluate(el => {
           const bar=el.getBoundingClientRect(), line=el.nextElementSibling.getBoundingClientRect();
           return {left:line.left-bar.left,right:line.right-bar.right,top:line.top-bar.bottom,height:line.height,color:getComputedStyle(el.nextElementSibling).backgroundColor};
         });
-        assert.deepEqual(divider,{left:0,right:0,top:0,height:1,color:'rgb(237, 0, 27)'});
+        assert.deepEqual(divider,{left:0,right:0,top:0,height:1,color:classic ? 'rgb(237, 0, 27)' : colors['theme-edge']});
         await expect(strip).toHaveCSS('border-bottom-width','0px');
-        await expect(tabs.first()).toHaveCSS('border-bottom-color','rgb(255, 255, 255)');
-        await expect(tabs.first()).toHaveCSS('box-shadow',/rgb\(255, 255, 255\).*inset/);
+        const activeInk=sidebar ? colors.ink : 'rgb(255, 255, 255)';
+        await expect(tabs.first()).toHaveCSS('border-bottom-color',activeInk);
+        const marker=await tabs.first().evaluate(el=>getComputedStyle(el).boxShadow);
+        assert.ok(marker.includes('inset') && marker.includes(theme.startsWith('cyberpunk') ? colors['theme-edge'] : activeInk),marker);
         assert.equal((await strip.boundingBox()).height,42,JSON.stringify({width,theme,id}));
         assert.ok((await tabs.evaluateAll(items=>items.map(item=>item.getBoundingClientRect().height))).every(value=>value===42));
         if(width===390 && id==='main-section-tabs')assert.ok(await strip.evaluate(el=>el.scrollWidth>el.clientWidth));
-        assert.ok(paint.corners.every(radius => parseFloat(radius) > 0));
+        const rounded=paint.corners.map(radius=>parseFloat(radius)>0);
+        assert.deepEqual(rounded,angular ? [false,true,false,true] : Array(4).fill(!sidebar));
         assert.equal(paint.inactiveFill, 'rgba(0, 0, 0, 0)');
-        assert.ok(paint.inactiveText.match(/\d+/g).slice(0,3).every(channel => Number(channel) >= 180), 'Light inactive text on the dark strip');
+        if(classic) assert.ok(paint.inactiveText.match(/\d+/g).slice(0,3).every(channel=>Number(channel)>=180));
+        else assert.equal(paint.inactiveText,sidebar ? colors.muted : colors['theme-on-nav']);
         assert.equal(paint.scroll, 'auto');
-        paints.push({ width, theme, id, paint });
+        paints.push({ width, theme, id, titleSize, paint });
       }
       if (theme === 'ceasefire' && (width === 1915 || width === 390)) {
         for (const id of ['main-section-tabs', 'main-output-tabs']) {
@@ -117,8 +127,8 @@ async function checkEstimateHeadingAndTabs() {
       }
     }
   }
-  checks.estimateHeadingAndTabPaint = { titleSize, paints };
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'ceasefire'; });
+  checks.estimateHeadingAndTabPaint = { paints };
+  await page.evaluate(previewTheme,'ceasefire');
   await page.setViewportSize({width:1440,height:1100});
 }
 (async () => {
@@ -286,10 +296,10 @@ async function checkEstimateHeadingAndTabs() {
   await page.locator('#penetration-input-groups').getByRole('tab', { name: 'Products and labour', exact: true }).click();
   await checkFirestoppingFields('products');
   const crew = page.locator('#penetration-row-fields [data-penetration-field="W"]'); await crew.selectOption(await crew.locator('option').evaluateAll(options => options.find(option => option.value && !option.disabled).value));
-  await page.locator('#penetration-input-groups').getByRole('tab', { name: 'OTHER', exact: true }).click();
+  await page.locator('#penetration-input-groups').getByRole('tab', { name: 'Other', exact: true }).click();
   await checkFirestoppingFields('other');
   const labour = page.locator('#penetration-row-fields [data-penetration-field="AH"]'); await labour.fill('1'); await labour.press('Tab');
-  await page.locator('#penetration-input-groups').getByRole('tab', { name: 'DETAILS', exact: true }).click();
+  await page.locator('#penetration-input-groups').getByRole('tab', { name: 'Details', exact: true }).click();
   await description.fill('Native button precision item'); await description.press('Tab');
   const calculated = await response(async () => { await quantity.fill('3.123456789'); await quantity.press('Tab'); }, '/api/penetration/calculate', reply => { const inputs = reply.request().postDataJSON()?.draft?.rows?.[0]?.inputs; return inputs?.O === 3.123456789 && inputs?.T === 'Native button precision item'; });
   await expect(page.locator('#penetration-recalculate')).toHaveAttribute('aria-busy', 'false'); await idle();

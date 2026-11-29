@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const uiAttribute=(node,name,key)=>window.CeasefireI18n ? window.CeasefireI18n.attr(node,name,key) : node.setAttribute(name,key);
   let sequence = 0;
   const clone = value => structuredClone(value);
   const empty = value => value == null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length);
@@ -7,6 +8,7 @@
   const videoTypes = ['video/mp4','video/webm'];
   const mediaTypes = [...pictureTypes,...videoTypes];
   const MiB = 1024 * 1024;
+  const maxRepeatRows = 500;
   const translate = value => window.CeasefireI18n?.translate(value) || value;
   function el(tag, cls, content) {
     const node = document.createElement(tag);
@@ -14,21 +16,30 @@
     if (content != null) node.textContent = String(content);
     return node;
   }
+  function ui(tag, cls, key) {
+    const node=el(tag,cls,key);
+    window.CeasefireI18n?.text(node,key);
+    return node;
+  }
   function button(name, fn) {
-    const control = el('button','button secondary',translate(name));
+    const control = ui('button','button secondary',name);
     control.type = 'button'; control.addEventListener('click',fn); return control;
   }
   function input(type, value = '') {
     const control = el('input'); control.type = type; control.value = value ?? ''; return control;
   }
   function labelled(name, control) {
-    const wrap = el('label','form-field-part'); wrap.append(el('span','',translate(name)),control); return wrap;
+    const wrap = el('label','form-field-part'); wrap.append(ui('span','',name),control); return wrap;
   }
   function select(choices, value, many = false) {
     const control = el('select'); control.multiple = many;
-    if (!many) control.append(new Option(translate('Select…'),''));
-    for (const [id,name] of choices) {
+    if (!many) {
+      const option = new Option('Select…','');
+      window.CeasefireI18n?.text(option,'Select…'); control.append(option);
+    }
+    for (const [id,name,translateName] of choices) {
       const option = new Option(name,id);
+      if(translateName)window.CeasefireI18n?.text(option,name);
       option.selected = many ? Array.isArray(value) && value.includes(String(id)) : value === String(id);
       control.append(option);
     }
@@ -139,7 +150,8 @@
       return result;
     }
     function errorText(node, text) {
-      node.textContent = text ? translate(text) : ''; node.hidden = !text;
+      if(text && window.CeasefireI18n)window.CeasefireI18n.text(node,text); else node.textContent=text || '';
+      node.hidden = !text;
     }
     function renderFields(container, fields, dictionary, inheritedLock = false, parentStage = null, parents = [], tableContext = null, signerRow = null) {
       if (!fieldBoxes.has(dictionary)) fieldBoxes.set(dictionary,new Map());
@@ -188,7 +200,7 @@
         const help = el('p','form-field-help',field.help);
         if (field.help) { help.id = 'form-field-help-'+sequence; box.append(help); }
         box.append(body,error);
-        if (approvalGate && !options.readOnly) body.append(el('p','form-field-help',translate('Complete the preceding approval to edit this field.')));
+        if (approvalGate && !options.readOnly) body.append(ui('p','form-field-help','Complete the preceding approval to edit this field.'));
         const describe = control => {
           if (!title.htmlFor) { control.id = 'form-field-control-'+ ++sequence; title.htmlFor = control.id; }
           if (!control.hasAttribute('aria-label') && !control.closest('label')) control.setAttribute('aria-labelledby',title.id);
@@ -216,6 +228,7 @@
           const table = type === 'table' ? el('table','form-repeat-table') : null;
           const canResize = !readOnly && (!table || field.table_mode !== 'fixed');
           const rows = table ? el('tbody') : content;
+          let addButton;
           if(table) {
             const head=el('thead'),tr=el('tr');
             table.setAttribute('aria-labelledby',title.id);
@@ -223,7 +236,7 @@
               const th=el('th',child.hide_in_pdf?'form-hide-in-print':'',child.label);
               th.scope='col';th.dataset.columnWidth=child.width || 'm';tr.append(th);
             }
-            if(canResize){const th=el('th','',translate('Actions'));th.scope='col';tr.append(th);}
+            if(canResize){const th=ui('th','','Actions');th.scope='col';tr.append(th);}
             head.append(tr); table.append(head,rows);content.append(table);
           }
           function row(item) {
@@ -249,6 +262,7 @@
                   conditions.delete(node);checks.delete(node);formulaOutputs.delete(node);listProperties.delete(node);
                 }
                 items.splice(items.indexOf(item),1); rowBox.remove();
+                addButton.disabled = items.length >= maxRepeatRows;
                 if (!table) [...rows.children].forEach((node,index)=>{node.querySelector('legend').textContent=rowLabel(index+1);});
                 set(items);
               };
@@ -264,9 +278,13 @@
           if (canResize) {
             const add = () => {
               const item = {};
-              items.push(item); row(item); set(items);
+              items.push(item); row(item);
+              addButton.disabled = items.length >= maxRepeatRows;
+              set(items);
             };
-            body.append(window.ClassifireFormControls.iconButton(table ? 'Add row' : 'Add group','add',add));
+            addButton = window.ClassifireFormControls.iconButton(table ? 'Add row' : 'Add group','add',add);
+            addButton.disabled = items.length >= maxRepeatRows;
+            body.append(addButton);
           } else if (!items.length) body.append(el('p','form-field-answer','—'));
         } else if (type === 'formula' || type === 'list_property') {
           const output=el('output','form-field-answer',answer ?? '—');
@@ -311,7 +329,7 @@
           }
           body.append(describe(control));if(zone)body.append(zone);
         } else if (type === 'yes_no') {
-          const choices=(field.options?.length ? field.options : ['Yes','No','N/A']).map(name=>[name,translate(name)]);
+          const choices=(field.options?.length ? field.options : ['Yes','No','N/A']).map(name=>[name,name,true]);
           const control=select(choices,answer?.answer ?? answer);
           const note=el('textarea');note.value=answer?.explanation || '';
           const reason=labelled('Comment',note);
@@ -348,13 +366,17 @@
               group.hidden=!open;
               toggle.setAttribute('aria-expanded',String(open));
             };
-            current.textContent=selected().join(', ') || translate('Select…');
+            function showSelection(labels) {
+              if(labels.length) current.replaceChildren(document.createTextNode(labels.join(', ')));
+              else current.replaceChildren(ui('span','','Select…'));
+            }
+            showSelection(selected());
             setOpen(false);
             toggle.append(current);menu.append(toggle,group);body.append(menu);
             toggle.addEventListener('click',()=>setOpen(group.hidden));
             group.addEventListener('change',()=>{
               const choices=selected();
-              current.textContent=choices.join(', ') || translate('Select…');
+              showSelection(choices);
               set(choices);
             });
             menu.addEventListener('keydown',event=>{
@@ -433,6 +455,12 @@
               signerRow?.controls.push(control);
               body.append(labelled(label,control));control.addEventListener('input',()=>updateSigner(key,control.value));
             }
+            if (window.ClassifireAccess?.can('view')) {
+              window.ClassifireBusinessNumbers?.attachName(signerInputs.company, {
+                nameOnly: true,
+                onSelect: record => updateSigner('company', record.name)
+              });
+            }
             verify=()=>{
               const signed=value();
               if(!field.required && !signed)return '';
@@ -509,7 +537,7 @@
         } else if (type === 'action') {
           compound();const config = [
             ['description','Description',el('textarea')],['assignee','Assignee',select(teamChoices(answer?.assignee),answer?.assignee)],
-            ['due_date','Due date',input('date')],['status','Status',select(['Pending','In progress','Completed','Cancelled'].map(s=>[s,translate(s)]),answer?.status || 'Pending')]
+            ['due_date','Due date',input('date')],['status','Status',select(['Pending','In progress','Completed','Cancelled'].map(s=>[s,s,true]),answer?.status || 'Pending')]
           ];
           for(const [key,label,control] of config){
             control.value=answer?.[key] ?? (key==='status'?'Pending':'');body.append(labelled(label,control));describe(control);
@@ -528,7 +556,10 @@
         } else if (['signature','approval','profile','profile_name','profile_company','profile_phone','staff_wallet'].includes(type)) {
           const checkbox=input('checkbox');checkbox.checked=Boolean(answer);
           const label={signature:'Sign as',approval:'Approve as',profile_company:'Use company name from Settings',profile_phone:'Use company phone from Settings',profile_name:'Use staff name',profile:'Use staff profile',staff_wallet:'Capture signed-in staff identity'}[type];
-          body.append(labelled(translate(label)+(member.name && !['profile_phone','profile_company'].includes(type)?' '+member.name:''),checkbox));describe(checkbox);
+          const signerLabel=labelled(label,checkbox);
+          if(member.name && !['profile_phone','profile_company'].includes(type))
+            signerLabel.insertBefore(document.createTextNode(' '+member.name),checkbox);
+          body.append(signerLabel);describe(checkbox);
           if (answer && (typeof answer==='string' || typeof answer==='object' && (type!=='signature' || answer.at))) {
             checkbox.disabled=true;readonlyAnswer(body,field,answer);
           } else if (type==='approval') {
@@ -576,14 +607,16 @@
           else checkbox.addEventListener('change',()=>set(checkbox.checked || null));
           verify=()=>field.required && !value()?'Confirm this field.':'';
         } else if (type === 'counter') {
-          body.append(el('p','form-field-answer',answer ?? translate('Assigned when saved.')));verify=()=>'';
+          body.append(answer==null ? ui('p','form-field-answer','Assigned when saved.') : el('p','form-field-answer',answer));verify=()=>'';
         } else if (type === 'textarea') {
           const rich = window.ClassifireFormRichText.editor(field.label, answer, set);
           const area = describe(rich.querySelector('[contenteditable]'));
+          window.ClassifireFormControls.markAddressField(field, area);
           if (field.placeholder) area.setAttribute('aria-placeholder',field.placeholder);
           body.append(rich);
         } else {
           const control=input(type==='number'?'number':'text');
+          window.ClassifireFormControls.markAddressField(field, control);
           control.value=answer ?? '';if(type==='number'){control.step='any';if(field.min!=null)control.min=field.min;if(field.max!=null)control.max=field.max;}
           if(field.placeholder)control.placeholder=field.placeholder;
           body.append(bind(control,'input',node=>type==='number' && node.value!=='' ? node.valueAsNumber : node.value));
@@ -643,8 +676,18 @@
         case 'location':shown=[answer.latitude,answer.longitude].join(', ');break;
         case 'person':shown=[].concat(answer).map(personName).join(', ');break;
         case 'lookup':case 'relationship':shown=refLabel(entries.find(entry=>entry.id===answer.entry_id) || {id:answer.entry_id});break;
-        case 'yes_no':shown=typeof answer==='object'?[answer.answer,answer.explanation].filter(Boolean).join(' · '):answer;break;
-        case 'action':shown=[answer.description,personName(answer.assignee),answer.due_date && window.ClassifireDates.date(answer.due_date),answer.status].filter(Boolean).join(' · ');break;
+        case 'yes_no':{
+          const choice=ui('span','',typeof answer==='object'?answer.answer:answer);
+          const line=el('p','form-field-answer');line.append(choice);
+          if(answer.explanation)line.append(' · '+answer.explanation);
+          body.append(line);return;
+        }
+        case 'action':{
+          const parts=[answer.description,personName(answer.assignee),answer.due_date && window.ClassifireDates.date(answer.due_date)].filter(Boolean);
+          const line=el('p','form-field-answer',parts.join(' · '));
+          if(answer.status){if(parts.length)line.append(' · ');line.append(ui('span','',answer.status));}
+          body.append(line);return;
+        }
         case 'signature':shown=answer===true?member.name:[answer.member_name,answer.at && window.ClassifireDates.dateTime(answer.at)].filter(Boolean).join(' · ');break;
         case 'manual_signature':shown=[answer.name,answer.company,answer.at && window.ClassifireDates.dateTime(answer.at)].filter(Boolean).join(' · ');break;
         case 'staff_wallet':shown=answer===true?member.name:[answer.member_name,answer.role,answer.member_id,answer.at && window.ClassifireDates.dateTime(answer.at)].filter(Boolean).join(' · ');break;
@@ -673,7 +716,7 @@
       if (!edit) {
         if (existing) {
           const part=el('div','form-field-part');
-          part.append(el('span','',translate(label)),el('p','form-field-answer',tags?file.tags.join(', '):existing));
+          part.append(ui('span','',label),el('p','form-field-answer',tags?file.tags.join(', '):existing));
           panel.append(part);
         }
         continue;
@@ -719,9 +762,9 @@
   }
   const isPNG = value => typeof value==='string' && value.startsWith('data:image/png;base64,');
   function sketch(previous) {
-    const dialog=el('dialog','modal form-sketch'),title=el('h2','',translate('Draw sketch'));
+    const dialog=el('dialog','modal form-sketch'),title=ui('h2','','Draw sketch');
     title.id='form-sketch-'+ ++sequence;dialog.setAttribute('aria-labelledby',title.id);
-    const canvas=el('canvas');canvas.width=800;canvas.height=450;canvas.setAttribute('aria-label',translate('Sketch drawing area'));
+    const canvas=el('canvas');canvas.width=800;canvas.height=450;uiAttribute(canvas,'aria-label','Sketch drawing area');
     const ctx=canvas.getContext('2d');ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=3;
     let pointer=null,ink=false,revision=0;
     if(isPNG(previous)){const image=new Image();image.onload=()=>{if(!revision){ctx.drawImage(image,0,0,800,450);ink=true;}};image.src=previous;}

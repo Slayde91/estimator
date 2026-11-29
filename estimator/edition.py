@@ -73,10 +73,10 @@ def excluded_route(route, edition):
 
 
 def render_index(payload, edition):
-    """Remove five reviewed feature blocks, failing closed on template drift."""
+    """Remove the reviewed Takeoffs resources, navigation, workspace and Help blocks."""
     if validate_edition(edition) == 'full':
         return payload
-    if payload.count(_START) != 5 or payload.count(_END) != 5:
+    if payload.count(_START) != 6 or payload.count(_END) != 6:
         raise ValidationError('The installed standard-edition page is incomplete.')
     output, inside = [], False
     for part in re.split(b'(' + re.escape(_START) + b'|' + re.escape(_END) + b')', payload):

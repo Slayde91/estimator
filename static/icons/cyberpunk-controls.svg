@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="384" viewBox="0 0 24 384" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="miter" stroke-linecap="square">
+  <defs>
+    <filter id="classifire-hover-ink" color-interpolation-filters="sRGB">
+      <feFlood flood-color="#cd0019"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <!-- The Measure glyph is printed on opaque white. Turn its ink into alpha. -->
+    <filter id="measure-strokes" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.2126 -.7152 -.0722 1 0"/>
+    </filter>
+  </defs>
+  <!-- Each 24-unit cell is one monochrome UI glyph, coloured by its control. -->
+  <g id="home"><path d="M2.5 11 12 3l9.5 8M5 11v9h5v-6h4v6h5v-9M2 20h1m18 0h1"/></g>
+  <g id="contacts" transform="translate(0 24)"><path d="M2 5h16l4 4v10H2zM6 16l2-3h3l2 3m3-6h3m-3 3h2"/><path d="m7 8 2-1 2 1v2l-2 1-2-1z"/></g>
+  <g id="projects" transform="translate(0 48)"><path d="M3 18V5h6l3 3h8v3M2 20l3-9h17l-3 9zM7 16h5"/></g>
+  <g id="documents" transform="translate(0 72)"><path d="M6 2h10l4 4v13H6zM15 3v5h4M3 7v15h13M9 12h7m-7 3h5"/></g>
+  <g id="estimates" transform="translate(0 96)"><path d="M18 4H6l7 8-7 8h12M3 8h2m-2 8h2m12-5h4m-4 3h4"/></g>
+  <g id="calculators" transform="translate(0 120)"><path d="M5 3h12l3 3v15H5zM8 7h9M8 12h2m4 0h2m-8 4h2m4 0h2"/></g>
+  <g id="takeoffs" transform="translate(0 144)"><path d="M2 8V3h5m10 0h5v5m0 8v5h-5M7 21H2v-5m4-1 4-6 4 3 4-5M9 9h2v2H9zM16 6h3v3"/></g>
+  <g id="libraries" transform="translate(0 168)"><path d="M3 4h5v16H3zm7 0h4v16h-4zm5 2 4-1 3 14-4 1zM4 8h3m4 0h2m-9 9h3"/></g>
+  <g id="scheduler" transform="translate(0 192)"><path d="M5 4h14l3 3v13H2V7zM2 9h20M7 2v4m10-4v4M6 13h6v3H6zm9 3h4"/></g>
+  <g id="help" transform="translate(0 216)"><path d="m7 3-5 5v8l5 5h10l5-5V8l-5-5zM8.5 9l1.5-2h4l2 2v2l-4 2v1m0 3v.2"/></g>
+  <g id="settings" transform="translate(0 240)"><path d="M8 4H3m18 0h-9m0-2v4H8V2zM3 12h11m7 0h-3m0-2v4h-4v-4zM3 20h3m15 0H10m0-2v4H6v-4z"/></g>
+  <g id="language" transform="translate(0 264)"><path d="M2 3h13v10H6l-4 3zm5 5h4m-2-2v4m2 6h8l3 3V9h-4m-5 5 2 1"/></g>
+  <g id="appearance" transform="translate(0 288)"><path d="m12 2 9 6v9l-9 5-9-5V8zM3 8l9 6 9-6m-9 6v8m-5-11 9-6"/></g>
+  <g id="save" transform="translate(0 312)"><path d="M3 3h14l4 4v14H3zM7 3v6h9V3m-9 18v-7h10v7m-7-4h4"/></g>
+  <g id="files" transform="translate(0 336)"><path d="M2 8V4h7l3 3h9v13H2v-8m7 2 3-3 3 3m-3-3v6"/></g>
+  <g id="clock" transform="translate(0 360)"><path d="m7 3-5 5v8l5 5h10l5-5V8l-5-5zM12 6v6l5 3M4 12h2m12 0h2"/></g>
+</svg>

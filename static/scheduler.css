@@ -1,7 +1,6 @@
 /* Scheduler follows the application's active colour theme. */
 .scheduler-reports {display:grid;gap:14px;min-width:0;margin-top:16px}
-.scheduler-report-modes,.scheduler-report-tools {display:flex;flex-wrap:wrap;gap:8px}
-.scheduler-report-modes button[aria-pressed="true"] {box-shadow:inset 0 -3px #fff}
+.scheduler-report-tools {display:flex;flex-wrap:wrap;gap:8px}
 .scheduler-report-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));align-items:end;gap:12px;padding:16px}
 .scheduler-report-filters .field {min-width:0}
 .scheduler-report-filters .field>label {display:block;font-size:12px;font-weight:650;margin-bottom:7px}
@@ -136,8 +135,6 @@
 }
 .scheduler-toolbar { margin:18px 0 8px; }
 .scheduler-toolbar input[type="date"] { box-sizing:border-box; width:155px; height:42px; padding-block:0; }
-.scheduler-week-arrow { display:inline-grid; place-items:center; padding:0; width:46px; height:40px; }
-.scheduler-week-arrow svg { display:block; width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .scheduler-toolbar select { width:auto; max-width:240px; }
 .scheduler-week { margin-right:auto; font-size:15px; }
 .scheduler-check { display:flex; align-items:center; gap:8px; font-size:12px; line-height:1.5; }
@@ -275,8 +272,15 @@
 .scheduler-entry-notes { max-width:220px; overflow-wrap:anywhere; }
 .scheduler-entry-break { background:color-mix(in srgb,var(--canvas) 45%,transparent); }
 .scheduler-break-badge { display:inline-block; border-radius:4px; padding:4px 8px; background:var(--line); color:var(--ink); font-size:11px; }
-.scheduler-location-link { font-size:12px; color:#58a6ef; white-space:nowrap; }
-.scheduler-report-detail .scheduler-location-link {color:inherit;font-size:20px;min-width:32px;min-height:32px}
+.scheduler-location-link { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#58a6ef; white-space:nowrap; }
+.scheduler-location-link::before {
+  content:""; width:20px; height:20px; flex:none; background-color:currentColor;
+  mask:url("/icons/scheduler-location.png") center / contain no-repeat;
+}
+.scheduler-dialog .section-heading > .button.form-control-icon{min-width:42px;width:42px;min-height:42px;height:42px}
+.scheduler-entries .scheduler-location-link{justify-content:center;min-width:32px;min-height:32px}
+.scheduler-report-detail .scheduler-location-link {color:inherit;justify-content:center;min-width:32px;min-height:32px}
+.scheduler-report-detail .scheduler-location-link::before {width:24px;height:24px}
 #scheduler-root .scheduler-report-detail .scheduler-report-location {min-width:72px;text-align:center;white-space:nowrap;overflow-wrap:normal}
 #scheduler-root button:focus-visible,#scheduler-root a:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
 @media(max-width:700px) {

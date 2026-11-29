@@ -1,8 +1,9 @@
 const { referenceExport } = require('./reference_export.cjs');
+const { referenceFixtureArgs } = require('./reference_fixture.cjs');
 // Real current-unsaved-item downloads never read the independently retained Schedule.
 const { chromium, expect } = require('@playwright/test');
 const { chooseCalculator } = require('./calculator_actions.cjs');
-const { clickProjectControl,prepareProjectForSave} = require('./project_actions.cjs');
+const { clickProjectControl, openProjectSection, prepareProjectForSave } = require('./project_actions.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `penetration-item-exports-${Date.now()}`);
@@ -11,7 +12,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const sources = ['static/penetration.js', 'estimator/penetration_item_exports.py', 'estimator/server.py', 'data/penetration.json.gz', 'estimator/penetration_calculator.py'];
 const sourceHashes = Object.fromEntries(sources.map(name => [name, hash(fs.readFileSync(path.join(root, name)))]));
 const python = process.env.CEASEFIRE_PYTHON || 'python';
-const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output, ...referenceFixtureArgs()], { cwd: root, windowsHide: true });
 let logs = '', browser, page;
 server.stderr.on('data', data => { logs += data; });
 const ready = new Promise((resolve, reject) => {
@@ -23,7 +24,7 @@ const errors = [], itemExports = [], calculationRequests = [];
 async function idle() { await page.waitForFunction(() => { const s = window.CeasefireDesktop?.status(); return s?.ready && !s.busy; }); }
 async function settled() { await expect(page.locator('#penetration-recalculate')).toHaveAttribute('aria-busy', 'false'); await idle(); }
 async function snapshot() { await settled(); return page.evaluate(() => ({ penetration: window.CeasefirePenetrations.projectSnapshot(), fingerprint: window.CeasefirePenetrations.projectFingerprint(), dirty: window.CeasefirePenetrations.hasUnsavedChanges(), pricing: window.CeasefireProject.configuration(), calculators: window.CeasefireCalculators.projectSnapshot() })); }
-async function detailsTab() { await page.locator('#penetration-input-groups').getByRole('tab', { name: 'DETAILS', exact: true }).click(); }
+async function detailsTab() { await page.locator('#penetration-input-groups').getByRole('tab', { name: 'Details', exact: true }).click(); }
 async function fill(column, value) { const field = page.locator(`[data-penetration-scope="composer"][data-penetration-field="${column}"]`); await field.fill(value); await field.press('Tab'); await settled(); }
 (async () => {
   const info = await ready; assert.notEqual(info.port, 8765);
@@ -94,8 +95,8 @@ async function fill(column, value) { const field = page.locator(`[data-penetrati
   assert.equal(calculationRequests.length,requestsBeforeTabs,'Tab/collapse/navigation presentation never recalculates');assert.deepEqual(await snapshot(),before);
   await scheduleNodes.dispose();await breakdownNode.dispose();await page.setViewportSize({width:1146,height:900});
   const toggle = page.locator('[aria-controls="firestopping-item-document-actions"]'), menu = page.locator('#firestopping-item-document-actions');
-  await expect(menu.getByRole('button',{includeHidden:true})).toHaveCount(4);
-  await expect(menu.locator('.download-format')).toHaveText(['XLSX','PDF','XLSX','PDF']);
+  await expect(menu.getByRole('button',{includeHidden:true})).toHaveCount(2);
+  await expect(menu.locator('.download-format')).toHaveText(['XLSX','PDF']);
   for (const [extension, id] of [['pdf','penetration-item-pdf'],['xlsx','penetration-item-excel']]) {
     await toggle.click(); await expect(menu).toBeVisible(); await expect(page.locator(`#${id}`)).toHaveAccessibleName('Item Details');
     const target=path.join(output,`CEASEFIRE-Firestopping-Item.${extension}`);
@@ -108,9 +109,17 @@ async function fill(column, value) { const field = page.locator(`[data-penetrati
     await expect(menu).toBeHidden(); await expect(page.locator(`#${id}`)).toHaveAttribute('aria-busy', 'false');
     assert.deepEqual(await snapshot(), before, 'Downloading preserves unsaved Item, Schedule, pricing, settings and calculator drafts');
   }
-  await toggle.click();await expect(page.locator('#penetration-pdf')).toHaveAccessibleName('Download Firestopping Schedule');
+  await openProjectSection(page,'documentation');
+  async function revealSchedule(format) {
+    const row = page.locator(`#documentation-${format}-rows tr[data-document-kind="firestopping.schedule.${format}"]`);
+    await expect(row).toBeAttached();
+    if (!await row.isVisible()) {
+      await row.locator('xpath=preceding-sibling::tr[contains(@class,"documentation-group")][1]').getByRole('button').click();
+    }
+  }
+  await revealSchedule('pdf');
   const scheduleReply=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/penetration/report.pdf'&&reply.request().method()==='POST');
-  await page.locator('#penetration-pdf').click();const response=await scheduleReply;assert.equal(response.status(),200,await response.text());
+  await page.locator('button[data-document-kind="firestopping.schedule.pdf"]').click();const response=await scheduleReply;assert.equal(response.status(),200,await response.text());
   const scheduleCapture=response.request().postDataJSON(),scheduleFile=await response.json();assert.equal(scheduleFile.saved,true);
   assert.deepEqual(scheduleCapture.draft,before.penetration.draft);assert.deepEqual(scheduleCapture.configuration,before.pricing);assert.equal(scheduleCapture.item,undefined);assert.equal(scheduleCapture.diagram,undefined);
   const scheduleRelative=path.relative(output,scheduleFile.path);assert.ok(scheduleRelative&&!scheduleRelative.startsWith('..')&&!path.isAbsolute(scheduleRelative));
@@ -132,14 +141,15 @@ assert all(image.image.size != (320, 160) for page in pages for image in page.im
   assert.equal(scheduleContent.status,0,scheduleContent.stderr);
   assert.deepEqual(await snapshot(),before,'New Schedule entry preserves current unsaved item and independent Schedule');
   const scheduleExport={path:scheduleFile.path,sha256:hash(fs.readFileSync(scheduleFile.path)),capture:scheduleCapture,independentContent:true};
-  await toggle.click();await expect(page.locator('#penetration-excel')).toHaveAccessibleName('Download Firestopping Schedule');
+  await revealSchedule('xlsx');
   const scheduleWorkbookReply=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/penetration/register.xlsx'&&reply.request().method()==='POST');
-  await page.locator('#penetration-excel').click();const workbookResponse=await scheduleWorkbookReply;assert.equal(workbookResponse.status(),200,await workbookResponse.text());
+  await page.locator('button[data-document-kind="firestopping.schedule.xlsx"]').click();const workbookResponse=await scheduleWorkbookReply;assert.equal(workbookResponse.status(),200,await workbookResponse.text());
   const workbookCapture=workbookResponse.request().postDataJSON(),workbookFile=await workbookResponse.json();assert.equal(workbookFile.saved,true);assert.deepEqual(workbookCapture.draft,before.penetration.draft);assert.deepEqual(workbookCapture.configuration,before.pricing);assert.equal(workbookCapture.item,undefined);assert.equal(workbookCapture.diagram,undefined);
   const workbookRelative=path.relative(output,workbookFile.path);assert.ok(workbookRelative&&!workbookRelative.startsWith('..')&&!path.isAbsolute(workbookRelative));assert.equal(fs.readFileSync(workbookFile.path).subarray(0,2).toString(),'PK');
   assert.deepEqual(await snapshot(),before,'Moved Schedule XLSX preserves every draft and exact pricing');
   const content = spawnSync(python, [path.join(__dirname, 'penetration_item_export_content.py'), '--directory', output], { cwd: root, windowsHide: true, encoding: 'utf8' }); assert.equal(content.status, 0, `${content.stdout}\n${content.stderr}`);
-  await toggle.focus(); await toggle.press('ArrowDown'); await expect(page.locator('#penetration-item-excel')).toBeFocused(); await page.keyboard.press('End'); await expect(page.locator('#penetration-pdf')).toBeFocused(); await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); await expect(toggle).toBeFocused();
+  await chooseCalculator(page,'Firestopping');await settled();
+  await toggle.focus(); await toggle.press('ArrowDown'); await expect(page.locator('#penetration-item-excel')).toBeFocused(); await page.keyboard.press('End'); await expect(page.locator('#penetration-item-pdf')).toBeFocused(); await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); await expect(toggle).toBeFocused();
   for (const width of [1146, 390]) { await page.setViewportSize({ width, height: 900 }); await toggle.click(); await expect(menu).toBeVisible(); await page.screenshot({ path: path.join(output, `item-document-${width}.png`) }); await page.keyboard.press('Escape'); }
   assert.deepEqual(fs.readFileSync(info.project), projectBytes); assert.deepEqual(errors, []);
   for (const [name, expected] of Object.entries(sourceHashes)) assert.equal(hash(fs.readFileSync(path.join(root,name))), expected, `Source unchanged: ${name}`);

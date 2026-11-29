@@ -5,6 +5,8 @@ from .trafalgar_fyre_batt_installation import trafalgar_fyre_batt_installation
 from .trafalgar_fyreflex_installation import trafalgar_fyreflex_installation
 from .trafalgar_maxilite_installation import trafalgar_maxilite_installation_fields
 from .trafalgar_other_installation import present_trafalgar_other_installation
+from .trafalgar_remaining_early import reviewed_early_fields
+from .trafalgar_remaining_late import reviewed_late_fields
 from .trafalgar_superstopper_installation import trafalgar_superstopper_installation_fields
 
 
@@ -20,4 +22,7 @@ def reviewed_installation_details(record, fields):
         reviewed = apply_review(record, fields)
         if reviewed is not fields:
             return reviewed
-    return fields
+    reviewed = reviewed_early_fields(record, fields)
+    if reviewed is not fields:
+        return reviewed
+    return reviewed_late_fields(record, fields)

@@ -1,7 +1,9 @@
 """Defect -> Barrier -> Service identities and lossless legacy boundaries."""
 
 from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
 import json
+from threading import Event, RLock
 import unittest
 from uuid import uuid4
 
@@ -165,6 +167,37 @@ class PhysicalV2WorkspaceTests(unittest.TestCase):
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.service, self.sid = self.fixture.service, self.fixture.sid
+
+    def test_register_edit_during_catalogue_load_rejects_stale_reference_result(self):
+        defect = create('defect')
+        state, _ = self.fixture.apply([defect])
+        identifier = defect['entity']['id']
+        loading, release = Event(), Event()
+
+        class LoadingCatalogue:
+            _lock = RLock()
+
+            def register_references(self, contexts, **options):
+                with self._lock:
+                    loading.set()
+                    if not release.wait(10):
+                        raise AssertionError('The catalogue read was never released.')
+                    return {'library_revision': 'a' * 64, 'row_references': {}}
+
+        self.service.libraries = LoadingCatalogue()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            lookup = pool.submit(self.service.register_references, self.sid, {
+                'expected_revision': state['revision'], 'scope': 'defect_reports', 'entity_ids': [identifier]})
+            try:
+                self.assertTrue(loading.wait(3))
+                edit = pool.submit(self.fixture.apply, [{'op': 'update', 'entity_id': identifier,
+                                                         'changes': {'fields': {'location': 'Level 3'}}}])
+                changed, _ = edit.result(timeout=3)
+                self.assertEqual(changed['snapshot']['physical']['defects'][0]['fields']['location'], 'Level 3')
+            finally:
+                release.set()
+            with self.assertRaisesRegex(ValidationError, 'draft changed'):
+                lookup.result(timeout=3)
 
     def test_undo_create_retains_all_tombstone_ids_and_never_reuses_sequence(self):
         defect = create('defect')

@@ -1,4 +1,5 @@
 'use strict';
+const {signQuoteBoardStep}=require('./quote_acceptance_audio.cjs');
 // Explicit stage readiness on private native Project fixtures. No live user data.
 const {chromium,expect:baseExpect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
@@ -34,7 +35,11 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  let documents=await saved(quote),document=documents.find(row=>row.kind==='quote');assert.equal(document.status,'Draft');assert.equal(document.fields.rate_schedule.rates.ordinary_time,'');for(const key of ['allowances','terms'])assert.equal(document.fields[key].replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').trim(),'');checks.push('Incomplete Quote Draft including blank rate/Allowances/Terms saves without inventing field values');
  await expect(quote.getByLabel('Status',{exact:true})).toHaveCount(0);
  const card=quote.locator(`[data-document-id="${document.id}"]`), back=quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true});
- const boardReview=async()=>{await back.click();await card.locator('summary').click();await card.getByLabel('Move to').selectOption('Review');};
+ const boardReview=async()=>{
+   await back.click();
+   await card.dragTo(quote.locator('.commercial-column[data-status="Review"]'));
+   await signQuoteBoardStep(page);
+ };
  await boardReview();
  for(const label of ['Ordinary time','Allowances','Terms & Conditions'])await expect(quote.locator('.commercial-message')).toContainText(label);
  await expect(card.locator('..')).toHaveAttribute('data-status','Draft');await card.locator('.project-title-button').click();
@@ -53,8 +58,12 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  await downloadWork(work);
  await expect(link).toBeEnabled();
  await link.selectOption(document.id);
- const cost=work.getByLabel('Estimated cost (AUD)',{exact:true});
+ const cost=work.getByLabel('Estimated cost (including GST)',{exact:true});
  await expect(cost).not.toHaveValue('');
+ await cost.fill('1,540,532.68');await cost.blur();
+ await expect(cost).toHaveValue('1,540,532.68');
+ assert.equal((await saved(work)).find(row=>row.kind==='work_order').fields.order.estimated_cost,'1540532.68');
+ await expect(cost).toHaveValue('1,540,532.68');
  await cost.fill('');
  await expect(work.getByLabel('Status',{exact:true})).toHaveCount(0);
  order=(await saved(work)).find(row=>row.kind==='work_order');
@@ -65,10 +74,10 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  assert.equal((await model()).documents.find(row=>row.id===order.id).fields.order.estimated_cost,'');
  assert.equal(order.fields.order.start_date,'');assert.equal(order.fields.order.urgency,'');
  checks.push('An incomplete Work Order saves and downloads, then links to the issued Quote without changing its number');
- await work.getByLabel('Proposed start date',{exact:true}).fill('2026-12-10');await work.getByLabel('Category / urgency',{exact:true}).selectOption('High Priority');await work.getByLabel('Description of works',{exact:true}).fill('Synthetic installation work');await work.getByLabel('Estimated cost (AUD)',{exact:true}).fill('0');
+ await work.getByLabel('Proposed start date',{exact:true}).fill('2026-12-10');await work.getByLabel('Category / urgency',{exact:true}).selectOption('High Priority');await work.getByLabel('Description of works',{exact:true}).fill('Synthetic installation work');await work.getByLabel('Estimated cost (including GST)',{exact:true}).fill('0');
  const profile=await(await page.request.get(new URL('/api/certifications/defaults',page.url()).href)).json();const person=await page.request.post(new URL('/api/certifications/defaults',page.url()).href,{data:{expected_version:profile.version,fields:{...profile.fields,name:'QA Review Signer'}}});assert.equal(person.status(),200);
  await page.evaluate(()=>{window.ClassifirePersonalSignature={...window.ClassifirePersonalSignature,choose:async()=>({version:1,ratio:3,strokes:[[[.1,.2],[.7,.8]]]})};});
- await work.getByRole('button',{name:'Sign Work order details reviewed by',exact:true}).click();await idle();await expect(work.getByLabel('Work order details reviewed by name',{exact:true})).toHaveValue('QA Review Signer');await expect(work.locator('[data-order-field="details_date"]')).toHaveValue(/\d{4}-\d{2}-\d{2}/);
+ await work.getByRole('button',{name:'Sign Requested by',exact:true}).click();await idle();await expect(work.getByLabel('Requested by name',{exact:true})).toHaveValue('QA Review Signer');await expect(work.locator('[data-order-field="details_date"]')).toHaveValue(/\d{4}-\d{2}-\d{2}/);
  documents=await saved(work);order=documents.find(row=>row.kind==='work_order');assert.equal(order.status,'Review');assert.equal(order.fields.order.estimated_cost,'0');assert.ok(order.fields.signatures.details_by);checks.push('Work Order Review requires base data and the details vector signature/name/date; signing copies current Settings and zero cost remains valid');
  const sign=async(label,stage)=>{
    await work.getByRole('button',{name:'Sign '+label,exact:true}).click();
@@ -76,8 +85,8 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  };
  await work.getByLabel('Approval',{exact:true}).selectOption('Approved');
  await sign('Reviewed by','OHS Docs');
- await sign('Prepared by','Client Approval');
- await sign('Approved by','In progress');
+ await sign('Prepared by','In progress');
+ await expect(work.getByRole('heading',{name:'Client approval',exact:true})).toHaveCount(0);
  await work.getByLabel('Description of works',{exact:true}).fill('');
  order=(await saved(work)).find(row=>row.kind==='work_order');
  assert.equal(order.fields.order.description,'');assert.equal(order.status,'In progress');
@@ -85,16 +94,16 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  const persisted=(await model()).documents.find(row=>row.id===order.id);assert.equal(persisted.status,'In progress');assert.equal(persisted.fields.signatures.progress_by,undefined);
  checks.push('Save and PDF preserve the signed stage and blank fields without manufacturing a progress signature');
  await work.getByLabel('Proposed start date',{exact:true}).fill('');
- await work.getByRole('button',{name:'Clear Approved by',exact:true}).click();
+ await work.getByRole('button',{name:'Clear Prepared by',exact:true}).click();
  await page.getByRole('dialog',{name:'Clear section and later sections?',exact:true}).getByRole('button',{name:'Clear section',exact:true}).click();
  await idle();
  await saved(work);await downloadWork(work);
  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();
- const column=work.locator('.commercial-column').filter({has:page.getByRole('heading',{name:'Client Approval',exact:true})});
+ const column=work.locator('.commercial-column').filter({has:page.getByRole('heading',{name:'Safety',exact:true})});
  await column.getByRole('button',{name:new RegExp(number)}).first().click();
- assert.equal((await model()).documents.find(row=>row.id===order.id).status,'Client Approval');
- await expect(work.getByLabel('Approved by name',{exact:true})).toHaveValue('');
+ assert.equal((await model()).documents.find(row=>row.id===order.id).status,'OHS Docs');
+ await expect(work.getByLabel('Prepared by name',{exact:true})).toHaveValue('');
  await expect(work.getByLabel('Proposed start date',{exact:true})).toHaveValue('');
- checks.push('Clearing Client Approval while other fields are blank survives Save, PDF, and reopening from its board column');
+ checks.push('Clearing the Safety signature while other fields are blank survives Save, PDF, and reopening from its board column');
  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks,posts,errors},null,2));console.log('PASS commercial required fields: '+output);
 })().catch(async error=>{console.error(error);console.error(logs);if(page){console.error(await page.locator('.commercial-message').allTextContents().catch(()=>[]));await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});}process.exitCode=1;}).finally(async()=>{await browser?.close();server.kill();});

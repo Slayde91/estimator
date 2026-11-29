@@ -2,7 +2,7 @@
 from urllib.parse import parse_qs, urlsplit
 
 from .catalog import ValidationError
-from .swms import SwmsConflict, default_fields, template_options, issue_requirements
+from .swms import SwmsConflict, template_options, issue_requirements
 
 
 class SwmsHTTP:
@@ -35,9 +35,10 @@ class SwmsHTTP:
                 body = handler.read_json()
                 if not isinstance(body, dict):
                     raise ValidationError('Include SWMS input as an object.')
-                fields = {'defaults': {'details'}, 'people-defaults': {'section', 'rows', 'expected_version'}, 'save': {'id', 'version', 'status', 'fields'},
-                          'delete': {'id', 'version'}, 'issue': {'id', 'version', 'request_id', 'download'}}
-                if action not in fields or set(body) - {'workspace_id'} - fields[action]:
+                allowed_fields = {'defaults': {'details'}, 'people-defaults': {'section', 'rows', 'expected_version'},
+                                  'save': {'id', 'version', 'status', 'fields', 'text_default_changes'},
+                                  'delete': {'id', 'version'}, 'issue': {'id', 'version', 'request_id', 'download'}}
+                if action not in allowed_fields or set(body) - {'workspace_id'} - allowed_fields[action]:
                     raise ValidationError('SWMS request contains unsupported fields.')
                 workspace = body.get('workspace_id')
                 expected = handler.headers.get('X-Estimator-Documentation-Workspace')
@@ -50,12 +51,13 @@ class SwmsHTTP:
                     if not isinstance(details, dict) or set(details) - {'project_no', 'client', 'site_address'}:
                         raise ValidationError('Choose valid SWMS project details.')
                     people_defaults = self.service.people_defaults()
-                    result = {'fields': default_fields(details, company, people_defaults), 'options': template_options(), 'people_defaults': people_defaults,
+                    fields, factory_text = self.service.new_statement_fields(details, company)
+                    result = {'fields': fields, 'factory_text': factory_text, 'options': template_options(), 'people_defaults': people_defaults,
                               'requirements': issue_requirements()}
                 elif action == 'people-defaults':
                     result = self.service.save_people_defaults(workspace, body.get('section'), body.get('rows'), body.get('expected_version'))
                 elif action == 'save':
-                    result = self.service.save(workspace, {key: body[key] for key in ('id', 'version', 'fields')})
+                    result = self.service.save(workspace, {key: body[key] for key in ('id', 'version', 'fields', 'text_default_changes') if key in body})
                 elif action == 'delete':
                     result = self.service.delete(workspace, body.get('id'), body.get('version'))
                 else:

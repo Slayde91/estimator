@@ -1,17 +1,64 @@
 """Maintain the current pricing library without rewriting frozen estimates."""
 
-from .catalog import baseline, catalog_signature, product_service_name, validate_configuration
+from copy import deepcopy
+from functools import lru_cache
+import json
+
+from .catalog import ROOT, baseline, catalog_signature, product_service_name, validate_configuration
+from .penetration_calculator import firestopping_group_keys
 
 
-_RATE_PRICE_FIELDS = {"price", "supplier_price", "markup"}
+_RATE_PRICE_FIELDS = {"price", "supplier_price", "markup", "round_sell_price"}
+DEFAULT_PRICING_WORKBOOK = ROOT / "data" / "default-pricing.xlsx"
 
 
-def active_configuration(value):
+@lru_cache(maxsize=1)
+def retired_pricing_template_prices():
+    """Visible prices keyed by the 128 unassigned IDs of the former template."""
+    return json.loads((ROOT / "data" / "pricing-template-retired-prices.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def _workbook_defaults():
+    from .pricing_workbook import import_pricing_workbook
+
+    # The workbook's hidden row identities were created against the original
+    # estimator catalog. Its visible cells supply the new prices and choices.
+    imported = import_pricing_workbook(
+        DEFAULT_PRICING_WORKBOOK.read_bytes(), "pricing.xlsx",
+        {"catalog": baseline()}, active_library=True,
+    )
+    return imported["configuration"]
+
+
+def default_pricing_configuration():
+    """Return an independent draft of the bundled Pricing Library."""
+    return deepcopy(_workbook_defaults())
+
+
+def active_configuration(value, *, legacy=False):
     """Return current pricing with retired uses removed and linked prices reconciled.
 
-    The source workbook also serves legacy quotes with no embedded catalogue.
-    Keep it intact and materialise the reduced catalogue only for current pricing.
+    Unsigned shared edits use the current workbook. Old settings can explicitly
+    request their historical base when first materialised from storage.
     """
+    retired_prices = retired_pricing_template_prices()
+    if isinstance(value, dict) and "catalog" not in value and "catalog_signature" not in value and not legacy:
+        if value.keys() <= {"inventory", "rates"} and all(part == {} for part in value.values()):
+            return default_pricing_configuration()
+        catalog = _workbook_defaults()["catalog"]
+        # Old clients may send overrides without their original catalog. Keep
+        # those products available for validation and group inference below.
+        overrides = value.get("inventory")
+        if isinstance(overrides, dict) and (retired := retired_prices.keys() & overrides.keys()):
+            missing = retired.difference(product["id"] for product in catalog["inventory"])
+            if missing:
+                restored = [product for product in baseline()["inventory"] if product["id"] in missing]
+                for product in restored:
+                    supplier, markup, sell = retired_prices[product["id"]]
+                    product.update(supplier_price=supplier, markup=markup, sales_price=sell, calculated_sell_price=sell)
+                catalog = {**catalog, "inventory": [*catalog["inventory"], *restored]}
+        value = {**value, "catalog": catalog}
     config = validate_configuration(value)
     catalog = config.get("catalog") or baseline()
     uses = {}
@@ -25,6 +72,9 @@ def active_configuration(value):
         key = product["id"]
         linked = uses.get(key, [])
         current = {**product, **config["inventory"].get(key, {})}
+        if key in retired_prices and not linked and not firestopping_group_keys(current):
+            removed_products.add(key)
+            continue
         label = product_service_name(current, linked).strip().casefold()
         groups = {group for group, _ in linked}
         # The original scissor lifts, EWPs and Athena have no estimator group;

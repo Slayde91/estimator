@@ -1,4 +1,4 @@
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { cycleTheme, themeIds, themeColors } = require('./theme_navigation.cjs');
 // Render the original artwork under the real CSP on a disposable app only.
 const { chromium, expect } = require('@playwright/test');
 const { spawn, spawnSync } = require('node:child_process');
@@ -34,15 +34,19 @@ async function checkHomeLink() {
 async function checkLogoArtwork(name) {
   const filename = path.join(output, name + '.png');
   await page.locator('.brand-logo').screenshot({path:filename});
+  const palette = await themeColors(page, ['ink','theme-edge']);
   const result = spawnSync(python, ['-c', `
 from PIL import Image
 import json,sys
 im=Image.open(sys.argv[1]).convert('RGB'); w,h=im.size
 corner=im.getpixel((w-1,0))
 assert max(abs(a-b) for a,b in zip(corner,im.getpixel((0,0)))) < 5
-assert sum(r>170 and g<100 for r,g,b in im.getdata()) > w*h*.05, 'Original brand colors are missing'
+for color in sys.argv[2:]:
+    rgb = tuple(map(int,color.split(',')))
+    count = sum(max(abs(a-b) for a,b in zip(pixel,rgb)) < 16 for pixel in im.get_flattened_data())
+    assert count > w*h*.05, 'The theme wordmark is missing a colour'
 print(json.dumps({'size':[w,h],'corner':corner,'passed':True}))
-`, filename], { encoding:'utf8', windowsHide:true });
+`, filename, ...Object.values(palette).map(color=>color.match(/\d+/g).join(','))], { encoding:'utf8', windowsHide:true });
   assert.equal(result.status,0,result.stderr); evidence.push({name,...JSON.parse(result.stdout),filename});
 }
 (async () => {
@@ -50,11 +54,11 @@ print(json.dumps({'size':[w,h],'corner':corner,'passed':True}))
   browser = await chromium.launch({ headless: true }); page = await browser.newPage({ viewport: { width: 1146, height: 764 } });
   page.on('pageerror', e => errors.push(String(e)));
   await page.addInitScript(() => { window.artworkCsp = []; document.addEventListener('securitypolicyviolation', e => window.artworkCsp.push(e.effectiveDirective)); });
-  await page.goto(`http://127.0.0.1:${fixture.port}/`, { waitUntil: 'networkidle' });
+  await page.goto(`http://127.0.0.1:${fixture.port}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.CeasefireDesktop?.status()?.ready);
   await checkHomeLink();
-  for (const theme of ['ceasefire', 'ocean', 'midnight', 'forest', 'slate']) {
-    for (let n = 0; n < 5 && await page.locator('html').getAttribute('data-theme') !== theme; n++) await cycleTheme(page);
+  for (const theme of ['ceasefire', 'ocean', 'midnight']) {
+    for (let n = 0; n < themeIds.length && await page.locator('html').getAttribute('data-theme') !== theme; n++) await cycleTheme(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     // The existing matte checks require a tinted surface to distinguish
     // transparency from painted white; the Ceasefire header is pure white.

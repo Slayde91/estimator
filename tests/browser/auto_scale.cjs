@@ -70,6 +70,18 @@ async function saveAndReopen(info) {
   await page.locator('.takeoff-viewport').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(output, 'automatic-footer-scale.png') });
   await renderDrawing(page, () => page.getByRole('button', { name: 'Fit page', exact: true }).click());
   assert.equal(detections.length, 1); assert.equal((await snapshot()).calibrations.length, 1, 'Rerender never creates a duplicate calibration');
+  // At the fitted zoom a single pointer pixel may exceed the 5 cm tolerance.
+  // Trace at a higher magnification and keep both synthetic endpoints in view.
+  const overlay=page.locator('.takeoff-overlay');
+  for(let step=0;step<8 && (await overlay.boundingBox()).width<900;step++){
+    await renderDrawing(page,()=>page.getByRole('button',{name:'+',exact:true}).click(),1);
+  }
+  assert.ok((await overlay.boundingBox()).width>=900,'The viewer reached the magnification required for the trace');
+  await overlay.evaluate(el=>{
+    const viewport=el.closest('.takeoff-viewport'), drawing=el.getBoundingClientRect(), clip=viewport.getBoundingClientRect();
+    viewport.scrollBy(drawing.left+drawing.width*172/600-clip.left-clip.width/2,
+      drawing.top+drawing.height/2-clip.top-clip.height/2);
+  });
 
   await page.getByRole('button', { name: 'Trace length', exact: true }).click();
   await page.mouse.click(...await point([100, 400])); await page.mouse.dblclick(...await point([244, 400]));

@@ -12,6 +12,12 @@ let logs='',browser,page;
 server.stderr.on('data', data=>logs+=data);
 const ready = new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',data=>{text+=data;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}: ${logs}`));});});
 const errors=[], evidence=[];
+const schedules = [
+  {id:'steel_vermiculite', title:'Steel (spray)', sheet:'SCHEDULE', first:10, column:'A'},
+  {id:'steel_board', title:'Steel (board)', sheet:'CALCULATOR', first:9, column:'A'},
+  {id:'ductwork', title:'Duct', sheet:'CALCULATOR', first:11, column:'B'},
+  {id:'steel_intumescent', title:'Steel (intumescent)', sheet:'SCHEDULE', first:10, column:'A'},
+];
 const viewport=()=>page.locator('[data-schedule-viewport]');
 async function idle(){await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy','false');await page.waitForFunction(()=>!window.CeasefireDesktop.status().busy);}
 async function snapshot(){return page.evaluate(()=>window.CeasefireCalculators.projectSnapshot());}
@@ -20,12 +26,13 @@ async function snapshot(){return page.evaluate(()=>window.CeasefireCalculators.p
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1146,height:764}});page.setDefaultTimeout(60000);
   page.on('pageerror',error=>errors.push(error.message));
   const base=`http://127.0.0.1:${info.port}`;
-  for(const [id,title,sheet,first,column] of [['steel_vermiculite','Steel (spray)','SCHEDULE',10,'A'],['steel_board','Steel (board)','CALCULATOR',9,'A'],['ductwork','Duct','CALCULATOR',11,'B']]){
+  for(const {id,sheet,first,column} of schedules){
     const inputs={[sheet]:Object.fromEntries(Array.from({length:1000},(_,i)=>[`${column}${first+i}`,id==='ductwork'?'400x300':`SCROLL-${i+1}`]))};
     const saved=await page.request.put(`${base}/api/calculators/${id}/state`,{data:{inputs,schedule_rows:Array.from({length:1000},(_,i)=>first+i)}});assert.equal(saved.status(),200);
   }
-  await page.goto(base,{waitUntil:'networkidle'});
-  for(const [id,title,first,column] of [['steel_vermiculite','Steel (spray)',10,'A'],['steel_board','Steel (board)',9,'A'],['ductwork','Duct',11,'B']]){
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('button',{name:'Calculators',exact:true})).toBeVisible();
+  for(const {id,title,first,column} of schedules){
     await chooseCalculator(page,title);await expect(page.locator('#calculator-title')).toHaveText(title);await idle();
     const schedule=page.getByRole('button',{name:'SCHEDULE',exact:true});if(await schedule.count())await schedule.click();await idle();
     const before=await snapshot();

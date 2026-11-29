@@ -17,7 +17,8 @@ def options(values):
 
 class FilterGroupTests(unittest.TestCase):
     def test_all_services_appear_once_and_unknown_or_mixed_choices_stay_standalone(self):
-        source = options([*SERVICES, 'PE-RT/AL/PE-RT', 'Saved custom service'])
+        source = options([*SERVICES, 'PE-RT/AL/PE-RT', 'Water Valves and Tap Sets', 'Electrical Floorboxes',
+                          'Saved custom service'])
         original = deepcopy(source)
         result = grouped_filter_options('services', source)
         self.assertEqual(source, original)
@@ -31,6 +32,8 @@ class FilterGroupTests(unittest.TestCase):
         self.assertEqual(by_value['Pair Coils']['group'], 'HVAC & Mechanical')
         self.assertEqual(by_value['Fire Dampers']['group'], 'HVAC & Mechanical')
         self.assertEqual(by_value['PE-RT/AL/PE-RT']['group'], 'Plastic pipes')
+        self.assertEqual(by_value['Water Valves and Tap Sets']['group'], 'Plumbing fixtures')
+        self.assertEqual(by_value['Electrical Floorboxes']['group'], 'Electrical & communications')
         self.assertEqual(discovery_categories([], ['PE-RT/AL/PE-RT']), ['Plumbing & Hydraulic'])
         self.assertEqual(by_value['Copper Pipes']['label'], 'Copper Pipes')
         self.assertEqual(grouped_filter_options('service_type', source), result)
@@ -61,7 +64,8 @@ class FilterGroupTests(unittest.TestCase):
             by_value = {row['value']: row for row in grouped_filter_options(key, source, records)}
             self.assertEqual(by_value['A']['group'], 'Promat')
             self.assertEqual(by_value['B']['group'], 'Trafalgar')
-            for value in ('Shared', 'Unknown', 'Partly unknown', 'Future report'):
+            self.assertEqual(by_value['Shared']['group'], 'Promat / Trafalgar')
+            for value in ('Unknown', 'Partly unknown', 'Future report'):
                 self.assertNotIn('group', by_value[value])
             self.assertEqual(records, original)
             self.assertEqual(set(by_value), {row['value'] for row in source})

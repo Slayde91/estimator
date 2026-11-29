@@ -115,7 +115,7 @@ class LibraryWorkflowStorageTests(unittest.TestCase):
                              for field in self.library.listing('technical')['filters']
                              if field['key'] == 'services' for option in field['options']]
         self.assertCountEqual(technical_choices, TECHNICAL_SERVICES)
-        self.assertEqual((len(self.library.service_types()), len(technical_choices)), (30, 45))
+        self.assertEqual(len(self.library.service_types()), 30)
         edit = {key: deepcopy(created[key]) for key in ('draft', 'revision', 'pricing_token')}
         edit['draft']['rows'][0]['inputs'].update(K='Edited service', AI=75.987654321)
         saved = self.library.action(created['id'], 'save', edit)
@@ -254,7 +254,7 @@ class LibraryWorkflowStorageTests(unittest.TestCase):
                              if field['key'] == 'services' for option in field['options']]
         self.assertCountEqual(technical_choices, TECHNICAL_SERVICES)
         self.assertEqual(self.library.service_types(), list(SERVICES))
-        self.assertEqual((len(self.library.service_types()), len(technical_choices)), (30, 45))
+        self.assertEqual(len(self.library.service_types()), 30)
         edit = self.library.edit(item['id'])
         body = {key: deepcopy(edit[key]) for key in ('draft', 'revision', 'pricing_token')}
         body['draft']['rows'][0]['inputs']['K'] = 'Saved service Ø65'

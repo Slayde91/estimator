@@ -57,6 +57,7 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
         self.assertTrue(all('cover_pdf' not in row for row in self.json('GET','/api/pdf-covers')['items']))
 
     def test_every_authored_pdf_kind_gets_main_specific_content_in_order(self):
+        from test_statements import invoice, register
         self.json('POST','/api/company-settings',{**DEFAULTS,'cover_pdf':cover('COMPANY MAIN'),'cover_pdf_name':'Main.pdf'})
         for kind,_ in KINDS:self.json('POST','/api/pdf-covers/'+kind,{'cover_pdf':cover('SPECIFIC '+kind),'cover_pdf_name':kind+'.pdf','expected_version':1})
         scope='?workspace='+self.created_workspace()['workspace_id']
@@ -72,15 +73,25 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
         for calculator in ('steel_vermiculite','steel_intumescent','steel_board','ductwork'):
             cases.extend([(calculator+'_schedule',f'/api/calculators/{calculator}/report.pdf',{}),
                           (calculator+'_product_summary',f'/api/calculators/{calculator}/summary.pdf',{})])
+        for kind in ('duct_inspections', 'duct_register', 'structural_steel_inspections', 'structural_steel_register'):
+            cases.append((kind, '/api/project/' + kind.replace('_', '-') + '.pdf', {'register': {'entries': []}}))
         prefix='/api/takeoffs/sessions/'+session
         cases.extend([('takeoff_markups',prefix+'/export/marked-pdf',{}),
                       ('takeoff_markups',prefix+'/export/markup-pdf',{}),
                       ('physical_matrix',prefix+'/physical/export/pdf',{}),
                       ('pdf_tools',prefix+'/pdf-tools',{})])
         with ExitStack() as stack:
+            stack.enter_context(patch.object(ProjectLibrary, 'commercial_register', return_value=register([invoice()])))
+            period = {'statement_type':'activity', 'start_date':'2026-11-01', 'end_date':'2026-11-30'}
+            company = next(c for c in self.json('POST', '/api/documentation/statements/query', period)['companies']
+                           if c['company'] == 'Builder')
+            cases.append(('statements', '/api/documentation/statements.pdf', {**period, 'company_ids':[company['id']]}))
             for target in ('estimator.report.render_quote_pdf','estimator.project_reports.build_project_report',
+                    'estimator.statement_pdf.render_statements_pdf', 'estimator.invoice_pdf.render_invoice_pdf',
                     'estimator.passive_fire_register.render_register_pdf',
                     'estimator.inspection_register_report.render_inspection_register',
+                    'estimator.calculator_inspection_report.render_calculator_inspections',
+                    'estimator.calculator_inspection_report.render_calculator_register',
                     'estimator.technical_item_exports.render_technical_item_pdf','estimator.penetration_item_exports.render_item_pdf',
                     'estimator.penetration_report.render_penetration_pdf','estimator.calculator_report.build_calculator_report',
                     'estimator.calculator_report.build_calculator_summary_report','estimator.certification_report.render_certificate_pdf'):
@@ -95,7 +106,8 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
                 with self.subTest(kind=kind,path=path):
                     status,_,payload=self.request('POST',path,request)
                     self.assertEqual(status,200,payload)
-                    self.assertEqual([t.strip() for t in texts(payload)],['COMPANY MAIN','SPECIFIC '+kind,'BODY CONTENT'])
+                    expected = ['COMPANY MAIN', 'BODY CONTENT'] if kind == 'statements' else ['COMPANY MAIN','SPECIFIC '+kind,'BODY CONTENT']
+                    self.assertEqual([t.strip() for t in texts(payload)],expected)
                     covered.add(kind)
             document=self.json('POST','/api/certifications'+scope,{'fields':self.fields},expected=201)
             generated=self.json('POST','/api/certifications/'+document['id']+'/revisions'+scope,{'fields':self.fields,'options':signed_options(),'expected_version':1,'request_id':str(uuid.uuid4())},expected=201)
@@ -105,7 +117,7 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
             stack.enter_context(patch('estimator.commercial_pdf.render_commercial_pdf',return_value=body))
             stack.enter_context(patch('estimator.swms_pdf.render_swms_pdf',return_value=body))
             quote=None
-            for kind in ('quote','work_order','purchase_order','swms'):
+            for kind in ('quote','work_order','purchase_order','invoice','swms'):
                 fields=issue_fields(kind,quote)
                 request={'workspace_id':workspace,'id':str(uuid.uuid4()),'version':0,'status':'Draft','fields':fields}
                 if kind!='swms':request.update(kind=kind,estimates=[])
@@ -123,7 +135,7 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
     def test_new_document_covers_are_frozen_and_existing_receipts_keep_their_bytes(self):
         workspace=self.created_workspace()['workspace_id']
         quote=None
-        for kind in ('quote','work_order','purchase_order','swms'):
+        for kind in ('quote','work_order','purchase_order','invoice','swms'):
             with self.subTest(kind=kind):
                 self.json('POST','/api/pdf-covers/'+kind,{'cover_pdf':cover('OLD '+kind),'cover_pdf_name':'Old.pdf','expected_version':1})
                 fields=issue_fields(kind,quote)
@@ -138,7 +150,7 @@ class PdfDownloadCoversHTTPTests(unittest.TestCase):
                     # the snapshot captured before the renderer began.
                     self.json('POST','/api/pdf-covers/'+kind,{'cover_pdf':cover('NEW '+kind),'cover_pdf_name':'New.pdf','expected_version':2})
                     return pdf('BODY '+kind)
-                renderer='estimator.swms_pdf.render_swms_pdf' if kind=='swms' else 'estimator.commercial_pdf.render_commercial_pdf'
+                renderer={'swms':'estimator.swms_pdf.render_swms_pdf', 'invoice':'estimator.invoice_pdf.render_invoice_pdf'}.get(kind, 'estimator.commercial_pdf.render_commercial_pdf')
                 with patch(renderer,side_effect=rendering) as render:
                     status,_,first=self.request('POST',prefix+'/issue',issue)
                     self.assertEqual(status,200,first)

@@ -127,6 +127,59 @@ class SwmsTests(unittest.TestCase):
         self.assertIsNone(fields['contact_signature'])
         self.assertNotIn('Slayde', json.dumps(fields))
 
+    def test_saved_wording_crosses_projects_and_reset_uses_current_company(self):
+        project_two = self.projects.add()
+        company = {'name': 'First company'}
+        routes = SwmsHTTP(self.service, lambda: company)
+
+        def post(workspace, action, **payload):
+            handler = Handler({'workspace_id': workspace, **payload})
+            handler.path = '/api/swms/' + action
+            self.assertTrue(routes.dispatch(handler, handler.path))
+            self.assertEqual(handler.result[0], 200, handler.result)
+            return handler.result[1]
+
+        defaults = post(self.workspace, 'defaults', details={'project_no': 'FIRST'})
+        fields = defaults['fields']
+        updates = {'toolbox': 'Morning meeting', 'duties': '', 'resources': 'Equipment crew',
+                   'activity': next(a for a in template_options()['activities'] if a != fields['activity']),
+                   'acknowledgement': 'All staff have read the procedure', 'emergency_notify': 'Call the supervisor'}
+        fields.update(updates)
+        older = post(self.workspace, 'save', id=str(uuid.uuid4()), version=0, fields=fields,
+                     text_default_changes=dict.fromkeys(updates, 'set'))
+        company['name'] = 'Second company'
+        reopened = SwmsDocuments(self.projects)
+        new_fields, factory = reopened.new_statement_fields({'project_no': 'SECOND'}, company)
+        self.assertEqual({key: new_fields[key] for key in updates}, updates)
+        self.assertEqual(new_fields['details']['job_reference'], 'SECOND')
+        self.assertIn('Second company', factory['resources'])
+        self.assertIn('First company', defaults['factory_text']['resources'])
+        self.assertTrue(factory['duties'])
+
+        new_fields.update(resources=factory['resources'], activity=factory['activity'])
+        post(project_two, 'save', id=str(uuid.uuid4()), version=0, fields=new_fields,
+             text_default_changes={'resources': 'reset', 'activity': 'reset'})
+        company['name'] = 'Third company'
+        following = post(project_two, 'defaults')['fields']
+        self.assertIn('Third company', following['resources'])
+        self.assertEqual(following['activity'], factory['activity'])
+        self.assertEqual(following['duties'], '')
+        self.assertEqual(following['toolbox'], updates['toolbox'])
+        self.assertEqual(self.service.view(self.workspace)['documents'], [older])
+
+    def test_failed_or_unrelated_saves_cannot_replace_remembered_text(self):
+        payload = self.payload()
+        payload['fields']['toolbox'] = 'Saved talks'
+        saved = self.service.save(self.workspace, {**payload, 'text_default_changes': {'toolbox': 'set'}})
+        stale = {**payload, 'fields': {**payload['fields'], 'toolbox': 'Stale talks'}}
+        with self.assertRaises(SwmsConflict):
+            self.service.save(self.workspace, {**stale, 'text_default_changes': {'toolbox': 'set'}})
+        with self.assertRaises(ValidationError):
+            self.service.save(self.workspace, {**stale, 'version': saved['version'],
+                                               'text_default_changes': {'manager_signature': 'set'}})
+        self.service.save(self.workspace, {**stale, 'version': saved['version']})
+        self.assertEqual(self.service.new_statement_fields({}, None)[0]['toolbox'], 'Saved talks')
+
     def test_contact_signature_is_optional_bounded_and_does_not_rewrite_legacy_fields(self):
         legacy = self.payload()['fields']
         legacy.pop('contact_signature')

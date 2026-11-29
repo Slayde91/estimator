@@ -1,8 +1,24 @@
 {
+  "Document Theme": ["문서 테마", "Tema ng dokumento", "Chủ đề tài liệu"],
+  "Document theme: {0}. Next theme: {1}.": ["문서 테마: {0}. 다음 테마: {1}.", "Tema ng dokumento: {0}. Susunod na tema: {1}.", "Chủ đề tài liệu: {0}. Chủ đề tiếp theo: {1}."],
+  "Collapse navigation": ["탐색 메뉴 접기", "Paliitin ang nabigasyon", "Thu gọn thanh điều hướng"],
+  "Expand navigation": ["탐색 메뉴 펼치기", "Palawakin ang nabigasyon", "Mở rộng thanh điều hướng"],
+  "Indigo": ["남색", "Indigo", "Màu chàm"],
+  "Deep Purple": ["진보라색", "Madilim na lila", "Tím đậm"],
+  "Modern Simple": [
+    "모던 심플",
+    "Modernong simple",
+    "Hiện đại tối giản"
+  ],
   "CLASSIFIRE": [
     "CLASSIFIRE",
     "CLASSIFIRE",
     "CLASSIFIRE"
+  ],
+  "Rouge et Noir": [
+    "Rouge et Noir",
+    "Rouge et Noir",
+    "Rouge et Noir"
   ],
   "Estimate Inputs": [
     "견적 입력",
@@ -14,14 +30,14 @@
     "Mga output ng pagtatantiya",
     "Kết quả dự toán"
   ],
-  "Theme: CLASSIFIRE. Next theme: Midnight.": [
-    "테마: CLASSIFIRE. 다음 테마: 한밤.",
-    "Tema: CLASSIFIRE. Susunod na tema: Hatinggabi.",
-    "Chủ đề: CLASSIFIRE. Chủ đề tiếp theo: Nửa đêm."
+  "Theme: Rouge et Noir. Next theme: Midnight.": [
+    "테마: Rouge et Noir. 다음 테마: 한밤.",
+    "Tema: Rouge et Noir. Susunod na tema: Hatinggabi.",
+    "Chủ đề: Rouge et Noir. Chủ đề tiếp theo: Nửa đêm."
   ],
   "Cycle through CLASSIFIRE, Midnight, Ocean, Forest and Slate.": [
     "CLASSIFIRE, 한밤, 바다, 숲, 슬레이트 테마를 차례로 전환합니다.",
-    "Magpalit sa mga temang CLASSIFIRE, Hatinggabi, Karagatan, Kagubatan at Slate.",
+    "Magpalit sa mga temang CLASSIFIRE, Hatinggabi, Karagatan, Kagubatan at Batong pisara.",
     "Lần lượt chuyển qua các chủ đề CLASSIFIRE, Nửa đêm, Đại dương, Rừng và Đá phiến."
   ],
   "Choose Estimate or Firestopping and review the estimate.": [

@@ -3,7 +3,7 @@ const {showEstimateNotes}=require('./estimate_notes.cjs');
 const {chromium, expect} = require('@playwright/test');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const {openProjectSection,fillProjectDetails,openCurrentProjectDetails} = require('./project_actions.cjs');
+const {clickProjectControl,openProjectSection,fillProjectDetails,openCurrentProjectDetails} = require('./project_actions.cjs');
 const root = path.resolve(__dirname,'../..'), output = path.join(root,'.runtime/browser-qa','project-pane-'+Date.now());
 fs.mkdirSync(output,{recursive:true});
 const server = spawn(process.env.CEASEFIRE_PYTHON || 'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
@@ -32,6 +32,12 @@ const ready = new Promise((resolve,reject)=>{
   page.on('request',request=>{if(request.url().endsWith('/api/projects/load'))calls.push(request.postDataJSON());});
   const idle=()=>page.waitForFunction(()=>window.CeasefireDesktop?.status().ready&&!window.CeasefireDesktop.status().busy);
   await page.goto(`http://127.0.0.1:${info.port}/`);await idle();
+  await clickProjectControl(page,'New');
+  const newProject=page.getByRole('dialog',{name:'New project',exact:true});
+  await expect(newProject).toBeVisible();
+  await expect(newProject.getByRole('group',{name:'Project Details',exact:true})).toBeVisible();
+  await newProject.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(newProject).toBeHidden();
   await fillProjectDetails(page,{client:'Pane Alpha Account','site-address':'10 Synthetic Street'});
   await openProjectSection(page,'quotes');await openCurrentProjectDetails(page);
   const address=page.locator('#project-pane-address');await expect(address).toHaveJSProperty('tagName','TEXTAREA');
@@ -50,7 +56,9 @@ const ready = new Promise((resolve,reject)=>{
   const footer=page.locator('#project-details-footer-actions');
   const footerAction=name=>footer.getByRole('button',{name,exact:true});
   const action=form.getByLabel('Next action',{exact:true}),dueDate=form.getByLabel('Follow-up due',{exact:true});
-  await action.fill('Confirm\nsite access');await dueDate.fill('2001-01-01');
+  await action.fill('Confirm\nsite access');await footerAction('Save').click();
+  assert.equal(await form.locator('input[type=date]').evaluate(el=>el.validity.valueMissing),true);
+  await expect(action).toHaveValue('Confirm\nsite access');await dueDate.fill('2001-01-01');
   await page.locator('#project-pane-abn-acn').fill('Project ABN');
   let response=page.waitForResponse(r=>r.url().endsWith('/api/project/save-as'));
   await footerAction('Save').click();const initialSave=await response;assert.equal(initialSave.status(),200,await initialSave.text());await idle();
@@ -96,8 +104,14 @@ const ready = new Promise((resolve,reject)=>{
   // Clean active-project metadata saves stay clean and rotate its writable target.
   await openDetails(first);
   const toolbar=page.locator('#project-details-actions');
-  await expect(toolbar.locator('button')).toHaveText(['←','Save','Load','Refresh Records']);
-  await expect(footer.locator('button')).toHaveText(['←','Save','Load','Refresh Records']);
+  for (const row of [toolbar,footer]) {
+    await expect(row.locator('button')).toHaveText(['←','Save','Load','Create Quote','↻']);
+    await expect(row.getByRole('button',{name:'Create Quote',exact:true})).toHaveCSS('background-color','rgb(208, 0, 27)');
+    const reload = row.getByRole('button',{name:'Refresh Records',exact:true});
+    await expect(reload).toHaveAttribute('title','Refresh Records');
+    await expect(reload).toHaveCSS('width','44px');
+    await expect(reload).toHaveCSS('height','42px');
+  }
   await expect(footer.locator('[id]')).toHaveCount(0);
   await expect(toolbar.getByRole('button',{name:'Load',exact:true})).toHaveCSS('background-color','rgb(208, 0, 27)');
   await expect(footerAction('Load')).toHaveCSS('background-color','rgb(208, 0, 27)');
@@ -153,7 +167,7 @@ const ready = new Promise((resolve,reject)=>{
   await page.locator('#project-pane-client').fill('Pane Gamma Account');await page.locator('#project-account-new').click();
   const activeAccount=page.getByRole('dialog',{name:'New Company',exact:true});
   await activeAccount.getByRole('button',{name:'Save',exact:true}).click();await expect(activeAccount).not.toBeVisible();
-  response=saved();await page.locator('#project-details-save').click();const activeMetadata=await response;assert.equal(activeMetadata.status(),200,await activeMetadata.text());await idle();
+  response=saved();await page.locator('#project-details-toolbar-save').click();const activeMetadata=await response;assert.equal(activeMetadata.status(),200,await activeMetadata.text());await idle();
   assert.equal((await page.evaluate(()=>window.CeasefireProject.details())).client,'Pane Gamma Account');
   response=page.waitForResponse(r=>r.url().endsWith('/api/project/save'));
   await page.locator('#save-current-project').click();const afterMetadataSave=await response;assert.equal(afterMetadataSave.status(),200,await afterMetadataSave.text());await idle();
@@ -165,17 +179,44 @@ const ready = new Promise((resolve,reject)=>{
   const active=await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot());
   const original=fs.readFileSync(info.project);
   await openDetails(second);
-  await expect(page.locator('#project-pricing-context')).toHaveText(active.file.title);
+  await expect(page.locator('#header-project-name')).toHaveText(active.file.title);
   const pane=page.locator('#project-details-pane');
   const geometry={pane:await pane.boundingBox()};
   await expect(page.locator('#project-list-card')).toBeHidden();
   const companyPanel=page.locator('#project-workspace-side details').filter({has:page.locator('#project-company-participants')});
   const contactPanel=page.locator('#project-workspace-side details').filter({has:page.locator('#project-contact-participants')});
-  await expect(companyPanel.locator(':scope > summary')).toHaveText('Companies');
-  await expect(contactPanel.locator(':scope > summary')).toHaveText('Contacts');
-  const metadataOrder=await pane.locator('#project-details-form > :is(.project-pane-fields,.project-follow-up-fields)').evaluateAll(groups=>
+  await expect(companyPanel.locator(':scope > summary')).toHaveText(/^Linked Companies \(\d+\)$/);
+  await expect(contactPanel.locator(':scope > summary')).toHaveText(/^Linked Contacts \(\d+\)$/);
+  const sections=page.locator('#project-workspace-layout details.commercial-side-panel:visible');
+  await expect(sections).toHaveCount(10);
+  await expect(sections.locator(':scope > summary').filter({hasText:/^Linked Invoices/})).toHaveCount(1);
+  for(const width of [390,1101,1915]){
+    await page.setViewportSize({width,height:884});
+    const dimensions=await sections.evaluateAll(panels=>panels.map(panel=>({
+      title:panel.querySelector('summary').textContent,
+      open:panel.open,
+      height:panel.getBoundingClientRect().height
+    })));
+    for(const {title,open,height} of dimensions){
+      assert.equal(open,false,title+' starts collapsed');
+      assert.equal(height,54,title+' at '+width+' px viewport');
+    }
+  }
+  for(const [label,action] of [['Notes','New note'],['Files','Add files']]){
+    const summary=page.locator('#project-record-resources summary').filter({has:page.getByText(label,{exact:true})});
+    const panel=summary.locator('..');
+    await expect(panel).toHaveCSS('height','54px');
+    await summary.click();
+    await expect(panel.getByRole('button',{name:action,exact:true})).toBeVisible();
+    assert.ok((await panel.boundingBox()).height>54,label+' expands to fit its contents');
+    await summary.click();
+    await expect(panel).toHaveCSS('height','54px');
+  }
+  const groups=pane.locator('#project-details-form > fieldset');
+  assert.deepEqual(await groups.locator(':scope > legend').allTextContents(),['Project Details','Company Details','Contact Details','Follow-up']);
+  const metadataOrder=await groups.evaluateAll(groups=>
     groups.flatMap(group=>[...group.querySelectorAll('input[id^="project-pane-"],textarea[id^="project-pane-"]')].map(control=>control.id)));
-  assert.deepEqual(metadataOrder,['project-pane-number','project-pane-client','project-pane-address','project-pane-billing-address',
+  assert.deepEqual(metadataOrder,['project-pane-number','project-pane-address','project-pane-client','project-pane-billing-address',
     'project-pane-abn-acn','project-pane-contact-name','project-pane-contact-email','project-pane-contact-phone','project-pane-next-action','project-pane-follow-up-date']);
   for(const panel of [companyPanel,contactPanel]){
     await expect(panel.locator('details')).toHaveCount(0);
@@ -195,23 +236,29 @@ const ready = new Promise((resolve,reject)=>{
   const rows=form.locator('.follow-up-action-row');
   await rows.nth(1).getByLabel('Next action',{exact:true}).fill('Phone the site supervisor');
   await rows.nth(1).getByLabel('Follow-up due',{exact:true}).fill('2001-02-03');
-  response=saved();await page.locator('#project-details-save').click();assert.equal((await response).status(),200);await idle();
+  response=saved();await page.locator('#project-details-toolbar-save').click();assert.equal((await response).status(),200);await idle();
   await back();await expect(reminder(second)).toBeVisible();
   const secondCard=title(second).locator('xpath=ancestor::article');
   await expect(secondCard.locator('dl')).toContainText('Phone the site supervisor');
   await openDetails(second);
   await rows.nth(1).getByLabel('Follow-up status').selectOption('Completed');
-  await expect(rows).toHaveCount(1);
-  response=saved();await page.locator('#project-details-save').click();assert.equal((await response).status(),200);await idle();
+  await expect(rows).toHaveCount(2);await expect(rows.nth(1).getByRole('button',{name:'Remove',exact:true})).toBeVisible();
+  for(const label of ['Next action','Follow-up due','Follow-up status']){
+    const pending=await rows.first().getByLabel(label,{exact:true}).boundingBox();
+    const completed=await rows.nth(1).getByLabel(label,{exact:true}).boundingBox();
+    assert.ok(Math.abs(pending.x-completed.x)<1 && Math.abs(pending.width-completed.width)<1,
+      label+' uses the same project-detail column for pending and completed actions');
+  }
+  response=saved();await page.locator('#project-details-toolbar-save').click();assert.equal((await response).status(),200);await idle();
   const history=page.locator('#project-workspace-links details').filter({has:page.locator('#project-activity-heading')});
   await history.locator('summary').click();await expect(history).toContainText('Follow-up completed');
   await expect(history).toContainText('Phone the site supervisor');
   await back();await expect(reminder(first)).toBeVisible();await expect(reminder(second)).toBeHidden();
   await expect(secondCard.locator('dl')).toContainText('Await delivery');
   await openDetails(second);await expect(rows.first().locator('textarea')).toHaveValue('Await delivery');
-  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveCount(2);
   assert.deepEqual(JSON.parse(fs.readFileSync(second.path,'utf8')).project_follow_up.actions.map(row=>row.status),['','Completed']);
-  await expect(page.locator('#project-pricing-context')).toHaveText(active.file.title);
+  await expect(page.locator('#header-project-name')).toHaveText(active.file.title);
   assert.deepEqual(fs.readFileSync(info.project),original);
   assert.deepEqual(await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot().details),active.details);
   assert.equal(await page.locator('#measurements').inputValue(),'Unsaved active estimate note');
@@ -229,7 +276,7 @@ const ready = new Promise((resolve,reject)=>{
   await account.getByRole('button',{name:'Save',exact:true}).click();await expect(account).not.toBeVisible();
   await expect(page.locator('#project-pane-billing-address')).toHaveValue('Company accounts\nPO Box 7');
   await expect(page.locator('#project-pane-abn-acn')).toHaveValue('12 345 678 901');
-  response=saved();await page.locator('#project-details-save').click();assert.equal((await response).status(),200);await idle();
+  response=saved();await page.locator('#project-details-toolbar-save').click();assert.equal((await response).status(),200);await idle();
   const detail=(await (await page.request.post(new URL('/api/projects/details',page.url()).href,{data:{id:second.id}})).json()).details;
   assert.equal(detail.client,'Pane Beta Account');assert.match(detail.account_id,/^[0-9a-f-]{36}$/);
   assert.equal(detail.billing_address,'Company accounts\nPO Box 7');assert.equal(detail.abn_acn,'12 345 678 901');
@@ -239,7 +286,7 @@ const ready = new Promise((resolve,reject)=>{
   const secondBefore=fs.readFileSync(second.path);
   await page.route('**/api/projects/details/save',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'The project changed. Refresh and open its details again.'})}));
   await page.locator('#project-pane-contact-name').fill('Unsaved conflict person');
-  response=saved();await page.locator('#project-details-save').click();assert.equal((await response).status(),409);await idle();
+  response=saved();await page.locator('#project-details-toolbar-save').click();assert.equal((await response).status(),409);await idle();
   await expect(page.locator('#project-details-status')).toContainText('project changed');
   assert.deepEqual(fs.readFileSync(second.path),secondBefore);
   const count=()=>page.evaluate(()=>window.navigationAudio.length);
@@ -261,33 +308,44 @@ const ready = new Promise((resolve,reject)=>{
   await expect(page.locator('#project-list-card')).toBeVisible();
   await page.unroute('**/api/projects/details/save');
   await openDetails(second);
-  for(const width of [1101,800,390]){
+  for(const width of [1400,1101,1051,1050,800,521,520,390]){
     await page.setViewportSize({width,height:884});
-    const box=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,columns:getComputedStyle(document.querySelector('.project-pane-fields')).gridTemplateColumns.split(' ').length,pane:document.querySelector('#project-details-pane').getBoundingClientRect().toJSON(),list:document.querySelector('#project-list-card').getBoundingClientRect().toJSON()}));
-    assert.ok(box.width<=box.viewport,JSON.stringify(box));assert.equal(box.columns,2);
+    const box=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,pane:document.querySelector('#project-details-pane').getBoundingClientRect().toJSON(),list:document.querySelector('#project-list-card').getBoundingClientRect().toJSON()}));
+    assert.ok(box.width<=box.viewport,JSON.stringify(box));
     const panes=await page.evaluate(()=>Object.fromEntries(['project-workspace-side','project-details-pane','project-workspace-links'].map(id=>[id,document.getElementById(id).getBoundingClientRect().toJSON()])));
     if(width>1050){assert.ok(panes['project-workspace-side'].right<=panes['project-details-pane'].left && panes['project-details-pane'].right<=panes['project-workspace-links'].left,JSON.stringify(panes));}
     else assert.ok(panes['project-details-pane'].bottom<=panes['project-workspace-side'].top && panes['project-workspace-side'].bottom<=panes['project-workspace-links'].top,JSON.stringify(panes));
-    const numberWidth=(await page.locator('#project-pane-number').boundingBox()).width;
-    assert.ok((await page.locator('#project-pane-client').boundingBox()).width >= numberWidth*2);
     const fields=await page.evaluate(()=>{
       const ids=['project-pane-number','project-pane-address','project-pane-client','project-pane-billing-address','project-pane-abn-acn',
         'project-pane-contact-name','project-pane-contact-email','project-pane-contact-phone'];
       return Object.fromEntries(ids.map(id=>[id,document.getElementById(id).getBoundingClientRect().toJSON()]));
     });
     const [number,addressBox,client,billing,abn,primary,email,phone]=Object.values(fields);
-    assert.ok(Math.abs(number.top-client.top)<1 && addressBox.top>=Math.max(number.bottom,client.bottom) && billing.top>=addressBox.bottom &&
-      abn.top>=billing.bottom && primary.top>=abn.bottom && email.top>=primary.bottom && phone.top>=primary.bottom,JSON.stringify(fields));
-    assert.ok(Math.abs(addressBox.width-billing.width)<1 && Math.abs(billing.width-abn.width)<1 &&
-      Math.abs(primary.width-addressBox.width)<1,JSON.stringify(fields));
+    const sameRow=(left,right)=>Math.abs(left.top-right.top)<=1 && left.right<=right.left+1;
+    const fullWidth=(left,right)=>Math.abs(left.left-right.left)<=1 && Math.abs(left.right-right.right)<=1;
+    if(width>520){
+      assert.ok(sameRow(number,addressBox) && addressBox.width>number.width,JSON.stringify(fields));
+      assert.ok(sameRow(email,phone),JSON.stringify(fields));
+    }else{
+      assert.ok(addressBox.top>=number.bottom && fullWidth(number,addressBox),JSON.stringify(fields));
+      assert.ok(phone.top>=email.bottom && fullWidth(email,phone),JSON.stringify(fields));
+    }
+    assert.ok(client.top>=Math.max(number.bottom,addressBox.bottom) && billing.top>=client.bottom &&
+      abn.top>=billing.bottom && primary.top>=abn.bottom && email.top>=primary.bottom,JSON.stringify(fields));
+    assert.ok(fullWidth(client,billing) && fullWidth(billing,abn) && fullWidth(abn,primary),JSON.stringify(fields));
     for(const control of Object.values(fields))assert.ok(control.left>=box.pane.left && control.right<=box.pane.right,JSON.stringify(fields));
     assert.equal(box.list.width,0,'The register remains hidden on the detail page');
     const next=page.locator('#project-pane-next-action'),due=page.locator('#project-pane-follow-up-date');
     const original=await next.inputValue();await next.fill('');
     const empty=await next.boundingBox(),date=await due.boundingBox();
-    assert.ok(date.x>=empty.x+empty.width && Math.abs(date.y-empty.y)<=1);
-    assert.ok(date.width<=175);
-    await next.fill('A single action');assert.equal((await next.boundingBox()).height,empty.height);
+    const contactGroup=await pane.getByRole('group',{name:'Contact Details',exact:true}).boundingBox();
+    assert.ok(empty.y>=contactGroup.y+contactGroup.height);
+    if(Math.abs(date.y-empty.y)<=1){
+      assert.ok(date.x>=empty.x+empty.width-1 && date.width<=175);
+    }else{
+      assert.ok(date.y>=empty.y+empty.height && Math.abs(date.x-empty.x)<=1);
+    }
+    await next.fill('Call');assert.equal((await next.boundingBox()).height,empty.height);
     await next.fill('A longer follow-up action that needs more room.\n'.repeat(9));assert.ok((await next.boundingBox()).height>empty.height);
     await next.fill(original);
     await page.screenshot({path:path.join(output,`pane-${width}.png`),fullPage:true});
@@ -302,10 +360,11 @@ const ready = new Promise((resolve,reject)=>{
   const externalBytes=fs.readFileSync(info.project);
   await openDetails(first);
   await expect(page.locator('#project-details-status')).toContainText('changed outside this open estimate');
-  await expect(page.locator('#project-details-save')).toBeDisabled();
+  await expect(page.locator('#project-details-save')).toBeHidden();
   await expect(page.locator('#project-details-toolbar-save')).toBeDisabled();
   await expect(page.locator('#project-details-close')).toBeEnabled();
   await expect(footerAction('Save')).toBeDisabled();
+  await expect(footerAction('Create Quote')).toBeDisabled();
   await expect(footerAction('Back to Projects')).toBeEnabled();
   assert.equal((await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot())).file.save_token,active.file.save_token);
   await page.locator('#project-details-close').click();await openCurrentProjectDetails(page);
@@ -317,6 +376,10 @@ const ready = new Promise((resolve,reject)=>{
   assert.equal((await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot())).file.save_token,active.file.save_token);
   assert.equal(calls.length,0);
   await openDetails(second);
+  await toolbar.getByRole('button',{name:'Create Quote',exact:true}).click();
+  await page.getByRole('dialog',{name:'Save changes before opening the linked project?'}).getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(calls.length,0);
+  await expect(page.locator('#measurements')).toHaveValue('Unsaved active estimate note');
   const loaded=page.waitForResponse(r=>r.url().endsWith('/api/projects/load'));
   await footerAction('Load').click();
   const replacement=page.getByRole('dialog',{name:'Save changes before opening the linked project?'});
@@ -325,6 +388,20 @@ const ready = new Promise((resolve,reject)=>{
   await expect(page.locator('#view-estimate')).toBeVisible();
   assert.equal(calls.length,1);
   assert.equal(await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot().file.path),second.path);
+  await openProjectSection(page,'quotes');await openDetails(first);
+  await footerAction('Create Quote').click();
+  const editor=page.locator('#commercial-quote-root');
+  await expect(editor.getByLabel('Client',{exact:true})).toHaveValue(external.estimate.client);
+  assert.equal(await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot().file.path),first.path);
+  assert.equal(calls.length,2);
+  await expect(editor.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true})).toBeEnabled();
+  await editor.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();
+  await page.getByRole('dialog',{name:'Discard the current quote?'}).getByRole('button',{name:'Yes'}).click();
+  await idle();
+  await openProjectSection(page,'quotes');await openCurrentProjectDetails(page);
+  await toolbar.getByRole('button',{name:'Create Quote',exact:true}).click();
+  await expect(editor.getByLabel('Client',{exact:true})).toHaveValue(external.estimate.client);
+  assert.equal(calls.length,2,'creating a quote for the active project keeps its open workspace');
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(output,'evidence.json'),JSON.stringify({checks:['clean active metadata save','active metadata Account change remains valid for main Save','dirty active draft preserved','other file only updated','canonical account search and popup','conditional failure retains edit','Cancel and Yes discard review','desktop and mobile geometry','stale active workspace cannot acquire capability or overwrite external edits','blocked pane recovers current inputs'],geometry,errors},null,2));
   console.log('Project details pane browser checks passed: '+output);

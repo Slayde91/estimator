@@ -1,9 +1,10 @@
 "use strict";
+const {themeIds, modernThemes}=require('./theme_navigation.cjs');
 const { chromium, expect } = require('@playwright/test');
 const { chooseTakeoff } = require('./section_navigation.cjs');
 const { clickProjectControl, prepareProjectForSave } = require('./project_actions.cjs');
 const { settingsSettled } = require('./settings_helpers.cjs');
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -27,10 +28,12 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   const info=await ready;assert.notEqual(info.port,8765);evidence.fixturePort=info.port;
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1500,height:1050}});page.setDefaultTimeout(30000);
   page.on('pageerror',error=>errors.push(error.message));await page.addInitScript(()=>{window.visualCsp=[];document.addEventListener('securitypolicyviolation',event=>window.visualCsp.push(event.effectiveDirective));});
-  await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
-  await chooseTakeoff(page,'Steel');await expect(page.getByRole('button',{name:'Visual Search',exact:true})).toBeHidden();
-  await chooseTakeoff(page,'Defect Reports');await expect(page.getByRole('button',{name:'Visual Search',exact:true})).toBeHidden();
-  await chooseTakeoff(page,'Service Plans');await expect(page.getByRole('button',{name:'Visual Search',exact:true})).toBeDisabled();
+  await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
+  const readOnlyModes=['Steel','Duct','Walls/Floors','Defect Reports'];
+  for (const mode of [...readOnlyModes,'Service Plans']) {
+    await chooseTakeoff(page,mode);
+    await expect(page.getByRole('button',{name:'Visual Search',exact:true})).toBeDisabled();
+  }
   await page.locator('#takeoff-upload').setInputFiles(info.fixture);await expect(page.locator('.takeoff-page>canvas')).toBeVisible();await page.waitForFunction(()=>window.CeasefireActivity?.active===false);await settingsSettled(page);
   const before=await snapshot();await showPanel();await panel().getByRole('button',{name:'Select example',exact:true}).click();await expect(panel()).toBeHidden();await page.locator('.takeoff-visual-selection').press('Escape');await expect(page.locator('.takeoff-visual-selection')).toHaveCount(0);await expect(panel()).toBeVisible();assert.deepEqual(await snapshot(),before);evidence.sampleCancelPreservesSnapshot=true;
   await panel().getByRole('button',{name:'Select example',exact:true}).click();await expect(panel()).toBeHidden();
@@ -49,8 +52,8 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   evidence.resultRows=await panel().locator('.takeoff-visual-result').evaluateAll(rows=>rows.map(row=>{const r=row.getBoundingClientRect(),img=row.querySelector('img').getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height,imageInside:img.top>=r.top&&img.bottom<=r.bottom};}));assert.ok(evidence.resultRows.every(row=>row.height>=112&&row.imageInside));assert.ok(evidence.resultRows[1].top>=evidence.resultRows[0].bottom);
   await page.screenshot({path:path.join(output,'search-toolbar-and-cropped-results.png'),fullPage:true});
   evidence.themeReadability=[];
-  for(const theme of ['midnight','ocean','forest','slate','ceasefire']){
-    await page.locator('nav [data-view="settings"]').click();for(let i=0;i<5&&await page.locator('html').getAttribute('data-theme')!==theme;i++)await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  for(const theme of ['midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire','ceasefire']){
+    await page.locator('nav [data-view="settings"]').click();for(let i=0;i<themeIds.length&&await page.locator('html').getAttribute('data-theme')!==theme;i++)await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     await chooseTakeoff(page,'Service Plans');await settingsSettled(page);await showPanel();await expect(panel().locator('[role=status]')).toHaveText('Select a clear symbol with a small margin around it.');await selectExample();await search(false);await expect(panel().locator('.takeoff-visual-result')).toHaveCount(2);
     const paint=await panel().evaluate(el=>{const css=getComputedStyle(el),status=getComputedStyle(el.querySelector('[role=status]'));return{background:css.backgroundColor,color:css.color,helper:status.color,clickable:[...el.querySelectorAll('.takeoff-visual-jump')].every(button=>{const r=button.querySelector('img').getBoundingClientRect();return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})};});assert.ok(contrast(paint.color,paint.background)>=4.5,theme+' panel contrast');assert.ok(contrast(paint.helper,paint.background)>=4.5,theme+' helper contrast');assert.equal(paint.clickable,true,theme+' results stay above viewer controls');evidence.themeReadability.push({theme,...paint});await page.screenshot({path:path.join(output,`visual-search-${theme}.png`),fullPage:true});
   }
@@ -66,7 +69,7 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   const barriers=(await snapshot()).service_plans.barriers;assert.equal(barriers.length,2);assert.ok(barriers.every(value=>value.marker&&value.evidence[0].region.length===4&&!value.confirmation));evidence.barriers=barriers.map(value=>({id:value.id,point:value.marker.point}));
   await showPanel();await search(true);await expect(panel().locator('.takeoff-visual-result')).toHaveCount(3);evidence.rotated=3;
   await panel().getByLabel('Select visual match 3',{exact:true}).check();await panel().getByRole('button',{name:'Add selected as services',exact:true}).click();
-  await fillDialog({'Find barrier by label, location or ID':barriers[0].id},'Find parents');await fillDialog({'Physical parent':barriers[0].id},'Use parent');
+  await fillDialog({'Physical parent':barriers[0].id},'Use parent');
   await fillDialog({'Category':'HVAC & Mechanical','Explicit service quantity':'2','Service Size (mm)':'25'},'Preview selected callouts');
   await response(()=>page.getByRole('dialog').getByRole('button',{name:'Add selected callouts',exact:true}).click(),'/physical/apply');await settingsSettled(page);
   let after=await snapshot();const service=after.service_plans.services[0];assert.equal(after.service_plans.barriers.length,2);assert.equal(after.service_plans.services.length,1);assert.equal(service.barrier_id,barriers[0].id);assert.equal(service.quantity,2);assert.ok(service.annotation&&service.evidence[0].region);assert.equal(service.uncertainty.state,'not_assessed');evidence.service={id:service.id,parent:service.barrier_id,quantity:service.quantity,annotation:service.annotation};
@@ -81,10 +84,17 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   await page.screenshot({path:path.join(output,'visible-service-callout.png'),fullPage:true});
   const download=waitForTakeoffDownload(page);await page.evaluate(()=>window.CeasefireTakeoffs.downloadDrawing());const saved=await download;const marked=path.join(output,saved.suggestedFilename());await saved.saveAs(marked);
   const parsed=spawnSync(python,['-c',"import json,sys; from pypdf import PdfReader; print(json.dumps(' '.join(page.extract_text() for page in PdfReader(sys.argv[1]).pages)))",marked],{cwd:root,encoding:'utf8',windowsHide:true});assert.equal(parsed.status,0,parsed.stderr);assert.match(JSON.parse(parsed.stdout),/S-0001/);assert.equal(sha(info.fixture),info.source_sha256);evidence.markedPdfSourceExact=true;
-  await response(()=>clickProjectControl(page,'Save'),'/api/project/save-as');const savedProject=JSON.parse(fs.readFileSync(info.project,'utf8'));assert.deepEqual(savedProject.takeoffs.service_plans,after.service_plans);
+  await response(()=>clickProjectControl(page,'Save'),'/api/project/save');const savedProject=JSON.parse(fs.readFileSync(info.project,'utf8'));assert.deepEqual(savedProject.takeoffs.service_plans,after.service_plans);
   await response(()=>clickProjectControl(page,'Load'),'/api/project/open');await page.getByRole('dialog').getByRole('button',{name:'Load Project',exact:true}).click();await chooseTakeoff(page,'Service Plans');await page.waitForFunction(()=>window.CeasefireActivity?.active===false);await settingsSettled(page);const reopened=await snapshot();assert.deepEqual(reopened.service_plans,after.service_plans);evidence.nativeSaveReopenExact=true;
   for(const key of ['items','documents','calibrations','transfers'])assert.deepEqual(after[key],before[key],`Visual callouts preserve ${key}`);
   if(before.physical===undefined){assert.equal(before.version,1);assert.equal(after.version,2);assert.equal(after.physical,null);evidence.nativeOptionalGraphUpgrade='absent v1 physical becomes explicit v2 null; no physical records created';}else assert.deepEqual(after.physical,before.physical);
+  for (const mode of readOnlyModes) {
+    await chooseTakeoff(page,mode);await expect(page.locator('.takeoff-page>canvas')).toBeVisible();
+    await page.getByRole('button',{name:'Fit page',exact:true}).click();await settingsSettled(page);
+    await showPanel();await expect(panel().getByRole('button',{name:/Add selected as/})).toHaveCount(0);
+    await selectExample();await search(false);
+    const jump=panel().locator('.takeoff-visual-jump').first();await expect(jump).toBeVisible();await jump.click();await expect(panel()).toBeHidden();
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.visualCsp),[]);
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({completed:true,evidence,errors,source_sha256:info.source_sha256},null,2));console.log(`PASS original PDF graphical matching, rotation, reviewed barrier/service batch, visible service callout, native save/reopen/export. ${output}`);
 })().catch(async error=>{console.error(error);if(page){await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});fs.writeFileSync(path.join(output,'failure.txt'),await page.locator('body').innerText().catch(()=>''));}fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({completed:false,evidence,error:String(error),errors},null,2));process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(output,'server.log'),logs);await browser?.close();server.kill();});

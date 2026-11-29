@@ -31,7 +31,7 @@ async function reply(action, suffix){const pending=page.waitForResponse(r=>r.req
       }
     }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['value']}));
   });
-  await page.goto(`http://127.0.0.1:${fixture.port}/`,{waitUntil:'networkidle'});await idle();
+  await page.goto(`http://127.0.0.1:${fixture.port}/`,{waitUntil:'domcontentloaded'});await idle();
   await expect(page.locator('.brand-logo')).toHaveAttribute('src','/classifire-logo.png');
   const served=await page.request.get(`http://127.0.0.1:${fixture.port}/classifire-logo.png`);
   assert.equal(crypto.createHash('sha256').update(await served.body()).digest('hex'),'a91d44ba45c0f96a589c577800d9e4cc292efaa1f8a9cdab7be18aaebc0d32da');

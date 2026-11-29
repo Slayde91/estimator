@@ -51,6 +51,9 @@ assert.equal(detail.visibleField({id:'boss-123'}, {label:'ID',value:'123'}), tru
 assert.equal(detail.visibleField({id:'promat-123'}, {label:'Pipe size',value:'123 mm'}), true);
 assert.equal(detail.visibleField({id:'promat-123'}, {label:'Source Information',value:'Internal source'}), false);
 assert.equal(detail.visibleField({id:'source'}, {label:'Source Information',value:'Internal source'}, 'penetration'), false);
+for (const kind of ['technical', 'penetration']) {
+  assert.equal(detail.visibleField({id:'source'}, {label:' Published Rating Qualification ',value:'Service/seal alone: -/120/120.'}, kind), false);
+}
 assert.equal(detail.visibleField({id:'source'}, {label:'Service',value:'',table:{columns:['Size'],rows:[['50 mm']]}}), true);
 const generatedId = 'tv-' + 'a'.repeat(40);
 for (const [manufacturer, source_code] of [['Promat', 'sys_var_1138717_au'], ['Trafalgar', '1165']]) {

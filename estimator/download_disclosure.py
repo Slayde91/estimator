@@ -7,6 +7,7 @@ only the canonical report-reference projection is published from that evidence.
 
 from copy import deepcopy
 from .assessment_references import UNAVAILABLE_RESULT
+from . import pyrocrete60
 
 
 _SUMMARY_COLUMNS = {
@@ -31,6 +32,15 @@ def calculator_download_data(data):
     public['summaries'] = [summary for summary in public['summaries']
                            if summary['title'] in _SUMMARY_COLUMNS]
     public['quantity_notices'] = []
+    if public['id'] == 'steel_vermiculite' and any(pyrocrete60.is_product(row['values'].get('B'))
+                                                  for row in public['rows']):
+        public['quantity_notices'].append(public['pyrocrete_material_basis'])
+        if any(row.get('factor_selection') for row in public['rows']):
+            public['quantity_notices'].append('Pyrocrete 60 quantities include thicknesses estimated using the next higher section factor in the report table.')
+        used_tables = {row.get('user_correction_table') for row in public['rows']}
+        for correction in pyrocrete60.USER_CORRECTIONS:
+            if correction.table in used_tables:
+                public['quantity_notices'].append(f'Pyrocrete 60, {correction.caption}. {correction.note}')
     if public['id'] == 'steel_intumescent':
         for summary in public['summaries']:
             for row in summary['rows']:

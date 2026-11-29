@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const uiAttribute=(node,name,key)=>window.CeasefireI18n ? window.CeasefireI18n.attr(node,name,key) : node.setAttribute(name,key);
 
   const palette = {
     'Actions': [['action', 'Action']],
@@ -153,7 +154,11 @@
   }
   function select(value, choices, update) {
     const control = node('select');
-    for (const [key, label] of choices) control.add(new Option(label, key));
+    for (const [key, label, translateLabel] of choices) {
+      const option = new Option(label, key);
+      if (translateLabel) window.CeasefireI18n?.text(option, label);
+      control.add(option);
+    }
     control.value = value ?? '';
     control.addEventListener('change', () => update(control.value));
     return control;
@@ -174,11 +179,11 @@
     row.append(flags);
     return row;
   }
-  const typeChoices = types => types.map(type => [type, copy(columnNames.get(type))]);
+  const typeChoices = types => types.map(type => [type, columnNames.get(type), true]);
   const yesNoOptions = ['Yes', 'No', 'N/A'];
   const actionStatuses = ['Pending','In progress','Completed','Cancelled'];
   const valuesFor = f => f.options || (f.type === 'yes_no' ? yesNoOptions : []);
-  const photoSizes = () => [['xs',copy('Extra small')],['small',copy('Small')],['medium',copy('Medium')],['large',copy('Large')],['xl',copy('Extra large')]];
+  const photoSizes = () => [['xs', 'Extra small', true],['small', 'Small', true],['medium', 'Medium', true],['large', 'Large', true],['xl', 'Extra large', true]];
   function newField(type) {
     if (presets.has(type)) {
       const table = ['weather_table','prefilled_table'].includes(type);
@@ -199,9 +204,17 @@
     if (type === 'group') { field.person_rows = false; field.children = [newField('text')]; }
     return field;
   }
+  function selectedAccountTypes(template) {
+    if (template.account_types) return template.account_types;
+    // Earlier templates admitted both office account types and used Editor for assigned technicians.
+    return window.ClassifireAccess.accountTypes.map(([key]) => key).filter(key =>
+      key === 'admin' ? template.roles.includes('admin') :
+      key === 'estimator' || key === 'coordinator' || template.roles.includes('editor'));
+  }
   function baseTemplate(source) {
     return {id: fieldId(), version: 0, name: '', description: '', status: 'draft',
-      roles: ['admin', 'editor'], mode: 'timeline', fields: [], ...clone(source || {}),
+      roles: ['admin', 'editor'], mode: 'timeline', fields: [],
+      ...(!source ? {account_types: window.ClassifireAccess.accountTypes.map(([key]) => key)} : {}), ...clone(source || {}),
       settings: {orientation: 'portrait', summary_fields: [], summary_cells: [], sort_field: '', stages: [], ...clone(source?.settings || {})}};
   }
   function mount(host, source, {onSave, onCancel, onPreview, onOutline, staff = []}) {
@@ -210,12 +223,12 @@
     let raw = '', rawChanged = false, error = '';
     let history = [baseline], historyIndex = 0;
     const shell = node('section', 'form-builder'), nav = node('nav', 'form-builder-tabs');
-    nav.setAttribute('aria-label', copy('Template editor'));
+    uiAttribute(nav, 'aria-label', 'Template editor');
     const header = node('header', 'form-builder-header'), title = ui('h2', '', 'Template editor');
     const actions = node('div', 'form-builder-actions'), body = node('div', 'form-builder-body');
     const message = node('p', 'form-builder-message'); message.setAttribute('role', 'status'); message.hidden = true;
     const nameControl = input(model.name, name => { model.name = name; }); nameControl.maxLength = 160;
-    nameControl.placeholder = copy('Template name');
+    uiAttribute(nameControl, 'placeholder', 'Template name');
     header.append(title, labelled('Template name', nameControl), actions);
     shell.append(header, nav, message, body);
     host.replaceChildren(shell);
@@ -256,7 +269,7 @@
       message.setAttribute('role', failed ? 'alert' : 'status');
     }
     function updateHeader() {
-      actions.replaceChildren(iconButton('Back', '←', () => {
+      actions.replaceChildren(window.ClassifireFormControls.iconButton('Back', 'back', () => {
         if (!busy && (!dirty() || window.confirm(copy('Discard unsaved template changes?')))) onCancel();
       }));
       for (const [label, symbol, direction] of [['Undo', '↶', -1], ['Redo', '↷', 1]]) {
@@ -329,7 +342,7 @@
     function validTemplate(status) {
       if (!model.name.trim()) { nameControl.focus(); throw Error(copy('Enter a template name.')); }
       if (status !== 'draft' && !model.fields.length) throw Error(copy('Add a field before publishing.'));
-      if (!model.roles.length) throw Error(copy('Choose at least one user type in Settings.'));
+      if (!selectedAccountTypes(model).length) throw Error(copy('Choose at least one account type.'));
       if (model.mode === 'workflow' && (!model.settings.stages.length || model.settings.stages.some(s => !s.name.trim() || !s.roles.length)))
         throw Error(copy('Give each workflow stage a name and an authorised user type.'));
       if (model.mode === 'workflow') for (const [index, stage] of model.settings.stages.entries()) {
@@ -397,7 +410,7 @@
       const layout = node('div', 'form-builder-layout'), paletteHost = node('aside', 'form-builder-palette'),
         canvas = node('div', 'form-builder-canvas'), filter = input(search, value => { search = value; drawPalette(); }, 'search'),
         types = node('div', 'form-builder-types');
-      filter.placeholder = copy('Search fields');
+      uiAttribute(filter, 'placeholder', 'Search fields');
       paletteHost.append(labelled('Search fields', filter), types);
       if (onOutline) paletteHost.insertBefore(button('Add from outline', async () => {
         if (busy || !applyRaw()) return;
@@ -411,7 +424,7 @@
         } catch (e) { notify(e.message, true); }
         finally { busy = false; updateHeader(); remember(); }
       }), types);
-      canvas.setAttribute('aria-label', copy('Template fields'));
+      uiAttribute(canvas, 'aria-label', 'Template fields');
       function startDrag(e, item) {
         dragging = item; e.dataTransfer.effectAllowed = item.id ? 'move' : 'copy';
         e.dataTransfer.setData(dragType, JSON.stringify(item));
@@ -553,7 +566,7 @@
       }
       if (model.mode === 'workflow' && model.settings.stages.length) {
         properties.append(labelled('Workflow stage', select(field.stage_id || '', [
-          ['', copy('First stage')], ...model.settings.stages.map(s => [s.id, s.name]),
+          ['', 'First stage', true], ...model.settings.stages.map(s => [s.id, s.name]),
         ], value => { if (value) field.stage_id = value; else delete field.stage_id; })));
       }
       if (field.type === 'table' || field.type === 'group') nestedEditor(properties, field, redraw);
@@ -580,7 +593,7 @@
       const days = input(field.reminder_days, value => {
         if (!value) delete field.reminder_days; else field.reminder_days = Number(value);
       }, 'number');
-      days.min = '0'; days.max = '365'; days.step = '1'; days.placeholder = copy('No reminder');
+      days.min = '0'; days.max = '365'; days.step = '1'; uiAttribute(days, 'placeholder', 'No reminder');
       host.append(labelled('Remind before expiry (days)', days));
     }
     function conditionEditor(host, field, prior, redraw) {
@@ -589,7 +602,7 @@
         const condition = node('div', 'form-builder-condition');
         const trigger = triggers.find(f => f.id === field.condition?.field_id);
         condition.append(labelled('Show field when', select(trigger?.id || '', [
-          ['', copy('Always show')], ...triggers.map(f => [f.id, f.label]),
+          ['', 'Always show', true], ...triggers.map(f => [f.id, f.label]),
         ], id => {
           const selected = triggers.find(f => f.id === id);
           if (selected) field.condition = {field_id: id, value: valuesFor(selected)[0]};
@@ -597,13 +610,13 @@
           redraw();
         })));
         if (trigger) condition.append(labelled('Answer is', select(field.condition.value,
-          valuesFor(trigger).map(v => [v, v]), value => { field.condition.value = value; })));
+          valuesFor(trigger).map(v => [v, v, trigger.type==='yes_no']), value => { field.condition.value = value; })));
         host.append(condition);
       }
     }
     function optionEditor(host, field, siblings = []) {
       host.append(labelled('List appearance', select(field.display || 'dropdown', [
-        ['dropdown',copy('Dropdown')],['inline',copy('Buttons')],
+        ['dropdown', 'Dropdown', true],['inline', 'Buttons', true],
       ], value => { field.display = value; })));
       const choices = input((field.options || []).join('\n'), value => {
         field.options = value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
@@ -661,7 +674,7 @@
       if (table) section.append(node('p','helper',copy('Formula reference') + ' · Table' +
         (model.fields.filter(f => f.type === 'table').findIndex(f => f.id === field.id) + 1)),
         labelled('Table rows', select(field.table_mode || 'dynamic', [
-        ['dynamic',copy('Add or remove rows when filling in')], ['fixed',copy('Fixed prefilled rows')],
+        ['dynamic', 'Add or remove rows when filling in', true], ['fixed', 'Fixed prefilled rows', true],
       ], mode => {
         field.table_mode = mode;
         if (mode === 'fixed' && !field.default?.length) field.default = [{}];
@@ -704,7 +717,7 @@
           if (child.type === 'list_property') {
             const sources = list.slice(0,index).filter(c => c.type === 'choice');
             card.append(labelled('Source list column', select(child.source_column || '',
-              [['',copy('Choose a list column')],...sources.map(c=>[c.id,c.label])], value => {
+              [['', 'Choose a list column', true],...sources.map(c=>[c.id,c.label])], value => {
                 child.source_column = value; child.mapping = {}; redraw();
               })));
             const source = sources.find(c => c.id === child.source_column);
@@ -753,10 +766,15 @@
         return choices;
       }
       if (field.type === 'choice' || field.type === 'yes_no')
-        return select(value, [['', copy('No default')], ...valuesFor(field).map(v => [v, v])], v => update(v || undefined));
-      if (field.type === 'textarea') return window.ClassifireFormRichText.editor(field.label, value, v => update(v || undefined));
+        return select(value, [['', 'No default', true], ...valuesFor(field).map(v => [v, v, field.type==='yes_no'])], v => update(v || undefined));
+      if (field.type === 'textarea') {
+        const rich = window.ClassifireFormRichText.editor(field.label, value, v => update(v || undefined));
+        window.ClassifireFormControls.markAddressField(field, rich.querySelector('[contenteditable]'));
+        return rich;
+      }
       const inputType = {number:'number', date:'date', datetime:'datetime-local', time:'time'}[field.type] || 'text';
       const control = input(value, v => update(v === '' ? undefined : field.type === 'number' ? Number(v) : v), inputType);
+      window.ClassifireFormControls.markAddressField(field, control);
       if (inputType === 'number') control.step = 'any';
       return control;
     }
@@ -820,12 +838,14 @@
       const displayId = input(model.settings.display_id, value => { model.settings.display_id = value; });
       displayId.maxLength = 80; description.maxLength = 4000;
       general.append(labelled('Template ID', displayId), labelled('Description', description));
-      access.append(ui('p', 'helper', 'Choose the user types that can open this published template. Viewers can read forms. Editors and administrators can also fill them in.'));
-      for (const [role, label] of Object.entries(roleNames))
-        access.append(check(label, model.roles.includes(role), on => { model.roles = updateSet(model.roles, role, on); }));
+      access.append(ui('p', 'helper', 'Choose the account types that can use this published template.'));
+      for (const [key, label] of window.ClassifireAccess.accountTypes)
+        access.append(check(label, selectedAccountTypes(model).includes(key), on => {
+          model.account_types = updateSet(selectedAccountTypes(model), key, on);
+        }));
       const workflow = group('Workflow');
       workflow.append(labelled('Template type', select(model.mode, [
-        ['timeline', copy('Timeline')], ['workflow', copy('Approval workflow')],
+        ['timeline', 'Timeline', true], ['workflow', 'Approval workflow', true],
       ], mode => {
         if (mode === 'timeline' && model.fields.some(f => f.type === 'approval')) {
           show('settings'); notify(copy('Remove approval signature fields before switching to timeline.'), true); return;
@@ -866,7 +886,7 @@
       }
       const register = group('Form register'), summaryFields = model.fields.filter(f => thumbnailTypes.has(f.type));
       register.append(labelled('Sort forms by', select(model.settings.sort_field, [
-        ['', copy('Last updated')], ...summaryFields.map(f => [f.id, f.label]),
+        ['', 'Last updated', true], ...summaryFields.map(f => [f.id, f.label]),
       ], value => { model.settings.sort_field = value; })));
       const fixedTables = model.fields.filter(f=>f.type==='table' && f.table_mode==='fixed' && f.default?.length &&
         f.columns.some(c=>registerCellTypes.has(c.type)));
@@ -881,7 +901,7 @@
         if (fixedTables.length) registerCells(register,fixedTables);
       }
       print.append(labelled('Orientation', select(model.settings.orientation,
-        [['portrait', copy('Portrait')], ['landscape', copy('Landscape')]], value => { model.settings.orientation = value; })));
+        [['portrait', 'Portrait', true], ['landscape', 'Landscape', true]], value => { model.settings.orientation = value; })));
       for (const [key, label] of [['header','Header'], ['footer','Footer']]) {
         const area = input(model.settings[key], value => { model.settings[key] = value; }, 'textarea');
         area.rows = 1;
@@ -966,14 +986,14 @@
         const row = node('div','form-builder-stage-rule');
         const field = available.find(f => f.id === rule.field_id);
         row.append(labelled('Condition field',select(field?.id || '',[
-          ['',copy('Choose a field')], ...available.map(f => [f.id,f.label]),
+          ['', 'Choose a field', true], ...available.map(f => [f.id,f.label]),
         ], id => {
           const selected = available.find(f => f.id === id);
           rule.field_id = id; rule.value = selected ? conditionAnswers(selected)[0] : '';
           show('settings');
         })));
         if (field) row.append(labelled(field.type === 'action' ? 'Action status' : 'Required answer',select(rule.value, [
-          ['',copy('Choose an answer')],...conditionAnswers(field).map(v=>[v,v]),
+          ['', 'Choose an answer', true],...conditionAnswers(field).map(v=>[v,v,field.type==='action' || field.type==='yes_no']),
         ],value => { rule.value = value; })));
         row.append(window.ClassifireFormControls.iconButton('Remove condition', 'remove', () => { rules.splice(i,1); show('settings'); }));
         section.append(row);

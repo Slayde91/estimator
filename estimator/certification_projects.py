@@ -380,9 +380,18 @@ class CertificationProjects:
                 if len(revisions) >= MAX_REVISIONS or total > MAX_ARCHIVE_BYTES:
                     raise ValidationError('The project certificate archive exceeds 1,000 revisions or 256 MB. No revisions were omitted.')
                 revisions.append(revision); pdfs[revision['sha256']] = payload
-        metadata = _json({'version': 1, 'project_id': current['project_id'], 'draft': draft, 'imports': current['imports'],
+        snapshot = self._archive(current['project_id'], draft, current['imports'], documents, revisions, pdfs)
+        current.update(draft=deepcopy(draft), snapshot=snapshot)
+        return deepcopy(snapshot)
+
+    def empty_snapshot(self, project_id):
+        """Give a new saved Project a portable owner before its first interactive workspace."""
+        return self._archive(_identity(project_id, 'Certificate project ID'), None, {}, [], [], {})
+
+    def _archive(self, project_id, draft, imports, documents, revisions, pdfs):
+        metadata = _json({'version': 1, 'project_id': project_id, 'draft': draft, 'imports': imports,
                           'documents': documents, 'revisions': revisions}).encode('utf-8')
-        if len(metadata) > MAX_METADATA_BYTES or total + len(metadata) > MAX_ARCHIVE_BYTES:
+        if len(metadata) > MAX_METADATA_BYTES or sum(len(pdf) for pdf in pdfs.values()) + len(metadata) > MAX_ARCHIVE_BYTES:
             raise ValidationError('The project certificate archive exceeds its supported size. No revisions were omitted.')
         stream = BytesIO()
         with ZipFile(stream, 'w', compression=ZIP_STORED) as archive:
@@ -394,11 +403,9 @@ class CertificationProjects:
         digest = sha256(payload).hexdigest()
         path = self.root / 'archives' / (digest + '.zip')
         _write_archive(path, payload, digest)
-        snapshot = {'version': 1, 'project_id': current['project_id'], 'archive_sha256': digest,
-                    'archive_size': len(payload), 'document_count': len(documents), 'revision_count': len(revisions),
-                    'companion_folder': f".ceasefire-evidence/{current['project_id']}/certifications"}
-        current.update(draft=deepcopy(draft), snapshot=snapshot)
-        return deepcopy(snapshot)
+        return {'version': 1, 'project_id': project_id, 'archive_sha256': digest,
+                'archive_size': len(payload), 'document_count': len(documents), 'revision_count': len(revisions),
+                'companion_folder': f".ceasefire-evidence/{project_id}/certifications"}
 
     def publish(self, snapshot, project_path):
         snapshot = validate_manifest(snapshot)

@@ -10,17 +10,18 @@ import re
 from .library_facets import (MOVED_SERVICE_CATEGORIES, SERVICE_DISCOVERY_GENERALIZATIONS,
                              canonical_services, category_values, frl_values, service_values)
 from .library_substrates import canonical_substrate
+from .library_field_presentation import compact_repeated_fields
+from .technical_rating_fields import split_rating
 
 
 ALLPROOF_MANUAL_SOURCE = 'Allproof Australian fire technical manual'
+BOSS_SELECTOR_SOURCE = 'BOSS Fire System Selector'
 SNAP_FILTER_SOURCE = 'Snap Fire Systems product filter'
 LEGACY_ALLPROOF_TYPE = 'Refer to installation details'
 FRL_ALIASES = {
-    '-/45/45': '-/30/30', '-/45/30': '-/30/30',
-    '-/120/15': '-/120/-', '-/120/45': '-/120/30',
-    '-/240/45': '-/240/30', '-/240/150': '-/240/120',
+    '-/120/15': '-/120/-', '-/240/150': '-/240/120',
     '-/240/210': '-/240/180', '-/30/15': '-/30/-',
-    '-/60/15': '-/60/-', '-/60/45': '-/60/30',
+    '-/60/15': '-/60/-',
 }
 HIDDEN_FRL_CHOICES = frozenset({'-/15/-', '-/15/15'})
 _DASHES = str.maketrans({char: '-' for char in '‐‑‒–—−'})
@@ -30,30 +31,19 @@ _TRIPLE = re.compile(r'(?<![\w/])' + _CRITERION + r'\s*/\s*' + _CRITERION
 _NOTE = re.compile(r'\bnotes?\s*:', re.I)
 _NOTE_PARAGRAPH = re.compile(r'^\s*(?:[•*]\s*)?any\s+ratio\s+of\b', re.I)
 _D_SERVICE = {'D1 Power Cables', 'D2 Comms Cables'}
-_BLADERUNNER = re.compile(r'\bblade[\s‐‑–-]*runner\b', re.I)
-
-
-def matches_browse_service(item, values, service):
-    if service in values.get('services', []):
-        return True
-    # Cross-list BladeRunner in the browser only. Stack and HDPE options keep
-    # their reviewed services for their detail, editor and register matching.
-    if service != 'uPVC floorwaste' or not any(
-            name.casefold() == 'trafalgar' for name in values.get('manufacturer', [])):
-        return False
-    return any(field['label'] in {'System Products', 'Collar'} and _BLADERUNNER.search(field.get('value', ''))
-               for field in item.get('fields', []))
 
 
 def canonical_frl(value, *, source_label=None):
     if not isinstance(value, str):
         return value
+    value, _ = split_rating(value)
     token = re.sub(r'\s+', '', value.translate(_DASHES))
     if not _TRIPLE.fullmatch(token):
         return value
+    if source_label == BOSS_SELECTOR_SOURCE:
+        return token
     token = '/'.join('-' if part == '0' else part for part in token.split('/'))
-    # Allproof publishes the assessed minutes for each individual table row.
-    # Historical catalogue display aliases can change the rating of these systems.
+    # Preserve the supplier's individual published ratings on these records.
     return token if source_label == ALLPROOF_MANUAL_SOURCE else FRL_ALIASES.get(token, token)
 
 
@@ -114,9 +104,17 @@ def discovery_facets(item, *, imported_services=None):
     # mentions a penetrant. Category is derived first and remains unchanged.
     if categories & MOVED_SERVICE_CATEGORIES:
         services = ['N/A']
+    # Interpret a duration label only in the entry's own FRL. Other fields can
+    # describe the wall, the seal, or an unrelated installation duration.
+    normalized = [{**field, 'value': split_rating(field['value'])[0]}
+                  if field['label'] in {'FRL', 'Blank Seal FRL'} else field for field in fields]
+    ratings = frl_values({**item, 'fields': normalized})
+    if item.get('source_label') == BOSS_SELECTOR_SOURCE:
+        # Preserve the selector's exact individual criteria (including explicit zeroes).
+        ratings = [field['value'].strip() for field in fields if field['label'] == 'FRL' and field['value'].strip()]
     return {'category': sorted(categories), 'services': services,
             'substrate': list(dict.fromkeys(canonical_substrate(value) for value in item.get('filter_values', {}).get('substrate', []))),
-            'frl': sorted({canonical_frl(value, source_label=item.get('source_label')) for value in frl_values(item)})}
+            'frl': sorted({canonical_frl(value, source_label=item.get('source_label')) for value in ratings})}
 
 
 def project_smoke_sampling_services(records, discovery, *, explicit_ids=(), lineage=None):
@@ -155,6 +153,9 @@ def project_smoke_sampling_services(records, discovery, *, explicit_ids=(), line
 def present_technical(item, *, source_ratings=None):
     """Return a display copy; retained technical_basis and sources stay verbatim."""
     result = deepcopy(item)
+    # Compare literal source values before FRL display aliases can make two
+    # distinct source ratings look equal.
+    compact_repeated_fields(result.get('fields', []))
     if 'substrate' in result.get('filter_values', {}):
         result['filter_values']['substrate'] = list(dict.fromkeys(canonical_substrate(value)
             for value in result['filter_values']['substrate']))

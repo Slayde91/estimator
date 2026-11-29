@@ -160,6 +160,41 @@ class SchedulerTests(unittest.TestCase):
         self.assert_error(401,lambda:self.store.read('reports',period))
         self.assert_error(400,lambda:self.store.read('reports',{**period,'member':other['id']},token))
         self.assert_error(400,lambda:self.store.read('reports',{**period,'end':'2028-02-20'},self.token))
+        from estimator.scheduler_report_exports import export_report
+        for extension in ('pdf', 'xlsx'):
+            options = {**period, 'kind': 'payroll'}
+            self.assert_error(401, lambda: export_report(self.store, None, options, extension))
+            self.assert_error(400, lambda: export_report(self.store, token, {**options, 'member':other['id']}, extension))
+
+    def test_state_includes_paid_time_rounded_into_the_visible_range(self):
+        person = self.member()
+        self.write('settings', {**self.state()['settings'], 'rounding_minutes': 15,
+                                'rounding_mode': 'down'})
+        self.write('entries/save', {'member_id': person['id'], 'start': '2026-11-03T16:13',
+                                    'end': '2026-11-03T17:00'})
+        state = self.store.read('state', {'start': '2026-11-03T15:00', 'end': '2026-11-03T16:10'}, self.token)
+        self.assertEqual(state['entries'], [])
+        self.assertEqual([row['seconds'] for row in state['payroll']['rows']], [600])
+
+    def test_first_and_last_local_dates_round_trip_through_utc_storage(self):
+        person = self.member()
+        for zone, day, start, end, utc_start in [
+                ('Australia/Sydney', '2000-01-01', '00:15', '01:15', '1999-12-31T13:15:00Z'),
+                ('America/Los_Angeles', '2100-12-31', '22:15', '23:15', '2101-01-01T06:15:00Z')]:
+            with self.subTest(zone=zone):
+                settings = self.state()['settings']
+                self.write('organization', {'version': settings['version'], 'timezone': zone})
+                saved = self.write('entries/save', {'member_id': person['id'], 'start': day+'T'+start,
+                                                    'end': day+'T'+end})
+                self.assertEqual(saved['start'], utc_start)
+                edited = self.write('entries/save', {**saved, 'notes': 'Reviewed boundary shift'})
+                self.assertEqual(edited['notes'], 'Reviewed boundary shift')
+                report = self.store.read('reports', {'start': day, 'end': day}, self.token)
+                self.assertEqual([row['paid'] for row in report['rows']], [3600])
+        for day in ('0001-01-01', '1999-12-31', '2101-01-01', '9999-12-31'):
+            with self.subTest(day=day):
+                self.assert_error(400, lambda: self.write('entries/save', {
+                    'member_id': person['id'], 'start': day+'T00:00', 'end': day+'T01:00'}))
 
     def test_report_preserves_prior_week_context_and_exact_source_across_job_filters(self):
         worker = self.member()
@@ -262,6 +297,27 @@ class SchedulerTests(unittest.TestCase):
         self.assert_error(409, lambda: self.write('members/save', worker))
         self.assert_error(400, lambda: self.write('members/save', {**self.auth['user'], 'role': 'worker'}))
         self.assert_error(409, lambda: self.member())
+
+    def test_member_details_and_account_type_are_saved_together(self):
+        values = {'name': 'Office', 'email': 'office@example.test', 'password': 'Valid office password',
+                  'account_type': 'estimator', 'base_rate': '35'}
+        office = self.write('members/save', values)
+        self.assertEqual((office['role'], office['account_type'], office['version']), ('worker', 'estimator', 1))
+        login = self.store.write('login', {'email': office['email'], 'password': values['password']})
+        edit = {'id': office['id'], 'version': 1, 'name': 'Field', 'email': office['email'],
+                'base_rate': '40', 'account_type': 'technician_plus'}
+        self.assert_error(403, lambda: self.write('members/save', edit, login['token']))
+        self.assert_error(400, lambda: self.write('members/save', {**edit, 'account_type': 'unknown'}))
+        self.assert_error(409, lambda: self.write('members/save', {**edit, 'version': 2}))
+        field = self.write('members/save', edit)
+        self.assertEqual((field['role'], field['account_type'], field['name'], field['version']),
+                         ('worker', 'technician_plus', 'Field', 2))
+        self.assert_error(401, lambda: self.store.read('state', {}, login['token']))
+        self.assert_error(400, lambda: self.write('members/save', {**edit, 'id': self.auth['user']['id'],
+                                                                  'name': 'No longer admin'}))
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM scheduler_audit WHERE target=? AND action='member.account_type'",
+                                        (field['id'],)).fetchone()[0], 2)
 
     def test_shift_persistence_and_optimistic_update(self):
         worker = self.member()

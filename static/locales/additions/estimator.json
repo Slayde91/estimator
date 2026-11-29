@@ -1,4 +1,16 @@
 {
+  "Use your personal signature to fill your name and date, or enter the client’s signature below.": ["개인 서명을 사용해 이름과 날짜를 자동으로 입력하거나 아래에 고객의 서명을 입력하세요.","Gamitin ang iyong personal na lagda para awtomatikong ilagay ang iyong pangalan at petsa, o ilagay ang lagda ng kliyente sa ibaba.","Dùng chữ ký cá nhân để tự động điền tên của bạn và ngày ký, hoặc nhập chữ ký của khách hàng bên dưới."],
+  "Add to Firestopping Schedule": ["방화 관통부 밀봉 일람표에 추가","Idagdag sa talaan ng pagseselyong panlaban sa sunog","Thêm vào bảng kê bịt kín chống cháy"],
+  "Add to Steel Schedule": ["강재 명세서에 추가","Idagdag sa iskedyul ng bakal","Thêm vào bảng kê thép"],
+  "Add to Duct Schedule": ["덕트 일람표에 추가","Idagdag sa iskedyul ng duct","Thêm vào bảng ống gió"],
+  "Use this item for additional counts": ["추가 계수에 이 항목 사용","Gamitin ang item na ito sa mga susunod na bilang","Dùng hạng mục này cho các lần đếm tiếp theo"],
+  "Edit marker item": ["마커 항목 편집","I-edit ang item ng marker","Sửa hạng mục của dấu đếm"],
+  "Click each marker and enter its item. Enter or double-click finishes the count.": ["각 마커를 클릭하고 항목을 입력하세요. Enter 키를 누르거나 두 번 클릭하면 계수가 끝납니다.","I-click ang bawat marker at ilagay ang item nito. Pindutin ang Enter o mag-double-click para tapusin ang pagbilang.","Nhấp vào từng dấu đếm rồi nhập hạng mục. Nhấn Enter hoặc nhấp đúp để kết thúc đếm."],
+  "Enter an item for each count marker.": ["각 계수 마커에 항목을 입력하세요.","Maglagay ng item para sa bawat marker ng bilang.","Nhập hạng mục cho từng dấu đếm."],
+  "ON": ["켜짐","NAKA-ON","BẬT"],
+  "OFF": ["꺼짐","NAKA-OFF","TẮT"],
+  "Toggle ON = Current pricing": ["스위치 켜짐 = 현재 가격","Naka-on ang switch = Mga kasalukuyang presyo","Công tắc bật = Giá hiện tại"],
+  "Toggle OFF = Project pricing": ["스위치 꺼짐 = 프로젝트 가격","Naka-off ang switch = Mga presyo ng proyekto","Công tắc tắt = Giá dự án"],
   "Older saved estimate": [
     "이전 저장 견적",
     "Mas lumang naka-save na pagtatantiya",
@@ -66,7 +78,7 @@
   ],
   "Percentage inputs are shown as percentages: enter 10 for 10%. A negative global amount deducts from the quote.": [
     "백분율은 10%를 입력할 때 10을 입력합니다. 전체 조정 금액이 음수이면 견적에서 차감됩니다.",
-    "Ipinapakita bilang porsiyento ang mga input na porsiyento: ilagay ang 10 para sa 10%. Ibinabawas sa sipi ang negatibong pangkalahatang halaga.",
+    "Ipinapakita bilang porsiyento ang mga input na porsiyento: ilagay ang 10 para sa 10%. Ibinabawas sa alok na presyo ang negatibong pangkalahatang halaga.",
     "Ô phần trăm hiển thị theo phần trăm: nhập 10 cho 10%. Số tiền điều chỉnh toàn bộ âm sẽ được trừ khỏi báo giá."
   ],
   "Structural Steel (vermiculite)": [
@@ -81,7 +93,7 @@
   ],
   "Ductwork": [
     "덕트",
-    "Ductwork",
+    "Sistema ng mga duct",
     "Ống gió"
   ],
   "Import Schedule": [
@@ -154,15 +166,15 @@
     "Walang naka-save na proyekto. I-click ang I-save at pumili ng folder ng proyekto.",
     "Chưa có dự án đã lưu. Nhấp Lưu rồi chọn thư mục dự án."
   ],
-  "Main Estimator — {0}": [
-    "기본 견적기 — {0}",
-    "Pangunahing tagatantiya — {0}",
-    "Công cụ dự toán chính — {0}"
+  "Estimates — {0}": [
+    "견적 — {0}",
+    "Mga pagtatantiya — {0}",
+    "Dự toán — {0}"
   ],
-  "Firestopping Estimator — {0}": [
-    "방화 관통부 밀봉 견적기 — {0}",
-    "Tagatantiya ng pagseselyong panlaban sa sunog — {0}",
-    "Công cụ dự toán bịt kín chống cháy — {0}"
+  "Firestopping Calculator — {0}": [
+    "방화 관통부 밀봉 계산기 — {0}",
+    "Kalkulador ng pagseselyong panlaban sa sunog — {0}",
+    "Bộ tính bịt kín chống cháy — {0}"
   ],
   "Folder": [
     "폴더",
@@ -599,15 +611,15 @@
     "Presyo ng bentahan",
     "Giá bán"
   ],
-  "Main Estimator groups": [
-    "기본 견적기 그룹",
-    "Mga grupo ng pangunahing tagatantiya",
-    "Nhóm công cụ dự toán chính"
+  "Estimates Groups": [
+    "견적 그룹",
+    "Mga grupo ng pagtatantiya",
+    "Nhóm dự toán"
   ],
-  "Firestopping Estimator groups": [
-    "방화 관통부 밀봉 견적기 그룹",
-    "Mga grupo ng tagatantiya ng pagseselyong panlaban sa sunog",
-    "Nhóm công cụ dự toán bịt kín chống cháy"
+  "Firestopping Calculator Groups": [
+    "방화 충전 계산기 그룹",
+    "Mga grupo ng kalkulador ng firestopping",
+    "Nhóm máy tính bịt kín chống cháy"
   ],
   "Yield": [
     "수율",
@@ -976,12 +988,12 @@
   ],
   "Project imported with the Quote, Firestopping items, {0}original pricing and all three specialist calculators. Use Save to choose its project file.": [
     "견적, 방화 관통부 밀봉 항목, {0}원래 가격 및 세 가지 전문 계산기를 모두 포함하여 프로젝트를 가져왔습니다. 저장으로 프로젝트 파일을 선택하세요.",
-    "Na-import ang proyekto kasama ang sipi, mga item ng pagseselyong panlaban sa sunog, {0}orihinal na presyo at lahat ng tatlong espesyalistang kalkulador. Gamitin ang I-save upang piliin ang file ng proyekto.",
+    "Na-import ang proyekto kasama ang alok na presyo, mga item ng pagseselyong panlaban sa sunog, {0}orihinal na presyo at lahat ng tatlong espesyalistang kalkulador. Gamitin ang I-save upang piliin ang file ng proyekto.",
     "Đã nhập dự án với Báo giá, hạng mục bịt kín chống cháy, {0}đơn giá gốc và cả ba bộ tính chuyên dụng. Dùng Lưu để chọn tệp dự án."
   ],
   "Project loaded with the Quote, Firestopping items, {0}original pricing and all three specialist calculators. Save updates this project file.": [
     "견적, 방화 관통부 밀봉 항목, {0}원래 가격 및 세 가지 전문 계산기를 모두 포함하여 프로젝트를 불러왔습니다. 저장하면 이 프로젝트 파일이 업데이트됩니다.",
-    "Na-load ang proyekto kasama ang sipi, mga item ng pagseselyong panlaban sa sunog, {0}orihinal na presyo at lahat ng tatlong espesyalistang kalkulador. Ina-update ng I-save ang file ng proyektong ito.",
+    "Na-load ang proyekto kasama ang alok na presyo, mga item ng pagseselyong panlaban sa sunog, {0}orihinal na presyo at lahat ng tatlong espesyalistang kalkulador. Ina-update ng I-save ang file ng proyektong ito.",
     "Đã tải dự án với Báo giá, hạng mục bịt kín chống cháy, {0}đơn giá gốc và cả ba bộ tính chuyên dụng. Lưu sẽ cập nhật tệp dự án này."
   ],
   "Project pricing applied. Save to store it with the estimate and calculators.": [
@@ -996,7 +1008,7 @@
   ],
   "Project saved to {0}. It includes the Quote, Firestopping items, {1}project pricing{2} and all three specialist calculators.{3}{4}{5}{6}": [
     "프로젝트를 {0}에 저장했습니다. 견적, 방화 관통부 밀봉 항목, {1}프로젝트 가격{2} 및 세 가지 전문 계산기가 모두 포함됩니다.{3}{4}{5}{6}",
-    "Na-save ang proyekto sa {0}. Kasama ang sipi, mga item ng pagseselyong panlaban sa sunog, {1}presyo ng proyekto{2} at lahat ng tatlong espesyalistang kalkulador.{3}{4}{5}{6}",
+    "Na-save ang proyekto sa {0}. Kasama ang alok na presyo, mga item ng pagseselyong panlaban sa sunog, {1}presyo ng proyekto{2} at lahat ng tatlong espesyalistang kalkulador.{3}{4}{5}{6}",
     "Đã lưu dự án vào {0}. Tệp gồm Báo giá, hạng mục bịt kín chống cháy, {1}đơn giá dự án{2} và cả ba bộ tính chuyên dụng.{3}{4}{5}{6}"
   ],
   "Quantity of selected product units completed per day.": [
@@ -1046,7 +1058,7 @@
   ],
   "The Quote, Firestopping items, {0}project library drafts, project pricing and all three specialist calculator drafts will be replaced with defaults using your saved pricing library. Shared libraries stay unchanged.": [
     "견적, 방화 관통부 밀봉 항목, {0}프로젝트 라이브러리 초안, 프로젝트 가격 및 세 가지 전문 계산기 초안이 저장한 가격 라이브러리를 사용하는 기본값으로 대체됩니다. 공유 라이브러리는 바뀌지 않습니다.",
-    "Papalitan ng mga default gamit ang naka-save mong library ng presyo ang sipi, mga item ng pagseselyong panlaban sa sunog, {0}mga draft ng library ng proyekto, presyo ng proyekto at lahat ng tatlong draft ng espesyalistang kalkulador. Hindi mababago ang mga ibinabahaging library.",
+    "Papalitan ng mga default gamit ang naka-save mong library ng presyo ang alok na presyo, mga item ng pagseselyong panlaban sa sunog, {0}mga draft ng library ng proyekto, presyo ng proyekto at lahat ng tatlong draft ng espesyalistang kalkulador. Hindi mababago ang mga ibinabahaging library.",
     "Báo giá, hạng mục bịt kín chống cháy, {0}bản nháp thư viện dự án, đơn giá dự án và cả ba bản nháp bộ tính chuyên dụng sẽ được thay bằng mặc định dùng thư viện đơn giá đã lưu. Thư viện dùng chung không đổi."
   ],
   "The calculator changed while the confirmation was open. Review the latest draft and try again.": [
@@ -1281,7 +1293,7 @@
   ],
   "Could not open the quote. {0}": [
     "견적을 열지 못했습니다. {0}",
-    "Hindi mabuksan ang sipi. {0}",
+    "Hindi mabuksan ang alok na presyo. {0}",
     "Không mở được báo giá. {0}"
   ],
   "Could not save the calculator. {0}": [
@@ -1421,7 +1433,7 @@
   ],
   "Loading saved quotes…": [
     "저장된 견적을 불러오는 중…",
-    "Nilo-load ang mga naka-save na sipi…",
+    "Nilo-load ang mga naka-save na alok na presyo…",
     "Đang tải báo giá đã lưu…"
   ],
   "Loading this worksheet…": [
@@ -1576,7 +1588,7 @@
   ],
   "Quote was not saved. {0}": [
     "견적을 저장하지 못했습니다. {0}",
-    "Hindi na-save ang sipi. {0}",
+    "Hindi na-save ang alok na presyo. {0}",
     "Chưa lưu báo giá. {0}"
   ],
   "Reading Excel…": [
@@ -1893,5 +1905,10 @@
     "덕트 계산기",
     "KALKULADOR NG DUCT",
     "BỘ TÍNH ỐNG GIÓ"
+  ],
+  "Firestopping Calculator": [
+    "방화 관통부 밀봉 계산기",
+    "Kalkulador ng pagseselyong panlaban sa sunog",
+    "Bộ tính bịt kín chống cháy"
   ]
 }

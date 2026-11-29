@@ -15,6 +15,7 @@ from pypdf import PdfReader
 
 from feature_client import StaffConnection
 from estimator.catalog import ValidationError
+from estimator.illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
 from estimator.penetration_calculator import calculate, definition
 from estimator.penetration_item_exports import prepare_item_snapshot, build_item_xlsx, render_item_pdf
 from estimator.reference_library import ReferenceNotFound
@@ -93,6 +94,21 @@ class CurrentItemExportTests(unittest.TestCase):
         self.assertEqual(snapshot['diagram']['width'], 320)
         self.assertEqual(snapshot['diagram']['height'], 160)
 
+    def test_contact_in_the_pdf_belongs_to_the_linked_item(self):
+        class LinkedLibrary(DiagramLibrary):
+            def diagram_contact(self, key):
+                return manufacturer_contact_url({'manufacturers': ['FIREFLY']})
+
+        value = body()
+        value['item']['library_item_id'] = 'pfp-saved'
+        value['item']['inputs']['V'] = 'Trafalgar'
+        reader = PdfReader(BytesIO(render_item_pdf(self.snapshot(value, LinkedLibrary(png())))))
+        page = next(page for page in reader.pages if CONTACT_CAPTION in page.extract_text())
+        self.assertIn('Illustration', page.extract_text().splitlines())
+        urls = [a.get_object().get('/A', {}).get('/URI') for a in page.get('/Annots', [])]
+        self.assertIn(manufacturer_contact_url({'manufacturers': ['FIREFLY']}), urls)
+        self.assertNotIn(manufacturer_contact_url({'manufacturers': ['Trafalgar']}), urls)
+
     def test_managed_diagram_full_not_thumbnail_missing_and_unbounded_fail_clearly(self):
         value = body()
         value['item']['library_item_id'] = 'pfp-managed'
@@ -124,7 +140,7 @@ class CurrentItemExportTests(unittest.TestCase):
                     {'globals': value['globals'], 'rows': [value['item']]}, value['configuration']))
                 reader = PdfReader(BytesIO(render_item_pdf(snapshot)))
                 text = '\n'.join(page.extract_text() for page in reader.pages)
-                self.assertIn('No source diagram is attached to this current item.', text)
+                self.assertIn('No illustration is attached to this current item.', text)
                 self.assertTrue(all(image.image.size != (320, 160)
                                     for page in reader.pages for image in page.images))
                 workbook = load_workbook(BytesIO(build_item_xlsx(snapshot)), data_only=False)
@@ -162,6 +178,7 @@ class CurrentItemExportTests(unittest.TestCase):
         self.assertIn('Current Firestopping item', text)
         self.assertIn('Current item only', text)
         self.assertIn('Unsaved system details', text)
+        self.assertNotIn(CONTACT_CAPTION, text)
         self.assertNotIn(sha256(payload).hexdigest(), text)
         self.assertNotIn('Schedule', text)
         # First-page source image plus company logo; the source is 320x160.
@@ -172,7 +189,7 @@ class CurrentItemExportTests(unittest.TestCase):
 
     def test_absent_diagram_is_explicit_not_silently_omitted(self):
         reader = PdfReader(BytesIO(render_item_pdf(self.snapshot(body()))))
-        self.assertIn('No source diagram is attached to this current item.', '\n'.join(p.extract_text() for p in reader.pages))
+        self.assertIn('No illustration is attached to this current item.', '\n'.join(p.extract_text() for p in reader.pages))
 
     def test_linked_missing_diagram_xlsx_details_available_pdf_stays_explicit(self):
         value = body()
@@ -216,7 +233,7 @@ class CurrentItemHTTPTests(unittest.TestCase):
                 status, mime, disposition, content = self.request('/api/penetration/item.' + extension, body())
                 self.assertEqual(status, 200)
                 self.assertTrue(content.startswith(magic))
-                self.assertIn('Firestopping-Item.' + extension, disposition)
+                self.assertIn('FIRESTOPPING_ITEM.' + extension, disposition)
                 status, _, _, _ = self.request('/api/penetration/item.' + extension, {'draft': {'rows': [body()['item']]}})
                 self.assertEqual(status, 400)
 

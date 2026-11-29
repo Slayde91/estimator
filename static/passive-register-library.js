@@ -154,10 +154,11 @@
         const image = element('img');
         image.loading = 'lazy';
         image.src = item.thumbnail_url;
-        image.alt = window.CeasefireI18n.translate('Source diagram');
-        image.addEventListener('error', () => { preview.textContent = '—'; }, {once:true});
+        image.alt = window.CeasefireI18n.translate('Illustration');
+        window.LibraryDetailText.protectIllustration(image);
+        image.addEventListener('error', () => image.remove(), {once:true});
         preview.append(image);
-      } else preview.textContent = '—';
+      }
       tr.append(choice, preview);
       for (const text of [title, window.LibraryDetailText.displaySubtitle(item)]) {
         const cell = element('td'); cell.textContent = text || '—'; tr.append(cell);
@@ -166,7 +167,7 @@
     }
     function table(items, selected = false) {
       const grid = element('table'), head = grid.createTHead().insertRow(), body = grid.createTBody();
-      for (const title of ['Select', 'Diagram', 'Technical Library item', 'Details']) {
+      for (const title of ['Select', 'Illustration', 'Technical Library item', 'Details']) {
         const th = element('th', title);
         th.scope = 'col';
         head.append(th);

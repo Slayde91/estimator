@@ -54,6 +54,8 @@ def _canonical(match: re.Match) -> str:
     kind = match.lastgroup
     if kind == 'standard':
         parts = re.fullmatch(r'([A-Z]+)-?(.*)', text)
+        if parts is None:
+            raise ValueError('Invalid standard report reference.')
         return parts[1] + ' ' + parts[2]
     if kind == 'rtl':
         return 'RTL ' + text[3:5] + ' ' + text[5:]

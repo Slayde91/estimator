@@ -189,7 +189,8 @@ class CalculatorCleanupTests(unittest.TestCase):
         self.assertEqual(self.request("GET")["inputs"], expected)
 
     def test_presentation_metadata_omits_only_requested_cells_and_preserves_source_packages(self):
-        expected_rows = {"SETTINGS": [3, 4, 32, 33, 34, 65, 66, 67, 97, 98, 99, 174, 175, 176, 230, 231, 232,
+        expected_rows = {"SETTINGS": [3, 4, 32, 33, 34, *range(46, 64), 65, 66, 67, *range(79, 96),
+                                     97, 98, 99, 174, 175, 176, 230, 231, 232,
                                      *range(304, 308), *range(316, 320)],
                          "CALCULATOR": [3, *range(33, 42)], "SCHEDULE": [1, 2, 3, 8], "BAGS": []}
         definition = self.request("GET")

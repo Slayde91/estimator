@@ -27,7 +27,7 @@ function harness(storage) {
   source=source.replace('  window.CeasefireTakeoffs = {', '  globalThis.audit = {state,accept,command,ensureSession,editableFields,settingsSelectedItems,renderSettingsPanel,applySettings,flushSettings,markSettingsEdited,appearanceOf,snapshotKey,reviewStatus,visibleItems,transferSummary,boundInputDetails,notePdfWarning,documentWarnings,installPdfDiagnostics,releaseDocuments,boundedPdf,destroyPdfResources,pdfPage,discardPdf,recordPdfFailure,areaTraceLimit,transfer,detachSelected,manageLinkedRows,splitSelected,mergeSelected,renderRegister,renderOverlay,selectItem,startExclusion,editAreaBoundary,changeAreaCalibration,setTool,discardEditor,requireFinishedEdits,normalizePhysicalImages,button,creationFields,configureSteelCreation,createDrawnItem,lengthSummary,parsedLengthAddition,editLengthAddition,removeLengthAddition,confirmSelected,itemGroup,registerFilters,setApi(fn){api=fn;},setAsk(fn){ask=fn;},setCommand(fn){command=fn;}};\n  window.CeasefireTakeoffs = {');
   source=source.replace('setApi(fn){api=fn;}', 'renderControlPoints,pointReference,pointTarget,pointRemovalReason,removeControlPoint,planKeydown,handoffPlanWheel,downloadTakeoff,downloadMarkup,message,renderPage,drawingPointer,finishTrace,finishTraceFromDoubleClick,changeLength,itemCalibrations,useRectangularDuct,setFinishTrace(fn){finishTrace=fn;},setPdfTools(documentFn,pageFn){pdfDocument=documentFn;pdfPage=pageFn;},setApi(fn){api=fn;}');
   source=source.replace('setApi(fn){api=fn;}', 'pointGeometry,moveControlPoint,beginControlPointDrag,cancelSelectionGesture,markupTarget,deleteMarkup,surfacePreview,renderSurfaceLabel,renderPendingTrace,tracePointerMove,setSelectionRenderer(fn){renderSelection=fn;},setPointSelector(fn){selectControlPoint=fn;},setApi(fn){api=fn;}');
-  source=source.replace('setApi(fn){api=fn;}', 'stageCountMarker,queueCountLength,resetCountDraft,finishCount,finishStandaloneCount,cancelTrace,deleteCountMarker,beginCountMarkerDrag,changeCountLength,countBatchItems,selectedCountMemberIds,selectCountMarker,continueCount,beginSelectionGesture,working,setOverlayRenderer(fn){renderOverlay=fn;},setApi(fn){api=fn;}');
+  source=source.replace('setApi(fn){api=fn;}', 'stageCountMarker,queueCountMarker,resetCountDraft,finishCount,finishStandaloneCount,cancelTrace,deleteCountMarker,beginCountMarkerDrag,changeCountLength,countBatchItems,selectedCountMemberIds,selectCountMarker,continueCount,beginSelectionGesture,working,setOverlayRenderer(fn){renderOverlay=fn;},setApi(fn){api=fn;}');
   source=source.replace('setApi(fn){api=fn;}', 'build,renderRail,linkedCalculatorOperation,recoverLinkedOperation,openItemSettings,viewItem,formField,populateCalculatorOptions,loadSettingsOptions,parseDuctSize,formatDuctSize,bulkEdit,setFlushSettings(fn){flushSettings=fn;},requestApi:api,setDataRenderer(fn){renderData=fn;},setApi(fn){api=fn;}');
   source=source.replace('setApi(fn){api=fn;}', 'physicalGraph,physicalSnapshot,physicalMarkerReference,physicalMarkerTarget,physicalCalloutLines,selectWorkspace,placePhysicalMarker,physicalSource,renderPhysicalOverlay,setNavigateDocument(fn){navigateDocument=fn;},setPositionPage(fn){positionPage=fn;},setApi(fn){api=fn;}');
   source=source.replace('setApi(fn){api=fn;}', 'activateCountTool,defectLocationEvidence,armPhysicalMarker,choosePhysicalDrawing,choosePhysicalEvidence,ensurePhysicalUI,setCountTool(fn){setTool=fn;},setPhysicalDetails(fn){setPhysicalDetailsOpen=fn;},setApi(fn){api=fn;}');
@@ -45,6 +45,7 @@ function harness(storage) {
 function attachMinimalDom(h) {
   function element(tag='div') {
     const el={tagName:tag.toUpperCase(),children:[],dataset:{},attributes:{},events:{},className:'',_text:'',value:'',
+      get firstElementChild(){return this.children.find(child=>child.tagName) || null;},
       append(...children){for(const child of children){if(child.parentNode){const siblings=child.parentNode.children;siblings.splice(siblings.indexOf(child),1);}child.parentNode=this;child.previousElementSibling=this.children.at(-1)||null;this.children.push(child);}},
       prepend(...children){for(const child of [...children].reverse()){if(child.parentNode){const siblings=child.parentNode.children;siblings.splice(siblings.indexOf(child),1);}child.parentNode=this;this.children.unshift(child);}this.children.forEach((child,index)=>child.previousElementSibling=this.children[index-1]||null);},
       after(child){const siblings=this.parentNode.children,index=siblings.indexOf(this);child.parentNode=this.parentNode;child.previousElementSibling=this;siblings.splice(index+1,0,child);},
@@ -98,16 +99,24 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     h.audit.accept(response(blank()));h.audit.state.drawingFonts=Promise.resolve();h.audit.state.ui={physicalContainer:{},physicalDetails:{},physicalDocumentHost:{}};
     h.context.window.CeasefireTakeoffPhysical={mount(_container,value){bridge=value;return{};}};
     const configuration={inventory:{kept:1},rates:{kept:2}};h.context.window.CeasefireProject.configuration=()=>configuration;
-    h.context.fetch=async(path,options)=>{calls.push({path,options});return{ok:true,async json(){return path==='/api/libraries'?{libraries:[{id:'technical',filters:[{key:'substrate',options:[{value:'CLT floor',label:'CLT floor',group:'Floors'}]},{key:'category',options:[{value:'HVAC & Mechanical',label:'HVAC & Mechanical'}]},{key:'services',options:canonical}]}]}:{row_fields:[{column:'M',type:'select',options:['Horizontal','Vertical']},{column:'N',type:'select',options:['-/120/120']},{column:'K',type:'select',options:['Calculator only']} ]};}};};
+    const rating={value:'-/45/45',label:'-/45/45',group:'45'};
+    h.context.window.CeasefireLibraries={async technicalFilters(){calls.push('technical');return [
+      {key:'orientation',options:['Horizontal','Vertical'].map(value=>({value}))},
+      {key:'substrate',options:[{value:'CLT floor',label:'CLT floor',group:'Floors'}]},
+      {key:'category',options:[{value:'HVAC & Mechanical',label:'HVAC & Mechanical'}]},
+      {key:'services',options:canonical},{key:'frl',options:[rating]}
+    ];}};
     const before=copy(h.audit.state.session);h.audit.ensurePhysicalUI();const choices=await bridge.fieldOptions();
+    assert.deepEqual(copy(choices.frl),[rating.value]);assert.deepEqual(copy(choices.option_details.frl),[rating]);
     assert.deepEqual(copy(choices.service_type),canonical.map(option=>option.value));assert.deepEqual(copy(choices.option_details.service_type),canonical);assert.deepEqual(copy(choices.option_details.substrate),[{value:'CLT floor',label:'CLT floor',group:'Floors'}]);assert.deepEqual(copy(choices.service),['HVAC & Mechanical']);assert.ok(!choices.service_type.includes('Calculator only'));assert.equal(choices.service_type.length,45);
-    assert.deepEqual(calls.map(call=>call.path).sort(),['/api/libraries','/api/penetration/definition']);assert.deepEqual(copy(h.audit.state.session),before);assert.deepEqual(configuration,{inventory:{kept:1},rates:{kept:2}});
+    assert.deepEqual(calls,['technical']);assert.deepEqual(copy(h.audit.state.session),before);assert.deepEqual(configuration,{inventory:{kept:1},rates:{kept:2}});
   });
   await check('Takeoff download stays silent during font, calculator and shared file preparation',async()=>{
     const h=harness(),value=blank(),fonts=deferred(),capture=deferred(),artifact=deferred(),feedback=require('./helpers/download_sound_vm.cjs').downloadSoundHarness();
     value.documents=[{id:'doc',name:'Fixture drawing',pages:[{page:1,view:[0,0,200,200]}]}];h.audit.accept(response(value));
     Object.assign(h.audit.state,{mode:'steel',document:'doc',page:1,ui:null});
     h.context.window.CeasefireDownloadSound=feedback.sound;h.context.document.fonts.load=()=>fonts.promise;
+    h.context.window.CeasefireProject.downloadTarget=()=>({project_token:'saved-project'});
     let captures=0,requests=0;
     h.context.window.CeasefireCalculators={captureTakeoffTarget(){captures++;return captures===1?capture.promise:Promise.resolve({inputs:{},schedule_rows:[],fingerprint:'stable'});},projectFingerprint:()=> 'stable'};
     vm.runInContext(fs.readFileSync('static/downloads.js','utf8'),h.context);
@@ -118,7 +127,7 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     fonts.resolve([]);await flush();assert.equal(captures,1);assert.equal(requests,0);assert.equal(feedback.audioAttempts,0);
     capture.resolve({inputs:{},schedule_rows:[],fingerprint:'stable'});for(let step=0;step<20&&!requests;step++)await flush();
     assert.ok(captures>1);assert.equal(requests,1);assert.equal(feedback.audioAttempts,0);
-    artifact.resolve(json({saved:true,path:'fixture/drawing.pdf',filename:'drawing.pdf',destination:'downloads'}));
+    artifact.resolve(json({saved:true,path:'fixture/drawing.pdf',filename:'drawing.pdf',destination:'project'}));
     assert.equal((await operation).saved,true);assert.equal(feedback.audioAttempts,0);assert.equal(h.audit.state.busy,false);
   });
   await check('Takeoff preparation failure remains silent and clears its busy state before a document request exists',async()=>{
@@ -292,19 +301,35 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
   await check('Count placement requires explicit manual length and reuses it only after the checked first dialog',async()=>{
     const h=countHarness(),first=h.stage([10.123456789,20.987654321]),calls=[];const fingerprint=h.api.projectFingerprint();
     assert.throws(()=>h.api.projectSnapshot(),/unfinished/);assert.equal(h.api.hasUnsavedChanges(),true);
-    h.audit.setAsk(async(title,definitions)=>{calls.push(title);assert.equal(title,'Counted member length');assert.deepEqual(copy(definitions.map(def=>def[0])),['mark','level','member_type','section','fire_period_min','exposure','product','critical_temperature','length_mm','reuse']);assert.equal(definitions.at(-1)[3],false);return {mark:'Counted',product:'CAFCO 300',length_mm:7123.456789,reuse:true};});
-    await h.audit.queueCountLength(first);assert.equal(first.length_m,7.123456789);assert.notEqual(h.api.projectFingerprint(),fingerprint);
-    const second=h.stage([80,90]);await h.audit.queueCountLength(second);assert.equal(second.length_m,7.123456789);assert.equal(calls.length,1);assert.deepEqual(copy(h.audit.state.points),[[10.123456789,20.987654321],[80,90]]);
+    h.audit.setAsk(async(title,definitions)=>{calls.push(title);assert.equal(title,'Counted member length');assert.deepEqual(copy(definitions.map(def=>def[0])),['mark','level','member_type','section','fire_period_min','exposure','product','critical_temperature','input_method','factor','length_mm','reuse']);assert.equal(definitions.at(-1)[3],false);return {mark:'Counted',product:'CAFCO 300',length_mm:7123.456789,reuse:true};});
+    await h.audit.queueCountMarker(first);assert.equal(first.length_m,7.123456789);assert.notEqual(h.api.projectFingerprint(),fingerprint);
+    const second=h.stage([80,90]);await h.audit.queueCountMarker(second);assert.equal(second.length_m,7.123456789);assert.equal(calls.length,1);assert.deepEqual(copy(h.audit.state.points),[[10.123456789,20.987654321],[80,90]]);
     h.audit.cancelTrace();assert.equal(h.timers.size,0);assert.equal(h.audit.state.countDefaultLength,null);assert.equal(h.audit.state.countEntries.length,0);
+  });
+  await check('Physical PDF Count collects item names separately, removes a cancelled marker and reuses only checked items',async()=>{
+    const h=countHarness(), state=h.audit.state;
+    Object.assign(state,{mode:'physical',physicalScope:'service_plans',tool:'pdf-count'});
+    const answers=[{item:'  Access panel  ',reuse:false},null,{item:'Inspection hatch',reuse:true}];
+    h.audit.setAsk(async(title,fields)=>{
+      assert.equal(title,'Count');
+      assert.deepEqual(copy(fields.map(field=>field[1])),['Item','Use this item for additional counts']);
+      return answers.shift();
+    });
+    for (const point of [[10,10],[20,20],[30,30],[40,40]]) await h.audit.queueCountMarker(h.stage(point));
+    assert.deepEqual(copy(state.countEntries.map(entry=>[entry.point,entry.item])),
+      [[[10,10],'Access panel'],[[30,30],'Inspection hatch'],[[40,40],'Inspection hatch']]);
+    assert.equal(state.countEntries.some(entry=>'length_m' in entry),false);
+    h.audit.cancelTrace();
+    assert.equal(state.countDefaultItem,null);
   });
   await check('Unchecked Count lengths prompt per marker and cancellation removes only that provisional marker',async()=>{
     const h=countHarness(),answers=[{mark:'Counted',length_mm:5000,reuse:false},null,{length_mm:8000,reuse:false}],first=h.stage([10,10]);let calls=0;h.audit.setAsk(async()=>{calls++;return answers.shift();});
-    await h.audit.queueCountLength(first);const cancelled=h.stage([20,20]);await h.audit.queueCountLength(cancelled);const third=h.stage([30,30]);await h.audit.queueCountLength(third);
+    await h.audit.queueCountMarker(first);const cancelled=h.stage([20,20]);await h.audit.queueCountMarker(cancelled);const third=h.stage([30,30]);await h.audit.queueCountMarker(third);
     assert.equal(calls,3);assert.deepEqual(copy(h.audit.state.countEntries.map(entry=>({point:entry.point,length_m:entry.length_m}))),[{point:[10,10],length_m:5},{point:[30,30],length_m:8}]);assert.equal(h.audit.state.countDefaultLength,null);h.audit.cancelTrace();
   });
   await check('Count dialogs cannot revive cancelled drafts or mutate replacement projects and reject stale revisions',async()=>{
     for(const reason of ['cancel','project','revision']){
-      const h=countHarness(),entry=h.stage([10,10]),answer=deferred();h.audit.setAsk(()=>answer.promise);const awaiting=h.audit.queueCountLength(entry);await flush();
+      const h=countHarness(),entry=h.stage([10,10]),answer=deferred();h.audit.setAsk(()=>answer.promise);const awaiting=h.audit.queueCountMarker(entry);await flush();
       if(reason==='cancel')h.audit.cancelTrace();
       else if(reason==='project'){h.audit.state.ui=null;h.audit.setApi(async()=>({}));h.api.applyProject({session:response(blank(),'replacement'),saved:null});}
       else h.audit.state.session.revision++;
@@ -324,7 +349,7 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     assert.deepEqual(copy(state.countEntries),draft);assert.deepEqual(copy(state.session.snapshot),snapshot);assert.equal(h.timers.size,0);
   });
   await check('Count double-click finish consumes detail-two clicks without relying on a replaced SVG target dblclick',async()=>{
-    const h=countHarness();h.audit.state.countDefaultLength=6.123456789;const retained=h.stage([10,10],1);await h.audit.queueCountLength(retained);let sent,calls=0;h.audit.setAsk(async()=>{throw new Error('Finishing must not ask for an extra marker length');});
+    const h=countHarness();h.audit.state.countDefaultLength=6.123456789;const retained=h.stage([10,10],1);await h.audit.queueCountMarker(retained);let sent,calls=0;h.audit.setAsk(async()=>{throw new Error('Finishing must not ask for an extra marker length');});
     h.audit.setCommand(async(op,body)=>{calls++;sent={op,...copy(body)};return {created_item_ids:['created']};});
     const click=detail=>({detail,button:0,clientX:100,clientY:120,timeStamp:100+detail,preventDefault(){}});
     h.audit.drawingPointer(click(1));assert.equal(h.audit.state.countEntries.length,2);h.audit.drawingPointer(click(2));await flush();await flush();
@@ -373,7 +398,7 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     const h=countHarness(),a=countItem('a','A',3.25,[[10,20],[40,50]]);h.audit.state.session.snapshot.items=[copy(a)];h.audit.state.tool='select';const ref=h.audit.pointReference(a,1);h.audit.continueCount(ref,a.member_ids[1]);
     assert.equal(h.audit.state.tool,'count');assert.equal(h.audit.state.countContinuation.itemId,ref.itemId);assert.equal(h.audit.state.countContinuation.geometry,ref.geometry);assert.equal(h.audit.state.countDefaultLength,null);let asked=0,sent;
     h.audit.setAsk(async(title,definitions)=>{asked++;assert.equal(title,'Counted member length');assert.deepEqual(copy(definitions.map(def=>def[0])),['length_mm','reuse']);assert.equal(definitions[1][3],false);return{length_mm:3250,reuse:true};});
-    h.audit.state.session.revision++;const entry=h.stage([80,90]);await h.audit.queueCountLength(entry);assert.equal(asked,1);
+    h.audit.state.session.revision++;const entry=h.stage([80,90]);await h.audit.queueCountMarker(entry);assert.equal(asked,1);
     h.audit.setCommand(async(op,body,guard)=>{assert.equal(guard(),true);sent={op,...copy(body)};return{regrouped_item_ids:['a']};});await h.audit.finishCount();
     assert.deepEqual(sent,{op:'continue_count',item_id:'a',markers:[{point:[80,90],length_m:3.25}]});assert.equal(h.audit.state.countContinuation,null);assert.equal(h.audit.state.countDefaultLength,null);assert.equal(h.audit.state.tool,'select');assert.deepEqual(copy(h.audit.state.session.snapshot.items),[a]);
   });
@@ -381,7 +406,7 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     for(const fault of ['cancel','details','geometry','page','dirty']){
       const h=countHarness(),a=countItem('a','A',3,[[10,20]]);h.audit.state.session.snapshot.items=[copy(a)];h.audit.state.tool='select';const ref=h.audit.pointReference(a,0);let commands=0;h.audit.setCommand(async()=>{commands++;return{created_item_ids:[]};});
       if(fault==='dirty'){h.audit.state.settingsDirty=true;assert.throws(()=>h.audit.continueCount(ref,a.member_ids[0]),/unfinished/);assert.equal(h.audit.state.countContinuation,null);continue;}
-      h.audit.continueCount(ref,a.member_ids[0]);h.audit.state.countDefaultLength=3;const entry=h.stage([60,70]);await h.audit.queueCountLength(entry);
+      h.audit.continueCount(ref,a.member_ids[0]);h.audit.state.countDefaultLength=3;const entry=h.stage([60,70]);await h.audit.queueCountMarker(entry);
       if(fault==='cancel'){h.audit.cancelTrace();assert.equal(h.audit.state.countContinuation,null);assert.equal(h.audit.state.countEntries.length,0);}
       else{if(fault==='details'){h.audit.state.session.revision++;h.audit.state.session.snapshot.items[0].fields.mark='Changed';}else if(fault==='geometry'){h.audit.state.session.revision++;h.audit.state.session.snapshot.items[0].geometry.points[0]=[12,22];}else h.audit.state.page=2;const before=copy(h.audit.state.session.snapshot.items);await assert.rejects(h.audit.finishCount(),/changed/);assert.deepEqual(copy(h.audit.state.session.snapshot.items),before);}
       assert.equal(commands,0);h.audit.cancelTrace();
@@ -896,8 +921,11 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     if (context.window) context.window.CeasefireI18n = englishI18n(); vm.createContext(context);let source=fs.readFileSync('static/takeoff-pdf-worker.mjs','utf8');
     assert.ok(source.includes('await import("/vendor/pdfjs/build/pdf.worker.mjs");'));
     source=source.replace('await import("/vendor/pdfjs/build/pdf.worker.mjs");','');vm.runInContext(source,context);
+    for(let i=0;i<25;i++)context.console.warn('Warning: TT: undefined function: 32');
+    assert.equal(messages.length,1);assert.equal(messages[0].ceasefire_pdf_ready,true);
+    context.console.warn('Warning: TT: undefined function: 32; missing glyph');
     for(let i=0;i<25;i++)context.console.warn('X'.repeat(700));
-    assert.equal(messages[0].ceasefire_pdf_ready,true);assert.equal(messages.length,21);assert.equal(messages[1].ceasefire_pdf_warning.length,500);assert.equal(logged.length,25);
+    assert.equal(messages.length,21);assert.match(messages[1].ceasefire_pdf_warning,/missing glyph/);assert.equal(messages[2].ceasefire_pdf_warning.length,500);assert.equal(logged.length,51);
   });
   await check('Late document warnings invalidate all prior render proofs and remain bounded and deduplicated',async()=>{
     const h=harness(),value=blank();value.documents=[{id:'doc',pages:[{page:1},{page:2}]}];value.render_checks=[{document_id:'doc',page:1,success:true,warnings:[]},{document_id:'doc',page:2,success:true,warnings:[]}];h.audit.accept(response(value));h.audit.state.document='doc';h.audit.state.page=1;
@@ -943,11 +971,11 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     const ordinary=h.audit.button('Confirm',()=>{});assert.equal(ordinary.textContent,'Confirm');assert.ok(!ordinary.classList.contains('icon-only'));
     const undo=h.audit.button('Undo last edit',()=>{});assert.equal(undo.attributes['aria-label'],'Undo last edit');assert.ok(undo.classList.contains('takeoff-undo-button'));assert.equal(undo.children[0].textContent,'↶');assert.ok(undo.children[0].classList.contains('button-symbol'));assert.equal(dom.all(undo).filter(node=>node.tagName==='SVG').length,0);
   });
-  await check('Register Document provides ordered XLSX and four PDF actions and keyboard/focus dismissal without changing records',()=>{
+  await check('Register Document provides only ordered XLSX actions and keyboard/focus dismissal without changing records',()=>{
     const h=harness(),dom=attachMinimalDom(h),before=copy(h.audit.state.session),menu=h.audit.registerDocumentMenu(),names=menu.list.children.map(control=>control.children[1].textContent);
-    assert.deepEqual(names,['Download confirmed items','Download unconfirmed items','Download all items','Download Full Markup','Download Markups Only','Download All Markups','Download Full Markups Only']);assert.equal(menu.toggle.children[0].src,'/icons/document.png');assert.ok(menu.toggle.children[0].classList.contains('calculator-document-icon'));const chevron=menu.toggle.children.at(-1);assert.ok(chevron.classList.contains('calculator-document-chevron'));assert.equal(chevron.children[0].tagName,'SVG');assert.equal(chevron.children[0].children[0].attributes.d,'m6 9 6 6 6-6');
-    assert.ok(menu.list.hidden);for(const [index,control] of menu.list.children.entries()){assert.equal(control.children[0].children[1].textContent,index<3?'XLSX':'PDF');assert.equal(control.children[0].attributes['aria-hidden'],'true');}
-    const key=value=>menu.root.events.keydown({key:value,preventDefault(){}});menu.toggle.focus();key('ArrowUp');assert.equal(h.context.document.activeElement,menu.list.children[6]);assert.equal(menu.toggle.attributes['aria-expanded'],'true');key('Home');assert.equal(h.context.document.activeElement,menu.list.children[0]);key('End');assert.equal(h.context.document.activeElement,menu.list.children[6]);key('Escape');assert.equal(h.context.document.activeElement,menu.toggle);assert.ok(menu.list.hidden);
+    assert.deepEqual(names,['Confirmed items','Unconfirmed items','All items','Markups']);assert.equal(menu.toggle.children[0].src,'/icons/document.png');assert.ok(menu.toggle.children[0].classList.contains('calculator-document-icon'));const chevron=menu.toggle.children.at(-1);assert.ok(chevron.classList.contains('calculator-document-chevron'));assert.equal(chevron.children[0].tagName,'SVG');assert.equal(chevron.children[0].children[0].attributes.d,'m6 9 6 6 6-6');
+    assert.ok(menu.list.hidden);for(const [index,control] of menu.list.children.entries()){assert.equal(control.children[0].children[1].textContent,index===3?'PDF':'XLSX');assert.equal(control.children[0].attributes['aria-hidden'],'true');}
+    const key=value=>menu.root.events.keydown({key:value,preventDefault(){}});menu.toggle.focus();key('ArrowUp');assert.equal(h.context.document.activeElement,menu.list.children[3]);assert.equal(menu.toggle.attributes['aria-expanded'],'true');key('Home');assert.equal(h.context.document.activeElement,menu.list.children[0]);key('End');assert.equal(h.context.document.activeElement,menu.list.children[3]);key('Escape');assert.equal(h.context.document.activeElement,menu.toggle);assert.ok(menu.list.hidden);
     menu.toggle.events.click();menu.root.events.focusout({relatedTarget:dom.element()});assert.ok(menu.list.hidden);menu.toggle.events.click();h.context.document.body.events.pointerdown({target:dom.element()});assert.ok(menu.list.hidden);assert.deepEqual(copy(h.audit.state.session),before);
   });
   await check('Combined surfaces retain IDs and native row bases, share selection/filter state and omit incompatible mixed basis edits',()=>{
@@ -1035,7 +1063,7 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
   });
   await check('Direct Confirm sends one authoritative confirmation command and filters historical review states as Unconfirmed',async()=>{
     const h=harness(),value=blank();value.items=[{id:'old',mode:'steel',state:'reviewed',fields:{mark:'A'}},{id:'new',mode:'steel',state:'draft',fields:{mark:'B'}},{id:'confirmed',mode:'steel',state:'confirmed',fields:{mark:'C'}}];h.audit.accept(response(value));h.audit.state.selected.add('new');
-    let action;h.audit.setAsk(async(title,definitions,detail,submit)=>{assert.equal(title,'Confirm 1 items?');assert.equal(submit,'Confirm items');assert.match(detail,/every riser\/drop/);return {};});h.audit.setCommand(async(op,payload)=>{action={op,...copy(payload)};});await h.audit.confirmSelected();assert.equal(action.op,'confirm_items');assert.deepEqual(action.item_ids,['new']);
+    let action;h.audit.setAsk(async(title,definitions,detail,submit)=>{assert.equal(title,'Confirm 1 items?');assert.equal(submit,'Confirm items');assert.equal(detail,'');return {};});h.audit.setCommand(async(op,payload)=>{action={op,...copy(payload)};});await h.audit.confirmSelected();assert.equal(action.op,'confirm_items');assert.deepEqual(action.item_ids,['new']);
     h.audit.state.ui={statusFilter:{value:'unconfirmed'}};h.audit.registerFilters().set('confirmation',new Set(['Draft']));assert.deepEqual(copy(h.audit.visibleItems()).map(item=>item.id),['old','new']);h.audit.state.group='state';assert.equal(h.audit.itemGroup(value.items[0]),null);assert.equal(value.items[0].state,'reviewed');
   });
   await check('Rise/drop dialogs ask only Type and length, retain the exact anchor and legacy citation, and reject stale edits',async()=>{
@@ -1225,10 +1253,10 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     retained.deleted=true;assert.throws(()=>h.audit.physicalMarkerTarget(ref),/changed/);retained.deleted=false;
     retained.revision++;assert.throws(()=>h.audit.physicalMarkerTarget(ref),/changed/);
   });
-  await check('Callouts keep pane visibility; marker single clicks select, double clicks open and modifier deselection closes',async()=>{
+  await check('Physical marker single clicks select, repeated double clicks toggle settings and modifier deselection closes',async()=>{
     const h=harness(),state=h.audit.state,entity={id:'barrier',revision:1,deleted:false,marker:{document_id:'doc',document_sha256:'a'.repeat(64),page:1,point:[20,30]}},calls=[],opened=[];
     h.audit.accept(response({...blank(),version:2,physical:null,service_plans:{version:3,barriers:[entity],services:[]},image_extractions:[]}));Object.assign(state,{mode:'physical',physicalScope:'service_plans',document:'doc',page:1,physicalSelected:new Set(),physicalDetailsOpen:false});h.audit.setOverlayRenderer(()=>{});
-    h.audit.setPhysicalDetails(open=>{opened.push(open);state.physicalDetailsOpen=open;});
+    h.audit.setPhysicalDetails((open, markerKey)=>{opened.push(open);state.physicalDetailsOpen=open;state.physicalCountPaneSource=markerKey;});
     state.physicalUI={completePendingEdits:async()=>calls.push('flush'),selectDrawing:async(id,multiple,focus,openDetails)=>{calls.push({id,multiple:!!multiple,focus,openDetails});if(!multiple)state.physicalSelected.clear();if(multiple&&state.physicalSelected.has(id))state.physicalSelected.delete(id);else state.physicalSelected.add(id);},clearSelection:async()=>{calls.push('clear');state.physicalSelected.clear();}};
     for(const open of [false,true]){state.physicalDetailsOpen=open;opened.length=0;for(let i=0;i<2;i++)await h.audit.choosePhysicalDrawing(entity,{},true);assert.equal(state.physicalDetailsOpen,open);assert.deepEqual(opened,[]);assert.equal(calls.at(-1).openDetails,false);assert.ok(state.physicalSelected.has(entity.id));}
     await h.audit.choosePhysicalDrawing(entity,{ctrlKey:true},true);assert.equal(state.physicalSelected.size,0);assert.equal(state.physicalDetailsOpen,true,'Modifier deselection of a callout preserves the open pane');
@@ -1236,8 +1264,11 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     state.physicalDetailsOpen=false;await h.audit.choosePhysicalDrawing(entity,click);assert.equal(state.physicalDetailsOpen,false);assert.equal(calls.at(-1).openDetails,false);
     now+=150;await h.audit.choosePhysicalDrawing(entity,click);assert.equal(state.physicalDetailsOpen,true);assert.equal(calls.at(-1).openDetails,true);
     now+=150;await h.audit.choosePhysicalDrawing(entity,click);assert.equal(state.physicalDetailsOpen,true);assert.equal(state.physicalSelected.size,1);
+    now+=150;await h.audit.choosePhysicalDrawing(entity,click);assert.equal(state.physicalDetailsOpen,false);
+    for(let i=0;i<2;i++){now+=150;await h.audit.choosePhysicalDrawing(entity,click);}
+    assert.equal(state.physicalDetailsOpen,true);
     await h.audit.choosePhysicalDrawing(entity,{...click,ctrlKey:true});assert.equal(state.physicalSelected.size,0);assert.equal(state.physicalDetailsOpen,false);
-    assert.equal(calls.filter(value=>value==='flush').length,9);
+    assert.equal(calls.filter(value=>value==='flush').length,12);
   });
   await check('Physical source regions open on double click and reject source replacement during a pending edit',async()=>{
     const h=harness(),state=h.audit.state,reference={document_id:'doc',document_sha256:'a'.repeat(64),page:1,region:[[1,1],[2,1],[2,2]]},entity={id:'service',fields:{},evidence:[reference],deleted:false};

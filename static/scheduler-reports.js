@@ -5,7 +5,8 @@
   const keys = Object.keys(columns);
   const hours = seconds => {
     const minutes = Math.round(seconds / 60);
-    return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';
+    const args=[Math.floor(minutes/60),String(minutes%60).padStart(2,'0')];
+    return window.CeasefireI18n?.translate('{0}h {1}m',args) || args[0]+'h '+args[1]+'m';
   };
   // The report API already supplies local calendar dates and clock offsets.
   function reportDate(iso) {
@@ -92,15 +93,10 @@
     section.append(legend,footer);
     return section;
   }
-  function csv(values) {
-    return values.map(row=>row.map(value=>{
-      let text=String(value ?? '');
-      if (/^\s*[=+@-]|^[\t\r\n]/.test(text)) text="'"+text;
-      return '"'+text.replace(/"/g,'""')+'"';
-    }).join(',')).join('\r\n');
-  }
   function render(root,state,{request,translated:t,addDays,weekStart,zone,showLocations}) {
-    const host=node('section',null,'scheduler-reports'), title=node('h2'), modes=node('div',null,'scheduler-report-modes');
+    const host=node('section',null,'scheduler-reports'), title=node('h2'), modes=node('div',null,'scheduler-report-modes workspace-section-tabs');
+    modes.setAttribute('role','group');
+    modes.setAttribute('aria-label',t('Reports'));
     host.dataset.zone=zone; host.dataset.language=document.documentElement.lang;
     const filters=node('form',null,'card scheduler-report-filters'), output=node('div',null,'scheduler-report-output');
     const announcement=node('p',null,'helper'); announcement.setAttribute('role','status');
@@ -114,14 +110,20 @@
       const b=node('button',t(text),cls); b.type='button'; b.addEventListener('click',handler); return b;
     };
     for (const [id,text] of [['payroll','Payroll Report'],['project','Project Report']]) {
-      const b=action(text,()=>{state.kind=id; draw();},'button scheduler-primary-action'); b.dataset.report=id; modes.append(b);
+      const b=action(text,()=>{
+        if(state.kind!==id)window.CeasefireButtonSounds?.navigationOpened?.('cardTab');
+        state.kind=id;
+        draw();
+      },'workspace-section-tab');
+      b.dataset.report=id;
+      modes.append(b);
     }
     const period=control('Reporting period');
     function dateField(label,initial) {
       const field=node('div',null,'field'), caption=node('label',t(label));
       const controls=node('div',null,'scheduler-report-date'), text=node('input'), picker=node('input');
       text.id=label==='Start date'?'scheduler-report-start':'scheduler-report-end';
-      caption.htmlFor=text.id; text.required=true; text.placeholder='DD/MM/YYYY'; text.maxLength=10;
+      caption.htmlFor=text.id; text.required=true; text.placeholder=t('DD/MM/YYYY'); text.maxLength=10;
       text.pattern='[0-9]{2}/[0-9]{2}/[0-9]{4}'; text.title=t('Enter a date as DD/MM/YYYY.');
       picker.type='date'; picker.min='2000-01-01'; picker.max='2100-12-31';
       picker.setAttribute('aria-label',t('Choose {0}',[t(label)]));
@@ -267,22 +269,30 @@
           pieChart(t('Team members'),groupedHours(rows,'member',name),t));
         output.append(charts);
       }
-      const tools=node('div',null,'scheduler-report-tools');
-      const dimensions=['Date','Team member','Project','Job','Clock in','Clock out'];
+      const tools=node('div',null,'scheduler-report-tools documentation-download');
       const sorted=rows.slice().sort((a,b)=>name(a).localeCompare(name(b))||b.day.localeCompare(a.day)||Date.parse(a.clock_in)-Date.parse(b.clock_in));
-      const detail=row=>[reportDate(row.day),name(row),projectLabel(row),jobLabel(row),reportClock(row.clock_in),reportClock(row.clock_out)];
-      tools.append(action('Download CSV',()=>{
-        const decimals=(row,key)=>!classified && classifiedField(key)?'':(seconds(row,key)/3600).toFixed(4);
-        const csvKeys=[...keys,...rules];
-        const header=[...dimensions.map(label=>t(label)),...csvKeys.map(key=>metricLabel(key)+' ('+t('hours')+')')];
-        const blob=new Blob(['\uFEFF'+csv([header,...sorted.map(row=>[...detail(row),...csvKeys.map(key=>decimals(row,key))])])],{type:'text/csv;charset=utf-8'});
-        const url=URL.createObjectURL(blob), link=node('a');link.href=url;
-        link.download=state.kind+'-'+state.start+'-'+state.end+'.csv';host.append(link);link.click();link.remove();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-      }),action('Print / Save PDF',()=>{
-        const closed=[...output.querySelectorAll('details:not([open])')]; closed.forEach(item=>item.open=true);
-        window.addEventListener('afterprint',()=>closed.forEach(item=>item.open=false),{once:true});window.print();
-      })); output.append(tools);
+      for (const format of ['xlsx','pdf']) {
+        const button=window.ClassifireFormControls.iconButton('Download '+format.toUpperCase(), format, async () => {
+          if (button.disabled) return;
+          button.disabled=true;
+          button.setAttribute('aria-busy','true');
+          try {
+            const {kind,start,end,member,project,job}=state;
+            const query=new URLSearchParams({kind,start,end,member,project,job,language:document.documentElement.lang});
+            const blob=await request('/reports.'+format+'?'+query,undefined,undefined,'blob');
+            if (!button.isConnected) return;
+            const url=URL.createObjectURL(blob), link=node('a');
+            link.href=url; link.download=kind+'-'+start+'-'+end+'.'+format;
+            host.append(link); link.click(); link.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),1000);
+          } catch (error) {
+            if (button.isConnected) announcement.textContent=t(error.message);
+          } finally { button.disabled=false; button.removeAttribute('aria-busy'); }
+        });
+        button.classList.add('documentation-download-button');
+        tools.append(button);
+      }
+      output.append(tools);
       for (const [,items] of groups(sorted,'member')) {
         const section=node('details',null,'card scheduler-report-detail'), personTotals=sum(items);
         const heading=node('summary');
@@ -310,9 +320,9 @@
           const cell=node('td',null,'scheduler-report-location');
           if (!showLocations || entries.some(row=>!row.entry_id)) {cell.textContent='—';return cell;}
           const scope={day,member:items[0].member,name:name(items[0]),entryIds:[...new Set(entries.map(row=>row.entry_id))]};
-          const pin=action('Location',()=>showLocations(scope,()=>pin.isConnected),'text-button scheduler-location-link');
+          const pin=action('',()=>showLocations(scope,()=>pin.isConnected),'text-button scheduler-location-link');
           const label=t('Locations for {0}, {1}',[scope.name,reportDate(day)]);
-          pin.textContent='⌖'; pin.title=label; pin.setAttribute('aria-label',label);
+          pin.title=label; pin.setAttribute('aria-label',label);
           cell.append(pin);return cell;
         }
         for (const metrics of tableKeys) {

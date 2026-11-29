@@ -58,9 +58,14 @@ function focusHarness({ delayedZoom = false } = {}) {
     docs: [{ id: "drawing-a", sha256: "source-a", name: "A", pages: [{ page: 1 }, { page: 2 }, { page: 3 }] }, { id: "drawing-b", sha256: "source-b", name: "B", pages: [{ page: 1 }] }],
   };
   state.ui.root.closest = () => models.hidden ? {} : null;
+  state.ui.message = {hidden:false};
+  for (const key of ["selected","physicalSelected","physicalVisible","physicalPreviews"]) state[key] = new Set();
   let api;
   const env = {
-    state, requireFinishedEdits() {}, snapshot: () => ({ project_id: models.project }),
+    state, labels:{steel:"Steel",physical:"Physical"}, refreshNavigation() {}, build() {}, ensureSession() {},
+    discardEditor:async()=>true, invalidateLinkedThickness() {}, resetPlanInteraction() {}, cancelTrace() {},
+    syncSurfaceDetailsSelection() {}, renderData() {},
+    requireFinishedEdits() {}, snapshot: () => ({ project_id: models.project }),
     documents: () => models.docs, currentDocument: () => models.docs.find(doc => doc.id === state.document),
     documentById: id => models.docs.find(doc => doc.id === id),
     fitPage() {
@@ -71,7 +76,7 @@ function focusHarness({ delayedZoom = false } = {}) {
     G: { transform, bounds: points => [Math.min(...points.map(p=>p[0])), Math.min(...points.map(p=>p[1])), Math.max(...points.map(p=>p[0])), Math.max(...points.map(p=>p[1]))] }, positionPage: (...args) => pans.push(args), cancelQueuedZoom() {},
     async renderPage() { ++state.renderId; state.viewport = originalViewport(); state.viewport.transform = [2*state.zoom,0,0,2*state.zoom,10,20]; if (delayedZoom) { const gate=deferred();zooms.push(gate);await gate.promise; } },
   };
-  api = loadFunctions([...keyFunctions, "drawingSearchVisible", "drawingSearchContext", "focusSearchRegion", "focusVisualSearchHit"], env);
+  api = loadFunctions([...keyFunctions, "drawingSearchVisible", "drawingSearchContext", "focusSearchRegion", "focusVisualSearchHit", "selectWorkspace"], env);
   state.displayKey = api.pageDisplayKey();
   const hit = { document_id: "drawing-a", document_sha256: "source-a", page: 2, point: [15, 25], region: [[10,20],[20,20],[20,30],[10,30]] };
   function finish(index = 0, mutate = () => {}, proof = fits[index].proof) {
@@ -98,8 +103,6 @@ for (const [name, mutate] of [
   ["another session", state => { state.session = { session_id: "session-b", revision: 1 }; }],
   ["no session", state => { state.session = null; }],
   ["another project", (_state, models) => { models.project = "project-b"; }],
-  ["another physical scope", state => { state.physicalScope = "barrier_plans"; }],
-  ["another workspace mode", state => { state.mode = "estimate"; }],
   ["hidden Service Plans", (_state, models) => { models.hidden = true; }],
   ["inactive Takeoffs", state => { state.active = false; }],
   ["removed viewer context", state => { state.ui = null; }],
@@ -135,7 +138,6 @@ for (const [name, proof] of [
 }
 
 for (const [name, change] of [
-  ["wrong scope", h => { h.state.physicalScope = "barrier_plans"; }],
   ["hidden viewer", h => { h.models.hidden = true; }],
   ["missing viewer", h => { h.state.ui = null; }],
   ["busy operation", h => { h.state.busy = true; }],
@@ -143,9 +145,36 @@ for (const [name, change] of [
 ]) {
   test(`Visual Search rejects ${name} before changing the selected page`, async () => {
     const h = focusHarness(); change(h);
-    await assert.rejects(h.api.focusVisualSearchHit(h.hit), /Open Service Plans/);
+    await assert.rejects(h.api.focusVisualSearchHit(h.hit), /Open a drawing and finish the current operation/);
     assert.equal(h.state.page, 1); assert.equal(h.fits.length, 0); assert.deepEqual(h.pans, []);
   });
+}
+
+for (const [mode, scope] of [["physical", "defect_reports"], ["steel", undefined]]) {
+  test(`Visual Search can focus a visible hit in ${scope || mode} while callouts require Service Plans`, async () => {
+    const h = focusHarness();
+    assert.equal(await h.api.selectWorkspace(mode, scope), true);
+    assert.equal(h.api.drawingSearchContext().canCreateCallouts, false);
+    const pending = h.api.focusVisualSearchHit(h.hit);
+    h.finish(); await pending;
+    assert.equal(h.pans.length, 1);
+  });
+
+  for (const phase of ["fit", "zoom"]) {
+    test(`switching to ${scope || mode} cancels the previous drawing's ${phase} focus`, async () => {
+      const h = focusHarness({delayedZoom:phase === "zoom"});
+      const pending = h.api.focusVisualSearchHit(h.hit);
+      if (phase === "zoom") {
+        h.finish();
+        for (let i=0;i<5;i++) await Promise.resolve();
+        assert.equal(h.zooms.length, 1);
+      }
+      assert.equal(await h.api.selectWorkspace(mode, scope), true);
+      if (phase === "fit") h.finish(); else h.zooms[0].resolve();
+      await pending;
+      assert.deepEqual(h.pans, []);
+    });
+  }
 }
 
 test("Visual Search rejects a stale source before fitting", async () => {
@@ -168,7 +197,6 @@ for (const [name, mutate] of [
   ["changed session", h=>{h.state.session.session_id="session-b";}],
   ["changed project", h=>{h.models.project="project-b";}],
   ["hidden workspace", h=>{h.models.hidden=true;}],
-  ["changed physical scope", h=>{h.state.physicalScope="barrier_plans";}],
   ["opened modal", h=>{h.state.modal={};}],
   ["new operation", h=>{h.state.busy=true;}],
   ["new fit", h=>{h.state.fitId++;}],

@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {createNewProject,openProjectSection}=require('./project_actions.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`commercial-pricing-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',value=>logs+=value);
 const ready=new Promise((resolve,reject)=>{
   let data='';const timeout=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);
@@ -40,14 +40,14 @@ function checked(text){checks.push(text);fs.writeFileSync(path.join(output,'prog
   let row=quote.locator('.commercial-lines tbody tr').last(),description=row.locator('.commercial-line-description'),unit=row.locator('td').nth(2).locator('input');
   const popup=page.locator('.commercial-pricing-popup:visible'),options=popup.getByRole('option');
   await description.fill('Promasil-1100 Super - 1250x600x60mm');
-  await expect(popup.locator('[data-pricing-id="inventory:239"]')).toBeVisible();
+  await expect(popup.locator('[data-pricing-id="inventory:239"] small')).toHaveText(/^\$281\.02(?: \/ .+)?$/);
   await description.press('ArrowDown');await description.press('Enter');
-  await expect(unit).toHaveValue('213.122');
+  await expect(unit).toHaveValue('$281.022669');
   assert.ok((await description.inputValue()).includes('Promasil-1100'));
-  await row.locator('td').nth(1).locator('input').fill('2');await expect(row.locator('.commercial-line-total')).toHaveText('$426.24');
-  checked('Real Pricing Library float213.12199999999999 fills Quote precision213.122 without extra markup and computes the existing2-decimal line total');
+  await row.locator('td').nth(1).locator('input').fill('2');await expect(row.locator('.commercial-line-total')).toHaveText('$562.05');
+  checked('The workbook unit price rounds to six decimal places on the quote and two units total $562.05');
   await unit.fill('7.5');await description.fill('Manual product or service');await description.blur();
-  await expect(unit).toHaveValue('7.5');await expect(row.locator('.commercial-line-total')).toHaveText('$15.00');
+  await expect(unit).toHaveValue('$7.50');await expect(row.locator('.commercial-line-total')).toHaveText('$15.00');
   checked('Manual description and Unit price remain editable; typing or leaving a match never commits a price');
   async function nativeManualArrows(label,expectedPrice){
     const before=await description.inputValue();
@@ -61,24 +61,24 @@ function checked(text){checks.push(text);fs.writeFileSync(path.join(output,'prog
   }
   const manualLines='Unlisted manual first line\nUnlisted manual second line\nUnlisted manual third line';
   await description.fill(manualLines);await expect(popup).toContainText('No matching products or services.');
-  await nativeManualArrows('No matching Pricing records','7.5');
+  await nativeManualArrows('No matching Pricing records','$7.50');
   await description.press('Escape');await expect(popup).toHaveCount(0);
-  await nativeManualArrows('After Escape','7.5');await expect(popup).toHaveCount(0);
+  await nativeManualArrows('After Escape','$7.50');await expect(popup).toHaveCount(0);
   await description.fill('Manual first line\n'+'x'.repeat(520)+'\nManual third line');
-  await expect(popup).toContainText('Type up to 500 characters');await nativeManualArrows('Long manual description','7.5');
+  await expect(popup).toContainText('Type up to 500 characters');await nativeManualArrows('Long manual description','$7.50');
   checked('Native multiline caret arrows work with no matching choices, after Escape and for long manual descriptions, preserving description and price');
   await description.fill('Duplicate pricing choice');await expect(options).toHaveCount(2);
-  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('22');
+  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('$22.00');
   checked('Duplicate names retain canonical IDs and distinct effective selling prices');
   const changedPricing=JSON.parse(JSON.stringify(savedPricing));changedPricing.inventory['201'].supplier_price=30;
   assert.equal((await page.request.put(base+'/api/configuration',{data:changedPricing})).status(),200);
-  await expect(unit).toHaveValue('22');
+  await expect(unit).toHaveValue('$22.00');
   await description.blur();await description.focus();
-  await expect(popup.locator('[data-pricing-id="inventory:201"]')).toContainText('$33.00');await expect(unit).toHaveValue('22');
-  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('33');
+  await expect(popup.locator('[data-pricing-id="inventory:201"]')).toContainText('$33.00');await expect(unit).toHaveValue('$22.00');
+  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('$33.00');
   assert.equal((await page.request.put(base+'/api/configuration',{data:savedPricing})).status(),200);
   await description.blur();await description.focus();await expect(popup.locator('[data-pricing-id="inventory:201"]')).toContainText('$22.00');
-  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('22');
+  await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('$22.00');
   checked('A new focus reads updated saved Pricing; existing Quote prices change only after explicit selection');
   let releaseOld,notifyOld,notifyFinished;const oldHeld=new Promise(resolve=>notifyOld=resolve),oldReleased=new Promise(resolve=>releaseOld=resolve),oldFinished=new Promise(resolve=>notifyFinished=resolve);
   await page.route('**/api/commercial/pricing?*',async route=>{
@@ -88,12 +88,12 @@ function checked(text){checks.push(text);fs.writeFileSync(path.join(output,'prog
   });
   await description.fill('Held old query');await bounded(oldHeld,'Old pricing query');
   await description.fill('Duplicate pricing choice');await expect(options).toHaveCount(2);
-  releaseOld();await oldFinished;await expect(options).toHaveCount(2);await expect(popup).not.toContainText('STALE CHOICE');await expect(unit).toHaveValue('22');
+  releaseOld();await oldFinished;await expect(options).toHaveCount(2);await expect(popup).not.toContainText('STALE CHOICE');await expect(unit).toHaveValue('$22.00');
   await page.unroute('**/api/commercial/pricing?*');
   checked('A cancelled earlier search cannot overwrite newer matches or their independent manually editable price');
   await page.route('**/api/commercial/pricing?*',route=>route.fulfill({status:500,json:{error:'Synthetic failure'}}));
-  await description.fill(manualLines);await expect(popup).toContainText('Pricing Library could not be loaded.');await expect(unit).toHaveValue('22');
-  await nativeManualArrows('Failed Pricing lookup','22');
+  await description.fill(manualLines);await expect(popup).toContainText('Pricing Library could not be loaded.');await expect(unit).toHaveValue('$22.00');
+  await nativeManualArrows('Failed Pricing lookup','$22.00');
   await description.press('Escape');await expect(popup).toHaveCount(0);await page.unroute('**/api/commercial/pricing?*');
   checked('Failed lookup reports a recoverable notice while retaining text and Unit price');
   requests.length=0;
@@ -119,7 +119,7 @@ function checked(text){checks.push(text);fs.writeFileSync(path.join(output,'prog
     assert.ok(dimensions.popupZ<dimensions.headerZ&&dimensions.box.y>=dimensions.headerBottom,JSON.stringify(dimensions));
     assert.ok(dimensions.box.x>=0&&dimensions.box.right<=dimensions.viewport&&dimensions.box.bottom<=884,JSON.stringify(dimensions));
     geometry.push({width,...dimensions});await page.screenshot({path:path.join(output,`pricing-picker-${width}.png`)});
-    await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('22');
+    await popup.locator('[data-pricing-id="inventory:201"]').click();await expect(unit).toHaveValue('$22.00');
   }
   checked('Body portal remains visible and clickable outside the Quote table, within the viewport and below the sticky header at1915/1101/390px');
   let releaseDetached,notifyDetached,notifyDetachedDone;const detachedHeld=new Promise(resolve=>notifyDetached=resolve),detachedReleased=new Promise(resolve=>releaseDetached=resolve),detachedDone=new Promise(resolve=>notifyDetachedDone=resolve);

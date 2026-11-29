@@ -1,3 +1,6 @@
+const modernThemes = ['modern-simple','modern-colour','modern-plum'];
+const themeIds = ['ceasefire','midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire'];
+
 // Exercise the visible Settings control, then return through the main navigation.
 // Keeps each existing browser test on its original workspace and draft.
 async function cycleTheme(page) {
@@ -13,4 +16,29 @@ async function cycleTheme(page) {
     await page.mouse.move(0, 0);
   }
 }
-module.exports = { cycleTheme };
+async function themeColors(page, names) {
+  return page.evaluate(names => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    try {
+      return Object.fromEntries(names.map(name => {
+        if (!getComputedStyle(probe).getPropertyValue('--' + name).trim()) throw Error('Missing theme colour ' + name);
+        probe.style.color = 'var(--' + name + ')';
+        return [name, getComputedStyle(probe).color];
+      }));
+    } finally {
+      probe.remove();
+    }
+  }, names);
+}
+// For appearance-only checks, preview the palette and layout without leaving the
+// editor or changing its saved preference. Navigation tests use cycleTheme.
+function previewTheme(theme) {
+  const root = document.documentElement;
+  if (theme === null) root.removeAttribute('data-theme');
+  else root.dataset.theme = theme;
+  const sidebar = theme?.startsWith('modern-') === true;
+  if (sidebar) root.dataset.themeLayout = 'sidebar';
+  else root.removeAttribute('data-theme-layout');
+  document.querySelector('.app-header')?.classList.toggle('app-top-bar',!sidebar);
+}
+module.exports = { cycleTheme, themeColors, previewTheme, modernThemes, themeIds };

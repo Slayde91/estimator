@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from uuid import uuid4
 from unittest.mock import patch
 
 from pypdf import PdfReader
@@ -136,6 +137,43 @@ class CertificationHTTPTests(unittest.TestCase):
         with patch('estimator.report.render_quote_pdf', return_value=body):
             status, _, result = self.request('POST','/api/quote-report',{'inputs':{}})
             self.assertEqual(status,200); self.assertEqual(result,body)
+
+    def test_currency_selects_code_headings_for_new_certificate_revisions(self):
+        workspace = self.created_workspace()
+        query = '?workspace=' + workspace['workspace_id']
+        fields = {**self.fields, 'australian_standards': 'Entered standards text'}
+        document = self.json('POST', '/api/certifications' + query,
+                             {'fields': fields, 'options': signed_options()}, expected=201)
+        revisions = []
+        for currency, headings in (
+            ('AUD', ('The relevant Australian Standards listed in the NCC as follows:',
+                     'The relevant clauses of the NCC, as follows:',
+                     'The following additional Australian Standards (if applicable)',
+                     'the BCA or Australian standards for this certification')),
+            ('NZD', ('The relevant Standards listed in the NZBC as follows:',
+                     'The relevant clauses of the NZBC as follows:',
+                     'The following additional Standards (if applicable)',
+                     'the NZBC or Standards for this certification')),
+        ):
+            with self.subTest(currency=currency):
+                self.json('POST', '/api/currency-settings', {'currency': currency})
+                result = self.json('POST', '/api/certifications/' + document['id'] + '/revisions' + query,
+                                   {'fields': fields, 'expected_version': document['version'],
+                                    'request_id': str(uuid4())}, expected=201)
+                document = result['document']
+                url = result['revision']['pdf_url']
+                status, _, payload = self.request('GET', url)
+                self.assertEqual(status, 200)
+                text = ' '.join(' '.join(texts(payload)).split())
+                for heading in headings[:3]:
+                    self.assertIn(heading, text)
+                self.assertIn('Other practices, standards, or reports (such as Fire Safety or Disabled Access reports) '
+                              'relied upon or that modify ' + headings[3], text)
+                self.assertIn('Entered standards text', text)
+                revisions.append((url, payload))
+        self.json('POST', '/api/currency-settings', {'currency': 'AUD'})
+        for url, frozen_pdf in revisions:
+            self.assertEqual(self.request('GET', url)[2], frozen_pdf)
 
     def test_revision_pdf_is_frozen_and_generation_retries_do_not_duplicate(self):
         self.json('POST','/api/company-settings',{**DEFAULTS,'name':'Original company',

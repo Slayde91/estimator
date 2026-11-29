@@ -21,7 +21,19 @@
   const coverDelete = document.getElementById('company-cover-delete');
   const save = document.getElementById('company-settings-save');
   let current = null, logo = null, removed = false, coverPdf = null, coverPdfName = '', reading = false, saving = false;
-  const fields = ['name', 'abn', 'phone', 'email'];
+  const fields = ['name', 'abn', 'phone', 'business_address', 'postal_address', 'website', 'email'];
+  const fieldControl = key => document.getElementById('company-' + key.replaceAll('_', '-'));
+  function selectCompany(record) {
+    fieldControl('name').value = record.name;
+    fieldControl('abn').value = window.ClassifireBusinessNumbers.numberFor(record, {abn_acn:current?.abn}) || record.saved_number || '';
+    for (const key of ['business_address', 'postal_address']) {
+      window.ClassifireBusinessNumbers.applyAddress(fieldControl(key), record, record[key]);
+    }
+  }
+  window.ClassifireBusinessNumbers?.attach(fieldControl('abn'), {companyInput:fieldControl('name'),onSelect:selectCompany});
+  window.ClassifireBusinessNumbers?.attachName(fieldControl('name'), {
+    registrationInput:fieldControl('abn'), onSelect(record){selectCompany(record); dirty();}
+  });
   const message = (text, error = false) => { uiText(status, text); status.className = error ? 'message error' : 'status-label calculator-status'; window.CeasefireNotifications?.show(status); };
   const renderLogo = () => {
     preview.hidden = removed;
@@ -68,13 +80,13 @@
   document.getElementById('company-logo-delete').addEventListener('click', () => { if (saving || reading) return; logo = null; removed = true; file.value = ''; renderLogo(); dirty(); });
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!current || reading || saving) return;
-    const captured = Object.fromEntries(fields.map(key => [key, document.getElementById(`company-${key}`).value])); captured.logo = logo; captured.cover_pdf = coverPdf; captured.cover_pdf_name = coverPdfName;
+    const captured = Object.fromEntries(fields.map(key => [key, fieldControl(key).value])); captured.logo = logo; captured.cover_pdf = coverPdf; captured.cover_pdf_name = coverPdfName;
     saving = true; message('Saving…'); for (const control of form.elements) control.disabled = true;
     const endActivity = window.CeasefireActivity?.begin();
     try {
       const response = await fetch('/api/company-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(captured) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Company settings could not be saved.');
-      current = result; logo = result.logo; removed = false; coverPdf = result.cover_pdf || null; coverPdfName = result.cover_pdf_name || ''; for (const key of fields) document.getElementById(`company-${key}`).value = result[key]; renderLogo(); renderCover(); message('Saved');
+      current = result; logo = result.logo; removed = false; coverPdf = result.cover_pdf || null; coverPdfName = result.cover_pdf_name || ''; for (const key of fields) fieldControl(key).value = result[key] ?? ''; renderLogo(); renderCover(); message('Saved');
       if (typeof window.CustomEvent === 'function' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new window.CustomEvent('ceasefire:company-settings-saved', { detail: { name: result.name } }));
     } catch (error) { message(error.message, true); }
     finally { saving = false; for (const control of form.elements) control.disabled = false; renderCover(); endActivity?.(); }
@@ -85,7 +97,7 @@
     try {
       const response = await fetch('/api/company-settings'); const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Company settings could not be loaded.');
-      current = result; logo = result.logo; coverPdf = result.cover_pdf || null; coverPdfName = result.cover_pdf_name || ''; for (const key of fields) document.getElementById(`company-${key}`).value = result[key]; renderLogo(); message('Saved'); for (const control of form.elements) control.disabled = false; renderCover();
+      current = result; logo = result.logo; coverPdf = result.cover_pdf || null; coverPdfName = result.cover_pdf_name || ''; for (const key of fields) fieldControl(key).value = result[key] ?? ''; renderLogo(); message('Saved'); for (const control of form.elements) control.disabled = false; renderCover();
     } catch (error) { message(error.message, true); }
     finally { endActivity?.(); }
   }

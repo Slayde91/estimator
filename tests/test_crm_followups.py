@@ -56,8 +56,11 @@ class LeadFollowupsTests(unittest.TestCase):
     def test_multiple_actions_commit_decision_history_once_and_keep_old_editor_projection(self):
         def row(text, due):
             return dict(id=str(uuid4()), next_action=text, follow_up_date=due, status='')
-        later, soon, undated = row('Visit','2028-03-01'), row('Call','2028-02-01'), row('Email','')
-        ident = self.save(follow_up_actions=[later,soon,undated])['id']
+        later, soon, email = row('Visit','2028-03-01'), row('Call','2028-02-01'), row('Email','2028-04-01')
+        for fields in ({'next_action':'Email'}, {'follow_up_actions':[row('Email','')]}):
+            with self.assertRaisesRegex(ValidationError, 'follow-up date'):
+                self.save(**fields)
+        ident = self.save(follow_up_actions=[later,soon,email])['id']
         def lead():
             return self.store.list()['leads'][0]
         def events():
@@ -66,11 +69,11 @@ class LeadFollowupsTests(unittest.TestCase):
         self.assertEqual((lead()['next_action'],lead()['follow_up_date']),('Call','2028-02-01'))
         self.save(ident,next_action='Call again')
         soon['next_action'] = 'Call again'
-        self.assertEqual(lead()['follow_up_actions'],[later,soon,undated])
-        finished = [{**later,'status':'Completed'}, {**soon,'status':'Canceled'}, undated]
+        self.assertEqual(lead()['follow_up_actions'],[later,soon,email])
+        finished = [{**later,'status':'Completed'}, {**soon,'status':'Canceled'}, email]
         version = self.store.list()['version']
         self.save(ident,follow_up_actions=finished)
-        self.assertEqual((lead()['next_action'],lead()['follow_up_date']),('Email',''))
+        self.assertEqual((lead()['next_action'],lead()['follow_up_date']),('Email','2028-04-01'))
         recorded = events()
         decisions = {e['detail']['action_id']:e for e in recorded if e['event_type'].startswith('Follow-up ')}
         self.assertEqual(set(decisions),{later['id'],soon['id']})
@@ -83,14 +86,21 @@ class LeadFollowupsTests(unittest.TestCase):
         self.save(ident,follow_up_actions=finished)
         self.assertEqual(events(),recorded)
         for invalid in (finished[1:], [dict(finished[0],status=''), *finished[1:]],
-                        [dict(finished[0],next_action='Altered after completion'),*finished[1:]], [*finished,undated]):
+                        [dict(finished[0],next_action='Altered after completion'),*finished[1:]], [*finished,email],
+                        [finished[0],dict(finished[1],removed=True),email]):
             with self.assertRaises(ValidationError):
                 self.save(ident,follow_up_actions=invalid)
         self.assertEqual(lead()['follow_up_actions'],finished)
         self.assertEqual(events(),recorded)
+        removed = [dict(finished[0],removed=True),*finished[1:]]
+        self.save(ident, follow_up_actions=removed)
+        self.assertTrue(lead()['follow_up_actions'][0]['removed'])
+        self.assertEqual(len([e for e in events() if e['event_type'].startswith('Follow-up ')]),2)
+        with self.assertRaisesRegex(ValidationError,'cannot be changed'):
+            self.save(ident, follow_up_actions=finished)
 
     def test_decision_and_action_roll_back_together_if_tail_of_save_fails(self):
-        ident = self.save(next_action='Confirm access')['id']
+        ident = self.save(next_action='Confirm access',follow_up_date='2028-06-01')['id']
         original=self.store.list()
         row,=original['leads'][0]['follow_up_actions']
         with self.assertRaisesRegex(ValidationError,'active staff'):

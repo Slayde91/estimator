@@ -119,13 +119,13 @@ const ready=new Promise((resolve,reject)=>{
   await name.focus();await name.fill('Alex');await expect(options.getByRole('option')).toHaveCount(2);
   await options.locator(`[data-contact-id="${first.id}"]`).click();
   response=page.waitForResponse(r=>r.url().endsWith('/api/projects/details/save'));
-  await page.locator('#project-details-save').click();const otherSaved=await response;assert.equal(otherSaved.status(),200,await otherSaved.text());await idle();
+  await page.locator('#project-details-toolbar-save').click();const otherSaved=await response;assert.equal(otherSaved.status(),200,await otherSaved.text());await idle();
   assert.equal(JSON.parse(fs.readFileSync(secondPath)).estimate.contact_id,first.id);assert.deepEqual(fs.readFileSync(info.project),before);
   assert.deepEqual(await page.evaluate(()=>window.CeasefireProject.details()),active);
   // A rejected write retains the linked identity and overrides for review.
   await page.route('**/api/projects/details/save',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'Synthetic revision conflict'})}));
   await phone.fill('Unsaved conflict phone');response=page.waitForResponse(r=>r.url().endsWith('/api/projects/details/save'));
-  await page.locator('#project-details-save').click();assert.equal((await response).status(),409);await idle();
+  await page.locator('#project-details-toolbar-save').click();assert.equal((await response).status(),409);await idle();
   await expect(phone).toHaveValue('Unsaved conflict phone');await expect(name).toHaveValue('Alex Same');
   await page.locator('#project-details-close').click();
   const discard=page.getByRole('dialog',{name:'Discard unsaved project details?',exact:true});await discard.getByRole('button',{name:'Cancel',exact:true}).click();

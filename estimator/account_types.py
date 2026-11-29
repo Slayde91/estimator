@@ -13,6 +13,10 @@ ACCOUNT_TYPES = (ADMINISTRATOR, ESTIMATOR, COORDINATOR, TECHNICIAN, TECHNICIAN_P
 TECHNICIAN_TYPES = frozenset((TECHNICIAN, TECHNICIAN_PLUS))
 SCHEDULE_EDITORS = frozenset((ADMINISTRATOR, COORDINATOR))
 OFFICE_TYPES = frozenset((ESTIMATOR, COORDINATOR))
+DASHBOARD_READS = frozenset(('/api/dashboards', '/api/dashboards/detail', '/api/dashboards/sources',
+                            '/api/dashboards/query'))
+PERSONAL_DASHBOARD_ROUTES = frozenset(('/api/dashboards/favourite', '/api/dashboards/resume',
+                                      '/api/dashboards/saved-lists', '/api/dashboards/tab-period'))
 PROFILE_ROUTES = frozenset(('/api/certifications/defaults', '/api/document-numbering',
                             '/api/numbering-settings', '/api/project-details'))
 OFFICE_PROJECT_ROUTES = frozenset(('/api/projects', '/api/projects/details', '/api/projects/details/save',
@@ -30,6 +34,10 @@ def account_type(member):
     return ADMINISTRATOR if member['role'] == 'admin' else member['account_type']
 
 
+def scheduler_role(target):
+    return 'admin' if target == ADMINISTRATOR else 'worker'
+
+
 def _under(route, prefix):
     return route == prefix or route.startswith(prefix + '/')
 
@@ -38,6 +46,11 @@ def allows_local_request(role, route, *, read, admin_only):
     """Deny unclassified shared routes for explicitly assigned roles."""
     if admin_only:
         return False
+    if role in OFFICE_TYPES or role in TECHNICIAN_TYPES:
+        if route in DASHBOARD_READS:
+            return read
+        if route in PERSONAL_DASHBOARD_ROUTES:
+            return True
     if route in PROFILE_ROUTES:
         return True
     if _under(route, '/api/libraries/technical'):
@@ -57,7 +70,7 @@ def allows_local_request(role, route, *, read, admin_only):
     if _under(route, '/api/commercial'):
         # The commercial adapter authorizes writes against the actual document kind.
         return (read or route.rsplit('/', 1)[-1] in COMMERCIAL_ACTIONS
-                or role == COORDINATOR and route == '/api/commercial/complete-billing')
+                or role == COORDINATOR and route in {'/api/commercial/complete-billing','/api/commercial/complete-invoice-billing'})
     if _under(route, '/api/certifications'):
         return True
     if route in ('/api/configuration', '/api/configuration/preview'):
@@ -69,7 +82,10 @@ def allows_local_request(role, route, *, read, admin_only):
         return read
     if _under(route, '/api/quotes') or route == '/api/quote-report':
         return read or role == ESTIMATOR
-    if route in ('/api/download-files', '/api/travel/route') or _under(route, '/api/download-files'):
+    if route == '/api/travel/route':
+        # The explicit driving lookup is submitted by POST from Project Details.
+        return True
+    if _under(route, '/api/download-files'):
         return read
     if role == ESTIMATOR:
         return any(_under(route, prefix) for prefix in (
@@ -80,6 +96,6 @@ def allows_local_request(role, route, *, read, admin_only):
 
 
 _DOCUMENT_ACTIONS = ('save', 'status', 'delete', 'issue', 'activity', 'follow-up', 'notes', 'defaults')
-COMMERCIAL_ACTIONS = frozenset((*_DOCUMENT_ACTIONS, 'derive', 'purchase-order-defaults', 'saved-open',
+COMMERCIAL_ACTIONS = frozenset((*_DOCUMENT_ACTIONS, 'derive', 'purchase-order-defaults', 'invoice-defaults', 'saved-invoice-defaults', 'saved-open',
                                 'saved-read-attachment', *('saved-' + action for action in _DOCUMENT_ACTIONS)))
-COMMERCIAL_EDIT_TYPES = {ESTIMATOR: frozenset(('quote',)), COORDINATOR: frozenset(('work_order', 'purchase_order'))}
+COMMERCIAL_EDIT_TYPES = {ESTIMATOR: frozenset(('quote',)), COORDINATOR: frozenset(('work_order', 'purchase_order','invoice'))}

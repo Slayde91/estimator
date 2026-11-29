@@ -2,15 +2,26 @@
   "use strict";
   const $ = id => document.getElementById(id), copy = value => JSON.parse(JSON.stringify(value));
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const NUMBERED_REVISION_PDF = /^[A-Z]{1,12}-(?=[0-9]*[1-9])[0-9]{2,10}-[1-9][0-9]*(?: \([1-9][0-9]*\))?\.pdf$/;
   const PDF = "application/pdf", XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   // These exports remain available in their source workspaces and keep their
-  // saved history, but do not have rows in the Documentation PDF list.
-  const omittedRows = new Set(['firestopping.current_item.pdf','library.technical.item.pdf','takeoff.pdf_tools.pdf']);
+  // saved history, but do not have rows in the Documentation list.
+  const omittedRows = new Set(['firestopping.current_item.pdf','library.technical.item.pdf','takeoff.pdf_tools.pdf',
+    'statements.pdf',
+    'takeoff.defect_reports.matrix.pdf','takeoff.service_plans.matrix.pdf',
+    'firestopping.current_item.xlsx','library.technical.item.xlsx','pricing.library.xlsx',
+    ...['steel_vermiculite','steel_intumescent','steel_board','ductwork'].map(id=>`calculator.${id}.template.xlsx`),
+    ...['steel','duct','walls_floors','defect_reports','service_plans'].map(id=>`takeoff.${id}.register.xlsx`)]);
   const state = { epoch:0, scope:null, model:null, baseline:0, opening:null, catalog:null, catalogLoading:null,
     refreshRevision:0, action:null, uncertain:false, pending:new Map(), sources:new Map(), revisions:null };
   const revisionButtons = new Map();
   const expandedGroups = new Set();
   const captures = new WeakMap();
+  function publicFilename(value) {
+    if (!/ceasefire/i.test(value) || NUMBERED_REVISION_PDF.test(value)) return value;
+    const dot=value.lastIndexOf('.'),stem=dot<0?value:value.slice(0,dot),suffix=dot<0?'':value.slice(dot);
+    return (stem.replace(/ceasefire/ig,'').replace(/([ _-])[ _-]+/g,'$1').replace(/^[ ._-]+|[ ._-]+$/g,'')||'Download')+suffix;
+  }
   const projectAvailable = () => Boolean(window.CeasefireProject?.hasCreatedProject?.());
   function requireProject() {
     if(!projectAvailable())throw new Error('Create or load a project before creating documents.');
@@ -57,7 +68,7 @@
       const seen=new Set();
       for(const row of value.documents) {
         if(!row||typeof row.id!=="string"||!row.id||seen.has(row.id)||!["pdf","xlsx"].includes(row.format)
-          ||typeof row.label!=="string"||!["estimate","calculator","firestopping","pricing","certification","library","takeoff","commercial","swms","passive_fire_register","calculator_inspections"].includes(row.adapter)
+          ||typeof row.label!=="string"||!["estimate","calculator","firestopping","pricing","certification","library","takeoff","commercial","statements","swms","passive_fire_register","calculator_inspections"].includes(row.adapter)
           ||!row.spec||typeof row.spec!=="object")throw new Error("The document download list is invalid.");
         seen.add(row.id);
       }
@@ -117,15 +128,32 @@
     const selected=state.revisions;
     const visible=!!selected&&!!state.scope&&current(state.scope);
     pane.hidden=!visible;layout.classList.toggle('has-revisions',visible);
-    list.replaceChildren();
     text($("documentation-revisions-document"),visible?selected.label:"");
-    if(!visible)return;
+    if(!visible){list.replaceChildren();return;}
     const items=(state.model?.items||[]).filter(item=>item.kind===selected.id);
-    if(!items.length){list.append(node('li','documentation-empty',"No revisions generated in this project."));return;}
+    renderRevisionList(list,items);
+  }
+  function renderRevisionList(list,items,emptyLabel="No revisions generated in this project.") {
+    list.replaceChildren();
+    if(!items.length){list.append(node('li','documentation-empty',emptyLabel));return;}
     for(const item of items) {
       const line=node('li','documentation-revision'),link=node('a','',"Revision {0}",[item.revision]);
-      link.href=item.url;link.target='_blank';link.rel='noopener';link.title=item.filename;
-      const name=node('small');name.textContent=item.filename;line.append(link,name);
+      link.href=item.url;
+      if(item.media_type===PDF){link.target='_blank';link.rel='noopener noreferrer';}
+      else link.addEventListener('click',event=>{
+        if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();void openWorkbookRevision(item,link);
+      });
+      const filename=publicFilename(item.filename);
+      link.title=filename;
+      const name=node('small');
+      if(item.media_type===XLSX) {
+        const download=node('a');download.href=item.url;download.download=filename;download.textContent=filename;
+        if(window.CeasefireI18n)window.CeasefireI18n.attr(download,'aria-label','Download {0}',[filename]);
+        else download.setAttribute('aria-label','Download '+filename);
+        name.append(download);
+      } else name.textContent=filename;
+      line.append(link,name);
       const date=new Date(item.created_at);
       if(!Number.isNaN(date.getTime())) {
         const time=node('time');time.dateTime=date.toISOString();
@@ -164,12 +192,12 @@
         const tr=node('tr'), name=node('td','documentation-name',row.label), action=node('td','documentation-action'), history=node('td'), controls=node('div','documentation-download');
         if(groupRows){groupRows.push(tr);tr.hidden=!groupExpanded;}
         tr.dataset.documentKind=row.id;
-        const breakdown=row.id==='estimate.summary.pdf', commercial=row.adapter==='commercial';
+        const breakdown=row.id==='estimate.summary.pdf', newDocument=row.adapter==='commercial';
         const variant = format === 'pdf' ? 'primary' : 'excel-button';
-        const button = node('button', `button ${variant} ${commercial ? 'documentation-new-button' : 'icon-only documentation-download-button'}`);
+        const button = node('button', `button ${variant} ${newDocument ? 'documentation-new-button' : 'icon-only documentation-download-button'}`);
         button.type = 'button';
         button.dataset.documentKind = row.id;
-        if(commercial) {
+        if(newDocument) {
           const plus=node('span','button-symbol add-symbol');plus.textContent='+';plus.setAttribute('aria-hidden','true');
           button.append(plus,node('span','','New'));
         } else {
@@ -181,14 +209,14 @@
           icon.append(arrow, extension);
           button.append(icon);
         }
-        const actionLabel=commercial ? 'New ' + row.label : 'Download {0}', actionArgs=commercial ? [] : [row.label];
+        const actionLabel=newDocument ? 'New ' + row.label : 'Download {0}', actionArgs=newDocument ? [] : [row.historyOnly ? row.label : window.CeasefireI18n?.term?.(row.label) ?? row.label];
         for(const attribute of ['aria-label','title']){
           if(window.CeasefireI18n)window.CeasefireI18n.attr(button,attribute,actionLabel,actionArgs);
           else button.setAttribute(attribute,actionLabel.replace('{0}',row.label));
         }
         button.disabled=!!state.action||row.historyOnly;
         const access=window.ClassifireAccess;
-        if((breakdown || commercial) && access){button.disabled=true;void access.ready.then(()=>{if(button.isConnected)button.disabled=!!state.action||row.historyOnly||!access.can('edit');});}
+        if((breakdown || newDocument) && access){button.disabled=true;void access.ready.then(()=>{if(button.isConnected)button.disabled=!!state.action||row.historyOnly||!access.can('edit');});}
         button.addEventListener('click',()=>run(row,button));controls.append(button);
         if(row.adapter==='firestopping'&&row.spec.scope==='current_item') {
           const select=node('select');
@@ -215,7 +243,9 @@
           else highlightCount();
         }
         view.type='button';view.dataset.revisionsKind=row.id;view.setAttribute('aria-controls','documentation-revisions-pane');
-        view.setAttribute('aria-expanded',String(state.revisions?.id===row.id));view.title=row.label;
+        view.setAttribute('aria-expanded',String(state.revisions?.id===row.id));
+        if(window.CeasefireI18n && !row.historyOnly)window.CeasefireI18n.attr(view,'title',row.label);
+        else view.title=row.label;
         const scope=state.scope,epoch=state.epoch;
         view.addEventListener('click',()=>{
           if(!scope||!current(scope,epoch))return;
@@ -247,10 +277,26 @@
       if(!current(scope,epoch))return;
       await refresh(scope);
       if(result?.selectionRequired)status("Complete the document options in the selected workspace, then generate the file.");
+      else if(result?.saved && row.format==='xlsx' && result.open_url)status("{0} saved.",false,[result.filename]);
       else if(result?.saved)status("Document saved. Its revision is available in this project.");
       else status("");
     } catch(error) {if(current(scope,epoch))status(error.message,true);}
     finally {if(epoch===state.epoch){state.action=null;button.removeAttribute('aria-busy');render();}}
+  }
+  async function openWorkbookRevision(item,link) {
+    try{requireProject();}catch(error){status(error.message,true);return;}
+    if(state.action||hasPendingOperation()||item.media_type===PDF)return;
+    const scope=state.scope,epoch=state.epoch;
+    if(!scope||!current(scope,epoch))return;
+    state.action=item.id;link.setAttribute('aria-busy','true');status('Preparing document…');
+    try {
+      const saved=await window.CeasefireDownloads.save(item.url,{}, {button:link});
+      if(current(scope,epoch)) {
+        await window.CeasefireNotifications.openWorkbook(saved);
+        if(current(scope,epoch))status('');
+      }
+    } catch(error) {if(current(scope,epoch))status(error.message,true);}
+    finally {if(epoch===state.epoch){state.action=null;link.removeAttribute('aria-busy');render();}}
   }
   async function revisionsFor(kind,logicalKey) {
     const scope=await ensureWorkspace(), epoch=state.epoch;
@@ -268,6 +314,7 @@
     return {scope,model};
   }
   function applyProject(prepared) {
+    window.ClassifireStatements?.close();
     expandedGroups.clear();
     state.epoch++;state.scope=prepared?checkedScope(prepared.scope):null;
     state.model=prepared?checkedModel(prepared.model,state.scope):null;
@@ -299,7 +346,8 @@
     // Standalone tools can export without adding a revision to an unsaved
     // project. Documentation and its history require an actual saved owner.
     if(!supported(path))return {};
-    const theme = window.CeasefireTheme?.downloadHeaders() || {};
+    const spreadsheet = /(?:xlsx|\/template|\/pricing\/export)$/.test(path);
+    const theme = window.CeasefireTheme?.downloadHeaders(spreadsheet ? 'xlsx' : 'pdf') || {};
     if(!projectAvailable())return theme;
     const epoch=state.epoch,scope=await ensureWorkspace();
     if(!current(scope,epoch))throw new Error("The project changed while preparing the document.");
@@ -323,6 +371,6 @@
   $("documentation-revisions-pane")?.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRevisions(true);}
   });
-  window.CeasefireDocumentation={open,revisionsFor,prepareProject,applyProject,completeProjectSnapshot,markProjectSaved,projectFingerprint,
+  window.CeasefireDocumentation={open,revisionsFor,renderRevisionList,prepareProject,applyProject,completeProjectSnapshot,markProjectSaved,projectFingerprint,
     hasProjectChanges:()=>state.uncertain||!!state.model&&state.model.workspace_revision!==state.baseline,hasPendingOperation,downloadHeaders,downloadCompleted};
 })();

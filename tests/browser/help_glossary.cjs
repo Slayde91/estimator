@@ -1,4 +1,4 @@
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { cycleTheme, themeIds, modernThemes, themeColors } = require('./theme_navigation.cjs');
 // Help and Main document access run against disposable production data only.
 const { chromium, expect } = require('@playwright/test');
 const { spawn } = require('node:child_process');
@@ -32,7 +32,7 @@ async function snapshot() { await idle(); return page.evaluate(() => ({
   pricing: window.CeasefireProject.configuration(), details: window.CeasefireProject.details(),
   takeoffs: window.CeasefireTakeoffs?.projectSnapshot() || null, dirty: window.CeasefireDesktop.status().dirty,
 })); }
-async function theme(id) { for (let index = 0; index < 5 && await page.locator('html').getAttribute('data-theme') !== id; index++) await cycleTheme(page); await expect(page.locator('html')).toHaveAttribute('data-theme', id); }
+async function theme(id) { for (let index = 0; index < themeIds.length && await page.locator('html').getAttribute('data-theme') !== id; index++) await cycleTheme(page); await expect(page.locator('html')).toHaveAttribute('data-theme', id); }
 (async () => {
   const info = await ready; assert.notEqual(info.port, 8765);
   browser = await chromium.launch({ headless: true }); page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
@@ -53,48 +53,43 @@ async function theme(id) { for (let index = 0; index < 5 && await page.locator('
   const helpTitle = page.locator('#view-help > .page-heading');
   await expect(helpTitle.getByRole('heading', {name: 'Help', exact: true, level: 1})).toHaveCSS('color', 'rgb(255, 216, 0)');
   await expect(helpTitle).toHaveText('Help');
-  const glossary = page.locator('.help-glossary'); await expect(glossary.getByRole('heading', { name: 'Button symbols, functions and shortcuts', exact: true })).toBeVisible();
-  const search = page.locator('#help-glossary-search'), category = page.locator('#help-glossary-category'), visibleRows = () => glossary.locator('.help-glossary-entry:visible');
-  const total = await visibleRows().count(); assert.ok(total >= (standard ? 25 : 80)); evidence.entries = total;
-  const textOnlyNames = ['New', 'Load / Open project', 'Edit / Back to previous item', 'Use current pricing', 'View / Edit item', 'Apply to selected', 'Confirm / Unconfirm', 'Merge PDF Files', 'Organise Pages', 'Extract Pages'];
-  for (const label of textOnlyNames) await expect(glossary.locator(`.help-glossary-entry[data-glossary-name="${label}"]`)).toHaveCount(0);
-  const symbols = await glossary.locator('.help-glossary-symbol').evaluateAll(nodes => nodes.map(node => ({ name: node.closest('[data-glossary-name]').dataset.glossaryName, artwork: !!node.querySelector('svg, img, .download-format-icon'), masked: node.classList.contains('help-signature-symbol') || node.classList.contains('help-default-symbol'), text: node.textContent.trim() })));
-  const buttonSymbols = new Set(['+', '⧉', '↶', '− / +', '⊗', 'B I U', '🔗︎', '↻']);
-  assert.deepEqual(symbols.filter(symbol => !symbol.artwork && !symbol.masked && !buttonSymbols.has(symbol.text)), [], 'Every glossary entry uses real artwork or an actual button symbol');
-  const projectsSymbol = glossary.locator('[data-glossary-name="Projects"] .help-glossary-symbol svg');
-  await expect(projectsSymbol).toHaveCount(1);
-  const glyphPaths = element => [...element.querySelectorAll('path')].map(node => node.getAttribute('d'));
-  assert.deepEqual(await projectsSymbol.evaluate(glyphPaths), await page.locator('#projects-navigation-toggle svg').evaluate(glyphPaths), 'Projects Help clones the actual navigation glyph');
-  evidence.projectsGlyphMatchesHeader = true;
-  await expect(glossary.locator('[data-glossary-name="Theme"]')).toContainText('Cycle through CLASSIFIRE, Midnight, Ocean, Forest and Slate.');
-  evidence.iconOnly = { excludedTextControls: textOnlyNames, everyEntryHasSymbol: true };
+  const guide = page.locator('#view-help .help-grid');
+  const glossary = page.locator('#view-help .help-glossary');
+  const headings = ['Home','Contacts','Projects','Documents','Estimates','Calculators',
+    ...(standard ? [] : ['Takeoffs']), 'Libraries','Scheduler','Settings'];
+  await expect(guide.getByRole('heading', {level:2})).toHaveText(headings);
+  await page.evaluate(() => window.ClassifireDashboardResume?.flush());
   const requestCount = requests.length;
-  if (!standard) {
-    await search.fill('Shift+A'); await expect(visibleRows()).toHaveCount(1); await expect(visibleRows().first()).toHaveAttribute('data-glossary-name', 'Trace surface');
-    await search.fill('Ctrl+Z'); await expect(visibleRows().filter({ hasText: 'Undo drawing point' })).toHaveCount(1);
-    await search.fill('Cmd+Z'); await expect(visibleRows()).toHaveCount(1);
-    await search.fill('net sqm'); await expect(visibleRows()).toHaveCount(1); await expect(visibleRows()).toHaveAttribute('data-glossary-name', 'Trace surface');
-    await search.fill('Signatures'); await expect(visibleRows()).toHaveCount(1); await expect(visibleRows().locator('kbd')).toHaveText('Ctrl+Shift+S');
-    assert.equal(await visibleRows().locator('.help-signature-symbol').evaluate(el => getComputedStyle(el, '::before').maskImage.includes('signature.svg')), true);
-    const graphics=[['Cloud','cloud'],['Textbox','textbox'],['Stamp','stamp'],['Line/Polyline','polyline'],['Arrow','arrow'],['Rectangle','rectangle'],['Circle','circle'],['Polygon','polygon']];
-    for(const [label,kind] of graphics) {
-      const row=glossary.locator(`.help-glossary-entry[data-glossary-name="${label}"]`);await expect(row).toHaveCount(1);await expect(row.locator('kbd')).toHaveCount(kind==='textbox'?0:1);
-      assert.equal(await row.locator('.help-glossary-symbol svg path').getAttribute('d'),await page.evaluate(kind=>window.CeasefireTakeoffGraphics.icon(kind,document).querySelector('path').getAttribute('d'),kind),'Help uses the actual PDF graphic glyph');
-    }
-    const toolsRow=glossary.locator('.help-glossary-entry[data-glossary-name="Tools"]'); await expect(toolsRow).toHaveCount(1); await expect(toolsRow.locator('kbd')).toHaveCount(0); await expect(toolsRow.locator('svg path')).toHaveAttribute('d','m6 9 6 6 6-6');
-    evidence.pdfGraphicsAndPageTools={graphics:8,iconMenu:1,excludedTextPageTools:3,actualGlyphs:true,noInventedShortcuts:true};
-    await glossary.screenshot({ path: path.join(output, 'signature-reference.png') });
+  if (standard) {
+    await expect(glossary).toHaveCount(0);
   } else {
-    assert.equal(await category.locator('option').filter({ hasText: 'Drawing tools' }).count(), 0);
-    assert.equal(await glossary.locator('.help-signature-symbol').count(), 0);
-    for(const label of ["Cloud","Textbox","Stamp","Line/Polyline","Arrow","Rectangle","Circle","Polygon","Tools","Merge PDF Files","Organise Pages","Extract Pages"]) await expect(glossary.locator(`.help-glossary-entry[data-glossary-name="${label}"]`)).toHaveCount(0);
+    const disclosure = glossary.locator('summary');
+    await expect(disclosure).toHaveText('Takeoffs button legend');
+    await disclosure.focus();
+    await disclosure.press('Enter');
+    const search = glossary.getByRole('searchbox');
+    const category = glossary.getByRole('combobox');
+    const visibleRows = glossary.locator('.help-glossary-entry:visible');
+    evidence.entries = await visibleRows.count();
+    assert.ok(evidence.entries > 0);
+    await search.fill('Shift+A');
+    await expect(visibleRows).toHaveCount(1);
+    await expect(visibleRows).toHaveAttribute('data-glossary-name','Trace surface');
+    await search.fill('');
+    await category.selectOption('Drawing view');
+    await expect(visibleRows.filter({hasText:'Fit page'})).toHaveCount(1);
+    await search.fill('<script>');
+    await expect(visibleRows).toHaveCount(0);
+    await expect(glossary.getByRole('status')).toContainText('No matching controls');
+    await glossary.getByRole('button', {name:'Clear search',exact:true}).click();
+    await expect(search).toBeFocused();
+    await expect(visibleRows).toHaveCount(evidence.entries);
+    await disclosure.click();
+    await expect(search).toBeHidden();
   }
-  await search.fill('download'); await category.selectOption('Documents'); assert.ok(await visibleRows().count() >= 4);
-  await search.fill('<script>'); await expect(visibleRows()).toHaveCount(0); await expect(page.locator('#help-glossary-status')).toContainText('No matching controls');
-  await page.getByRole('button', { name: 'Clear search', exact: true }).click(); await expect(search).toBeFocused(); assert.equal(await visibleRows().count(), total);
   assert.deepEqual(await snapshot(), before, 'Help filtering changes no calculator, price, project or Takeoff draft'); assert.equal(requests.length, requestCount, 'Glossary controls make no mutation requests');
   const menu = page.locator('#firestopping-document-actions'), toggle = page.locator('[aria-controls="firestopping-document-actions"]'), summary = menu.locator('#download-quote-pdf');
-  for (const themeId of ['ceasefire', 'midnight', 'ocean', 'forest', 'slate']) {
+  for (const themeId of ['ceasefire', 'midnight', 'ocean', ...modernThemes]) {
     await theme(themeId);
     for (const width of [1440, 825, 390]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -110,13 +105,14 @@ async function theme(id) { for (let index = 0; index < 5 && await page.locator('
       for (const label of ['Quote', 'Full Schedule', 'Full Product Summary']) await expect(menu.getByRole('button', { name: label, exact: true })).toBeVisible();
       const styles = await menu.locator('.calculator-document-action').evaluateAll(actions => actions.map(el => { const s = getComputedStyle(el); return { color: s.color, background: s.backgroundColor }; }));
       assert.deepEqual(styles[0], styles[1], 'Breakdown shares the existing menu-entry presentation');
-      assert.equal(styles[0].background, themeId === 'ceasefire' ? 'rgb(21, 26, 33)' : 'rgb(255, 255, 255)', `${themeId}/${width}: Document uses the selected palette`);
+      const expectedBackground=themeId==='ceasefire'?'rgb(21, 26, 33)':(await themeColors(page,['theme-button']))['theme-button'];
+      assert.equal(styles[0].background,expectedBackground,`${themeId}/${width}: Document uses the selected palette`);
       for (const style of styles) assert.ok(contrast(style.color, style.background) >= 4.5, `${themeId}/${width}: every Document entry remains readable`);
       const bounds = await menu.boundingBox(); assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1, `${themeId}/${width}: Document stays within viewport`);
       if (width === 390) await menu.screenshot({ path: path.join(output, `${themeId}-summary-menu.png`) });
       await page.keyboard.press('End'); await expect(menu.getByRole('button').last()).toBeFocused(); await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); await expect(toggle).toBeFocused();
       assert.equal(requests.length, menuRequestCount, 'Opening and navigating Document requests no calculation or mutation');
-      await page.getByRole('button', { name: 'Help', exact: true }).click(); await expect(glossary).toBeVisible();
+      await page.getByRole('button', { name: 'Help', exact: true }).click(); await expect(guide).toBeVisible();
       await page.screenshot({ path: path.join(output, `${themeId}-${width}.png`) }); evidence.layouts.push({ theme: themeId, width, summaryEntry: styles[0] });
     }
   }
@@ -132,13 +128,20 @@ async function theme(id) { for (let index = 0; index < 5 && await page.locator('
   assert.equal(file.saved, true); assert.equal(file.destination, 'project');
   const relative = path.relative(output, file.path); assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative));
   assert.equal(fs.readFileSync(file.path).subarray(0, 5).toString(), '%PDF-'); await idle(); await expect(menu).toBeHidden(); await expect(summary).toHaveAttribute('aria-label', 'Breakdown');
-  // A newly retained document revision belongs to the unsaved project workspace.
-  // Its dirty marker changes; calculators, pricing and saved project bytes do not.
-  assert.equal(await page.evaluate(() => window.CeasefireDocumentation.hasProjectChanges()), true);
-  assert.deepEqual(await snapshot(), { ...before, dirty: true }, 'Summary export adds an unsaved document revision while preserving drafts and pricing'); assert.deepEqual(fs.readFileSync(projectFile), savedBytes, 'Download leaves the saved project untouched');
+  // A confirmed document write now runs the real project Save. Only its retained
+  // document revision changes; drafts, pricing and all other saved inputs stay exact.
+  await expect(page.locator('#project-save-state')).toHaveText('Saved project');
+  assert.equal(await page.evaluate(() => window.CeasefireDocumentation.hasProjectChanges()), false);
+  assert.deepEqual(await snapshot(), before, 'Summary export automatically saves its revision while preserving drafts and pricing');
+  const savedBefore=JSON.parse(savedBytes), savedAfter=JSON.parse(fs.readFileSync(projectFile));
+  assert.deepEqual({...savedAfter,documentation:savedBefore.documentation},savedBefore,'Automatic Save preserves every other saved project input');
+  assert.equal(savedAfter.documentation.project_id,savedBefore.documentation.project_id);
+  assert.equal(savedAfter.documentation.companion_folder,savedBefore.documentation.companion_folder);
+  assert.equal(savedAfter.documentation.revision_count,savedBefore.documentation.revision_count+1);
+  assert.notEqual(savedAfter.documentation.manifest_sha256,savedBefore.documentation.manifest_sha256);
   evidence.summaryExport = { endpoint: new URL(response.url()).pathname, filename: file.filename, pdf: true };
   csp.push(...await page.evaluate(() => window.qaCsp)); assert.deepEqual(errors, []); assert.deepEqual(failed, []); assert.deepEqual(csp, []);
-  fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ completed: true, ...evidence, errors, failed, csp, draftsUnchanged: true, savedProjectUnchanged: true }, null, 2));
-  console.log(`PASS ${standard ? 'Standard' : 'Full'} Help glossary: ${total} entries, search/keyboard, 15 theme layouts and real Main Breakdown export; drafts and saved project unchanged. Evidence: ${output}`);
+  fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ completed: true, ...evidence, errors, failed, csp, draftsUnchanged: true, savedInputsUnchanged: true, documentRevisionAutomaticallySaved: true }, null, 2));
+  console.log(`PASS ${standard ? 'Standard' : 'Full'} Help glossary: ${evidence.entries || 0} legend entries, search/keyboard, 15 theme layouts and real Main Breakdown export; drafts and saved inputs unchanged, document revision automatically saved. Evidence: ${output}`);
 })().catch(async error => { console.error(error); console.error(logs.slice(-4000)); if (page) await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {}); process.exitCode = 1;
 }).finally(async () => { fs.writeFileSync(path.join(output, 'server.log'), logs); if (browser) await browser.close(); server.kill(); });

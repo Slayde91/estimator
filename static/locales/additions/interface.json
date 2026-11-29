@@ -203,10 +203,10 @@
     "Email",
     "Email"
   ],
-  "Company logo (PNG or JPEG, up to 2 MB)": [
-    "회사 로고 (PNG 또는 JPEG, 최대 2 MB)",
-    "Logo ng kompanya (PNG o JPEG, hanggang 2 MB)",
-    "Logo công ty (PNG hoặc JPEG, tối đa 2 MB)"
+  "Company logo (PNG or JPEG)": [
+    "회사 로고 (PNG 또는 JPEG)",
+    "Logo ng kompanya (PNG o JPEG)",
+    "Logo công ty (PNG hoặc JPEG)"
   ],
   "Delete company logo": [
     "회사 로고 삭제",
@@ -315,7 +315,7 @@
   ],
   "From project details to a complete material and labour quote.": [
     "프로젝트 정보부터 완전한 자재비와 인건비 견적까지.",
-    "Mula sa mga detalye ng proyekto hanggang sa kumpletong sipi ng presyo ng materyales at paggawa.",
+    "Mula sa mga detalye ng proyekto hanggang sa kumpletong alok na presyo ng materyales at paggawa.",
     "Từ thông tin dự án đến báo giá đầy đủ vật tư và nhân công."
   ],
   "Document actions": [
@@ -390,7 +390,7 @@
   ],
   "This quote uses its saved pricing snapshot.": [
     "이 견적은 저장된 가격 스냅샷을 사용합니다.",
-    "Ginagamit ng siping ito ang naka-save na kopya ng presyo.",
+    "Ginagamit ng alok na presyong ito ang naka-save na kopya ng presyo.",
     "Báo giá này dùng bản chụp đơn giá đã lưu."
   ],
   "Main estimate sections": [
@@ -568,14 +568,14 @@
     "Pangkalahatang kabuuan",
     "Tổng cộng"
   ],
-  "AUD · Material & labour estimate": [
-    "AUD · 자재비 및 인건비 견적",
-    "AUD · Pagtatantiya ng materyales at paggawa",
-    "AUD · Dự toán vật tư và nhân công"
+  "{0} · Material & labour estimate": [
+    "{0} · 자재비 및 인건비 견적",
+    "{0} · Pagtatantiya ng materyales at paggawa",
+    "{0} · Dự toán vật tư và nhân công"
   ],
   "Enter assessed quantities and suitable products. A quote total does not assess product suitability or fire ratings.": [
     "검토한 수량과 적합한 제품을 입력하세요. 견적 합계는 제품 적합성이나 내화 등급을 평가하지 않습니다.",
-    "Ipasok ang mga nasuring dami at angkop na produkto. Hindi sinusuri ng kabuuang sipi ang kaangkupan ng produkto o mga antas ng paglaban sa sunog.",
+    "Ipasok ang mga nasuring dami at angkop na produkto. Hindi sinusuri ng kabuuang alok na presyo ang kaangkupan ng produkto o mga antas ng paglaban sa sunog.",
     "Nhập khối lượng đã đánh giá và sản phẩm phù hợp. Tổng báo giá không đánh giá tính phù hợp của sản phẩm hay cấp chịu lửa."
   ],
   "FIRESTOPPING CALCULATOR": [
@@ -680,7 +680,7 @@
   ],
   "This is the same Firestopping Schedule used in the Quote. Changes made here update the Quote totals and breakdown.": [
     "이 일람표는 견적에서 사용하는 방화 관통부 밀봉 일람표와 같습니다. 여기서 변경하면 견적 합계와 세부 내역이 업데이트됩니다.",
-    "Ito rin ang talaan ng pagseselyong panlaban sa sunog na ginagamit sa sipi. Ang mga pagbabago rito ay nag-a-update sa mga kabuuan at detalyadong hati ng sipi.",
+    "Ito rin ang talaan ng pagseselyong panlaban sa sunog na ginagamit sa alok na presyo. Ang mga pagbabago rito ay nag-a-update sa mga kabuuan at detalyadong hati ng alok na presyo.",
     "Đây là bảng kê bịt kín chống cháy dùng trong báo giá. Thay đổi tại đây cập nhật tổng và chi tiết của báo giá."
   ],
   "FIRESTOPPING LIBRARY ITEM": [
@@ -1014,13 +1014,13 @@
     "Dùng Lưu lần đầu. Tiếp tục dùng Lưu sau khi tệp đã có vị trí."
   ],
   "Build the Quote": [
-    "견적 작성",
-    "Buuin ang sipi ng presyo",
+    "견적서 작성",
+    "Buuin ang alok na presyo",
     "Lập báo giá"
   ],
   "Quote combines materials, labour, access, travel and adjustments. The summary updates after valid changes. Choose a section tab to edit or audit its values.": [
     "견적에는 자재비, 인건비, 접근 장비, 이동비와 조정이 합산됩니다. 유효한 변경 후 요약이 업데이트됩니다. 구역 탭을 선택해 값을 편집하거나 검토하세요.",
-    "Pinagsasama ng sipi ang materyales, paggawa, pag-access, paglalakbay at mga pagsasaayos. Nag-a-update ang buod matapos ang wastong pagbabago. Pumili ng tab ng seksiyon upang i-edit o suriin ang mga halaga.",
+    "Pinagsasama ng alok na presyo ang materyales, paggawa, pag-access, paglalakbay at mga pagsasaayos. Nag-a-update ang buod matapos ang wastong pagbabago. Pumili ng tab ng seksiyon upang i-edit o suriin ang mga halaga.",
     "Báo giá kết hợp vật tư, nhân công, tiếp cận, đi lại và các khoản điều chỉnh. Tóm tắt cập nhật sau thay đổi hợp lệ. Chọn thẻ mục để sửa hoặc kiểm tra giá trị."
   ],
   "In Material Requirements & Output, the copy symbol duplicates a work-item row. A duplicate has the same inputs and labour team as its source. Its material and labour are added to the summary and breakdowns. Use its trash symbol to remove it.": [
@@ -1035,7 +1035,7 @@
   ],
   "The schedule shown below the item is the same schedule shown in Quote. Edit, remove, undo or recalculate in either location. Only scheduled items contribute to quote totals. Open Document in Main to download the Estimate Summary PDF or the complete current Firestopping Schedule as XLSX or PDF. Use Document in the current item to download that item’s details; its PDF also includes the source diagram when attached.": [
     "항목 아래의 일람표는 견적에 표시되는 일람표와 같습니다. 어느 곳에서든 편집, 제거, 실행 취소 또는 다시 계산할 수 있습니다. 일람표에 추가된 항목만 견적 합계에 포함됩니다. 기본 화면의 문서를 열면 견적 요약 PDF 또는 현재 방화 관통부 밀봉 일람표 전체를 XLSX나 PDF로 다운로드할 수 있습니다. 현재 항목의 문서에서는 해당 항목의 상세 정보를 다운로드하며, 첨부된 원본 도해도 PDF에 포함됩니다.",
-    "Ang talaan sa ilalim ng item ay ang parehong talaan sa sipi. Maaaring mag-edit, mag-alis, mag-undo o muling magkalkula sa alinman. Ang nasa talaan lamang ang kasama sa kabuuan ng sipi. Buksan ang Dokumento sa Pangunahin upang i-download ang PDF ng buod ng pagtatantiya o ang buong kasalukuyang talaan ng pagseselyong panlaban sa sunog bilang XLSX o PDF. Gamitin ang Dokumento ng kasalukuyang item upang i-download ang mga detalye nito; kasama rin sa PDF ang diyagram ng pinagmulan kung nakalakip.",
+    "Ang talaan sa ilalim ng item ay ang parehong talaan sa alok na presyo. Maaaring mag-edit, mag-alis, mag-undo o muling magkalkula sa alinman. Ang nasa talaan lamang ang kasama sa kabuuan ng alok na presyo. Buksan ang Dokumento sa Pangunahin upang i-download ang PDF ng buod ng pagtatantiya o ang buong kasalukuyang talaan ng pagseselyong panlaban sa sunog bilang XLSX o PDF. Gamitin ang Dokumento ng kasalukuyang item upang i-download ang mga detalye nito; kasama rin sa PDF ang diyagram ng pinagmulan kung nakalakip.",
     "Bảng kê bên dưới hạng mục cũng là bảng kê hiển thị trong Báo giá. Có thể sửa, xóa, hoàn tác hoặc tính lại ở cả hai nơi. Chỉ hạng mục có trong bảng kê mới góp vào tổng báo giá. Mở Tài liệu ở phần Chính để tải PDF tóm tắt dự toán hoặc toàn bộ bảng kê bịt kín chống cháy hiện tại dưới dạng XLSX hoặc PDF. Dùng Tài liệu của hạng mục hiện tại để tải chi tiết; PDF cũng gồm sơ đồ nguồn nếu đã đính kèm."
   ],
   "Product Calculators": [
@@ -1068,10 +1068,10 @@
     "Nakalista sa menu ng Dokumento ang mga import, template at download para sa kasalukuyang talaan o buod, na may icon at pangalan para sa bawat aksiyon. Ipinapakita ng binuong file ang mga halagang nakuha nang simulan ang aksiyon.",
     "Menu Tài liệu liệt kê các thao tác nhập, mẫu và tải xuống cho bảng kê hoặc tóm tắt hiện tại, kèm biểu tượng và tên từng thao tác. Tệp tạo ra phản ánh các giá trị ghi nhận khi bắt đầu thao tác."
   ],
-  "Main Library edits the shared prices used by new work. Current Project edits only the open project’s pricing snapshot. Main Estimator and Firestopping Estimator availability groups control where a product or service appears.": [
-    "기본 라이브러리는 새 작업에서 공유하는 가격을 편집합니다. 현재 프로젝트는 열린 프로젝트의 가격 스냅샷만 편집합니다. 기본 견적기와 방화 관통부 밀봉 견적기의 사용 가능 그룹은 제품이나 서비스가 표시되는 위치를 제어합니다.",
-    "Ini-edit ng pangunahing library ang mga ibinabahaging presyong gamit sa bagong trabaho. Ini-edit lamang ng kasalukuyang proyekto ang kopya ng presyo ng bukas na proyekto. Kinokontrol ng mga grupo ng paggamit sa pangunahing tagatantiya at tagatantiya ng pagseselyong panlaban sa sunog kung saan lumilitaw ang produkto o serbisyo.",
-    "Thư viện chính sửa đơn giá dùng chung cho công việc mới. Dự án hiện tại chỉ sửa bản chụp đơn giá của dự án đang mở. Các nhóm khả dụng trong công cụ dự toán chính và công cụ bịt kín chống cháy kiểm soát nơi sản phẩm hoặc dịch vụ xuất hiện."
+  "Main Library edits the shared prices used by new work. Current Project edits only the open project’s pricing snapshot. Estimates and Firestopping Calculator availability groups control where a product or service appears.": [
+    "기본 라이브러리는 새 작업에 적용할 공통 가격을 편집합니다. 현재 프로젝트에서는 열린 프로젝트의 가격만 편집합니다. 견적 그룹과 방화 충전 계산기 그룹은 제품 또는 서비스를 표시할 위치를 정합니다.",
+    "Sa Pangunahing Aklatan, mababago ang mga presyong ginagamit sa mga bagong trabaho. Sa Kasalukuyang Proyekto, presyo lang ng nakabukas na proyekto ang mababago. Itinatakda ng mga grupo ng pagtatantiya at ng kalkulador ng firestopping kung saan lalabas ang isang produkto o serbisyo.",
+    "Thư viện chính dùng để sửa giá chung cho công việc mới. Dự án hiện tại chỉ sửa bản giá đã lưu của dự án đang mở. Các nhóm trong Dự toán và máy tính bịt kín chống cháy quyết định nơi hiển thị sản phẩm hoặc dịch vụ."
   ],
   "Export Excel includes the whole draft library. Import the complete workbook, review the comparison, then save or apply it. Discard returns to the last saved or applied values. Reset loads application defaults into the draft and still requires Save or Apply.": [
     "Excel 내보내기에는 라이브러리 초안 전체가 포함됩니다. 통합 문서 전체를 가져오고 비교를 검토한 다음 저장하거나 적용하세요. 버리기는 마지막 저장 또는 적용한 값으로 돌아갑니다. 초기화는 애플리케이션 기본값을 초안으로 불러오며, 이후에도 저장 또는 적용이 필요합니다.",
@@ -1100,7 +1100,7 @@
   ],
   "A project file contains the Quote, duplicated work items, Firestopping Schedule, calculator drafts and the project’s pricing snapshot. Save chooses a location for a new project and safely updates an already selected file.": [
     "프로젝트 파일에는 견적, 복제한 작업 항목, 방화 관통부 밀봉 일람표, 계산기 초안과 프로젝트 가격 스냅샷이 포함됩니다. 저장은 새 프로젝트 위치를 선택하고 이미 선택한 파일을 안전하게 업데이트합니다.",
-    "Nasa file ng proyekto ang sipi, mga kinopyang gawaing item, talaan ng pagseselyong panlaban sa sunog, mga draft ng kalkulador at kopya ng presyo ng proyekto. Pinapapili ng I-save ang lokasyon ng bagong proyekto at ligtas na ina-update ang napiling file.",
+    "Nasa file ng proyekto ang alok na presyo, mga kinopyang gawaing item, talaan ng pagseselyong panlaban sa sunog, mga draft ng kalkulador at kopya ng presyo ng proyekto. Pinapapili ng I-save ang lokasyon ng bagong proyekto at ligtas na ina-update ang napiling file.",
     "Tệp dự án gồm Báo giá, các dòng công việc sao chép, bảng kê bịt kín chống cháy, bản nháp bộ tính và bản chụp đơn giá của dự án. Lưu cho phép chọn vị trí dự án mới và cập nhật an toàn tệp đã chọn."
   ],
   "After saving, Project files can store attachments beside the project. Projects searches the linked folder and subfolders. Opening a file replaces the current drafts only after confirmation.": [
@@ -1260,7 +1260,7 @@
   ],
   "Quote name Generated automatically": [
     "견적명 자동 생성",
-    "Pangalan ng sipi Awtomatikong binuo",
+    "Pangalan ng alok na presyo Awtomatikong binuo",
     "Tên báo giá Tự động tạo"
   ],
   "Labour": [

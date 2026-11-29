@@ -29,6 +29,8 @@ else:
     # the current directory or a caller-controlled PYTHONPATH to import search.
     import importlib.util
     _spec = importlib.util.spec_from_file_location('_ceasefire_pdf_limits', Path(__file__).with_name('takeoff_pdf_worker.py'))
+    if _spec is None or _spec.loader is None:
+        raise ImportError('The bundled PDF worker limits could not be loaded.')
     _limits = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(_limits)
     MAX_DOCUMENT_SIZE, MAX_PAGES, restrict_process = _limits.MAX_DOCUMENT_SIZE, _limits.MAX_PAGES, _limits.restrict_process
@@ -271,9 +273,9 @@ class _Extraction:
         from pypdf.generic import ArrayObject, ContentStream, DecodedStreamObject
 
         class ExactInlineContent(ContentStream):
-            def _read_inline_image(self, stream):
+            def _read_inline_image(self, stream, **parsing_options):
                 start = stream.tell()-2  # The parser has just read the BI token.
-                value = super()._read_inline_image(stream)
+                value = super()._read_inline_image(stream, **parsing_options)
                 end = stream.tell()
                 stream.seek(start); original = stream.read(end-start); stream.seek(end)
                 if not original.startswith(b'BI') or not original.endswith(b'EI'):

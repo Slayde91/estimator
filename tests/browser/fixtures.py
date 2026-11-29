@@ -2,6 +2,7 @@
 import argparse
 from io import BytesIO
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -264,8 +265,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--fixture-only')
     parser.add_argument('--directory')
+    catalogue = parser.add_mutually_exclusive_group()
+    catalogue.add_argument('--sample-reference-library', action='store_true',
+                        help='Use the small synthetic Firestopping and Technical Library catalogue.')
+    parser.add_argument('--sample-floor-record', action='store_true',
+                        help='Include a horizontal concrete-floor record in the sample reference library.')
+    catalogue.add_argument('--workstation-library-snapshot', type=Path,
+                           help='Copy a library-only database snapshot and use the installed workstation catalogue.')
     parser.add_argument('--real-auth', action='store_true', help='Start at the real first-run staff sign-in screen.')
     parser.add_argument('--physical-legacy', action='store_true')
+    parser.add_argument('--dashboard-projects', action='store_true')
     parser.add_argument('--simulate-project-write-denial', action='store_true')
     args = parser.parse_args()
     if args.fixture_only:
@@ -279,6 +288,14 @@ if __name__ == '__main__':
         from estimator.project_library import file_fingerprint
         folder = Path(args.directory or tempfile.mkdtemp(prefix='ceasefire-takeoffs-browser-')).resolve()
         folder.mkdir(parents=True, exist_ok=True)
+        if args.workstation_library_snapshot:
+            fixture_roots = (Path(tempfile.gettempdir()).resolve(), (ROOT / '.runtime/browser-qa').resolve())
+            if not any(folder.is_relative_to(root) for root in fixture_roots):
+                raise ValueError('Full-library QA must use a disposable fixture directory.')
+            target = folder / 'qa.sqlite3'
+            if target.exists() or not args.workstation_library_snapshot.is_file():
+                raise ValueError('Full-library QA needs an existing snapshot and a fresh fixture directory.')
+            shutil.copyfile(args.workstation_library_snapshot, target)
         fixture = folder / 'synthetic-drawings.pdf'; make_pdf(fixture)
         failed_fixture = folder / 'failed-image.pdf'; make_failed_image_pdf(failed_fixture)
         board_fixture = folder / 'synthetic-board.pdf'; make_board_pdf(board_fixture)
@@ -287,6 +304,15 @@ if __name__ == '__main__':
         physical_fixture = folder / 'synthetic-physical-report.pdf'; make_physical_pdf(physical_fixture)
         physical_v2_fixture = folder / 'synthetic-physical-v2-report.pdf'; make_physical_pdf(physical_v2_fixture, version=2)
         legacy_project = make_legacy_physical_project(folder, physical_fixture) if args.physical_legacy else None
+        if args.dashboard_projects:
+            from estimator.project_file import export_project
+            from estimator.storage import Store
+            store = Store(folder / 'qa.sqlite3')
+            for number in range(1, 13):
+                title = f'Dashboard site {number:02}'
+                payload = export_project(store, {'estimate': {'title': title, 'client': f'Customer {number:02}'},
+                                                 'project_status': 'Won'})
+                (folder / f'dashboard-site-{number:02}.cf.json').write_bytes(payload)
         project = folder / 'browser-project.cf.json'
         class Dialogs:
             def choose_save(self, initial_directory, filename):
@@ -300,7 +326,25 @@ if __name__ == '__main__':
                 return str(project) if project.exists() else None
             def choose_folder(self, initial_directory):
                 return str(folder)
-        server = create_server(0, folder / 'qa.sqlite3', project_dialogs=Dialogs())
+        library = None
+        if args.sample_reference_library:
+            sys.path.insert(0, str(ROOT / 'tests'))
+            from test_reference_library import sample_library
+            library = folder / 'sample-reference-library'
+            sample, _, _ = sample_library(library)
+            technical = sample['libraries']['technical']
+            technical['filters'].append({'key': 'orientation', 'label': 'Orientation'})
+            technical['items'][0]['filter_values']['orientation'] = ['Vertical']
+            technical['items'][0]['fields'].append({'label': 'Barrier Construction', 'value': 'Concrete wall'})
+            if args.sample_floor_record:
+                technical['items'].append({
+                    'id': 'report-a-floor', 'title': 'Synthetic floor detail',
+                    'fields': [{'label': 'Barrier Construction', 'value': 'Concrete floor'}],
+                    'filter_values': {'report': ['Sample report'], 'orientation': ['Horizontal']},
+                })
+            (library / 'library.json').write_text(json.dumps(sample), encoding='utf-8')
+        server = create_server(0, folder / 'qa.sqlite3', project_dialogs=Dialogs(), library_directory=library,
+                               warm_libraries=bool(args.workstation_library_snapshot))
         print(json.dumps({'port': server.server_port, 'fixture': str(fixture), 'failed_fixture': str(failed_fixture), 'board_fixture': str(board_fixture), 'area_fixture': str(area_fixture), 'scale_fixture': str(scale_fixture), 'physical_fixture': str(physical_fixture), 'physical_v2_fixture': str(physical_v2_fixture), 'legacy_project': str(legacy_project) if legacy_project else None, 'project': str(project), 'directory': str(folder)}), flush=True)
         try:
             # Native document saves in this disposable server must never enter

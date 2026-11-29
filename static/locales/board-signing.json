@@ -24,14 +24,14 @@
   "Enter a claimed percentage for at least one Quote row.": [
     "请至少在一个报价行中输入申报百分比。",
     "कोटेशन की कम से कम एक पंक्ति में दावा प्रतिशत दर्ज करें।",
-    "Introduzca el porcentaje reclamado en al menos una línea del presupuesto.",
+    "Introduzca el porcentaje solicitado para el pago en al menos una línea de la cotización.",
     "أدخل النسبة المطالب بها لبند واحد على الأقل من عرض السعر.",
     "กรอกเปอร์เซ็นต์ที่ขอเบิกอย่างน้อยหนึ่งรายการในใบเสนอราคา"
   ],
   "This saved Work Order has no linked Quote. Create a Work Order from an issued Quote to track work.": [
     "此已保存工单没有关联报价。请从已发出的报价创建工单以跟踪工作。",
     "इस सहेजे गए कार्य आदेश से कोई कोटेशन जुड़ा नहीं है। काम की प्रगति दर्ज करने के लिए जारी किए गए कोटेशन से कार्य आदेश बनाएँ।",
-    "Esta orden de trabajo guardada no tiene un presupuesto vinculado. Cree una orden de trabajo a partir de un presupuesto emitido para registrar el avance.",
+    "Esta orden de trabajo guardada no tiene una cotización vinculada. Cree una orden de trabajo a partir de una cotización emitida para registrar el avance.",
     "لا يوجد عرض سعر مرتبط بأمر العمل المحفوظ هذا. أنشئ أمر عمل من عرض سعر صادر لتتبّع العمل.",
     "ใบสั่งงานที่บันทึกไว้นี้ไม่มีใบเสนอราคาที่เชื่อมโยง โปรดสร้างใบสั่งงานจากใบเสนอราคาที่ออกแล้วเพื่อติดตามงาน"
   ],
@@ -171,7 +171,7 @@
   "Linked Quote": [
     "关联报价单",
     "संबद्ध कोटेशन",
-    "Presupuesto vinculado",
+    "Cotización vinculada",
     "عرض السعر المرتبط",
     "ใบเสนอราคาที่เชื่อมโยง"
   ],
@@ -195,5 +195,82 @@
     "Rechazado",
     "مرفوض",
     "ปฏิเสธ"
+  ],
+  "Move the Quote forward one status at a time.": [
+    "报价单每次只能向前推进一个状态。",
+    "कोटेशन को एक बार में एक ही स्थिति आगे बढ़ाएँ।",
+    "Avance la cotización un estado cada vez.",
+    "انقل عرض السعر إلى الحالة التالية فقط في كل مرة.",
+    "เลื่อนสถานะใบเสนอราคาไปข้างหน้าทีละขั้น"
+  ],
+  "Client acceptance": [
+    "客户确认",
+    "ग्राहक की स्वीकृति",
+    "Aceptación del cliente",
+    "قبول العميل",
+    "การยอมรับของลูกค้า"
+  ],
+  "Type the client signature to accept this Quote.": [
+    "请键入客户签名以确认接受此报价单。",
+    "यह कोटेशन स्वीकार करने के लिए ग्राहक का हस्ताक्षर टाइप करें।",
+    "Escriba la firma del cliente para aceptar esta cotización.",
+    "اكتب توقيع العميل لقبول عرض السعر هذا.",
+    "พิมพ์ลายเซ็นของลูกค้าเพื่อยอมรับใบเสนอราคานี้"
+  ],
+  "Mark Quote as Lost": [
+    "将报价单标记为未中标",
+    "कोटेशन को «खोया» चिह्नित करें",
+    "Marcar la cotización como perdida",
+    "تعيين حالة عرض السعر إلى «خاسر»",
+    "ทำเครื่องหมายว่าไม่ได้รับงานตามใบเสนอราคา"
+  ],
+  "Clear the client acceptance and mark this Quote as Lost?": [
+    "要清除客户确认并将此报价单标记为未中标吗？",
+    "ग्राहक की स्वीकृति हटाकर इस कोटेशन को «खोया» चिह्नित करें?",
+    "¿Borrar la aceptación del cliente y marcar esta cotización como perdida?",
+    "هل تريد مسح قبول العميل وتعيين حالة عرض السعر هذا إلى «خاسر»؟",
+    "ต้องการล้างการยอมรับของลูกค้าและทำเครื่องหมายว่าไม่ได้รับงานตามใบเสนอราคานี้หรือไม่"
+  ],
+  "Mark as Lost": [
+    "标记为未中标",
+    "«खोया» चिह्नित करें",
+    "Marcar como perdido",
+    "تعيين الحالة إلى «خاسر»",
+    "ทำเครื่องหมายว่าไม่ได้รับงาน"
+  ],
+  "Clear signatures": [
+    "清除签名",
+    "हस्ताक्षर हटाएँ",
+    "Borrar firmas",
+    "مسح التوقيعات",
+    "ล้างลายเซ็น"
+  ],
+  "Clear the signatures, names and dates for {0} and move this Quote to {1}?": [
+    "要清除{0}中的签名、姓名和日期，并将此报价单移至“{1}”吗？",
+    "क्या {0} के हस्ताक्षर, नाम और तारीखें हटाकर इस कोटेशन की स्थिति «{1}» करें?",
+    "¿Borrar las firmas, los nombres y las fechas de {0} y pasar esta cotización a «{1}»?",
+    "هل تريد مسح التوقيعات والأسماء والتواريخ الخاصة بـ{0} ونقل عرض السعر هذا إلى «{1}»؟",
+    "ต้องการล้างลายเซ็น ชื่อ และวันที่ของ {0} แล้วเปลี่ยนสถานะใบเสนอราคานี้เป็น {1} หรือไม่"
+  ],
+  "Clear and move": [
+    "清除并更改状态",
+    "हटाएँ और स्थिति बदलें",
+    "Borrar y cambiar de estado",
+    "مسح وتغيير الحالة",
+    "ล้างและเปลี่ยนสถานะ"
+  ],
+  "Enter the client name, signature and date.": [
+    "请输入客户姓名、签名和日期。",
+    "ग्राहक का नाम, हस्ताक्षर और तारीख दर्ज करें।",
+    "Introduzca el nombre del cliente, la firma y la fecha.",
+    "أدخل اسم العميل وتوقيعه والتاريخ.",
+    "ระบุชื่อลูกค้า ลายเซ็น และวันที่"
+  ],
+  "Confirm the signing or clearing step for this Quote status.": [
+    "请确认此报价单状态所需的签名或清除操作。",
+    "कोटेशन की इस स्थिति के लिए हस्ताक्षर करने या हटाने की पुष्टि करें।",
+    "Confirme la firma o el borrado de firmas que corresponde a este estado de la cotización.",
+    "أكّد خطوة التوقيع أو مسح التوقيعات المطلوبة لحالة عرض السعر هذه.",
+    "ยืนยันการลงนามหรือล้างลายเซ็นตามที่กำหนดสำหรับสถานะใบเสนอราคานี้"
   ]
 }

@@ -4,9 +4,13 @@ const originalWarn = console.warn.bind(console);
 const originalError = console.error.bind(console);
 let reported = 0;
 function report(args) {
-  if (reported++ >= 20) return;
-  const message = args.map(value => String(value)).join(" ").slice(0, 500);
-  self.postMessage({ ceasefire_pdf_warning: message || "PDF worker reported a rendering warning." });
+  if (reported >= 20) return;
+  const message = args.map(value => String(value)).join(" ");
+  // PDF.js discards invalid TrueType hint instructions and renders the glyph outlines.
+  // Keep these console diagnostics out of the bounded queue for content failures.
+  if (/^(?:Warning: )?TT: undefined function: \d+$/.test(message)) return;
+  reported++;
+  self.postMessage({ ceasefire_pdf_warning: message.slice(0, 500) || "PDF worker reported a rendering warning." });
 }
 console.warn = (...args) => { report(args); originalWarn(...args); };
 console.error = (...args) => { report(args); originalError(...args); };

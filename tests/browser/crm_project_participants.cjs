@@ -23,8 +23,8 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   await openProjectSection(page,'quotes');await openCurrentProjectDetails(page);
   const panel=page.locator('#project-participants-panel');
   const left=page.locator('#project-workspace-side');
-  await expandPanels(left,'Linked Projects','Companies','Contacts');
-  await expect(panel.locator('summary')).toHaveText('Linked Projects');
+  await expandPanels(left,'Linked Projects','Linked Companies','Linked Contacts');
+  await expect(panel.locator('summary')).toHaveText('Linked Projects (0)');
   await expect(panel.locator('h4')).toHaveCount(0);
   await expect(panel.getByText('No linked projects.',{exact:true})).toBeVisible();
   const companies=page.locator('#project-company-participants'), contacts=page.locator('#project-contact-participants');
@@ -60,9 +60,11 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   await dialog.getByLabel('Email',{exact:true}).fill('site@example.test');
   await dialog.getByRole('button',{name:'Save',exact:true}).click();
   await expect(contacts.locator('li').filter({hasText:'Site manager'}).locator('.helper')).toHaveText('Site contact');
+  await expect(page.locator('#project-contact-participants-heading')).toHaveText('Linked Contacts (1)');
   await expect(page.locator('#project-pane-contact-name')).toHaveValue(currentPrimary);
   await contacts.getByRole('button',{name:'Remove',exact:true}).click();
   await expect(contacts.locator('li')).toHaveCount(0);
+  await expect(page.locator('#project-contact-participants-heading')).toHaveText('Linked Contacts (0)');
   const stray = await page.request.post(new URL('/api/contacts/contacts',page.url()).href,{data:{
     version:(await read('/api/contacts/directory')).version,fields:{name:'Site manager elsewhere',company:'Unrelated team',phone:'123',email:'other@example.test'}
   }});
@@ -110,6 +112,7 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   await expect(panel.locator('summary')).toBeVisible();
   await expect(panel.locator('li').filter({hasText:'Builder A'})).toHaveCount(1);
   const auto=await read('/api/crm/project-participants?project='+encodeURIComponent(selected.id));assert.equal(auto.site_mode,'automatic');assert.equal(auto.site_id,null);
+  await expect(panel.locator('summary')).toHaveText('Linked Projects (1)');
   const sites=await read('/api/crm/sites?search=school');assert.equal(sites.sites.length,1);
   assert.equal(auto.linked_sites[0].id,site.id);
   assert.deepEqual(siteWrites.map(body=>body.site_id),[null,null,null],'Only adding and removing participants sent mutations');
@@ -125,7 +128,7 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   assert.deepEqual(fs.readFileSync(info.project),original);assert.deepEqual(fs.readFileSync(copyPath),copyBytes);
   // The older open form must recover its version before adding a role and retain the explicit site.
   const addConsultant=async()=>{
-    await expandPanels(left,'Companies','Linked Projects');
+    await expandPanels(left,'Linked Companies','Linked Projects');
     await companies.getByLabel('Role',{exact:true}).selectOption('consultant');
     await companies.getByRole('combobox',{name:'Company',exact:true}).fill('Consulting');
     await companies.getByRole('option',{name:'Consulting team',exact:true}).click();
@@ -137,7 +140,7 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   const newAddress='77 Replacement Lane';
   const linkState=()=>read('/api/crm/project-participants?project='+encodeURIComponent(selected.id));
   await address.fill(newAddress);
-  const saveDetails=page.locator('#project-details-save');
+  const saveDetails=page.locator('#project-details-toolbar-save');
   const saveResponse=()=>page.waitForResponse(r=>new URL(r.url()).pathname==='/api/projects/details/save',{timeout:10000});
   const deniedMarker=path.join(folder,'deny-project-writes');
   fs.writeFileSync(deniedMarker,'');
@@ -207,7 +210,7 @@ const ready=new Promise((resolve,reject)=>{let text='';server.on('error',reject)
   await page.locator('#project-details-close').click();
   await expect(page.locator('#project-list-card')).toBeVisible();
   await page.locator(`.project-kanban-card[data-project-id="${selected.id}"] .project-title-button`).click();
-  await expandPanels(left,'Linked Projects','Companies');
+  await expandPanels(left,'Linked Projects','Linked Companies');
   await expect(earlierBid).toBeVisible();
   const updatedCopy=fs.readFileSync(copyPath);
   // Removing the saved copy outside CLASSIFIRE must not erase or rebind the recorded site relationship.

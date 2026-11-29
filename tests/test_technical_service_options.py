@@ -23,6 +23,7 @@ ADDITIONAL = (
     'Beverage / Beer Lines', 'Raupiano Plus pipe', 'Unlagged Brass Pipes',
     'dBlue pipe', 'PU air line', 'Concentric plastic pipe', 'Smoke Sampling Tubes',
     'ABS pipe', 'PB pipe', 'Insulated Gas Lines', 'Kelox / KeKilit pipe',
+    'Water Valves and Tap Sets', 'Electrical Floorboxes', 'GPO',
 )
 
 
@@ -31,7 +32,7 @@ class TechnicalServiceOptionsTests(unittest.TestCase):
         self.assertEqual(list(SERVICES), REQUESTED_SERVICES)
         self.assertEqual(TECHNICAL_SERVICES, (*SERVICES, *ADDITIONAL))
         self.assertEqual(len(TECHNICAL_SERVICES), len(set(TECHNICAL_SERVICES)))
-        self.assertEqual(len(TECHNICAL_SERVICES), 45)
+        self.assertEqual(len(TECHNICAL_SERVICES), 48)
 
     def test_observed_unknown_values_do_not_authorize_another_option(self):
         observed = ['CPVC pipe', 'Unapproved specialist99', 'Plastic Pipes']
@@ -59,6 +60,9 @@ class TechnicalServiceOptionsTests(unittest.TestCase):
         by_value = {row['value']: row for row in grouped}
         expected = {
             'Smoke Sampling Tubes': 'Electrical & communications',
+            'Water Valves and Tap Sets': 'Plumbing fixtures',
+            'Electrical Floorboxes': 'Electrical & communications',
+            'GPO': 'Electrical & communications',
             'Beverage / Beer Lines': 'HVAC & Mechanical', 'Insulated Gas Lines': 'HVAC & Mechanical',
             'Unlagged Iron Pipes': 'Unlagged metal pipes',
             'Unlagged Brass Pipes': 'Unlagged metal pipes', 'Lagged Iron Pipes': 'Lagged metal pipes',

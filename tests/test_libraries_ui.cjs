@@ -5,13 +5,18 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{reso
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 const walk=node=>[node,...node.children.flatMap(walk)];
 const text=node=>walk(node).map(el=>el.textContent).join(' ');
+const pageSelect=pane=>walk(pane.pagination).find(el=>el.tagName==='select');
+const sizeSelect=pane=>walk(pane.pagination).filter(el=>el.tagName==='select')[1];
+async function choose(control,value){control.value=String(value);await control.emit('change');await flush();}
 const documentChevron='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>';
 const sourceImages=nodes=>nodes.filter(node=>node.tagName==='img'&&node.getAttribute('aria-hidden')!=='true'&&!(node.className==='calculator-document-icon'&&node.src==='/icons/document.png'&&node.alt===''));
 function assertSourceHtmlSafe(nodes){for(const node of nodes)if(node.innerHTML!==undefined){if(node.className==='library-trash-icon'){assert.equal(node.innerHTML,'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6"></path></svg>');}else{assert.equal(node.className,'calculator-document-chevron');assert.equal(node.innerHTML,documentChevron);}}}
 const meta=()=>({notice:'Synthetic local reference library.',libraries:['penetration','technical'].map(id=>({id,title:id,available:true,count:2}))});
 const filters=[{key:'category',label:'Category',options:[{value:'sample & test',label:'Sample & test'}]}];
 const records=kind=>({items:[{id:kind+'-1',title:'Synthetic '+kind+' record',subtitle:'Source row 10',summary:'Synthetic summary',source_label:'Synthetic source',related_count:1}],offset:0,limit:50,total:1,filters});
-const detail=(kind,id)=>({id,title:'Synthetic '+id,subtitle:'Literal reference',notice:'Record-specific source qualification.',fields:[{label:'Recorded condition',value:'<img src=x onerror=alert(1)>\nLiteral second line'},{label:'Blank',value:null},{label:'Zero',value:0}],
+const contact='Contact the manufacturer for further information';
+const promatContact='https://www.promat.com/en-au/construction/contact-us/get-in-touch/';
+const detail=(kind,id)=>({id, illustration_contact_url:promatContact,title:'Synthetic '+id,subtitle:'Literal reference',notice:'Record-specific source qualification.',fields:[{label:'Recorded condition',value:'<img src=x onerror=alert(1)>\nLiteral second line'},{label:'Blank',value:null},{label:'Zero',value:0}],
   sources:[{label:'Synthetic source reference',filename:'synthetic.pdf',document_id:'synthetic-document',page:12,sheet:'Synthetic sheet',row:10,sha256:'synthetic-hash'}],
   links:[{kind:kind==='penetration'?'technical':'penetration',id:kind==='penetration'?'technical-1':'penetration-1',title:'Related synthetic record',relationship:'Recorded reference only'}],images:[{id:'synthetic_image-1',caption:'Synthetic diagram'}]});
 function harness(){
@@ -19,22 +24,25 @@ function harness(){
   function element(tagName='div'){
     const attributes=new Map();
     return{tagName,children:[],dataset:{},style:{},listeners:{},textContent:'',value:'',hidden:false,disabled:false,
+      get childElementCount(){return this.children.length;},
       get classList(){const node=this;const tokens=()=>String(node.className||'').split(/\s+/).filter(Boolean);return{
         add(...names){node.className=[...new Set([...tokens(),...names])].join(' ');},
         remove(...names){node.className=tokens().filter(name=>!names.includes(name)).join(' ');},
         contains(name){return tokens().includes(name);},
         toggle(name,force){const active=force===undefined?!this.contains(name):Boolean(force);if(active)this.add(name);else this.remove(name);return active;},
       };},
-      append(...children){for(const child of children){child.parentElement=this;child.parentNode=this;this.children.push(child);}},replaceChildren(...children){this.children=[];this.append(...children);},
+      append(...children){for(let child of children){if(typeof child==='string')child={...element('#text'),textContent:child};child.parentElement=this;child.parentNode=this;this.children.push(child);}},replaceChildren(...children){this.children=[];this.append(...children);},
       querySelectorAll(selector){const tags=selector.split(',');return walk(this).slice(1).filter(child=>tags.includes(child.tagName));},
       addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);},removeEventListener(name,fn){this.listeners[name]=(this.listeners[name]||[]).filter(listener=>listener!==fn);},contains(target){return walk(this).includes(target);},async emit(name,options={}){const event={target:this,defaultPrevented:false,propagationStopped:false,preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;},...options};for(const fn of [...this.listeners[name]||[]])await fn(event);return event;},
       setAttribute(name,value){attributes.set(name,String(value));},getAttribute(name){return attributes.get(name);},focus(options){this.focused=true;this.focusOptions=options;context.document.activeElement=this;},scrollIntoView(options){this.scrolled=true;this.scrollOptions=options;},getBoundingClientRect(){return this.rect||{bottom:96};}};
   }
   const byId=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
   let route=path=>{if(path==='/api/libraries')return meta();const [, , ,kind,id]=path.split('/');return id?detail(kind,decodeURIComponent(id)):records(kind.split('?')[0]);};
-  const context={document:{...element('document'),getElementById:byId,createElement:element,querySelector:selector=>selector==='.app-header'?byId('synthetic-header'):null},window:{crypto:{randomUUID:()=> '01234567-89ab-cdef-0123-456789abcdef'}},URL,URLSearchParams,AbortController,Map,Set,JSON,Number,String,Object,Array,Promise,Error,console,
+  const context={document:{...element('document'),documentElement:element('html'),getElementById:id=>id==='currency-form'?null:byId(id),createElement:element,querySelector:selector=>selector==='.app-top-bar'?byId('synthetic-header'):null},window:{...element('window'),crypto:{randomUUID:()=> '01234567-89ab-cdef-0123-456789abcdef'}},URL,URLSearchParams,AbortController,Map,Set,JSON,Number,String,Object,Array,Promise,Error,console,
     setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},fetch:async(path,options)=>{calls.push({path,options});const data=await route(path,options);return{ok:!data?.error,status:data?.error?400:200,json:async()=>data};}};
-  vm.createContext(context);vm.runInContext(fs.readFileSync('static/library-detail-text.js','utf8'),context);
+  vm.createContext(context);vm.runInContext(fs.readFileSync('static/currency.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('static/list-pagination.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('static/library-detail-text.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/libraries.js','utf8').replace(/\}\)\(\);\s*$/,`globalThis.audit={state,paneFor,loadList,loadDetail,navigate,back,refresh,showList,renderDetail};})();`),context);
   const api=context.window.CeasefireLibraries;
   context.window.CeasefireLibraryNavigation={open:(kind,selection)=>api.open(kind,selection)};
@@ -45,54 +53,141 @@ function harness(){
 let passed=0;
 async function check(name,fn){await fn(harness());passed++;console.log('ok - '+name);}
 (async()=>{
-  await check('Reviewed Technical navigation is one-way read-only and precedes Firestopping links',async h=>{
-    const source={...detail('technical','fas190235-system-v1'),related_technical_records:[
-      {kind:'technical',id:'fas190234-system-v1',title:'V1 <source title>'},
-      {kind:'technical',id:'fas190234-system-v1',title:'Duplicate'},
-      {kind:'penetration',id:'penetration-1',title:'Wrong relation kind'},
-      {kind:'technical',id:'../invalid',title:'Invalid target'}]},before=copy(source);
-    const target={...detail('technical','fas190234-system-v1')};
-    h.setRoute(path=>path==='/api/libraries'?meta():path.endsWith('/fas190235-system-v1')?source:target);
-    await h.api.open('technical',source.id);const pane=h.pane('technical'),sections=pane.detailPanel.children;
-    const section=sections.find(node=>node.className==='library-detail-section library-technical-related');
-    assert.ok(section);assert.equal(section.children[0].textContent,'Related Technical records');
-    assert.ok(sections.indexOf(section)<sections.findIndex(node=>node.className==='library-detail-section'));
-    const buttons=walk(section).filter(node=>node.tagName==='button');assert.equal(buttons.length,1);
-    assert.equal(buttons[0].dataset.libraryTechnicalTarget,target.id);assert.equal(buttons[0].textContent,'V1 <source title>');
-    assert.equal(walk(section).some(node=>node.dataset.libraryUnlink),false);assertSourceHtmlSafe(walk(section));
-    await buttons[0].emit('click');await flush();assert.equal(pane.selected,target.id);
-    assert.equal(pane.detailPanel.children.some(node=>node.className==='library-detail-section library-technical-related'),false);
-    assert.ok(h.calls.every(call=>!call.options?.method||call.options.method==='GET'));
-    assert.deepEqual(source,before);
+  await check('Technical entries omit the manufacturer source panel for both selector imports', async h=>{
+    for(const [id, label, url] of [
+      ['boss-fixture', 'BOSS Fire System Selector', 'https://bossfire.com/system/fixture/'],
+      ['snap-fixture', 'Snap Fire Systems product filter', 'https://docs.snapcollars.com.au/fixture.pdf']
+    ]){
+      const record={...detail('technical',id),source_label:label,sources:[{label:'Selector record',url}]};
+      h.setRoute(path=>path==='/api/libraries'?meta():record);
+      await h.api.open('technical',id);
+      const pane=h.pane('technical'), nodes=walk(pane.detailPanel);
+      assert.equal(pane.detail.id,id);
+      assert.equal(nodes.some(n=>n.tagName==='summary' && n.textContent==='Manufacturer sources'),false);
+      assert.equal(nodes.some(n=>n.tagName==='a' && n.href===url),false);
+      assert.deepEqual(pane.detail.sources,record.sources);
+    }
+  });
+  await check('Legacy source links stay out of BOSS illustration captions',async h=>{
+    const url='https://potters.co.nz/passivefire/C/C-SP-POW-001.pdf';
+    const source=detail('technical','boss-ceiling');
+    h.setRoute(path=>path==='/api/libraries'?meta():source);
+    for(const [variant,href] of [['BF-2038-27',url,true],['BF-2039-25',url,false],['BF-2038-27',url+'?other',false]]){
+      source.images=[{id:'archived-ceiling',caption:'BOSS Fire drawing '+variant+' — Ceiling cable seal',boss_drawing_url:href}];
+      await h.api.open('technical',source.id);
+      const nodes=walk(h.pane('technical').detailPanel);
+      assert.equal(nodes.some(n=>n.tagName==='a'&&n.href===href),false);
+      assert.equal(nodes.filter(n=>n.tagName==='figcaption'&&text(n).trim()===contact).length,1);
+    }
+  });
+  await check('Full-report illustrations open approved originals at the selected page', async h=>{
+    const ul='https://media.promat.com/cert_372004_gb/original/-1398617563/ul-eu-00924-cpr---silverseal-hs-compound.pdf?brand=promatconstruction&market=gb';
+    const csiro='https://bossfire.com/documents/test-reports/CSIRO-FSP-2084.pdf';
+    const holmes='https://bossfire.com/documents/test-reports/148817%20FTR%20V2.1.pdf';
+    const empty='No diagram link was present in the supplied selector record.';
+    const caption='Synthetic <drawing>';
+    const source={...detail('technical','report-diagram'),images:[],fields:[],diagram_status:empty};
+    h.setRoute(path=>path==='/api/libraries'?meta():source);
+    for(const [url,page,fields] of [[ul,12,[]],[csiro,34,[{label:'Diagrams & Figures',value:empty}]],[holmes,16,[]]]) {
+      source.fields=fields;
+      source.boss_report_diagram={url,page,caption};
+      const before=copy(source);
+      await h.api.open('technical',source.id);
+      const panel=h.pane('technical').detailPanel, nodes=walk(panel);
+      assert.equal(nodes.some(n=>n.tagName==='dt'&&n.textContent==='Illustration'),false);
+      const link=nodes.find(n=>n.tagName==='a'&&n.href===url+'#page='+page);
+      assert.equal(link.href,url+'#page='+page);
+      assert.equal(link.target,'_blank'); assert.equal(link.rel,'noopener noreferrer');
+      assert.equal(link.textContent,caption+' (full PDF)');
+      assert.equal(nodes.some(n=>n.textContent===empty),false);
+      assert.equal(sourceImages(nodes).length,0); assertSourceHtmlSafe(nodes);
+      assert.deepEqual(source,before);
+    }
+    source.fields=[];
+    for(const diagram of [{url:csiro+'#page=4',page:7,caption},{url:'https://example.com/report.pdf',page:7,caption},
+      {url:ul,page:0,caption},{url:ul,page:'2',caption},{url:ul,page:2,caption:' '}]) {
+      source.boss_report_diagram=diagram;
+      await h.api.open('technical',source.id);
+      const nodes=walk(h.pane('technical').detailPanel);
+      assert.equal(nodes.some(n=>n.tagName==='dt'&&n.textContent==='Illustration'),false);
+      assert.ok(nodes.some(n=>n.textContent===empty));
+    }
+  });
+  await check('Technical detail hides related Technical records and keeps linked Firestopping items', async h => {
+    const source = {...detail('technical', 'reference-a'), related_technical_records: [
+      {kind: 'technical', id: 'reference-b', title: 'Related fixture'}]};
+    h.setRoute(path => path === '/api/libraries' ? meta() : source);
+    await h.api.open('technical', source.id);
+    const detailPane = h.pane('technical').detailPanel;
+    assert.doesNotMatch(text(detailPane), /Related Technical records|Related fixture/);
+    assert.match(text(detailPane), /Related firestopping records/);
+    assert.ok(walk(detailPane).some(el => el.dataset.libraryRelated === 'penetration-1'));
+  });
+  await check('Record and field artwork share one position before reports, including linked illustrations and status only', async h=>{
+    const report = {label:'Report Number',value:'FAS-123'};
+    const install = {label:'Installation Details',value:'1. Fit the seal.'};
+    const sheet = {id:'diagram_1',caption:'Drawing A'};
+    const fixture = detail('technical','diagram-order');
+    h.setRoute(path=>path==='/api/libraries'?meta():fixture);
+    for (const [extraFields, images, status, reportDiagram, expected] of [
+      [[], [sheet], '', null, ['Installation Details','Illustration','Report Number']],
+      [[], [], 'Original drawing note.', null, ['Installation Details','Report Number']],
+      [[{label:'Diagrams & Figures',value:'Detail A',images:[{id:'field_2',caption:'Drawing B'}]}],
+        [sheet], '', null, ['Installation Details','Illustration','Report Number']],
+      [[], [], '', {url:'https://bossfire.com/documents/test-reports/CSIRO-FSP-2084.pdf',page:8,caption:'Drawing C'},
+        ['Installation Details','Report Number']],
+      [[], [], '', null, ['Installation Details','Report Number']]
+    ]) {
+      Object.assign(fixture,{fields:[install,...extraFields,report],images,diagram_status:status,boss_report_diagram:reportDiagram});
+      const before = copy(fixture);
+      await h.api.open('technical',fixture.id);
+      const dl = h.pane('technical').detailPanel.children.find(el=>el.tagName==='dl');
+      assert.deepEqual(dl.children.map(pair=>pair.children[0].textContent),expected);
+      const nodes = walk(dl);
+      assert.ok(!nodes.some(node=>node.textContent==='Not recorded'));
+      assert.equal(sourceImages(nodes).length,images.length+extraFields.length);
+      if (images.length) assert.ok(sourceImages(nodes).every(n=>n.getAttribute('alt')==='Illustration'));
+      if (status) assert.equal(walk(h.pane('technical').detailPanel).filter(n=>n.textContent===status).length,1);
+      if (reportDiagram) assert.equal(walk(h.pane('technical').detailPanel).filter(n=>n.tagName==='a'&&n.href===reportDiagram.url+'#page=8').length,1);
+      assert.deepEqual(fixture,before);
+    }
+  });
+  await check('Single and paired illustrations retain their manufacturer contact without descriptive captions',async h=>{
+    const product = {id:'product',caption:'Product drawing description'};
+    const installation = {id:'installation',caption:'Installation drawing description',installation_detail:'Source figure and installation commentary'};
+    const fixture = detail('technical','installation-figures');
+    h.setRoute(path=>path==='/api/libraries'?meta():fixture);
+    for (const images of [[product],[product,installation]]) {
+      fixture.images = images;
+      await h.api.open('technical',fixture.id);
+      const figures = walk(h.pane('technical').detailPanel).filter(el=>el.tagName==='figure');
+      assert.equal(figures.length,images.length);
+      for (const [index,figure] of figures.entries()) {
+        const tags = figure.children.map(child=>child.tagName);
+        assert.deepEqual(tags,images.length===1 ? ['img','figcaption'] : ['strong','img','figcaption']);
+        const expected = images.length===1 ? 'Illustration' : ['Product','Installation detail'][index];
+        const image = figure.children.find(child=>child.tagName==='img');
+        assert.equal(image.getAttribute('alt'),expected);
+        const link = figure.children.at(-1).children[0];
+        assert.equal(link.textContent,contact);
+        assert.equal(link.href,promatContact);
+      }
+    }
   });
   await check('Reviewed report pipes are literal presentation while captions and native links stay separate',async h=>{
     const labels=['FAS190234','FAS190235'],url='https://systems.tbafirefly.com.au/reports';
     const report={label:'Report Number',value:labels.join('\n'),report_separator:' | ',report_links:labels.map(label=>({label,url}))},before=copy(report);
     h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','fas190235-system-v1'),fields:[report]}));
     await h.api.open('technical','fas190235-system-v1');const pane=h.pane('technical');
-    const pair=walk(pane.detailPanel).find(node=>node.className==='library-record-field'),paragraph=pair.children[1].children[0];
+    const reportPair=()=>walk(pane.detailPanel).find(node=>node.className==='library-record-field'&&node.children[0].textContent==='Report Number');
+    const pair=reportPair(),paragraph=pair.children[1].children[0];
     assert.equal(pair.children[1].children.length,1);assert.deepEqual(paragraph.children.map(node=>node.tagName),['a','span','a']);
     assert.deepEqual(paragraph.children.map(node=>node.textContent),[labels[0],' | ',labels[1]]);
     for(const anchor of paragraph.children.filter(node=>node.tagName==='a')){assert.equal(anchor.href,url);assert.equal(anchor.target,'_blank');assert.equal(anchor.rel,'noopener noreferrer');}
     assert.deepEqual(report,before);assertSourceHtmlSafe(walk(pair));
     report.report_links[0].url='javascript:alert(1)';h.context.audit.renderDetail(pane);
-    const unsafePair=walk(pane.detailPanel).find(node=>node.className==='library-record-field');
+    const unsafePair=reportPair();
     assert.equal(walk(unsafePair).filter(node=>node.tagName==='a').length,0,'Unsafe report URLs never become native links');
-  });
-  await check('Every reviewed Technical target remains reachable through bounded read-only pages',async h=>{
-    const related=Array.from({length:200},(_,index)=>({kind:'technical',id:`fas190234-system-v${index}`,title:`Synthetic supporting record ${index}`}));
-    const source={...detail('technical','fas190235-system-v1'),related_technical_records:related},before=copy(source);
-    h.setRoute(path=>path==='/api/libraries'?meta():source);
-    await h.api.open('technical',source.id);const pane=h.pane('technical'),section=pane.detailPanel.children.find(node=>node.className==='library-detail-section library-technical-related');
-    const targets=()=>walk(section).filter(node=>node.dataset.libraryTechnicalTarget);
-    const more=walk(section).find(node=>node.tagName==='button'&&node.textContent==='Show more related records');
-    assert.equal(targets().length,2);assert.equal(more.hidden,false);assert.equal(more.getAttribute('aria-expanded'),'false');
-    let previous=2;
-    for(const count of [52,102,152,200]){await more.emit('click');assert.equal(targets().length,count);assert.equal(h.context.document.activeElement.dataset.libraryTechnicalTarget,related[previous].id);previous=count;}
-    assert.equal(more.getAttribute('aria-expanded'),'true');
-    assert.equal(more.hidden,true);assert.deepEqual(targets().map(node=>node.dataset.libraryTechnicalTarget),related.map(row=>row.id));
-    assert.equal(walk(section).some(node=>node.dataset.libraryUnlink),false);assert.deepEqual(source,before);
-    assert.ok(h.calls.every(call=>!call.options?.method||call.options.method==='GET'));
   });
   await check('Related Firestopping lists start at two and expand without changing links or unlink authority',async h=>{
     for(const count of [0,1,2,3,117]){
@@ -122,7 +217,7 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     h.setRoute(path=>path==='/api/libraries'?meta():{...detail('penetration','penetration-1'),fields});
     await h.api.open('penetration','penetration-1');
     const labels=walk(h.pane('penetration').detailPanel).filter(node=>node.tagName==='dt').map(node=>node.textContent);
-    assert.deepEqual(labels,['Category','Services','Type','Category']);
+    assert.deepEqual(labels,['Category','Services','Type','Category','Illustration']);
     assert.deepEqual(fields,before);
   });
   await check('Compact list and link-picker wording preserves source objects and exact record IDs',async h=>{
@@ -191,11 +286,8 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     assert.ok(nodes.some(node => node.tagName === 'dd' && node.textContent === source_code));
     assert.doesNotMatch(text(pane.detailPanel), /tv-/);
     assert.ok(nodes.every(node => !String(node.getAttribute('aria-label') || '').includes(id)));
-    await nodes.find(node => node.dataset.libraryEdit === id).emit('click');
-    const code = walk(pane.technicalEditorPanel).find(node => node.tagName === 'textarea' && node.value === source_code);
-    assert.equal(code.readOnly, true);
-    assert.equal(code.parentElement.hidden, false);
-    assert.ok(h.calls.some(call => call.path.endsWith(id + '/edit')));
+    assert.ok(nodes.some(node => node.dataset.libraryAdd === id));
+    assert.ok(nodes.every(node => !node.dataset.libraryEdit && !node.dataset.libraryDelete));
   });
   await check('Promat and Trafalgar real technical IDs remain visible and source-information fields stay hidden in both libraries',async h=>{
     for(const kind of ['technical','penetration'])for(const id of ['promat-v11a','trafalgar-selector-h28a']){
@@ -222,8 +314,7 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     h.setRoute(path=>path==='/api/libraries'?meta():{...records('penetration'),filters:[{key:'manufacturer',label:'Manufacturer',options:names.map(name=>({value:name,label:name}))}],counts:{total:3,manufacturers:names.map(name=>({name,count:1})),unlinked:0}});
     await h.api.open('penetration');const pane=h.pane('penetration'),control=pane.filterControls.children[0].children[1];
     assert.deepEqual(control.children.slice(1).map(option=>option.textContent),names);assert.deepEqual(control.children.slice(1).map(option=>option.value),names);
-    const manufacturers=walk(pane.summary).filter(node=>node.className==='library-summary-manufacturer');assert.deepEqual(manufacturers.map(row=>row.children[0].textContent),names);
-    assert.match(pane.summary.children[0].children[2].children[0].children[0].textContent,/^translated:/);
+    assert.match(control.children[0].textContent,/^translated:/);
   });
   await check('Project library drafts remain accessible when the shared source library is unavailable',async h=>{
     const opened=[];let records=[{id:'orphan-record',title:'Saved project copy',library_id:'PROJECT-1'}];
@@ -240,12 +331,21 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('technical');await h.api.open('penetration');assert.equal(pane.searchInput,search);assert.equal(h.calls.length,3);assert.equal(pane.results.getAttribute('aria-busy'),'false');
   });
   await check('Search and filters use encoded server queries; page controls retain all active filters',async h=>{
-    h.setRoute(path=>path==='/api/libraries'?meta():({...records('penetration'),total:105,offset:Number(new URL('http://local'+path).searchParams.get('offset')),items:Array.from({length:50},(_,i)=>({id:'record-'+i,title:'Synthetic item '+i}))}));
+    h.setRoute(path=>{
+      if(path==='/api/libraries')return meta();
+      const query=new URL('http://local'+path).searchParams,offset=Number(query.get('offset')),limit=Number(query.get('limit'));
+      return {...records('penetration'),total:105,offset,limit,items:Array.from({length:Math.min(limit,105-offset)},(_,i)=>({id:'record-'+(i+offset),title:'Synthetic item '+(i+offset)}))};
+    });
     await h.api.open('penetration');const pane=h.pane('penetration');pane.searchInput.value='  cable & wall / test  ';await pane.searchInput.emit('input');await h.runTimers();
     assert.match(h.calls.at(-1).path,/search=cable\+%26\+wall\+%2F\+test/);
     const control=walk(pane.filterControls).find(node=>node.tagName==='select');control.value='sample & test';await control.emit('change');await flush();assert.match(h.calls.at(-1).path,/category=sample\+%26\+test/);
-    await pane.next.emit('click');await flush();assert.match(h.calls.at(-1).path,/offset=50/);assert.match(h.calls.at(-1).path,/category=/);assert.equal(pane.previous.disabled,false);
-    await pane.previous.emit('click');await flush();assert.match(h.calls.at(-1).path,/offset=0/);assert.equal(pane.previous.disabled,true);
+    assert.equal(sizeSelect(pane).value,'50');assert.equal(pane.results.children.length,50);
+    assert.deepEqual(sizeSelect(pane).children.map(el=>el.value),['10','25','50','100','200']);
+    await choose(pageSelect(pane),2);assert.match(h.calls.at(-1).path,/offset=50/);assert.match(h.calls.at(-1).path,/category=/);
+    await choose(sizeSelect(pane),25);assert.equal(pageSelect(pane).value,'1');assert.equal(pane.results.children.length,25);
+    await choose(pageSelect(pane),5);assert.match(h.calls.at(-1).path,/offset=100&limit=25/);assert.equal(pane.results.children.length,5);
+    assert.match(text(pane.pagination),/of 5 \(105 total items\)/);assert.match(text(pane.count),/101–105/);
+    await choose(sizeSelect(pane),200);assert.equal(pane.results.children.length,105);assert.equal(pageSelect(pane).disabled,true);
   });
   await check('A late search response cannot replace the newer search result',async h=>{
     await h.api.open('penetration');const pane=h.pane('penetration'),old=deferred();
@@ -277,22 +377,26 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     control.value='Concrete/masonry wall';await control.emit('change');await flush();
     assert.equal(new URL('http://local'+h.calls.at(-1).path).searchParams.get('substrate'),'Concrete/masonry wall');
     pane.searchInput.value='synthetic';await pane.searchInput.emit('input');await h.runTimers();
-    await pane.next.emit('click');await flush();
+    await choose(pageSelect(pane),2);
     const query=new URL('http://local'+h.calls.at(-1).path).searchParams;
     assert.equal(query.get('substrate'),'Concrete/masonry wall');assert.equal(query.get('search'),'synthetic');assert.equal(query.get('offset'),'50');
   });
-  await check('Full detail hides source information and retains accessible source-only diagram links',async h=>{
+  await check('Full technical detail hides source information and displays an accessible illustration preview',async h=>{
     await h.api.open('technical','technical-1');const pane=h.pane('technical'),nodes=walk(pane.detailPanel);
     assert.match(text(pane.detailPanel),/<img src=x onerror=alert\(1\)>/);assert.match(text(pane.detailPanel),/Literal second line/);assert.doesNotMatch(text(pane.detailPanel),/Not recorded/);assert.match(text(pane.detailPanel),/Zero 0/);
     assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.includes('documents/')).length,0);
     assert.equal(nodes.filter(node=>node.className==='library-source').length,0);assert.doesNotMatch(text(pane.detailPanel),/Source information|Synthetic source reference|synthetic\.pdf|Synthetic sheet|AI generated|AI replica/);
     assert.equal(pane.detail.sources[0].filename,'synthetic.pdf');
-    const image=nodes.find(node=>node.tagName==='img'&&node.src==='/api/libraries/images/synthetic_image-1');assert.equal(image.loading,'lazy');assert.equal(image.alt,'Synthetic diagram');
-    const children=pane.detailPanel.children,fields=children.find(node=>node.tagName==='dl'),gallery=children.find(node=>node.getAttribute('aria-label')==='Source diagrams');
+    const image=nodes.find(node=>node.tagName==='img'&&node.src==='/api/libraries/images/synthetic_image-1/preview');
+    assert.equal(image.loading,'lazy');assert.equal(image.getAttribute('alt'),'Illustration');
+    assert.equal(image.parentElement.tagName,'figure');assert.equal(image.draggable,false);
+    for(const event of ['contextmenu','dragstart']) assert.equal((await image.emit(event)).defaultPrevented,true);
+    const children=pane.detailPanel.children,fields=children.find(node=>node.tagName==='dl'),gallery=nodes.find(node=>node.getAttribute('aria-label')==='Illustration');
     const sections=children.filter(node=>node.className==='library-detail-section');
-    assert.ok(children.indexOf(fields)<children.indexOf(gallery));assert.ok(children.indexOf(gallery)<children.indexOf(sections[0]));
+    assert.ok(fields.contains(gallery));assert.ok(children.indexOf(fields)<children.indexOf(sections[0]));
+    assert.equal(fields.children.at(-1).children[0].textContent,'Illustration');
     assert.match(text(sections[0]),/Related firestopping records/);assert.equal(sections.length,1);
-    assertSourceHtmlSafe(nodes);assert.equal(nodes.filter(node=>node.innerHTML!==undefined).length,2);assert.doesNotMatch(text(pane.detailPanel),/Source fingerprint|synthetic-hash/);assert.match(text(pane.detailPanel),/Related firestopping records/);
+    assertSourceHtmlSafe(nodes);assert.equal(nodes.filter(node=>node.innerHTML!==undefined).length,1);assert.doesNotMatch(text(pane.detailPanel),/Source fingerprint|synthetic-hash/);assert.match(text(pane.detailPanel),/Related firestopping records/);
     const heading=nodes.find(node=>node.tagName==='h3');assert.equal(heading.focusOptions.preventScroll,true);assert.equal(pane.detailPanel.scrolled,true);assert.equal(heading.scrolled,undefined,'Keep Back navigation above the heading inside the scrolled view.');
     assert.equal(pane.detailPanel.children.filter(node=>node.textContent==='Record-specific source qualification.').length,1);assert.equal(pane.notice,undefined,'The general library notice is absent.');assert.equal(h.byId('technical-library-workspace').contains(pane.detailPanel),true);
   });
@@ -301,36 +405,24 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     h.context.document.createElement=tag=>{const el=create(tag);if(tag==='img'){let src;Object.defineProperty(el,'src',{get(){return src;},set(value){src=value;assignedSources.push(value);}});}return el;};
     const source={...detail('technical','technical-1'),image_replicas:{'synthetic_image-1':'/api/libraries/replicas/synthetic_image-1','field-image':'/api/libraries/replicas/field-image'},fields:[{label:'Manufacturer',value:'Promat'},{label:'Diagrams & Figures',value:'',images:[{id:'field-image',caption:'Field detail'}]}]};
     const before=copy(source);h.setRoute(path=>path==='/api/libraries'?meta():source);await h.api.open('technical','technical-1');const nodes=walk(h.pane('technical').detailPanel);
-    assert.equal(nodes.filter(node=>node.tagName==='img'&&node.src?.startsWith('/api/libraries/replicas/')).length,2);
-    assert.deepEqual(assignedSources.filter(src=>src.startsWith('/api/libraries/')),['/api/libraries/replicas/field-image','/api/libraries/replicas/synthetic_image-1'],'No original image URL is assigned even transiently');
-    assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.startsWith('/api/libraries/images/')).length,0);
-    assert.deepEqual(nodes.filter(node=>node.tagName==='figcaption').map(node=>text(node).trim()),Array(2).fill('Contact the manufacturer before installation.'));
-    assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href==='https://www.promat.com/en-au/').length,2);
-    assert.ok(nodes.some(node=>node.tagName==='dt'&&node.textContent==='Artistic Illustration'));
-    const replicaImages=nodes.filter(node=>node.tagName==='img'&&node.src?.startsWith('/api/libraries/replicas/'));
-    for(const image of replicaImages){const url=image.src;await image.emit('error');assert.equal(image.src,url);}
+    const previewImages=sourceImages(nodes);
+    assert.equal(previewImages.length,2);
+    assert.deepEqual(assignedSources.filter(src=>src.startsWith('/api/libraries/')),['/api/libraries/images/field-image/preview','/api/libraries/images/synthetic_image-1/preview']);
+    assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.startsWith('/api/libraries/')).length,0);
+    assert.deepEqual(nodes.filter(node=>node.tagName==='figcaption').map(node=>text(node).trim()),Array(2).fill(contact));
+    assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href===promatContact).length,2);
+    assert.ok(nodes.some(node=>node.tagName==='dt'&&node.textContent==='Illustration'));
+    for(const image of previewImages){const url=image.src;await image.emit('error');assert.equal(image.src,url);}
     assert.doesNotMatch(text(h.pane('technical').detailPanel),/Open original source image|check original/);assert.deepEqual(source,before);
   });
-  await check('Artistic illustration contact links resolve known manufacturers and never trust source URLs',async h=>{
-    const cases=[['Promat','https://www.promat.com/en-au/'],['BOSS','https://bossfire.com/'],['TBA FIREFLY','https://tbafirefly.com.au/'],['Trafalgar','https://tfire.com.au/'],['Hilti','https://www.hilti.com.au/'],['Snap','https://snapcollars.com.au/'],['Fendix','https://fendix.com.au/'],['javascript:alert(1)',null]];
-    for(const [manufacturer,url] of cases){
-      const source={...detail('technical','technical-1'),fields:[{label:'Manufacturer',value:manufacturer}],image_replicas:{'synthetic_image-1':'/api/libraries/replicas/synthetic_image-1'}};
-      h.setRoute(path=>path==='/api/libraries'?meta():source);await h.api.open('technical','technical-1');
-      const caption=walk(h.pane('technical').detailPanel).find(node=>node.tagName==='figcaption');
-      assert.equal(text(caption).trim(),'Contact the manufacturer before installation.');
-      const links=walk(caption).filter(node=>node.tagName==='a');assert.equal(links.length,url?1:0);
-      if(url){assert.equal(links[0].href,url);assert.equal(links[0].rel,'noopener noreferrer');assert.equal(links[0].target,'_blank');}
-    }
-  });
-  await check('Reviewed manufacturer identifies the caption on generated configurations without supplier fields',async h=>{
+  await check('Shared artwork uses each entry contact, with unsafe destinations left inactive',async h=>{
     const id='tv-'+'7'.repeat(40);
-    for(const [manufacturers,expected] of [[['Firefly'],'https://tbafirefly.com.au/'],[['Firefly','TBA Firefly'],'https://tbafirefly.com.au/'],[['Firefly','Trafalgar'],null],[['Unknown supplier'],null]]){
-      const source={...detail('technical',id),fields:[],manufacturers,image_replicas:{'synthetic_image-1':'/api/libraries/replicas/synthetic_image-1'}};
+    for(const [url,expected] of [[promatContact,promatContact],['https://bossfire.com/contact-us/','https://bossfire.com/contact-us/'],['javascript:alert(1)',null],['https://user@bossfire.com/contact-us/',null],[null,null]]){
+      const source={...detail('technical',id),illustration_contact_url:url,images:[{id:'shared',caption:'Old caption',caption_url:'https://example.org/untrusted'}],fields:[]};
       h.setRoute(path=>path==='/api/libraries'?meta():source);await h.api.open('technical',id);
-      const caption=walk(h.pane('technical').detailPanel).find(node=>node.tagName==='figcaption');
-      const links=walk(caption).filter(node=>node.tagName==='a');
-      assert.equal(links.length,expected?1:0);
-      if(expected)assert.equal(links[0].href,expected);
+      const caption=walk(h.pane('technical').detailPanel).find(n=>n.tagName==='figcaption');
+      assert.equal(text(caption).trim(),contact);assert.equal(caption.getAttribute('lang'),'en');
+      assert.deepEqual(walk(caption).filter(n=>n.tagName==='a').map(n=>n.href),expected?[expected]:[]);
     }
   });
   await check('Technical general notices stay absent while record errors and retry controls remain visible',async h=>{
@@ -358,39 +450,53 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('penetration');assert.doesNotMatch(text(h.pane('penetration').results),/CALC row 53/);
     await h.api.open('penetration','source');const panel=h.pane('penetration').detailPanel,nodes=walk(panel);
     assert.ok(panel.children.findIndex(node=>node.tagName==='dl')<panel.children.findIndex(node=>node.className==='library-detail-section'));
-    assert.deepEqual(nodes.filter(node=>node.tagName==='dt').map(node=>node.textContent),['Description','System/Install Details','Service Size or Diameter']);
+    assert.deepEqual(nodes.filter(node=>node.tagName==='dt').map(node=>node.textContent),['Description','System/Install Details','Service Size or Diameter','Illustration']);
     assert.match(text(panel),/Two insulated pipes.*Install both face seals.*Not stated/);assert.doesNotMatch(text(panel),/CALC|Item\(s\)/);
-    const captions=['Source diagram','Pair coil seal','Alternative view','Rated assembly H2 — 120 minutes'];assert.deepEqual(nodes.filter(node=>node.tagName==='figcaption').map(node=>node.textContent),captions);assert.deepEqual(nodes.filter(node=>node.tagName==='img'&&node.getAttribute('aria-hidden')!=='true').map(node=>node.alt),captions);
-    assert.ok(nodes.filter(node=>node.tagName==='a'&&node.href.includes('/images/')).every((link,index)=>link.getAttribute('aria-label')===`Open ${captions[index]} at full size (new tab)`));
-    await h.api.open('technical','source');assert.deepEqual(walk(h.pane('technical').detailPanel).filter(node=>node.tagName==='figcaption').map(node=>node.textContent),source.images.map(image=>image.caption));assert.deepEqual(source,before);
+    assert.deepEqual(nodes.filter(node=>node.tagName==='figcaption').map(n=>text(n).trim()),Array(4).fill(contact));
+    assert.ok(sourceImages(nodes).every(n=>n.getAttribute('alt')==='Illustration'));
+    assert.ok(sourceImages(nodes).every(image=>image.src.endsWith('/preview') && image.draggable===false));
+    assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.includes('/images/')).length,0);
+    await h.api.open('technical','source');assert.deepEqual(walk(h.pane('technical').detailPanel).filter(n=>n.tagName==='figcaption').map(n=>text(n).trim()),Array(4).fill(contact));assert.deepEqual(source,before);
   });
   await check('A saved Firestopping source diagram replaces the immutable gallery in the library detail',async h=>{
     const source={...detail('penetration','penetration-1'),diagram:{available:true,custom:true,url:'/api/libraries/penetration/penetration-1/image'},images:[{id:'original-source',caption:'Original source diagram'}]};
     h.setRoute(path=>path==='/api/libraries'?meta():source);await h.api.open('penetration','penetration-1');
     const nodes=walk(h.pane('penetration').detailPanel),images=nodes.filter(node=>node.tagName==='img'&&node.getAttribute('aria-hidden')!=='true'),links=nodes.filter(node=>node.tagName==='a'&&node.href?.includes('/image'));
-    assert.equal(images.length,1);assert.equal(images[0].src,'/api/libraries/penetration/penetration-1/image');assert.equal(images[0].alt,'Source diagram');
-    assert.equal(links.length,1);assert.equal(links[0].target,'_blank');assert.equal(links[0].rel,'noopener noreferrer');assert.doesNotMatch(images[0].src,/original-source/);
+    assert.equal(images.length,1);assert.equal(images[0].src,'/api/libraries/penetration/penetration-1/preview');assert.equal(images[0].getAttribute('alt'),'Illustration');
+    assert.equal(links.length,0);assert.equal(images[0].draggable,false);assert.doesNotMatch(images[0].src,/original-source/);
+  });
+  await check('Uncaptioned manufacturer drawings have accessible previews without a full-size link',async h=>{
+    const artwork={id:'technical-source-'+'a'.repeat(64),caption:''};
+    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','example'),images:[],fields:[
+      {label:'Diagrams & Figures',value:'',images:[artwork]}
+    ]}));
+    await h.api.open('technical','example');
+    const nodes=walk(h.pane('technical').detailPanel);
+    assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,1);
+    assert.ok(nodes.some(n=>n.tagName==='img' && n.getAttribute('alt')==='Illustration'));
+    assert.ok(nodes.some(n=>n.tagName==='img' && n.src===`/api/libraries/images/${artwork.id}/preview`));
+    assert.ok(nodes.every(n=>n.tagName!=='a' || !n.href?.includes(artwork.id)));
   });
   await check('Untrusted asset IDs never become fetchable links; unresolved titles remain while relationship helpers stay hidden',async h=>{
     h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','technical-1'),diagram:{custom:true,url:'https://remote/image'},sources:[{filename:'Unavailable report',document_id:'../../private',page:-1}],images:[{id:'https://remote/image'},{id:'../private'}],links:[{title:'Unresolved original reference',relationship:'Ambiguous source association'}]}));
     await h.api.open('technical','technical-1');const nodes=walk(h.pane('technical').detailPanel);assert.equal(sourceImages(nodes).length,0);assert.equal(nodes.filter(node=>node.tagName==='a').length,0);assert.match(text(h.pane('technical').detailPanel),/Unresolved original reference/);assert.doesNotMatch(text(h.pane('technical').detailPanel),/Ambiguous source association/);
   });
-  await check('Structured source fields keep exact text and validated diagrams inside their field',async h=>{
+  await check('Structured fields retain technical text and collect validated artwork under Illustration',async h=>{
     h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','technical-1'),images:[],fields:[
       {label:'Installation concept',value:'Exact source cell text',images:[{id:'source_cell-12',caption:'Source installation diagram'},{id:'../unregistered',caption:'Invalid'}]},
       {label:'Image-only source cell',value:'',images:[{id:'source_cell-13',caption:'Image-only diagram'}]},
     ]}));
     await h.api.open('technical','technical-1');const nodes=walk(h.pane('technical').detailPanel),fields=nodes.filter(node=>node.className==='library-record-field');
     assert.equal(fields.length,2);assert.match(text(fields[0]),/Installation concept Exact source cell text/);
-    const images=sourceImages(nodes);assert.equal(images.length,2);assert.equal(images[0].src,'/api/libraries/images/source_cell-12');assert.equal(images[0].loading,'lazy');assert.equal(images[0].alt,'Source installation diagram');
-    assert.ok(walk(fields[0].children[1]).includes(images[0]));assert.ok(walk(fields[1].children[1]).includes(images[1]));assert.doesNotMatch(text(fields[1]),/Not recorded/);
-    const full=walk(fields[0]).find(node=>node.tagName==='a');assert.equal(full.target,'_blank');assert.equal(full.rel,'noopener noreferrer');
+    const images=sourceImages(nodes);assert.equal(images.length,2);assert.equal(images[0].src,'/api/libraries/images/source_cell-12/preview');assert.equal(images[0].loading,'lazy');assert.equal(images[0].getAttribute('alt'),'Illustration');
+    assert.ok(walk(fields[1].children[1]).includes(images[0]));assert.ok(walk(fields[1].children[1]).includes(images[1]));assert.doesNotMatch(text(fields[1]),/Not recorded/);
+    assert.deepEqual(walk(fields[1]).filter(node=>node.tagName==='a').map(node=>node.href),[promatContact,promatContact]);
   });
   await check('Library prices and edit controls use server metadata while reference notices remain beside their links',async h=>{
     const opened=[];h.context.window.CeasefireLibraryEditor={open:async id=>opened.push(id)};
     h.setRoute(path=>path==='/api/libraries'?meta():path.includes('?')?({...records('penetration'),items:[{id:'legacy-row-4',title:'FL-ID-001',price:{amount:123.456789,label:'Workbook price'},editable:true}]}):({...detail('technical','technical-1'),links:[{kind:'penetration',id:'legacy-row-4',title:'FL-ID-001',relationship:'Original source entry',notice:'This item has saved edits; the technical reference describes its original workbook entry.'}]}));
-    await h.api.open('penetration');const pane=h.pane('penetration');assert.match(text(pane.results),/FL-ID-001.*Library price: \$123\.46/);assert.doesNotMatch(text(pane.results),/Workbook price/);const edit=walk(pane.results).find(node=>node.dataset.libraryEdit);assert.equal(edit.textContent,'Edit');await edit.emit('click');assert.deepEqual(opened,['legacy-row-4']);
-    await h.api.open('technical','technical-1');const related=walk(h.pane('technical').detailPanel).find(node=>node.className==='library-related-record');assert.match(text(related),/FL-ID-001.*saved edits/);assert.doesNotMatch(text(related),/Original source entry/);assert.deepEqual(walk(h.pane('technical').detailPanel).filter(node=>node.dataset.libraryEdit).map(node=>node.dataset.libraryEdit),['technical-1']);
+    await h.api.open('penetration');const pane=h.pane('penetration');assert.match(text(pane.results),/FL-ID-001.*Library price:\s+\$123\.46/);assert.doesNotMatch(text(pane.results),/Workbook price/);const edit=walk(pane.results).find(node=>node.dataset.libraryEdit);assert.equal(edit.textContent,'Edit');await edit.emit('click');assert.deepEqual(opened,['legacy-row-4']);
+    await h.api.open('technical','technical-1');const related=walk(h.pane('technical').detailPanel).find(node=>node.className==='library-related-record');assert.match(text(related),/FL-ID-001.*saved edits/);assert.doesNotMatch(text(related),/Original source entry/);assert.deepEqual(walk(h.pane('technical').detailPanel).filter(node=>node.dataset.libraryEdit).map(node=>node.dataset.libraryEdit),[]);
   });
   await check('Presentation cleanup hides requested metadata without changing source evidence or main-table conditions',async h=>{
     const source={...detail('technical','source'),price:{amount:25.123456,label:'Workbook price'},fields:[
@@ -407,7 +513,7 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     h.setRoute(path=>path==='/api/libraries'?meta():source);
     for(const kind of ['penetration','technical']){
       await h.api.open(kind,'source');const pane=h.pane(kind),nodes=walk(pane.detailPanel),content=text(pane.detailPanel);
-      assert.doesNotMatch(content,/Internal caption review|Internal workbook revision|Internal link review|Internal reference qualification|Internal source difference|Internal singular source difference|Source fingerprint|synthetic-hash|Workbook price/);assert.match(content,/Library price: \$25\.12/);assert.match(content,/Ordinary main-table condition/);
+      assert.doesNotMatch(content,/Internal caption review|Internal workbook revision|Internal link review|Internal reference qualification|Internal source difference|Internal singular source difference|Source fingerprint|synthetic-hash|Workbook price/);assert.match(content,/Library price:\s+\$25\.12/);assert.match(content,/Ordinary main-table condition/);
       assert.deepEqual(copy(nodes.find(node=>node.tagName==='tbody').children.map(row=>row.children.map(cell=>cell.textContent))),[['A','-/60/60'],['B','-/120/120']]);
       if(kind==='technical'){assert.doesNotMatch(content,/Source table notes|Underlying shared table condition|Source option alignment|Internal option mapping|Source information|Synthetic source reference/);assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.includes('documents/')).length,0);}
       else{assert.doesNotMatch(content,/Source information|Synthetic source reference|synthetic.pdf/);assert.equal(nodes.filter(node=>node.tagName==='a'&&node.href.includes('documents/')).length,0);assert.match(content,/Underlying shared table condition/);}
@@ -551,11 +657,11 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     ],before=copy(fields);
     h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','owners'),fields,images:[]}));await h.api.open('technical','owners');
     const nodes=walk(h.pane('technical').detailPanel),links=nodes.filter(n=>n.className==='library-configuration-link'),tables=nodes.filter(n=>n.className==='library-field-table-scroll');
-    assert.deepEqual(links.map(n=>n.textContent),['View configuration table','View barrier construction table 1','View barrier construction table 2','View configuration table','View barrier construction table 1']);
-    const targets=[tables[2],tables[0],tables[1]];
+    assert.deepEqual(links.map(n=>n.textContent),['View configuration table','View barrier construction table 1','View barrier construction table 2','View barrier construction table 1','View configuration table']);
+    const targets=[tables[0],tables[1],tables[2]];
     assert.deepEqual(links.slice(0,3).map(n=>n.href),targets.map(n=>'#'+n.id));assert.equal(new Set(tables.map(n=>n.id)).size,3);
     for(let i=0;i<3;i++){await links[i].emit('click',{detail:0});assert.equal(h.context.document.activeElement,targets[i]);}
-    assert.deepEqual(walk(tables[0]).filter(n=>n.tagName==='td').map(n=>n.textContent),['Masonry','-/120/120','Panel','-/90/90','Framed wall','-/60/60']);
+    assert.deepEqual(walk(tables[1]).filter(n=>n.tagName==='td').map(n=>n.textContent),['Masonry','-/120/120','Panel','-/90/90','Framed wall','-/60/60']);
     assert.doesNotMatch(text(h.pane('technical').detailPanel),/private-wall|private-service|private-floor/);assert.deepEqual(fields,before);
   });
   await check('Generated Source Configuration columns stay hidden in legacy tables without shifting source cells',async h=>{
@@ -613,65 +719,49 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     assert.deepEqual(nodes.filter(n=>n.tagName==='td').map(n=>n.textContent),['Seal with PE backing rod.','uPVC pipe']);
     assert.deepEqual(fields,before);
   });
-  await check('FRL summaries show existing extrema once with working table links and all source cells retained',async h=>{
-    const fields=[{label:'FRL',value:'-/60/60\n\n-/60/60 to -/120/120 — source substrate alternatives (Barrier Construction table 1; FRL). The entry selection remains separate.',table_links:[{field:'Barrier Construction',table_index:0}]},{label:'Barrier Construction',value:'',table:{columns:['Substrate','FRL'],rows:[['Wall A','-/60/60'],['Wall B','-/90/90'],['Wall C','-/120/120']]}}],before=copy(fields);
-    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','range'),fields,images:[]}));await h.api.open('technical','range');
-    const nodes=walk(h.pane('technical').detailPanel),frl=nodes.find(n=>n.tagName==='dd'),link=walk(frl).find(n=>n.className==='library-configuration-link'),target=nodes.find(n=>n.className==='library-field-table-scroll');
-    assert.equal(frl.textContent,'-/60/60 to -/120/120');assert.equal(link.href,'#'+target.id);await link.emit('click');assert.equal(h.context.document.activeElement,target);
-    assert.deepEqual(nodes.filter(n=>n.tagName==='td').map(n=>n.textContent),fields[1].table.rows.flat());assert.deepEqual(fields,before);
+  await check('FRL keeps each scoped grade, literal table cells and the linked configuration',async h=>{
+    const grades=['-/60/60 — With wrap, 90 mm wall','-/90/90 — With wrap, 116 mm wall','-/120/120 — Without wrap, 150 mm wall'];
+    const fields=[
+      {label:'FRL',value:grades.join('\n'),table_links:[{field:'Barrier Construction',table_index:0}]},
+      {label:'Barrier Construction',value:'',table:{columns:['Wall','FRL With Wrap'],rows:[['A','-/60/60 with a 90mm wall'],['B','-/90/90 with a 116mm wall']]}}
+    ], before=copy(fields);
+    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','scoped-frl'),fields,images:[]}));
+    await h.api.open('technical','scoped-frl');
+    const nodes=walk(h.pane('technical').detailPanel), frl=nodes.find(n=>n.tagName==='dd');
+    assert.equal(frl.textContent,grades.join('\n'));
+    assert.ok(frl.classList.contains('library-frl-conditions'));
+    assert.deepEqual(nodes.filter(n=>n.tagName==='th').map(n=>n.textContent),fields[1].table.columns);
+    assert.deepEqual(nodes.filter(n=>n.tagName==='td').map(n=>n.textContent),fields[1].table.rows.flat());
+    const link=walk(frl).find(n=>n.className==='library-configuration-link'), target=nodes.find(n=>n.className==='library-field-table-scroll');
+    assert.equal(link.href,'#'+target.id); await link.emit('click'); assert.equal(h.context.document.activeElement,target);
+    assert.deepEqual(fields,before);
   });
-  await check('FRL generated qualifiers disappear only when the exact referenced column or row retains the condition',async h=>{
-    const cases=[
-      {suffix:'source substrate alternatives (Barrier Construction table 1; FRL Without Wrap). The entry selection remains separate.',columns:['Substrate','FRL Without Wrap','FRL With Wrap'],displayColumns:['Substrate','FRL Without Wrap','FRL w/ Wrap'],rows:[['Wall','-/90/60','-/120/120']],rating:'-/90/60'},
-      {suffix:'observed source service ratings (Barrier Construction table 1 (FRL With Wrap)).',columns:['FRL With Wrap','FRL Without Wrap'],displayColumns:['FRL w/ Wrap','FRL Without Wrap'],rows:[['-/120/120','-/90/60']],rating:'-/120/120'},
-      {suffix:'matched source barrier row (Barrier Construction table 1; Wall Thickness: 2 x 15mm board).',columns:['Wall Thickness','FRL'],rows:[['2 x 15mm board','-/120/120'],['2 x 10mm board','-/60/60']],displayRows:[['2 × 15 mm board','-/120/120'],['2 × 10 mm board','-/60/60']],rating:'-/120/120'},
-      {suffix:'observed source service ratings (Barrier Construction table 1).',columns:['Service','Source FRL'],rows:[['Pipe','-/120/120']],rating:'-/120/120'}
-    ];
-    for(const [index,item] of cases.entries()) {
-      const fields=[{label:'FRL',value:`${item.rating} — ${item.suffix}`,table_links:[{field:'Barrier Construction',table_index:0}]},{label:'Barrier Construction',value:'',table:{columns:item.columns,rows:item.rows}}],before=copy(fields);
-      h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','qualified-'+index),fields,images:[]}));await h.api.open('technical','qualified-'+index);const nodes=walk(h.pane('technical').detailPanel);
-      assert.equal(nodes.find(n=>n.tagName==='dd').textContent,item.rating);assert.equal(nodes.filter(n=>n.className==='library-configuration-link').length,item.rows.length>1?1:0);assert.deepEqual(nodes.filter(n=>n.tagName==='th').map(n=>n.textContent),item.displayColumns||item.columns);assert.deepEqual(nodes.filter(n=>n.tagName==='td').map(n=>n.textContent),(item.displayRows||item.rows).flat());assert.deepEqual(fields,before);
+  await check('Identical FRLs on different conditions remain separate in both libraries',async h=>{
+    const content='-/120/120 — 60mm Maxilite with wrap\n\n-/120/120 — 90mm Maxilite without wrap';
+    for(const kind of ['technical','penetration']){
+      const fields=[{label:'FRL',value:content}];
+      h.setRoute(path=>path==='/api/libraries'?meta():({...detail(kind,'same-frl'),fields,images:[]}));
+      await h.api.open(kind,'same-frl');
+      assert.ok(walk(h.pane(kind).detailPanel).some(n=>n.tagName==='dd' && n.textContent===content));
     }
   });
-  await check('FRL never invents extrema for incomparable components or different dash masks',async h=>{
-    for(const ratings of [['-/120/60','-/90/90'],['120/120/120','-/180/180']]) {
-      const fields=[{label:'FRL',value:ratings.map(rating=>`${rating} — observed source service ratings (Service Size / Configuration table 1).`).join('\n\n'),table_links:[{field:'Service Size / Configuration',table_index:0}]},{label:'Service Size / Configuration',value:'',table:{columns:['FRL'],rows:ratings.map(rating=>[rating])}}],before=copy(fields);
-      h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','incomparable'),fields,images:[]}));await h.api.open('technical','incomparable');assert.equal(walk(h.pane('technical').detailPanel).find(n=>n.tagName==='dd').textContent,ratings.join('; '));assert.deepEqual(fields,before);
-    }
-  });
-  await check('FRL keeps unsupported source qualifications while omitting requested table locators',async h=>{
-    const base={label:'FRL',value:'-/120/120 — observed source service ratings (Barrier Construction table 1).',table_links:[{field:'Barrier Construction',table_index:0}]},table={columns:['Substrate','FRL'],rows:[['Wall','-/120/120']]};
-    const cases=[{links:{}},{links:[null,{field:'Barrier Construction',table_index:0,extra:true}]},{links:[{field:'Barrier Construction',table_index:2}]},{table:{columns:['FRL'],rows:[null]}},{table:{columns:['FRL'],rows:[['-/60/60']]}},{value:'-/120/120 — source substrate alternatives (Barrier Construction table 1; FRL Without Wrap). The entry selection remains separate.'},{value:'-/120/120 — matched source barrier row (Barrier Construction table 1; Substrate: Floor).'}, {value:'-/120/120 — observed source service ratings (Barrier Construction table 1; unknown scope).'}];
-    const expected=[...Array(5).fill('-/120/120 — observed source service ratings.'),'-/120/120 — source substrate alternatives (FRL Without Wrap). Entry selection remains separate.','-/120/120 — matched source barrier row (Substrate: Floor).','-/120/120 — observed source service ratings (unknown scope).'];
-    for(const [index,item] of cases.entries()) {
-      const fields=[{...base,value:item.value||base.value,table_links:item.links??base.table_links},{label:'Barrier Construction',value:'',table:item.table||table}],before=copy(fields);
-      h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','invalid-frl-'+index),fields,images:[]}));await h.api.open('technical','invalid-frl-'+index);assert.equal(walk(h.pane('technical').detailPanel).find(n=>n.tagName==='dd').textContent,expected[index]);assert.deepEqual(fields,before);
-    }
-  });
-  await check('FRL omits generic import wording after an exact duplicate table has been removed',async h=>{
-    const fields=[{label:'FRL',value:'-/120/120 — observed source service ratings (Service Size / Configuration).\n\nSource configuration ratings remain subject to the stated barrier construction and installation conditions.\n\nA separate qualification applies only to the cased arrangement.'},{label:'Service Size / Configuration',value:'NB100 steel pipe'}],before=copy(fields);
-    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','compacted-frl'),fields,images:[]}));await h.api.open('technical','compacted-frl');
-    assert.equal(walk(h.pane('technical').detailPanel).find(n=>n.tagName==='dd').textContent,'-/120/120\n\nA separate qualification applies only to the cased arrangement.');assert.deepEqual(fields,before);
-  });
-  await check('FRL authored qualifications and non-applicability survive concise linked-table summaries',async h=>{
-    const authored='-/120/120 RISF 81; use the lower rating of the supporting construction.\n\nUp to -/180/120 (-/180/90 without wrap).\n\nBoard thickness must be at least 40 mm.\n\n-/120/120 — observed concrete-slab service ratings (Service Size / Configuration table 1; applicability to the CLT entry is not established).';
-    const fields=[{label:'FRL',value:authored+'\n\n-/60/60 to -/120/120 — observed source service ratings (Service Size / Configuration table 1).\n\nSource configuration ratings remain subject to the stated barrier construction and installation conditions.',table_links:[{field:'Service Size / Configuration',table_index:0}]},{label:'Service Size / Configuration',value:'',table:{columns:['FRL'],rows:[['-/60/60'],['-/120/120']]}}],before=copy(fields);
-    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','authored'),fields,images:[]}));await h.api.open('technical','authored');assert.equal(walk(h.pane('technical').detailPanel).find(n=>n.tagName==='dd').textContent,authored.replace('at least','min.').replace('Service Size / Configuration table 1; ','')+'\n\n-/60/60 to -/120/120');assert.deepEqual(fields,before);
-  });
-  await check('FRL qualified source references are concise only when the linked table retains the qualified rating',async h=>{
-    const qualification='Up to -/120/120, subject to the supporting barrier.',reference='Source substrate alternatives (Barrier Construction table 1; FRL): retain the qualified source ratings as shown; no range is inferred.';
-    const fields=[{label:'FRL',value:qualification+'\n\n'+reference,table_links:[{field:'Barrier Construction',table_index:0}]},{label:'Barrier Construction',value:'',table:{columns:['Substrate','FRL'],rows:[['Wall',qualification]]}}],before=copy(fields);
-    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','unresolved'),fields,images:[]}));await h.api.open('technical','unresolved');let nodes=walk(h.pane('technical').detailPanel);
-    assert.equal(nodes.find(n=>n.tagName==='dd').textContent,qualification);assert.equal(nodes.filter(n=>n.className==='library-configuration-link').length,0);assert.deepEqual(nodes.filter(n=>n.tagName==='td').map(n=>n.textContent),['Wall',qualification]);assert.deepEqual(fields,before);
-    fields[1].table.rows=[['Wall','']];h.context.audit.renderDetail(h.pane('technical'));nodes=walk(h.pane('technical').detailPanel);assert.equal(nodes.find(n=>n.tagName==='dd').textContent,qualification+'\n\nSource substrate alternatives: retain the qualified source ratings as shown; no range is inferred.');
+  await check('Incomplete or unavailable rating table links leave the supplied FRL and conditions intact',async h=>{
+    const content='-/120/60 with TWrap\n-/90/90 without TWrap';
+    const fields=[{label:'FRL',value:content,table_links:[null,{field:'Barrier Construction',table_index:2}]},
+      {label:'Barrier Construction',value:'Concrete wall',table:{columns:['FRL'],rows:[['-/60/60']]}}];
+    h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','incomplete-frl-link'),fields,images:[]}));
+    await h.api.open('technical','incomplete-frl-link');
+    const nodes=walk(h.pane('technical').detailPanel);
+    assert.equal(nodes.find(n=>n.tagName==='dd').textContent,content);
+    assert.equal(nodes.filter(n=>n.className==='library-configuration-link').length,0);
   });
   await check('Firefly service fields are formatted and Diagrams & Figures displays images without reference copy',async h=>{
     const fields=[{label:'Manufacturer',value:'TBA FIREFLY'},{label:'Service Wrap',value:'1. Wrap the service.\n2. Secure both ends.'},{label:'Service Size / Configuration',value:'First line of\na service description.'},{label:'Diagrams & Figures',value:'Reference figures: 1, 2, 3',images:[{id:'figure-1',role:'Reference figure',caption:'Refer Figure - PDF page 12'}]}],before=copy(fields);
     h.setRoute(path=>path==='/api/libraries'?meta():({...detail('technical','firefly'),fields,images:[]}));await h.api.open('technical','firefly');let nodes=walk(h.pane('technical').detailPanel);
-    assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,2);assert.equal(nodes.filter(n=>n.tagName==='li').length,2);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,0);
-    assert.doesNotMatch(text(h.pane('technical').detailPanel),/Reference figures:|Refer Figure/);assert.equal(sourceImages(nodes)[0].src,'/api/libraries/images/figure-1');assert.match(sourceImages(nodes)[0].alt,/Reference figure/);assert.deepEqual(fields,before);
-    fields[0].value='';h.pane('technical').detail.id='fas190235-system-synthetic';h.context.audit.renderDetail(h.pane('technical'));nodes=walk(h.pane('technical').detailPanel);assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,2);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,0);
-    h.pane('technical').detail.id='other-system';fields[0].value='Other manufacturer';h.context.audit.renderDetail(h.pane('technical'));nodes=walk(h.pane('technical').detailPanel);assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,0);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,1);assert.match(text(h.pane('technical').detailPanel),/Reference figures: 1, 2, 3/);
+    assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,2);assert.equal(nodes.filter(n=>n.tagName==='li').length,2);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,1);
+    assert.doesNotMatch(text(h.pane('technical').detailPanel),/Reference figures:|Refer Figure/);assert.equal(sourceImages(nodes)[0].src,'/api/libraries/images/figure-1/preview');assert.equal(sourceImages(nodes)[0].getAttribute('alt'),'Illustration');assert.deepEqual(fields,before);
+    fields[0].value='';h.pane('technical').detail.id='fas190235-system-synthetic';h.context.audit.renderDetail(h.pane('technical'));nodes=walk(h.pane('technical').detailPanel);assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,2);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,1);
+    h.pane('technical').detail.id='other-system';fields[0].value='Other manufacturer';h.context.audit.renderDetail(h.pane('technical'));nodes=walk(h.pane('technical').detailPanel);assert.equal(nodes.filter(n=>n.className==='library-detail-text').length,0);assert.equal(nodes.filter(n=>n.tagName==='figcaption').length,1);assert.doesNotMatch(text(h.pane('technical').detailPanel),/Reference figures: 1, 2, 3/);
   });
   await check('Image-only Firefly figures and provenance-only instructions leave no empty sections',async h=>{
     const fields=[{label:'Manufacturer',value:'Firefly'},{label:'Diagrams & Figures',value:'Reference figures: 12'},{label:'Installation Details',value:'Source page 1\n\nSource pages 2, 3'},{label:'Barrier Construction',value:'Wall',table:{columns:['Configuration'],rows:[['one']]}}];
@@ -682,13 +772,39 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('penetration');const pane=h.pane('penetration');pane.searchInput.value='retained search';await pane.searchInput.emit('input');await h.runTimers();const filter=walk(pane.filterControls).find(node=>node.tagName==='select');filter.value='sample & test';await filter.emit('change');await flush();
     await h.api.open('penetration','penetration-1');h.api.invalidate();
     h.setRoute(path=>path==='/api/libraries'?meta():path.includes('?')?({...records('penetration'),items:[{id:'penetration-1',title:'FL-ID-001',price:{amount:987.654321,label:'Saved library price'},editable:true}]}):({...detail('penetration','penetration-1'),title:'FL-ID-001',price:{amount:987.654321,label:'Saved library price'},editable:true}));
-    await h.api.open('penetration','penetration-1');assert.match(text(pane.detailPanel),/Saved library price: \$987\.65/);assert.ok(walk(pane.detailPanel).find(node=>node.dataset.libraryEdit==='penetration-1'));
+    await h.api.open('penetration','penetration-1');assert.match(text(pane.detailPanel),/Saved library price:\s+\$987\.65/);assert.ok(walk(pane.detailPanel).find(node=>node.dataset.libraryEdit==='penetration-1'));
     await walk(pane.detailPanel).find(node=>node.dataset.libraryBackToResults).emit('click');await flush();assert.equal(pane.searchInput.value,'retained search');assert.match(h.calls.at(-1).path,/search=retained\+search.*category=sample\+%26\+test/);assert.match(text(pane.results),/\$987\.65/);
+  });
+  await check('Technical and Firestopping dropdowns filter and clear results after Back',async h=>{
+    h.setRoute(path=>{
+      const url=new URL(path,'http://local');
+      if(url.pathname==='/api/libraries')return meta();
+      const [, , ,kind,id]=url.pathname.split('/');
+      if(id)return detail(kind,id);
+      const data=records(kind);
+      data.items[0].title=url.searchParams.has('category')?'Filtered result':'Unfiltered result';
+      return data;
+    });
+    for(const kind of ['technical','penetration']){
+      await h.api.open(kind);
+      const pane=h.pane(kind);
+      for(const value of ['sample & test','']){
+        await walk(pane.results).find(node=>node.dataset.libraryRecord).emit('click');
+        await walk(pane.detailPanel).find(node=>node.dataset.libraryBackToResults).emit('click');
+        const category=walk(pane.filterControls).find(node=>node.dataset.libraryFilter==='category');
+        assert.equal(category.value,value?'':'sample & test');
+        await choose(category,value);
+        const query=new URL(h.calls.at(-1).path,'http://local').searchParams;
+        assert.equal(query.get('category'),value||null);
+        assert.equal(walk(pane.results).find(node=>node.dataset.libraryRecord).textContent,value?'Filtered result':'Unfiltered result');
+      }
+    }
   });
   await check('Bidirectional links return to the original record and preserve filtered results',async h=>{
     await h.api.open('penetration');const pane=h.pane('penetration');pane.searchInput.value='original filter';await pane.searchInput.emit('input');await h.runTimers();
     const result=walk(pane.results).find(node=>node.dataset.libraryRecord);await result.emit('click');await flush();
     const related=walk(pane.detailPanel).find(node=>node.dataset.libraryRelated);await related.emit('click');await flush();const other=h.pane('technical');assert.equal(other.selected,'technical-1');
+    assert.equal(walk(other.detailPanel).filter(node=>node.className?.includes('app-back-button')).length,1);
     await walk(other.detailPanel).find(node=>node.dataset.libraryBack).emit('click');await flush();assert.equal(h.context.audit.state.current,'penetration');assert.equal(pane.selected,'penetration-1');
     await walk(pane.detailPanel).find(node=>node.dataset.libraryBackToResults).emit('click');await flush();assert.equal(pane.list.hidden,false);assert.equal(pane.detailPanel.hidden,true);assert.equal(pane.searchInput.value,'original filter');assert.equal(pane.searchInput.focused,true);
   });
@@ -714,6 +830,16 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     const opening=h.api.open('penetration','slow');await flush();await walk(pane.detailPanel).find(node=>node.dataset.libraryBackToResults).emit('click');pending.resolve(detail('penetration','slow'));await opening;
     assert.equal(pane.selected,null);assert.equal(pane.detailPanel.hidden,true);assert.equal(pane.list.hidden,false);
   });
+  await check('The standalone Technical Library opens a result and returns with one Back button',async h=>{
+    delete h.context.window.CeasefireLibraryNavigation;
+    await h.api.open('technical');
+    const pane=h.pane('technical');
+    await walk(pane.results).find(node=>node.dataset.libraryRecord).emit('click');await flush();
+    const back=walk(pane.detailPanel).filter(node=>node.className?.includes('app-back-button'));
+    assert.equal(back.length,1);assert.equal(back[0].title,'Back to results');
+    await back[0].emit('click');await flush();
+    assert.equal(pane.list.hidden,false);assert.equal(pane.searchInput.focused,true);
+  });
   await check('Late older record responses cannot replace a newer selection',async h=>{
     await h.api.open('technical');const pending=deferred();h.setRoute(path=>path.endsWith('/old')?pending.promise:detail('technical','new'));
     const opening=h.api.open('technical','old');await flush();await h.api.open('technical','new');pending.resolve(detail('technical','old'));await opening;
@@ -721,12 +847,53 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
   });
   await check('Unavailable local libraries show their reason without requesting nonexistent lists',async h=>{
     h.setRoute(()=>({libraries:[{id:'penetration',available:false,notice:'Local workbook is missing.'}]}));await h.api.open('penetration');
-    assert.equal(h.calls.length,1);assert.match(text(h.pane('penetration').results),/Local workbook is missing/);assert.equal(h.pane('penetration').next.disabled,true);
+    assert.equal(h.calls.length,1);assert.match(text(h.pane('penetration').results),/Local workbook is missing/);assert.equal(h.pane('penetration').pagination.hidden,true);
   });
   await check('List errors can be retried without losing the query or enabling stale pages',async h=>{
     await h.api.open('technical');const pane=h.pane('technical');h.setRoute(()=>{throw new Error('Read failed');});pane.searchInput.value='keep query';await pane.searchInput.emit('input');await h.runTimers();
-    assert.match(pane.message.textContent,/Read failed.*Refresh/);assert.equal(pane.next.disabled,true);
+    assert.match(pane.message.textContent,/Read failed.*Refresh/);assert.equal(pane.pagination.hidden,true);
     h.setRoute(path=>path==='/api/libraries'?meta():records('technical'));await pane.refresh.emit('click');await flush();assert.equal(pane.searchInput.value,'keep query');assert.match(h.calls.at(-1).path,/search=keep\+query/);assert.equal(pane.message.hidden,true);
+  });
+  await check('Reopening the same results while they load reuses the current request',async h=>{
+    const response=deferred();
+    h.setRoute(path=>path==='/api/libraries'?meta():response.promise);
+    const first=h.api.open('technical');await flush();
+    const second=h.api.open('technical');await flush();
+    const reads=h.calls.filter(call=>call.path.startsWith('/api/libraries/technical?'));
+    response.resolve(records('technical'));await Promise.all([first,second]);
+    assert.equal(reads.length,1);assert.equal(reads[0].options.signal.aborted,false);
+    assert.match(text(h.pane('technical').results),/Synthetic technical record/);
+  });
+  await check('Repeated opens share a detail request and leaving it starts a fresh read on return',async h=>{
+    const response=deferred();
+    h.setRoute(path=>path==='/api/libraries'?meta():response.promise);
+    const first=h.api.open('technical','technical-1');await flush();
+    const second=h.api.open('technical','technical-1');await flush();
+    assert.equal(h.calls.filter(c=>c.path.endsWith('/technical-1')).length,1);
+    h.api.leave();h.setRoute(()=>detail('technical','technical-1'));
+    await h.api.open('technical','technical-1');
+    response.resolve(detail('technical','abandoned'));await Promise.all([first,second]);
+    assert.equal(h.pane('technical').detail.id,'technical-1');
+    assert.equal(h.calls.filter(c=>c.path.endsWith('/technical-1')).length,2);
+  });
+  await check('A dropped list connection recovers without refreshing the page',async h=>{
+    let reads=0;
+    h.setRoute(path=>{
+      if(path==='/api/libraries')return meta();
+      if(++reads===1)throw new TypeError('Failed to fetch');
+      return records('penetration');
+    });
+    const opening=h.api.open('penetration');await flush();await h.runTimers();await opening;
+    assert.equal(reads,2);assert.match(text(h.pane('penetration').results),/Synthetic penetration record/);
+    assert.equal(h.pane('penetration').busy,false);
+  });
+  await check('An invalidation during bootstrap resumes the requested detail without a page refresh',async h=>{
+    const old=deferred();let bootstraps=0;
+    h.setRoute(path=>path==='/api/libraries'?(++bootstraps===1?old.promise:meta()):detail('technical','technical-2'));
+    const opening=h.api.open('technical','technical-2');await flush();
+    h.api.invalidate();await flush();old.resolve(meta());await opening;await flush();
+    const pane=h.pane('technical');assert.equal(pane.selected,'technical-2');
+    assert.ok(pane.detail);assert.equal(pane.detail.id,'technical-2');assert.equal(pane.loading.hidden,true);
   });
   await check('Concurrent opens share bootstrap and failures remain retryable',async h=>{
     const pending=deferred();h.setRoute(path=>path==='/api/libraries'?pending.promise:records(path.includes('technical')?'technical':'penetration'));
@@ -748,25 +915,37 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('penetration','penetration-1');h.setRoute(()=>({...records('penetration'),items:[{id:'new',title:'New search results'}]}));
     await walk(pane.detailPanel).find(node=>node.dataset.libraryBackToResults).emit('click');await flush();assert.match(h.calls.at(-1).path,/search=new\+search/);assert.match(text(pane.results),/New search results/);
   });
+  await check('Leaving during a cleared search restores the cached count on return',async h=>{
+    await h.api.open('technical');const pane=h.pane('technical');
+    const count=pane.count.textContent, calls=h.calls.length;
+    pane.searchInput.value='pipe';await pane.searchInput.emit('input');
+    pane.searchInput.value='';await pane.searchInput.emit('input');
+    h.api.leave();await h.api.open('technical');
+    assert.equal(h.calls.length,calls);assert.equal(pane.count.textContent,count);
+    assert.equal(pane.busy,false);assert.ok(pane.results.children.length);
+  });
   await check('Refreshing a removed final results page moves to a valid page while retaining filters',async h=>{
-    await h.api.open('technical');const pane=h.pane('technical');pane.offset=100;pane.search='kept';pane.searchInput.value='kept';
+    await h.api.open('technical');const pane=h.pane('technical');pane.pager.restore(3,50);pane.search='kept';pane.searchInput.value='kept';
     h.setRoute(path=>path==='/api/libraries'?meta():({...records('technical'),items:path.includes('offset=100')?[]:[{id:'remaining',title:'Remaining record'}],total:20,offset:path.includes('offset=100')?100:0}));
-    await pane.refresh.emit('click');await flush();assert.equal(pane.offset,0);assert.match(text(pane.results),/Remaining record/);assert.match(h.calls.at(-1).path,/search=kept/);assert.equal(pane.previous.disabled,true);
+    await pane.refresh.emit('click');await flush();assert.equal(pane.pager.page,1);assert.match(text(pane.results),/Remaining record/);assert.match(h.calls.at(-1).path,/search=kept/);assert.equal(pageSelect(pane).disabled,true);
   });
-  await check('Technical summary starts with the total and omits the unlinked count',async h=>{
-    await h.api.open('technical');
-    const summary=h.pane('technical').summary;
-    assert.equal(walk(summary).some(node=>node.tagName==='thead'),false);
-    assert.match(text(summary),/Total records/);
-    assert.doesNotMatch(text(summary),/No related firestopping records/);
+  await check('Both library lists show searchable results without a record summary',async h=>{
+    for(const kind of ['technical','penetration']){
+      await h.api.open(kind);
+      const pane=h.pane(kind),root=h.byId(kind+'-library-workspace');
+      assert.equal(walk(root).some(node=>node.classList.contains('library-summary')),false);
+      assert.equal(pane.list.hidden,false);
+      assert.ok(pane.list.contains(pane.searchInput));
+      assert.match(pane.count.textContent,/of 1 records/);
+    }
   });
-  await check('Firestopping bars omit the extra reference dropdown while retained backend query compatibility and summary stay exact',async h=>{
+  await check('Firestopping filters preserve backend query compatibility and the filtered results count',async h=>{
     h.setRoute(path=>path==='/api/libraries'?{libraries:[{id:'penetration',available:true,count:100,unlinked_count:24}]}:({...records('penetration'),counts:{total:100,linked:76,unlinked:24,manufacturers:[{name:'Boss',count:40},{name:'Promat',count:60}]},filters:[...filters,{key:'technical_reference',label:'Server label',options:['any','linked','unlinked']}]}));
-    await h.api.open('penetration');const pane=h.pane('penetration');assert.deepEqual(walk(pane.summary).filter(node=>node.tagName==='td').map(node=>node.textContent),['100','40','60','24']);assert.match(text(pane.summary),/Total records.*Boss.*Promat.*No related technical references/);assert.match(pane.count.textContent,/of 1 records/);
+    await h.api.open('penetration');const pane=h.pane('penetration');assert.match(pane.count.textContent,/of 1 records/);
     assert.equal(walk(pane.filterControls).find(node=>node.dataset.libraryFilter==='technical_reference'),undefined);
     pane.searchInput.value='kept search';await pane.searchInput.emit('input');await h.runTimers();const category=walk(pane.filterControls).find(node=>node.dataset.libraryFilter==='category');category.value='sample & test';await category.emit('change');await flush();
     assert.equal(walk(pane.filterControls).find(node=>node.dataset.libraryFilter==='category').classList.contains('library-filter-active'),true);
-    for(const value of ['linked','unlinked','any']){pane.filters.technical_reference=value;await h.context.audit.loadList(pane);assert.match(h.calls.at(-1).path,new RegExp('technical_reference='+value));assert.match(h.calls.at(-1).path,/search=kept\+search.*category=sample\+%26\+test/);assert.deepEqual(walk(pane.summary).filter(node=>node.tagName==='td').map(node=>node.textContent),['100','40','60','24']);}
+    for(const value of ['linked','unlinked','any']){pane.filters.technical_reference=value;await h.context.audit.loadList(pane);assert.match(h.calls.at(-1).path,new RegExp('technical_reference='+value));assert.match(h.calls.at(-1).path,/search=kept\+search.*category=sample\+%26\+test/);assert.match(pane.count.textContent,/of 1 records/);}
   });
   await check('Every Firestopping card and detail has link and schedule actions; Add guards duplicates and reports errors next to the action',async h=>{
     const pending=deferred(),ids=[];h.context.window.CeasefirePenetrations={addLibraryItem:id=>{ids.push(id);return pending.promise}};
@@ -787,7 +966,7 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('penetration');const pane=h.pane('penetration'),remove=walk(pane.results).find(node=>node.dataset.libraryDelete==='penetration-1');assert.ok(remove);assert.match(remove.title,/Remove FL-ID-001/);assert.equal(remove.getAttribute('aria-label'),remove.title);const trash=walk(remove).find(node=>node.className==='library-trash-icon');assert.match(trash.innerHTML,/<svg viewBox="0 0 24 24"/);assert.equal(trash.getAttribute('aria-hidden'),'true');
     await remove.emit('click');assert.equal(deleted,false);assert.equal(confirmations.length,1);assert.deepEqual(confirmations[0],['Remove Firestopping Library item?','FL-ID-001 — Synthetic item will be removed from the Firestopping Library.','Remove item']);
     await remove.emit('click');await flush();assert.equal(deleted,true);assert.equal(pane.selected,null);assert.equal(pane.results.children[0].className,'empty-state');assert.match(pane.message.textContent,/was removed from the Firestopping Library/);
-    await h.api.open('technical','technical-1');assert.equal(walk(h.pane('technical').detailPanel).filter(node=>node.dataset.libraryDelete).length,1);
+    await h.api.open('technical','technical-1');assert.equal(walk(h.pane('technical').detailPanel).filter(node=>node.dataset.libraryDelete).length,0);
   });
   await check('A late Add failure cannot replace a newer record or leak its error into that record',async h=>{
     const pending=deferred();h.context.window.CeasefirePenetrations={addLibraryItem:()=>pending.promise};await h.api.open('penetration','first');const pane=h.pane('penetration'),work=walk(pane.detailPanel).find(node=>node.dataset.libraryAdd).emit('click');await flush();await h.api.open('penetration','second');pending.reject(new Error('Stale failure'));await work;
@@ -812,7 +991,7 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     });
     await h.api.open('technical','technical-1');await h.api.open('penetration');const pane=h.pane('penetration');pane.searchInput.value='keep';await pane.searchInput.emit('input');await h.runTimers();pane.filters.technical_reference='any';await h.context.audit.loadList(pane);
     await walk(pane.results).find(node=>node.dataset.libraryLink).emit('click');await flush();const session=pane.linkSession,choices=walk(session.results).filter(node=>node.dataset.libraryLinkChoice);assert.equal(pane.list.hidden,true);assert.equal(session.save.disabled,true);for(const choice of choices){choice.checked=true;await choice.emit('change');}assert.equal(session.save.disabled,false);assert.equal(session.save.textContent,'Save links (2)');await session.save.emit('click');await flush();
-    assert.equal(pane.linkSession,null);assert.equal(pane.list.hidden,false);assert.equal(pane.searchInput.value,'keep');assert.equal(pane.filters.technical_reference,'any');assert.match(pane.message.textContent,/2 technical references linked/);assert.deepEqual(walk(pane.summary).filter(node=>node.tagName==='td').map(node=>node.textContent),['2','0']);
+    assert.equal(pane.linkSession,null);assert.equal(pane.list.hidden,false);assert.equal(pane.searchInput.value,'keep');assert.equal(pane.filters.technical_reference,'any');assert.match(pane.message.textContent,/2 technical references linked/);assert.equal(pane.data.counts.unlinked,0);
     await h.api.open('technical','technical-1');assert.match(text(h.pane('technical').detailPanel),/New reciprocal link/);
   });
   await check('Link search is encoded and paginated; stale results cannot replace a later query or cancelled picker',async h=>{
@@ -868,8 +1047,8 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
   });
   await check('Schedule quantities update card and detail badges without replacing results, controls, pagination or scroll',async h=>{
     const quantities=new Map();h.context.window.CeasefirePenetrations={libraryQuantity:id=>quantities.get(id)};await h.api.open('penetration');const pane=h.pane('penetration'),card=pane.results.children[0],search=pane.searchInput,listBadge=walk(card).find(node=>node.dataset.libraryQuantity==='penetration-1'),calls=h.calls.length;
-    assert.equal(listBadge.hidden,true);pane.offset=50;pane.filters.category='sample & test';pane.search='preserved search';search.value='preserved search';pane.results.scrollTop=412;
-    quantities.set('penetration-1',3);h.api.scheduleChanged();assert.equal(listBadge.textContent,'Quantity: 3');assert.equal(listBadge.getAttribute('aria-label'),'Current schedule quantity: 3');assert.equal(listBadge.hidden,false);assert.equal(pane.results.children[0],card);assert.equal(pane.searchInput,search);assert.equal(pane.offset,50);assert.equal(pane.filters.category,'sample & test');assert.equal(pane.results.scrollTop,412);assert.equal(h.calls.length,calls);
+    assert.equal(listBadge.hidden,true);pane.pager.restore(2,50);pane.filters.category='sample & test';pane.search='preserved search';search.value='preserved search';pane.results.scrollTop=412;
+    quantities.set('penetration-1',3);h.api.scheduleChanged();assert.equal(listBadge.textContent,'Quantity: 3');assert.equal(listBadge.getAttribute('aria-label'),'Current schedule quantity: 3');assert.equal(listBadge.hidden,false);assert.equal(pane.results.children[0],card);assert.equal(pane.searchInput,search);assert.equal(pane.pager.page,2);assert.equal(pane.filters.category,'sample & test');assert.equal(pane.results.scrollTop,412);assert.equal(h.calls.length,calls);
     await h.api.open('penetration','penetration-1');const heading=walk(pane.detailPanel).find(node=>node.tagName==='h3'),detailBadge=walk(pane.detailPanel).find(node=>node.dataset.libraryQuantity==='penetration-1');assert.equal(detailBadge.textContent,'Quantity: 3');const panelNodes=[...pane.detailPanel.children];pane.detailPanel.scrollTop=640;
     quantities.set('penetration-1',4.1234567890123);h.api.scheduleChanged();assert.equal(detailBadge.textContent,'Quantity: 4.1234567890123');assert.equal(listBadge.textContent,detailBadge.textContent);assert.deepEqual(pane.detailPanel.children,panelNodes);assert.ok(walk(pane.detailPanel).includes(heading));assert.equal(pane.detailPanel.scrollTop,640);
     quantities.clear();h.api.scheduleChanged();assert.equal(detailBadge.hidden,true);assert.equal(listBadge.hidden,true);quantities.set('penetration-1',2);h.api.scheduleChanged();assert.equal(detailBadge.textContent,'Quantity: 2');await h.api.open('technical');assert.equal(walk(h.pane('technical').results).filter(node=>node.dataset.libraryQuantity).length,0);
@@ -892,9 +1071,9 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     await h.api.open('technical','technical-1');const panel=h.pane('technical').detailPanel,nodes=walk(panel),display=text(panel);
     assert.doesNotMatch(display,/Hidden|Private original|Lead Time|Technical Basis|Empty/);assert.match(display,/Service Wrap None/);
     assert.equal(nodes.filter(node=>node.tagName==='table').length,2);assert.match(display,/up to NB50/);assert.match(display,/up to NB100/);
-    assert.equal(nodes.filter(node=>node.textContent==='One source page is available.').length,1);
-    assert(nodes.some(node=>node.tagName==='img'&&node.alt==='Installation concept — Figure A'));
-    assert(sourceImages(nodes).filter(node=>node.getAttribute('aria-hidden')!=='true').every(node=>node.src==='/api/libraries/images/synthetic_image-1'));
+    assert.equal(nodes.filter(node=>node.textContent==='One source page is available.').length,0);
+    assert(nodes.some(node=>node.tagName==='img'&&node.getAttribute('alt')==='Illustration'));
+    assert(sourceImages(nodes).every(node=>node.src==='/api/libraries/images/synthetic_image-1/preview'));
   });
   await check('Report Number links use validated report metadata and unsafe links remain plain text',async h=>{
     const urls=['https://media.promat.com/example.pdf','https://etex.azureedge.net/example.pdf?brand=sample',
@@ -1011,46 +1190,20 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     const next=menu();await next.children[0].emit('click');assert.equal(next.children[1].hidden,false);
     await h.context.audit.showList(pane);assert.equal(next.children[1].hidden,true);assert.equal(doc.listeners.pointerdown.length,0);assert.equal(doc.listeners.focusin.length,0);assert.equal(pane.documentCleanup,null);
   });
-  await check('Technical add form preserves full text and canonical grouped selections in a real save request',async h=>{
-    const keys=['report','substrate','orientation','manufacturer','type','category','services','frl'];
-    const definitions=keys.map(key=>({key,label:key,options:[{value:key+'-one',label:key+' one',...(key==='services'?{group:'Plastic Pipes'}:{})}]}));
-    let captured;h.setRoute((path,options)=>{
-      if(path==='/api/libraries')return meta();
-      if(path==='/api/libraries/technical/new')return{revision:0,source_sha256:null,filters:definitions,record:{title:'',fields:[{label:'Installation Details',value:'Full literal installation text'}],filter_values:{}}};
-      if(path==='/api/libraries/technical'&&options?.method==='POST'){captured=JSON.parse(options.body);return{saved:true,id:'user-technical-new',revision:1};}
-      return path.includes('/technical/user-technical-new')?detail('technical','user-technical-new'):records('technical');
-    });
-    await h.api.open('technical');const pane=h.pane('technical'),add=walk(pane.list).find(node=>node.dataset.libraryCreate==='technical');assert.ok(add);await add.emit('click');
-    const form=pane.technicalEditorPanel.children[1],labels=form.children.filter(node=>node.tagName==='label');
-    labels.find(label=>label.children[0].textContent==='Title').children[1].value='My technical item';
-    labels.find(label=>label.children[0].textContent==='Manufacturer').children[1].value='My manufacturer';
-    labels.find(label=>label.children[0].textContent==='Report number').children[1].value='REPORT-123';labels.find(label=>label.children[0].textContent==='Report URL (optional)').children[1].value='https://example.test/report.pdf';
-    for(const select of walk(form).filter(node=>node.tagName==='select')){const options=select.children.flatMap(child=>child.tagName==='optgroup'?child.children:[child]);options[0].selected=true;}
-    assert.ok(walk(form).some(node=>node.tagName==='optgroup'&&node.getAttribute('label')==='Plastic Pipes'));
-    await form.emit('submit');assert.equal(captured.title,'My technical item');assert.equal(captured.fields[0].value,'Full literal installation text');assert.deepEqual(captured.facets.services,['services-one']);assert.equal(captured.report.url,'https://example.test/report.pdf');assert.equal(captured.request_key,'0123456789abcdef0123456789abcdef');assert.equal(pane.technicalEditorPanel.hidden,true);
-  });
-  await check('Closed Technical facet pickers preserve grouped unknown multivalues, exact retry payload and lifecycle cleanup',async h=>{
-    const keys=['substrate','orientation','type','category','services','frl'];let captured,fail=true;
-    const localeListeners=new Set();h.context.window.addEventListener=(name,fn)=>{if(name==='ceasefire:languagechange')localeListeners.add(fn);};h.context.window.removeEventListener=(name,fn)=>{if(name==='ceasefire:languagechange')localeListeners.delete(fn);};
-    const context={revision:3,source_sha256:'source-retained',record:{title:'Existing item',fields:[{label:'Installation Details',value:'Existing\nsecond line'}],filter_values:{manufacturer:['Maker'],...Object.fromEntries(keys.map(key=>[key,[key+'-one',key+'-legacy <literal>']]))}},filters:keys.map(key=>({key,options:[{value:key+'-one',label:key+' one',...key==='substrate'?{group:'Walls'}:key==='services'?{group:'Plastic Pipes'}:key==='frl'?{group:'120'}:{}},{value:key+'-two',label:key+' two'}]}))};
-    h.setRoute((path,options)=>{
-      if(path==='/api/libraries')return meta();
-      if(path.endsWith('/technical-1/edit'))return context;
-      if(path.endsWith('/technical-1/save')){captured=JSON.parse(options.body);return fail?{error:'Retry retained selections'}:{saved:true,id:'technical-1'};}
-      return path.includes('/technical/technical-1')?detail('technical','technical-1'):records('technical');
-    });
-    await h.api.open('technical','technical-1');const pane=h.pane('technical'),baselinePointers=h.context.document.listeners.pointerdown.length;await walk(pane.detailPanel).find(node=>node.dataset.libraryEdit==='technical-1').emit('click');
-    const form=pane.technicalEditorPanel.children[1],pickers=walk(form).filter(node=>node.dataset.technicalEditorDropdown),selects=walk(form).filter(node=>node.dataset.technicalEditorFacet);
-    assert.equal(pickers.length,6);assert.equal(selects.length,6);assert.ok(pickers.every(node=>!node.open));assert.ok(selects.every(node=>node.multiple&&node.hidden&&node.tabIndex===-1));
-    assert.ok(walk(form).some(node=>node.tagName==='legend'&&node.textContent==='Walls'));assert.ok(walk(form).some(node=>node.tagName==='legend'&&node.textContent==='Plastic Pipes'));
-    for(const key of keys){const picker=pickers.find(node=>node.dataset.technicalEditorDropdown===key),boxes=walk(picker).filter(node=>node.tagName==='input');assert.equal(boxes.length,3);assert.equal(boxes.find(node=>node.value===key+'-legacy <literal>').checked,true);const extra=boxes.find(node=>node.value===key+'-two');extra.checked=true;await extra.emit('change');assert.ok(picker.children[0].title.includes(key+'-legacy <literal>'));}
-    const nativeType=selects.find(node=>node.dataset.technicalEditorFacet==='type'),typePicker=pickers.find(node=>node.dataset.technicalEditorDropdown==='type'),typeRows=walk(typePicker).filter(node=>node.className==='library-technical-choice');nativeType.children[0].textContent='Translated owned type';typeRows[2].children[1].textContent='Independent source label';
-    const nativeGroup=walk(selects.find(node=>node.dataset.technicalEditorFacet==='substrate')).find(node=>node.tagName==='optgroup');nativeGroup.setAttribute('label','Translated owned group');assert.equal(localeListeners.size,1);for(const fn of localeListeners)fn();assert.equal(typeRows[0].children[1].textContent,'Translated owned type');assert.equal(typeRows[2].children[1].textContent,'Independent source label');assert.ok(walk(form).some(node=>node.tagName==='legend'&&node.textContent==='Translated owned group'));assert.ok(typePicker.children[0].title.includes('Translated owned type'));assert.equal(nativeType.children[0].value,'type-one');
-    const service=pickers.find(node=>node.dataset.technicalEditorDropdown==='services');service.open=true;const escape=await service.emit('keydown',{key:'Escape'});assert.equal(service.open,false);assert.equal(service.children[0].focused,true);assert.equal(escape.defaultPrevented,true);
-    for(const field of walk(form).filter(node=>node.tagName==='textarea'))assert.equal(field.rows,1);
-    const save=walk(form).find(node=>Object.hasOwn(node.dataset,'technicalEditorSave'));assert.ok(save.className.includes('primary'));
-    await form.emit('submit');const first=copy(captured);for(const key of keys)assert.deepEqual(captured.facets[key],[key+'-one',key+'-two',key+'-legacy <literal>']);assert.equal(captured.fields[0].value,'Existing\nsecond line');assert.ok(walk(form).filter(node=>node.tagName==='input').every(node=>!node.disabled));
-    assert.equal(h.context.document.listeners.pointerdown.length,baselinePointers+1);fail=false;await form.emit('submit');assert.deepEqual(captured,first);assert.equal(pane.technicalEditorPanel.hidden,true);assert.equal(h.context.document.listeners.pointerdown.length,baselinePointers);assert.equal(localeListeners.size,0);assertSourceHtmlSafe(walk(form));
+  await check('Technical Library cards and details expose actions for using existing records', async h => {
+    const item = {...detail('technical', 'technical-1'), editable: true};
+    h.setRoute(path => path === '/api/libraries' ? meta() : path.includes('?') ? {...records('technical'), items:[item]} : item);
+    await h.api.open('technical');
+    const pane = h.pane('technical');
+    function verify(container) {
+      const nodes = walk(container);
+      assert.ok(nodes.every(node => !node.dataset.libraryEdit && !node.dataset.libraryDelete && !node.dataset.libraryCreate));
+      assert.ok(nodes.some(node => node.dataset.libraryAdd === item.id));
+      assert.ok(nodes.some(node => node.dataset.libraryLink === item.id));
+    }
+    verify(pane.list);
+    await h.api.open('technical', item.id);
+    verify(pane.detailPanel);
   });
   await check('Documentation uses the selected Technical item or explicitly opens its selector without a false receipt',async h=>{
     assert.deepEqual(copy(await h.api.documentationExport({format:'pdf'})),{selectionRequired:true});await h.api.open('technical','technical-1');
@@ -1058,6 +1211,29 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
     h.context.window.CeasefireDownloads={save:async(path,payload,options)=>{captured={path,payload:copy(payload),button:options.button};return receipt;}};
     await h.api.open('penetration');const button=h.byId('documentation-export');assert.equal(await h.api.documentationExport({format:'pdf'},button),receipt);assert.deepEqual(captured,{path:'/api/technical/item.pdf',payload:{id:'technical-1'},button});assert.deepEqual(copy(pane.detail),before);
     h.context.window.CeasefireDownloads.save=async()=>{throw Error('Actual source error');};await assert.rejects(h.api.documentationExport({format:'xlsx'},button),/Actual source error/);assert.equal(pane.documentPending,null);
+  });
+  await check('Firestopping detail downloads refetch that saved item and leave composer/editor drafts untouched',async h=>{
+    const source=detail('penetration','penetration-1');const draft={globals:{captured:'saved'},rows:[{id:'row-1',inputs:{K:'Saved service'}}]};
+    h.setRoute(path=>path==='/api/libraries'?meta():path.endsWith('/edit')?{id:source.id,draft,configuration:{savedPrice:17},diagram:{available:false}}:source);
+    const saved=[];h.context.window.CeasefireDownloads={save:async(...args)=>{saved.push(copy(args.slice(0,2)));return{filename:'FIRESTOPPING_ITEM-R1.pdf'};}};
+    await h.api.open('penetration',source.id);const pane=h.pane('penetration');
+    const menu=walk(pane.detailPanel).find(node=>String(node.className).includes('library-document-menu'));
+    assert.ok(menu);assert.equal(menu.children[1].id,'firestopping-item-document-actions');
+    await menu.children[0].emit('click');assert.equal(menu.children[1].hidden,false);
+    await menu.children[1].children[0].emit('click');await flush();
+    assert.equal(saved.length,1);assert.equal(saved[0][0],'/api/penetration/item.pdf');
+    assert.deepEqual(saved[0][1],{item:{...draft.rows[0],library_item_id:source.id},globals:draft.globals,configuration:{savedPrice:17},diagram:null});
+    assert.equal(pane.documentPending,null);assert.equal(menu.children[1].hidden,true);assert.match(pane.message.textContent,/FIRESTOPPING_ITEM/);
+  });
+  await check('A late saved Firestopping capture cannot download a newly selected item',async h=>{
+    const pending=deferred();let downloads=0;
+    h.setRoute(path=>path==='/api/libraries'?meta():path.endsWith('/edit')?pending.promise:detail('penetration',path.split('/').at(-1)));
+    h.context.window.CeasefireDownloads={save:async()=>{downloads++;}};
+    await h.api.open('penetration','penetration-1');const pane=h.pane('penetration');
+    const menu=walk(pane.detailPanel).find(node=>String(node.className).includes('library-document-menu'));
+    const download=menu.children[1].children[0].emit('click');await flush();
+    await h.api.open('penetration','penetration-2');pending.resolve({id:'penetration-1',draft:{globals:{},rows:[{id:'row-1'}]},configuration:{}});
+    await download;assert.equal(downloads,0);assert.equal(pane.selected,'penetration-2');assert.equal(pane.documentPending,null);
   });
   console.log(`${passed} library UI regression checks passed.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

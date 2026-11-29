@@ -14,8 +14,10 @@ const errors=[],external=[];
  const detail=page.locator('[data-library-detail="technical"]');await expect(detail).toBeVisible();
  const barrier=detail.locator('.library-record-field').filter({has:page.getByText('Barrier Construction',{exact:true})});
  await expect(barrier.locator('li')).toHaveCount(2);await expect(barrier).toContainText('90 mm');
- await expect(detail).toContainText('-/90/60 - RISF 24 min');await expect(detail).toContainText('min. diameter (mm): 0');
- await expect(detail).toContainText('exposed-side condition');await expect(detail).toContainText('Revision equivalence');
+ const fieldValue=name=>detail.locator('.library-record-field').filter({has:page.getByText(name,{exact:true})}).locator('dd');
+ await expect(fieldValue('FRL')).toHaveText('-/90/60');await expect(fieldValue('RISF')).toHaveText('24 minutes');
+ await expect(detail).toContainText('min. diameter (mm): 0');
+ await expect(detail).toContainText('exposed-side condition');await expect(detail).not.toContainText('Revision equivalence');
  const link=detail.getByRole('link',{name:'FAS990001 R2.0',exact:true});assert.equal(await link.getAttribute('href'),'https://bossfire.com/documents/test-reports/Synthetic-FAS990001.pdf');assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
  await page.screenshot({path:path.join(output,'boss-fields.png'),fullPage:true});
  for(const width of [825,390]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);await expect(barrier.locator('li')).toHaveCount(2);}

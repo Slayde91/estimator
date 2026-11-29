@@ -1,6 +1,6 @@
 // Exercise the actual Scheduler UI and server using a disposable application.
 const {chromium, expect} = require('@playwright/test');
-const {spawn} = require('node:child_process');
+const {spawn,execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -98,6 +98,41 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await page.waitForFunction(() => window.CeasefireDesktop?.status()?.ready);
   await scheduler();
   await expect(page.locator('.scheduler-grid')).toBeVisible();
+  const translatedCalendar = await page.evaluate(async () => {
+    const i18n = window.CeasefireI18n, results = [];
+    try {
+      for (const code of i18n.languages.filter(code => code !== 'en')) {
+        i18n.setLanguage(code,false);
+        await i18n.ready;
+        const tabs = document.querySelector('.scheduler-tabs'), schedule = document.querySelector('.scheduler-grid');
+        const day = new Intl.DateTimeFormat(code,{weekday:'short',timeZone:'UTC'}).format(new Date('2024-01-01T12:00:00Z'));
+        const staff = [...schedule.querySelectorAll('tbody th')].find(cell => cell.textContent.includes('Scheduler Admin'));
+        const add = staff.parentElement.querySelector('button.scheduler-add');
+        const firstDate = document.querySelector('.scheduler-toolbar input[type=date]').value;
+        results.push({code, nav:tabs.getAttribute('aria-label') === i18n.translate('Scheduler pages'),
+          header: schedule.tHead.rows[0].cells[1].textContent.startsWith(day),
+          add:add.getAttribute('aria-label') === i18n.translate('Add shift for {0} on {1}',['Scheduler Admin',firstDate]),
+          clock:document.querySelector('.scheduler-clock p').textContent === i18n.translate('Record your working time in {0}.',['Australia/Sydney']),
+          english:i18n.translate('Record your working time in {0}.',['Australia/Sydney']) === 'Record your working time in Australia/Sydney.'});
+        tabs.querySelector('.scheduler-settings-tab').click();
+        await new Promise(resolve=>setTimeout(resolve));
+        const form = document.querySelector('.scheduler-settings');
+        const rounding = [...form.querySelectorAll('select')].find(select=>select.getAttribute('aria-label') === i18n.translate('Rounding method'));
+        results.at(-1).rounding = rounding?.querySelector('option[value=nearest]')?.textContent === i18n.translate('Nearest interval');
+        document.querySelector('.scheduler-tabs button:nth-of-type(3)').click();
+        await new Promise(resolve=>setTimeout(resolve));
+        const reportDate = document.querySelector('#scheduler-report-start');
+        results.at(-1).dateHint = reportDate?.placeholder === i18n.translate('DD/MM/YYYY') &&
+          reportDate.placeholder !== 'DD/MM/YYYY' && /^\d{2}\/\d{2}\/\d{4}$/.test(reportDate.value);
+        document.querySelector('.scheduler-tabs button').click();
+        await new Promise(resolve=>setTimeout(resolve));
+      }
+    } finally {i18n.setLanguage('en',false); await i18n.ready;}
+    return results;
+  });
+  for (const row of translatedCalendar) {
+    assert.ok(row.nav && row.header && row.add && row.clock && row.rounding && row.dateHint && !row.english,JSON.stringify(row));
+  }
   const previousViewport=page.viewportSize(),tabs=page.locator('.scheduler-tabs');
   await expect(tabs).toHaveCSS('background-color','rgb(9, 11, 14)');
   for(const width of [1254,320]){
@@ -129,12 +164,27 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await modal.getByLabel('Email / sign-in').fill('jordan@example.test');
   await modal.getByLabel('Password',{exact:true}).fill(password);
   await modal.getByLabel('Base hourly rate (AUD)').fill('40');
+  await modal.getByRole('combobox',{name:'Account type',exact:true}).selectOption('technician');
   await expect(modal.getByRole('button',{name:'Close',exact:true})).toHaveText('×');
   await expect(modal.getByRole('button',{name:'Save member'})).toHaveClass(/primary/);
   await submit('Save member');
   await expect(page.locator('#view-settings .scheduler-team')).toContainText('Jordan QA');
-  await expect(page.locator('#settings-team-members').getByRole('combobox',{name:'Jordan QA Account Type',exact:true})).toBeVisible();
+  await expect(page.locator('#settings-team-members').getByRole('combobox',{name:'Jordan QA Account Type',exact:true})).toHaveValue('technician');
   checks.push('administrator adds a team member in Settings and sees the Account Type dropdown on the member card');
+  const schedulerButton=page.locator('#scheduler-navigation'),schedulerMenu=page.locator('#scheduler-pages-menu');
+  await schedulerButton.hover();await expect(schedulerMenu).toBeVisible();
+  assert.deepEqual(await schedulerMenu.getByRole('button').allTextContents(),['Schedule','Time entries','Reports']);
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await schedulerButton.focus();await schedulerButton.press('ArrowDown');await page.keyboard.press('End');
+  await expect(schedulerMenu.getByRole('button',{name:'Reports',exact:true})).toBeFocused();
+  await page.keyboard.press('Enter');await expect(tabs.getByRole('button',{name:'Reports',exact:true})).toHaveAttribute('aria-pressed','true');
+  await tab('Time entries');await expect(schedulerMenu.locator('[data-scheduler-page="entries"]')).toHaveAttribute('aria-pressed','true');
+  await page.locator('.nav-button[data-view="home"]').click();await scheduler();
+  await expect(tabs.getByRole('button',{name:'Time entries',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.reload();await scheduler();await expect(tabs.getByRole('button',{name:'Time entries',exact:true})).toHaveAttribute('aria-pressed','true');
+  await schedulerButton.hover();await schedulerMenu.getByRole('button',{name:'Schedule',exact:true}).click();
+  await expect(tabs.getByRole('button',{name:'Schedule',exact:true})).toHaveAttribute('aria-pressed','true');
+  checks.push('Scheduler opens three pages from the hover and keyboard menu and remembers in-page tab selection across navigation and reload.');
   await scheduler();
   await page.getByLabel('Week containing date',{exact:true}).fill('2026-11-02');
   await page.getByLabel('Week containing date',{exact:true}).press('Tab');
@@ -233,7 +283,7 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await submit('Publish shift');
   const [preserved]=await staffShifts();
   assert.equal(preserved.id,id);assert.equal(preserved.color,'#648A79');assert.equal(preserved.notes,'An unrelated note');
-  assert.equal(await page.locator('.scheduler-shift').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(23, 103, 178)','Published custom colours retain their previous fallback rendering');
+  await expect(page.locator('.scheduler-shift'),'Published custom colours retain their previous fallback rendering').toHaveCSS('background-color','rgb(23, 103, 178)');
   await page.locator('.scheduler-shift').click();await submit('Create draft');
   const customDraft=()=>page.locator('.scheduler-shift').evaluate(node=>{if(!node.isConnected)return null;const css=getComputedStyle(node);return [css.backgroundColor,css.borderTopColor,css.borderTopWidth];});
   await expect.poll(customDraft,{timeout:30000}).toEqual(['rgb(255, 255, 255)','rgb(100, 138, 121)','4px']);
@@ -261,8 +311,15 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await tab('Reports');
   const reports=page.locator('.scheduler-reports');
   await expect(reports.getByRole('heading',{name:'Payroll Report'})).toBeVisible();
-  for (const button of await reports.locator('.scheduler-report-modes button').all())
-    await expect(button).toHaveCSS('background-color','rgb(208, 0, 27)');
+  const reportModes=reports.getByRole('group',{name:'Reports',exact:true});
+  const payrollTab=reportModes.getByRole('button',{name:'Payroll Report',exact:true});
+  const projectTab=reportModes.getByRole('button',{name:'Project Report',exact:true});
+  await expect(payrollTab).toHaveAttribute('aria-pressed','true');
+  await expect(projectTab).toHaveAttribute('aria-pressed','false');
+  await expect(reportModes).toHaveCSS('border-bottom-width','1px');
+  await expect(payrollTab).toHaveCSS('border-bottom-width','3px');
+  await expect(payrollTab).not.toHaveCSS('border-bottom-color','rgba(0, 0, 0, 0)');
+  await expect(projectTab).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await reports.getByLabel('Team member',{exact:true}).selectOption({label:'Jordan QA'});
   const summary=reports.getByRole('table',{name:'Payroll hours'});
   await expect(summary.getByText('Total overtime',{exact:true}).locator('..')).toContainText('4.00');
@@ -290,23 +347,42 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   for (const rule of rules) {
     await expect(reports.getByRole('columnheader',{name:rule,exact:true})).toHaveCSS('background-color','rgb(255, 255, 255)');
   }
-  const downloadPromise=page.waitForEvent('download');
-  await reports.getByRole('button',{name:'Download CSV'}).click();
-  const download=await downloadPromise, csvPath=path.join(output,download.suggestedFilename());
-  await download.saveAs(csvPath);
-  const csvLines=fs.readFileSync(csvPath,'utf8').trim().split('\r\n');
-  assert.match(csvLines[1],/^"02\/11\/2026".*Jordan QA.*02\/11\/2026 07:00:00\+11:00.*02\/11\/2026 19:00:00\+11:00/);
-  assert.ok(csvLines[0].endsWith(rules.map(rule=>'"'+rule+' (hours)"').join(',')));
-  assert.ok(csvLines[1].endsWith('"2.0000","2.0000"'));
+  async function checkDownloads(kind) {
+    const py=process.env.CEASEFIRE_PYTHON || 'python';
+    for (const format of ['xlsx','pdf']) {
+      const button=reports.getByRole('button',{name:'Download '+format.toUpperCase(),exact:true});
+      await expect(button.locator('.download-format')).toHaveText(format.toUpperCase());
+      await expect(button).toHaveCSS('width','52px'); await expect(button).toHaveCSS('height','42px');
+      const waiting=page.waitForEvent('download'); await button.click(); const download=await waiting;
+      assert.equal(download.suggestedFilename(),kind+'-2026-11-02-2026-11-08.'+format);
+      const target=path.join(output,download.suggestedFilename()); await download.saveAs(target);
+      if (format==='xlsx') {
+        const script="from openpyxl import load_workbook; import json,sys; print(json.dumps(list(load_workbook(sys.argv[1],read_only=True).active.values)))";
+        const rows=JSON.parse(execFileSync(py,['-c',script,target],{encoding:'utf8',windowsHide:true}));
+        const headers=rows.find(row=>row[0]==='Date'),entry=rows.find(row=>row[0]==='02/11/2026');
+        assert.equal(entry[1],'Jordan QA'); assert.equal(entry[4],'02/11/2026 07:00:00+11:00'); assert.equal(entry[5],'02/11/2026 19:00:00+11:00');
+        for(const rule of rules) assert.equal(entry[headers.indexOf(rule+' (hours)')],2);
+      } else {
+        const script="from pypdf import PdfReader; import json,sys; print(json.dumps(' '.join(p.extract_text() for p in PdfReader(sys.argv[1]).pages)))";
+        const pdf=JSON.parse(execFileSync(py,['-c',script,target],{encoding:'utf8',windowsHide:true}));
+        assert.ok(pdf.includes('Jordan QA')); assert.match(pdf,/02\/11\/2026/);
+      }
+    }
+  }
+  await checkDownloads('payroll');
   await reports.screenshot({path:path.join(output,'payroll-report.png')});
-  await reports.getByRole('button',{name:'Project Report'}).click();
+  await projectTab.press('Enter');
+  await expect(projectTab).toHaveAttribute('aria-pressed','true');
+  await expect(payrollTab).toHaveAttribute('aria-pressed','false');
+  await expect(payrollTab).toHaveCSS('border-bottom-color','rgba(0, 0, 0, 0)');
   await expect(reports.locator('.scheduler-report-chart')).toHaveCount(3);
   for (const name of ['Jobs','Projects','Team members']) await expect(reports.getByRole('img',{name,exact:true})).toBeVisible();
   await expect(reports.locator('.scheduler-report-chart').filter({has:page.getByRole('heading',{name:'Team members'})})).toContainText('Jordan QA100%12h 00m');
   await page.emulateMedia({media:'print'});await expect(reports.getByRole('heading',{name:'Project Report'})).toBeVisible();
   await expect(reports.getByRole('button',{name:'Run report'})).toBeHidden();await page.emulateMedia({media:'screen'});
+  await checkDownloads('project');
   await reports.screenshot({path:path.join(output,'project-report.png')});
-  checks.push('Recorded hours and configured overtime agree with the payroll report; project charts, CSV and readable print layout are available');
+  checks.push('Recorded hours and configured overtime agree with the payroll report; project charts, XLSX and PDF downloads are available');
   await tab('Settings');
   const originalSettings=(await api('/state')).settings;
   const overtimePicker=page.getByRole('combobox',{name:'Overtime and penalty rules',exact:true});
@@ -336,7 +412,7 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await settingsReview.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(page.getByLabel('Timesheet rounding',{exact:true})).toHaveValue('5');
   await expect(visibleOvertimeName).toHaveValue('Unsaved overtime rule');
-  await tab('Schedule');
+  await schedulerButton.hover();await schedulerMenu.getByRole('button',{name:'Schedule',exact:true}).click();
   await settingsReview.getByRole('button',{name:'Discard',exact:true}).click();
   await expect(page.locator('.scheduler-grid')).toBeVisible();
   assert.equal(await page.evaluate(() => window.CeasefireScheduler.hasPendingOperation()),false);
@@ -489,7 +565,11 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   await expect(page.getByRole('button',{name:'Clock in',exact:true})).toBeVisible();
   await expect(openClock).toBeHidden();
   await tab('Time entries');
-  await page.getByRole('button',{name:/Locations for Scheduler Admin/}).first().click();
+  const locationLink=page.getByRole('button',{name:/Locations for Scheduler Admin/}).first();
+  await expect(locationLink).toHaveText(''); await expect(locationLink).toHaveAttribute('title',/Locations for Scheduler Admin/);
+  await locationLink.click();
+  const closeMap=page.locator('.scheduler-locations').getByRole('button',{name:'Close',exact:true});
+  await expect(closeMap).toHaveText('\u00d7'); await expect(closeMap).toHaveCSS('width','42px'); await expect(closeMap).toHaveCSS('height','42px');
   await expect.poll(() => page.locator('.scheduler-location-map svg circle').count()).toBeGreaterThanOrEqual(1);
   await expect(page.locator('.scheduler-selected-location')).toContainText('-33.86880, 151.20930');
   await page.screenshot({path:path.join(output,'location-history.png'),fullPage:true});
@@ -507,7 +587,12 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   const touchDialog=touchPage.getByRole('dialog',{name:'Sign out',exact:true});await expect(touchDialog).toContainText('Scheduler Admin');
   await touchDialog.getByRole('button',{name:'Close',exact:true}).tap();
   await touchToggle.tap();await touchMenu.getByRole('button',{name:'Settings',exact:true}).tap();
-  await expect(touchPage.locator('#view-settings')).toBeVisible();await touchContext.close();
+  await expect(touchPage.locator('#view-settings')).toBeVisible();
+  const touchScheduler=touchPage.locator('#scheduler-navigation'),touchSchedulerMenu=touchPage.locator('#scheduler-pages-menu');
+  await touchScheduler.tap();await expect(touchSchedulerMenu).toBeVisible();
+  await touchSchedulerMenu.getByRole('button',{name:'Time entries',exact:true}).tap();
+  await expect(touchPage.locator('.scheduler-tabs').getByRole('button',{name:'Time entries',exact:true})).toHaveAttribute('aria-pressed','true');
+  await touchContext.close();
   checks.push('Touch Settings opens the menu from Home, allows closing the account dialog, and navigates to the existing Settings page');
   await zoneForm.getByLabel('Organization time zone').selectOption('Asia/Kathmandu');
   await page.route('**/api/scheduler/state*', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Synthetic Scheduler refresh failure'})}));
@@ -537,6 +622,7 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   // The worker page's static Sign out button appears before its deferred
   // handler is bound. Wait for the authenticated worker schedule to render.
   await expect(page.locator('#staff-scheduler-page').getByRole('navigation',{name:'Scheduler pages'})).toBeVisible();
+  await expect(page.locator('.scheduler-tabs').getByRole('button',{name:'Schedule',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.locator('#staff-portal-sign-out').click();await expect(signOutDialog).toContainText('Jordan QA');
   await signOutDialog.getByRole('button',{name:'Close',exact:true}).click();
   await expect(page.locator('.scheduler-tabs').getByRole('button',{name:'Settings',exact:true})).toHaveCount(0);

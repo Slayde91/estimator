@@ -10,7 +10,8 @@ from .catalog import ValidationError
 from .company_settings import company_logo
 from .date_display import pdf_download_date
 from .documentation_catalog import register_options
-from .passive_fire_register import JPEG_PREFIX, PHASES, _INSPECTION_RED, _ready, normalize_register
+from .document_theme import brand_accent
+from .passive_fire_register import JPEG_PREFIX, PHASES, _ready, normalize_register
 from .pdf_fonts import FONT_REGULAR
 from .reference_library import ReferenceNotFound
 from .register_plans import append_plan_pages, penetration_ids
@@ -108,6 +109,7 @@ def render_register_table(title, details, company, headings, weights, rows):
     """Match the project header, pagination, and evidence-grid layout for registers."""
     _register_fonts()
     output = BytesIO()
+    accent = brand_accent()
     report = _Report({})
     width, height = landscape(A4)
     margin = 24
@@ -119,11 +121,11 @@ def render_register_table(title, details, company, headings, weights, rows):
                     for key, label in [('project_no', 'Project No.'), ('client', 'Client'), ('site_address', 'Site Address')]]
     project_rows.append([report.p('Date', 'head'), report.p(pdf_download_date(), 'cell')])
     report.story.append(report.table(None, project_rows, [content * .18, content * .82],
-                                     compact=True, row_header_color=_INSPECTION_RED, grid_color=_INSPECTION_RED))
+                                     compact=True, row_header_color=accent, grid_color=accent))
     report.story.append(Spacer(1, 10))
     widths = [content * weight / sum(weights) for weight in weights]
     grid = report.table(headings, rows(report, widths), widths,
-                        compact=True, grid_color=_INSPECTION_RED, table_type=_RegisterTable)
+                        compact=True, grid_color=accent, table_type=_RegisterTable)
     grid.setStyle([('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3)])
     report.story.append(grid)
 
@@ -132,7 +134,7 @@ def render_register_table(title, details, company, headings, weights, rows):
         canvas.saveState()
         first_page = doc.page == 1
         _company_header(canvas, logo, width, height, margin, title.upper() if first_page else '',
-                        company=company, centered_title_color=_INSPECTION_RED if first_page else None)
+                        company=company, centered_title_color=accent if first_page else None)
         canvas.setStrokeColor(_LINE)
         canvas.line(margin, 30, width - margin, 30)
         canvas.setFillColor(_MUTED)

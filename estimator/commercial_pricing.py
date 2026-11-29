@@ -1,7 +1,7 @@
-"""Read-only Quote choices from the saved, effective Pricing Library."""
+"""Quote and invoice choices from the saved, effective Pricing Library."""
 import math
 
-from .catalog import ValidationError, effective_catalog, product_service_name
+from .catalog import ValidationError, currency_sell_price, effective_catalog, product_service_name
 
 
 MAX_RESULTS = 30
@@ -18,7 +18,18 @@ def _choice(identity, name, price):
     return {'id': identity, 'name': name, 'description': name, 'unit_price': price}
 
 
-def search_pricing(configuration, search=''):
+def _invoice_price(item, sell_price_key):
+    supplier = item.get('supplier_price')
+    if supplier is None:
+        return item.get(sell_price_key)
+    markup = item.get('markup') or 0
+    sell = item.get(sell_price_key)
+    if supplier == round(supplier, 2) and sell == currency_sell_price(supplier, markup):
+        return sell
+    return supplier * (1 + markup)
+
+
+def search_pricing(configuration, search='', *, invoice=False):
     if not isinstance(search, str) or len(search) > 500:
         raise ValidationError('Search Pricing Library using up to 500 characters.')
     catalog = effective_catalog(configuration)
@@ -38,12 +49,16 @@ def search_pricing(configuration, search=''):
 
     for identity, item in inventory.items():
         uses = linked.get(identity, [])
-        choice = _choice('inventory:' + identity, product_service_name(item, uses), item.get('sales_price'))
+        price = _invoice_price(item, 'sales_price') if invoice else item.get('sales_price')
+        choice = _choice('inventory:' + identity, product_service_name(item, uses), price)
         product_choices[identity] = choice
         add(choice, item, uses)
     for _, rate in rates:
         product = inventory.get(rate.get('inventory_id'))
-        choice = _choice('rate:' + rate['id'], product_service_name(product, [rate]), rate.get('price'))
+        if invoice and product is not None:
+            continue   # The inventory item already supplies the marked-up supplier price.
+        price = _invoice_price(rate, 'price') if invoice else rate.get('price')
+        choice = _choice('rate:' + rate['id'], product_service_name(product, [rate]), price)
         source = product_choices.get(rate.get('inventory_id'))
         # Keep a linked service/rate when its label or effective selling price
         # differs. Identical uses of the same canonical product are one choice.

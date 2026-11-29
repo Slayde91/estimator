@@ -1,4 +1,5 @@
 'use strict';
+const {previewTheme, modernThemes}=require('./theme_navigation.cjs');
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {openProjectSection,prepareProjectForSave,clickProjectControl}=require('./project_actions.cjs');
@@ -24,6 +25,18 @@ async function idle(){await page.waitForFunction(()=>window.CeasefireDesktop?.st
   const pdfRows=page.locator('#documentation-pdf-rows');
   await expect(pdfRows.getByRole('button',{name:'Schedules',exact:true})).toBeVisible();
   const tables=page.locator('.documentation-tables');
+  for (const table of await tables.locator('.documentation-table').all()) {
+    const group = table.locator('.documentation-group-toggle').first();
+    const cell = group.locator('xpath=ancestor::th');
+    await page.mouse.move(0, 0);
+    await expect(group).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const background = await cell.evaluate(element => getComputedStyle(element).backgroundColor);
+    await group.hover();
+    await expect(group).toHaveCSS('color', 'rgb(255, 216, 0)');
+    await expect(group).toHaveCSS('text-decoration-line', 'underline');
+    await expect(group).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(cell).toHaveCSS('background-color', background);
+  }
   for(const toggle of await tables.locator('.documentation-group-toggle').all()){
     if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
   }
@@ -88,8 +101,8 @@ async function idle(){await page.waitForFunction(()=>window.CeasefireDesktop?.st
   await expect(page.locator('#certification-client')).toHaveValue('Retained certificate draft');
   assert.equal(await page.evaluate(()=>window.CeasefireCertification.fingerprint()),fingerprint);assert.equal(writes.length,0);
   checks.push('Back returns to certificate board, Resume retains the exact unsaved draft, and neither saves');
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
-    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
+    await page.evaluate(previewTheme,theme);
     for(const width of [1254,390]){
       await page.setViewportSize({width,height:884});
       const metrics=await page.locator('#certification-editor').evaluate(editor=>{
@@ -112,7 +125,7 @@ async function idle(){await page.waitForFunction(()=>window.CeasefireDesktop?.st
       await page.locator('#certification-back').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,`certification-controls-${theme}-${width}.png`)});
     }
   }
-  assert.equal(writes.length,0);checks.push('Five themes at desktop and narrow widths retain42px Back/scope controls, adjacent selectors/actions, keyboard scope behavior and no document writes');
+  assert.equal(writes.length,0);checks.push('Desktop and narrow layouts retain 42px Back/scope controls, adjacent selectors/actions, keyboard scope behavior and no document writes');
   await page.setViewportSize({width:1254,height:884});
   let first=true,announce;const held=new Promise(resolve=>announce=resolve),release=new Promise(resolve=>releaseHeld=resolve);
   await page.route('**/api/certifications?*',async route=>{if(route.request().method()==='POST'&&new URL(route.request().url()).pathname==='/api/certifications'&&first){first=false;announce();await release;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Synthetic uncertain Save'})});}else await route.continue();});
@@ -143,8 +156,8 @@ async function idle(){await page.waitForFunction(()=>window.CeasefireDesktop?.st
   await openProjectSection(page,'swms');const host=page.locator('#swms-root');
   const swmsDefaults=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/swms/defaults');
   await host.getByRole('button',{name:'New SWMS',exact:true}).click();await swmsDefaults;await expect(host).toHaveAttribute('aria-busy','false');const back=host.getByRole('button',{name:'Back to Documents',exact:true}).first();
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate'])for(const width of [1254,390]){
-    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);await page.setViewportSize({width,height:884});
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes])for(const width of [1254,390]){
+    await page.evaluate(previewTheme,theme);await page.setViewportSize({width,height:884});
     const metric=await back.evaluate(button=>{const r=button.getBoundingClientRect();return{width:r.width,height:r.height,text:button.textContent.trim(),border:getComputedStyle(button).borderStyle};});
     assert.equal(metric.width,42);assert.equal(metric.height,42);assert.equal(metric.text,'←');assert.equal(metric.border,'solid');layouts.push({kind:'SWMS',theme,width,...metric});
     const toolbar=host.locator('.swms-toolbar').first(),pdf=toolbar.getByRole('button',{name:'Download PDF',exact:true});

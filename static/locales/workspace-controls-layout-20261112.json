@@ -1,4 +1,18 @@
 {
+  "Showing the last available records. {0}": ["正在显示最近可用的记录。{0}","अंतिम उपलब्ध रिकॉर्ड दिखाए जा रहे हैं। {0}","Se muestran los últimos registros disponibles. {0}","تُعرض آخر السجلات المتاحة. {0}","กำลังแสดงรายการล่าสุดที่มีอยู่ {0}"],
+  "Workspace": ["工作区","कार्यस्थान","Espacio de trabajo","مساحة العمل","พื้นที่ทำงาน"],
+  "Could not load the selected language. Please try again.": ["无法加载所选语言。请重试。","चुनी गई भाषा लोड नहीं हो सकी। कृपया फिर से प्रयास करें।","No se pudo cargar el idioma seleccionado. Vuelva a intentarlo.","تعذّر تحميل اللغة المحددة. يُرجى المحاولة مرة أخرى.","โหลดภาษาที่เลือกไม่ได้ โปรดลองอีกครั้ง"],
+  "Account type": ["账户类型","खाते का प्रकार","Tipo de cuenta","نوع الحساب","ประเภทบัญชี"],
+  "Choose a valid account type.": ["请选择有效的账户类型。","खाते का मान्य प्रकार चुनें।","Seleccione un tipo de cuenta válido.","اختر نوع حساب صالحًا.","เลือกประเภทบัญชีที่ถูกต้อง"],
+  "The role and account type must match.": ["角色必须与账户类型匹配。","भूमिका और खाते का प्रकार मेल खाने चाहिए।","El rol debe coincidir con el tipo de cuenta.","يجب أن يتوافق الدور مع نوع الحساب.","บทบาทต้องตรงกับประเภทบัญชี"],
+  "Choose an account type to change staff access.": ["请选择账户类型以更改员工访问权限。","कर्मचारी की पहुँच बदलने के लिए खाते का प्रकार चुनें।","Seleccione un tipo de cuenta para cambiar el acceso del personal.","اختر نوع حساب لتغيير صلاحيات الموظف.","เลือกประเภทบัญชีเพื่อเปลี่ยนสิทธิ์การเข้าถึงของพนักงาน"],
+  "Refreshing records…": ["正在刷新记录…","रिकॉर्ड रीफ़्रेश किए जा रहे हैं…","Actualizando registros…","جارٍ تحديث السجلات…","กำลังรีเฟรชรายการ…"],
+  "Loading records…": ["正在加载记录…","रिकॉर्ड लोड हो रहे हैं…","Cargando registros…","جارٍ تحميل السجلات…","กำลังโหลดรายการ…"],
+  "Saves to {0}": ["保存到 {0}","{0} में सहेजा जाता है","Se guarda en {0}","يُحفظ في {0}","บันทึกไปยัง {0}"],
+  "Quotes board (unfiled)": ["报价看板（未归入项目）","कोटेशन बोर्ड (किसी परियोजना में दर्ज नहीं)","Tablero de cotizaciones (sin archivar)","لوحة عروض الأسعار (غير مصنّف ضمن مشروع)","กระดานใบเสนอราคา (ยังไม่จัดเข้าโครงการ)"],
+  "Work Orders board (unfiled)": ["工单看板（未归入项目）","कार्य आदेश बोर्ड (किसी परियोजना में दर्ज नहीं)","Tablero de órdenes de trabajo (sin archivar)","لوحة أوامر العمل (غير مصنّف ضمن مشروع)","กระดานใบสั่งงาน (ยังไม่จัดเข้าโครงการ)"],
+  "Purchase Orders board (unfiled)": ["采购订单看板（未归入项目）","खरीद आदेश बोर्ड (किसी परियोजना में दर्ज नहीं)","Tablero de órdenes de compra (sin archivar)","لوحة أوامر الشراء (غير مصنّف ضمن مشروع)","กระดานใบสั่งซื้อ (ยังไม่จัดเข้าโครงการ)"],
+  "Cannot verify project numbers in the unreadable file or folder “{0}”. Restore it or move it outside the linked folder before assigning a new number.": ["无法读取文件或文件夹“{0}”，因此无法核实其中的项目编号。请先恢复它或将它移出关联文件夹，再分配新编号。","फ़ाइल या फ़ोल्डर “{0}” पढ़ा नहीं जा सका, इसलिए उसमें परियोजना संख्याओं की पुष्टि नहीं हो सकती। नई संख्या देने से पहले इसे बहाल करें या लिंक किए गए फ़ोल्डर से बाहर ले जाएँ।","No se pueden verificar los números de proyecto del archivo o carpeta «{0}» porque no se puede leer. Restáurelo o muévalo fuera de la carpeta vinculada antes de asignar un número nuevo.","تعذّرت قراءة الملف أو المجلد «{0}» للتحقق من أرقام المشاريع فيه. استعده أو انقله إلى خارج المجلد المرتبط قبل تعيين رقم جديد.","ตรวจสอบหมายเลขโครงการในไฟล์หรือโฟลเดอร์ “{0}” ไม่ได้เนื่องจากอ่านไม่ได้ โปรดกู้คืนหรือย้ายออกจากโฟลเดอร์ที่เชื่อมโยงก่อนกำหนดหมายเลขใหม่"],
   "Move to": [
     "移至",
     "इसमें ले जाएँ",

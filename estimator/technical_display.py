@@ -311,6 +311,9 @@ def readable_technical_text(value):
 
 def technical_field_text(label, value):
     """Prefer full instructions for seal/installation fields and damaged prose."""
+    # Library FRL wording is already prepared; table references can be part of a rating's scope.
+    if isinstance(label, str) and re.match(r'^\s*(?:source\s+)?FRL(?:\b|_)', label, re.I):
+        return value
     if isinstance(label,str) and isinstance(value,str) and re.search(r'\bdate\b',label,re.I):
         value = display_source_dates(display_date(value))
     components = (label == 'Service Size / Configuration' and isinstance(value, str)

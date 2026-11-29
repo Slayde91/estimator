@@ -101,10 +101,12 @@ async function noHorizontalOverflow() {
   await idle();
   await page.evaluate(async () => { await Promise.all([window.CeasefireCalculators.completeProjectSnapshot(), window.CeasefirePenetrations.completeProjectSnapshot()]); });
   await idle();
-  const baseline = await snapshots(), storageBefore = await storage();
-  tracking = true;
   await page.locator('.app-header [data-view="settings"]').click();
   await expect(page.locator("#settings-play-button")).toBeVisible();
+  // Leaving the default dashboard saves its navigation preference before arcade play.
+  await page.evaluate(() => window.ClassifireDashboardResume.flush());
+  const baseline = await snapshots(), storageBefore = await storage();
+  tracking = true;
   await page.locator("#settings-play-button").click();
   await expect(page.locator("#view-play")).toBeVisible();
   await expect(page.locator("#play-hub")).toBeVisible();
@@ -118,6 +120,37 @@ async function noHorizontalOverflow() {
   evidence.checks.settingsEntryAndFirelineOnly = true;
 
   await openGame("fireline");
+  const translations = await page.evaluate(async () => {
+    const i18n = window.CeasefireI18n, rows = [];
+    const canvas = document.getElementById("play-canvas").getContext("2d");
+    const fillText = canvas.fillText;
+    const painted = new Set();
+    canvas.fillText = function(label, ...args) { painted.add(label); return fillText.call(this, label, ...args); };
+    try {
+      for (const locale of i18n.languages.filter(value => value !== "en")) {
+        painted.clear();
+        i18n.setLanguage(locale, false);
+        await i18n.ready;
+        rows.push({locale, start:document.querySelector('[data-game-action="start"]').textContent,
+          health:document.querySelector('#play-stats dt').textContent,
+          arena:document.querySelector('#play-canvas').getAttribute('aria-label'),
+          painted:painted.has(i18n.translate('SURVIVE THE SHIFT')) && !painted.has('SURVIVE THE SHIFT')});
+      }
+    } finally { canvas.fillText = fillText; i18n.setLanguage('en', false); }
+    return rows;
+  });
+  for (const row of translations) {
+    assert.notEqual(row.start, 'Start shift', row.locale);
+    assert.notEqual(row.health, 'Health', row.locale);
+    assert.notEqual(row.arena, 'Game arena', row.locale);
+    assert.ok(row.painted, row.locale + ' redraws the canvas in the selected language');
+  }
+  const gameButtonFill = await page.locator('#play-hub [data-game="fireline"]').evaluate(button => getComputedStyle(button).backgroundImage);
+  assert.match(gameButtonFill, /rgb\(230, 0, 36\)/);
+  for (const selector of ['#play-actions [data-game-action="start"]', '#play-pause']) {
+    await expect(page.locator(selector)).toHaveCSS("background-image", gameButtonFill);
+  }
+  evidence.checks.redStartAndPauseButtons = true;
   await expect(page.locator("#play-game-subtitle")).toContainText("Pink Foam Monster");
   await start();
   const fireStart = await pixels();

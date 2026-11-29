@@ -10,17 +10,20 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen import canvas
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Frame, HRFlowable, KeepTogether, LongTable,
                                PageBreak, PageTemplate, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle)
 
-from .document_theme import accent_hex, pdf_accent
-from .commercial_documents import KINDS, format_terms, totals, validate_fields
+from .document_theme import accent_hex, brand_accent, pdf_accent
+from .commercial_documents import KINDS, format_terms, registration_clause, totals, validate_fields
+from .currency import GST_RATES, business_number_label, document_currency, use_document_currency
 from .date_display import display_date
 from .company_settings import company_logo, contact_lines
 from .report import _company_header
+from .project_reports import QuoteOpeningSchedule
+from .quote_schedule import QuoteHeadingGroup
 from .rich_paragraphs import RichParagraphs
 from .pdf_fonts import FONT_BOLD, FONT_REGULAR, register_pdf_fonts
+from .pdf_page_numbers import add_page_numbers
 from .swms_pdf import Signature
 
 WIDTH = A4[0] - 72
@@ -65,7 +68,8 @@ def _table(headers, rows, styles, widths=None):
     data.extend([[value if isinstance(value, Signature) else _paragraph(value, styles['field'] if headers is None and index == 0 else styles['small'])
                   for index, value in enumerate(row)] for row in rows])
     count = len(headers) if headers else len(rows[0])
-    result = LongTable(data, colWidths=widths or [WIDTH / count] * count, repeatRows=1 if headers else 0, hAlign='LEFT')
+    result = LongTable(data, colWidths=widths or [WIDTH / count] * count,
+                       repeatRows=1 if headers else 0, splitInRow=1, hAlign='LEFT')
     commands = [
         ('GRID', (0, 0), (-1, -1), .4, pdf_accent() if styles['red_tables'] else colors.HexColor('#cccccc')),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -130,26 +134,30 @@ def _signer_table(story, label, key, date_label, date_key, order, signatures, st
     story.append(KeepTogether(content))
 
 
-def _money(value):
+def _money(value, currency):
     amount = Decimal(value)
-    return ('-' if amount < 0 else '') + f'${abs(amount):,.2f}'
+    symbol = 'NZ$' if currency == 'NZD' else '$'
+    return ('-' if amount < 0 else '') + f'{symbol}{abs(amount):,.2f}'
 
 
 def _summary(story, fields, styles):
     amounts = totals(fields)
+    currency = document_currency(fields)
     _section(story, 'QUOTE SUMMARY', styles)
-    rows = [(line['description'], line['quantity'], _money(line['unit_price']), _money(amount)) for line, amount in zip(fields['lines'], amounts['lines'])]
+    rows = [(line['description'], line['quantity'], _money(line['unit_price'], currency), _money(amount, currency)) for line, amount in zip(fields['lines'], amounts['lines'])]
     story.append(_table(('Product / Service', 'Quantity', 'Unit Price', 'Total Price'), rows, styles, [WIDTH * .55, WIDTH * .12, WIDTH * .16, WIDTH * .17]))
 
 
 def _totals(story, fields, styles, *, keep_together=False):
     amounts = totals(fields)
+    currency = document_currency(fields)
     story.append(Spacer(1, 12))
-    _fields(story, [('Subtotal', _money(amounts['subtotal'])), ('GST (10%)', _money(amounts['gst'])), ('Grand total', _money(amounts['grand_total']))], styles,
-            keep_together=keep_together)
+    _fields(story, [('Subtotal', _money(amounts['subtotal'], currency)),
+                    (f"GST ({GST_RATES[currency]:.0%})", _money(amounts['gst'], currency)),
+                    ('Grand total', _money(amounts['grand_total'], currency))], styles, keep_together=keep_together)
 
 
-def _rates(document_story, schedule, styles):
+def _rates(document_story, schedule, styles, currency):
     story = []
     _section(story, 'SCHEDULE OF RATES', styles)
     story.append(_paragraph(schedule['introduction'], styles['body']))
@@ -161,14 +169,16 @@ def _rates(document_story, schedule, styles):
         ('site_remobilisation', 'Mobilisation', 'per occasion'),
         ('equipment', 'Equipment', ''), ('materials', 'Materials', '')
     ]:
-        amount = (_money(rates[key]) + ' ' + suffix if suffix else
+        amount = (_money(rates[key], currency) + ' ' + suffix if suffix else
                   ('Hire Rate' if key == 'equipment' else 'Cost Rate') + ' + ' + format(Decimal(rates[key]).normalize(), 'f') + '%')
         story.append(Paragraph('<b>' + label + '</b> - ' + escape(amount), styles['body']))
     acceptance = {**schedule['acceptance'], 'date':display_date(schedule['acceptance']['date'])}
+    ink = acceptance['signature']
     cells = []
     for labels in [(('accepted_by', 'Accepted by'), ('title', 'Title')), (('signature', 'Signature'), ('date', 'Date'))]:
         cells.append([[Paragraph('<b>' + label + '</b>', styles['small']),
-                       _paragraph(acceptance[key], styles['body']), Spacer(1, 13),
+                       Signature(ink, WIDTH / 2 - 18, 46) if key == 'signature' and isinstance(ink, dict)
+                       else _paragraph(acceptance[key], styles['body']), Spacer(1, 13),
                        HRFlowable(width=WIDTH / 2 - 18, thickness=.5, color=pdf_accent())]
                       for key, label in labels])
     table = Table(cells, colWidths=[WIDTH / 2] * 2)
@@ -207,6 +217,7 @@ def _terms_pdf(text, document, number, company):
         bullet = None
         if plain == 'TERMS OF TRADE':
             markup = '<u><b>-TERMS OF TRADE-</b></u>'
+            style.textColor = brand_accent()
             style.keepWithNext = True
         elif plain == 'Our Disclosures:':
             disclosure = True
@@ -225,7 +236,7 @@ def _terms_pdf(text, document, number, company):
                 style.bulletFontName, style.bulletFontSize = FONT_BOLD, base.fontSize
                 bullet = label
                 if heading:
-                    style.textColor = pdf_accent()
+                    style.textColor = brand_accent()
                     style.fontName = FONT_BOLD
                     style.keepWithNext = True
                     style.spaceBefore = 4
@@ -282,6 +293,8 @@ def _build(story, document, number, company, *, first_part=False):
     frame_margin = 30 if document['kind'] in {'quote', 'work_order', 'purchase_order'} else 36
     pdf = SimpleDocTemplate(output, pagesize=A4, leftMargin=frame_margin, rightMargin=frame_margin, topMargin=90, bottomMargin=32,
                             title=KINDS[document['kind']] + ' ' + number, author=company.get('name', ''))
+    if document['kind'] == 'quote':
+        pdf.keepTogetherClass = QuoteHeadingGroup
     logo = company_logo(company)
     def decorate(page, doc):
         if document['kind'] == 'quote':
@@ -303,27 +316,38 @@ def _build(story, document, number, company, *, first_part=False):
 
 
 def render_commercial_pdf(document, number, *, company, scope_documents=None, append_files=None):
+    fields = validate_fields(document['fields'], kind=document['kind'])
+    with use_document_currency(document_currency(fields)):
+        return _render_pdf(document, fields, number, company, scope_documents, append_files)
+
+
+def _render_pdf(document, fields, number, company, scope_documents, append_files):
     register_pdf_fonts()
     kind = document['kind']
-    fields = validate_fields(document['fields'], kind=kind)
+    currency = document_currency(fields)
     styles = _styles(quote=kind == 'quote', work_order=kind == 'work_order', purchase_order=kind == 'purchase_order')
     details = {**fields['details'], 'date':display_date(fields['details']['date'])}
     order = {key:display_date(value) if key.endswith('_date') else value for key,value in fields['order'].items()}
     story = [] if kind in {'quote', 'work_order', 'purchase_order'} else [_paragraph(KINDS[kind].upper(), styles['title'])]
-    number_label = {'work_order':'Work order reference', 'purchase_order':'Purchase Order No.'}.get(kind, 'Document number')
+    number_label = {'quote':'Quote No.', 'work_order':'Work order reference', 'purchase_order':'Purchase Order No.'}.get(kind, 'Document number')
     recipient = [('Supplier', order['supplier']), ('Contact', order['supplier_contact'])] if kind == 'purchase_order' else [
         ('Customer', details['client']), ('Contact', details['contact'])]
-    identifiers = [(number_label, number)]
-    if kind == 'quote' and document.get('reference') and document['reference'] != number:
-        identifiers = [('Quote No.', document['reference']), ('Revision number', number)]
-    _fields(story, [*identifiers, ('Date', details['date']), *recipient,
+    _fields(story, [(number_label, number), ('Date', details['date']), *recipient,
                    ('Site address', details['site_address']), ('Project number', details['project_no'])], styles)
     story.append(Spacer(1, 12))
     if fields['introduction']:
         story.append(_paragraph(fields['introduction'], styles['body']))
     parts = []
     if kind == 'quote':
-        if scope_documents:
+        if scope_documents and isinstance(scope_documents[0], QuoteOpeningSchedule):
+            # Lay out the introduction and the first native schedule in the same
+            # frame. Later schedules keep their original page starts and bookmarks.
+            opening = scope_documents[0]
+            first_pdf = _build(story + opening.story, document, number, company, first_part=True)
+            parts.append(opening.with_introduction(first_pdf))
+            parts.extend(scope_documents[1:])
+            story = []
+        elif scope_documents:
             scope_hash = sha256(fields['scope'].encode('utf-8')).hexdigest()
             embedded_scope = PdfReader(BytesIO(scope_documents[0])).metadata or {}
             if fields['scope'] and embedded_scope.get('/ClassifireScopeSHA256') != scope_hash:
@@ -360,16 +384,22 @@ def render_commercial_pdf(document, number, *, company, scope_documents=None, ap
         story.extend(_rich(fields['allowances'], styles['body']) or [_paragraph('—', styles['body'])])
         _summary(story, fields, styles)
         _totals(story, fields, styles)
-        _rates(story, fields['rate_schedule'], styles)
+        _rates(story, fields['rate_schedule'], styles, currency)
         for key, label, date_key in [('quoted_by', 'Quoted by', 'quoted_date'), ('reviewed_by', 'Reviewed by', 'review_date')]:
             if fields.get('signatures', {}).get(key):
                 _signer_table(story, label, key, 'Date', date_key, order, fields['signatures'], styles)
         reference = fields['company_reference']
-        previous_company = escape(f"{reference['name']} (ABN {reference['abn']})", quote=False)
-        current_company = escape(f"{company.get('name', '')} (ABN {company.get('abn', '')})", quote=False)
+        registration = business_number_label()
+        current_company = escape(f"{company.get('name', '')} ({registration} {company.get('abn', '')})", quote=False)
+        text = registration_clause(fields['terms'], registration)
+        for previous_label in ('ABN', 'NZBN'):
+            previous_company = escape(f"{reference['name']} ({previous_label} {reference['abn']})", quote=False)
+            if previous_company in text:
+                text = text.replace(previous_company, current_company)
+                break
         parts.append(_build(story, document, number, company, first_part=not parts))
         story = []
-        terms = _terms_pdf(fields['terms'].replace(previous_company, current_company), document, number, company)
+        terms = _terms_pdf(text, document, number, company)
         if terms:
             parts.append(terms)
     elif kind == 'work_order':
@@ -381,42 +411,33 @@ def render_commercial_pdf(document, number, *, company, scope_documents=None, ap
         story.append(_paragraph(order['description'], styles['body']))
         cost = order['estimated_cost']
         try:
-            cost = _money(cost) if cost else ''
+            cost = _money(cost, currency) if cost else ''
         except ArithmeticError:
             pass  # Historical work orders could contain a free-text cost.
-        _fields(story, [('Estimated cost (AUD)', cost)], styles)
+        cost_fields = [('Client PO No.', order['client_po_no'])] if order.get('client_po_no') else []
+        _fields(story, [*cost_fields, ('Estimated cost (including GST)', cost)], styles)
         signatures = fields.get('signatures', {})
         if any(order.get(key) for key in ('details_by','details_date')) or signatures.get('details_by'):
-            _fields(story, [('Reviewed by', Signature(signatures['details_by'],160,52) if signatures.get('details_by') else ''),
+            _fields(story, [('Requested by', Signature(signatures['details_by'],160,52) if signatures.get('details_by') else ''),
                             ('Name',order.get('details_by','')),('Review date',order.get('details_date',''))],styles,keep_together=True)
         for title, pairs in [
-            ('WORK ORDER REVIEW', [('Review date', 'review_date'), ('Approval', 'approval'), ('Justification', 'justification'), ('Reviewed by', 'reviewed_by'), ('Name', 'reviewed_by')]),
-            ('OHS DOCUMENTATION', [('Prepared by', 'prepared_by'), ('Name', 'prepared_by'), ('Date', 'prepared_date')]),
-            ('CLIENT APPROVAL', [('Approved by', 'client_approved_by'), ('Name', 'client_approved_by'), ('Approval date', 'client_approval_date')]),
+            ('WORK ORDER REVIEW', [('Review date', 'review_date'), ('Approval', 'approval'), ('Reviewed by', 'reviewed_by'), ('Name', 'reviewed_by')]),
+            ('SAFETY / INSURANCE DOCUMENTS', [('Prepared by', 'prepared_by'), ('Name', 'prepared_by'), ('Date', 'prepared_date')]),
             ('WORKS IN PROGRESS', [('Progress signed by', 'progress_by'), ('Name', 'progress_by'), ('Date', 'progress_date')]),
             ('WORK ORDER CLAIM', [('Claim signed by', 'claimed_by'), ('Name', 'claimed_by'), ('Date', 'claim_date')]),
             ('WORK ORDER COMPLETION', [('Certification details', 'certification'), ('Completion', 'completion'), ('Closed by', 'closed_by'), ('Name', 'closed_by'), ('Date', 'closed_date')]),
         ]:
-            _section(story, title, styles, splittable=title in {'WORKS IN PROGRESS', 'WORK ORDER CLAIM'})
-            if title=='WORK ORDER CLAIM' and fields.get('billing'):
-                billing = fields['billing']
-                displayed = [(label,billing[key]) for key,label in (('address','Billing address'),('abn_acn','ABN/ACN'),
-                    ('name','Accounts name'),('email','Accounts email'),('phone','Accounts phone')) if billing.get(key)]
-                if displayed:
-                    _fields(story,displayed,styles)
-                    story[-1].splitInRow = 1  # A long multiline billing address may span a page.
-            if title in ('WORKS IN PROGRESS','WORK ORDER CLAIM'):
+            _section(story, title, styles, splittable=title=='WORKS IN PROGRESS')
+            if title=='WORKS IN PROGRESS':
                 tracking = fields.get('work_tracking')
-                key = 'completed_percent' if title=='WORKS IN PROGRESS' else 'claimed_percent'
-                label = '% completed' if title=='WORKS IN PROGRESS' else '% claimed'
                 if tracking is not None:
-                    progress = key == 'completed_percent'
-                    table = _table(('Product / Service','Quantity','Notes' if progress else 'Unit price',label),
-                                   [(row['description'],row['quantity'],row.get('notes', '') if progress else _money(row['unit_price']),row[key]) for row in tracking['rows']],
+                    table = _table(('Product / Service','Quantity','Notes','% completed'),
+                                   [(row['description'],row['quantity'],row.get('notes', ''),row['completed_percent']) for row in tracking['rows']],
                                    styles,[WIDTH*.55,WIDTH*.15,WIDTH*.15,WIDTH*.15])
                     table.splitInRow = 1
                     story.append(table)
-                legacy = order['progress' if key=='completed_percent' else 'claim']
+            if title in ('WORKS IN PROGRESS','WORK ORDER CLAIM'):
+                legacy = order['progress' if title=='WORKS IN PROGRESS' else 'claim']
                 if legacy:
                     _fields(story,[('Previous notes',legacy)],styles)
             if pairs:
@@ -433,7 +454,7 @@ def render_commercial_pdf(document, number, *, company, scope_documents=None, ap
                        ('Site contact number', order.get('site_contact_number', '')), ('Delivery address', order['ship_to_address']),
                        ('Delivery date and time', delivery), ('Type of expense', order['expense_type']), ('Delivery or pickup', order['delivery_method'])], styles)
         _section(story, 'REQUEST SUMMARY', styles)
-        rows = [(line['description'], line['quantity'], line['size'], line['comments'], _money(line['unit_price'])) for line in fields['lines']]
+        rows = [(line['description'], line['quantity'], line['size'], line['comments'], _money(line['unit_price'], currency)) for line in fields['lines']]
         story.append(_table(('Item', 'Quantity', 'Size', 'Comments', 'Unit price'), rows, styles, [WIDTH*.28, WIDTH*.12, WIDTH*.18, WIDTH*.28, WIDTH*.14]))
         _totals(story, fields, styles, keep_together=True)
         signatures = fields.get('signatures', {})
@@ -458,18 +479,9 @@ def render_commercial_pdf(document, number, *, company, scope_documents=None, ap
     for part in parts:
         writer.append(PdfReader(BytesIO(part)))
     original_pages = append_files(writer) if append_files else set()
-    count = len(writer.pages)
-    for index, page in enumerate(writer.pages, 1):
-        if index - 1 in original_pages:
-            continue
-        footer = BytesIO()
-        width, height = float(page.mediabox.width), float(page.mediabox.height)
-        overlay = canvas.Canvas(footer, pagesize=(width, height))
-        overlay.setFont(FONT_REGULAR, 7)
-        overlay.setFillColor(colors.HexColor('#555555'))
-        overlay.drawCentredString(width / 2, 20, f'{KINDS[kind]} {number}  |  Page {index} of {count}')
-        overlay.save()
-        page.merge_page(PdfReader(BytesIO(footer.getvalue())).pages[0])
+    footer_number = (document.get('reference') or number) if kind == 'quote' else number
+    add_page_numbers(writer, prefix=f'{KINDS[kind]} {footer_number}  |  ', font_size=7,
+                     colour=colors.HexColor('#555555'), y=20, excluded=original_pages)
     writer.add_metadata({'/Title': KINDS[kind] + ' ' + number, '/Author': company.get('name', '')})
     output = BytesIO()
     writer.write(output)

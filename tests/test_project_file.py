@@ -97,6 +97,24 @@ class ProjectFileTests(unittest.TestCase):
                                                "calculators": {key: {"inputs": value["inputs"]} for key, value in loaded["calculators"].items()}})
         self.assertEqual(json.loads(second), json.loads(payload))
 
+    def test_current_and_project_prices_round_trip_with_distinct_totals(self):
+        product = next(rate for rate in baseline()["rate_groups"]["sprays"] if rate["name"] == "Promat Cafco 300")
+        estimate = {"title": "Pricing switch", "inputs": {"B15": 100}}
+        own = self.sender.prepare_quote({**estimate, "configuration": {
+            "inventory": {product["inventory_id"]: {"supplier_price": 150, "markup": 0}}}})
+        current = self.sender.prepare_quote(estimate)
+        self.assertNotEqual(own["result"]["summary"]["total"], current["result"]["summary"]["total"])
+        for source, active in (("current", current), ("project", own)):
+            with self.subTest(source=source):
+                selection = {"source": source}
+                if source == "current":
+                    selection["project_configuration"] = own["configuration"]
+                saved = self.load(export_project(self.sender, {"estimate": {**estimate,
+                    "configuration": active["configuration"], "pricing_selection": selection}}))["estimate"]
+                self.assertEqual(saved["pricing_selection"], selection)
+                self.assertEqual(saved["result"]["summary"]["total"], active["result"]["summary"]["total"])
+        self.assertEqual(self.sender.prepare_quote(estimate)["result"], current["result"])
+
     def test_export_includes_unopened_saved_calculators_and_reviewed_defaults(self):
         saved = {"CALCULATOR": {"B1010": "saved last row"}}
         self.sender.save_calculator_state("ductwork", saved)
@@ -397,7 +415,7 @@ class ProjectFileTests(unittest.TestCase):
         with patch("estimator.project_file.MAX_PROJECT_FILE", 100):
             with self.assertRaises(ValidationError):
                 self.load(self.original)
-            with self.assertRaises(ValidationError):
+            with self.assertRaisesRegex(ValidationError, r"The complete project, including all estimates, is [\d,]+ bytes.*100 bytes"):
                 export_project(self.sender, {"estimate": {}})
 
     def test_valid_project_can_be_renamed_with_the_project_extension(self):
@@ -486,7 +504,7 @@ class ProjectFileApiTests(unittest.TestCase):
             connection.close()
 
     def test_browser_project_download_carries_decision_history_through_import(self):
-        action = {"id":"ab317c67-92ff-4063-812b-e8089511ff8d", "next_action":"Call client", "follow_up_date":"", "status":"Completed"}
+        action = {"id":"ab317c67-92ff-4063-812b-e8089511ff8d", "next_action":"Call client", "follow_up_date":"2027-04-01", "status":"Completed"}
         status, _, payload = self.request("/api/project/export", {"estimate":{}, "project_follow_up":{"actions":[action]}})
         self.assertEqual(status, 200)
         follow_up = json.loads(payload)["project_follow_up"]
@@ -499,6 +517,27 @@ class ProjectFileApiTests(unittest.TestCase):
         status, _, reexport = self.request("/api/project/export", {"estimate":{}, "project_follow_up":imported})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(reexport)["project_follow_up"], follow_up)
+
+    def test_project_import_accepts_base64_larger_than_the_generic_request_limit(self):
+        status, _, payload = self.request('/api/project/export', {'estimate': {'project_no':'LARGE-IMPORT'}})
+        self.assertEqual(status, 200)
+        # Whitespace is valid in formatted project JSON. Cross the HTTP limit
+        # without coupling this transport test to a particular estimate type.
+        upload_data = upload(payload.ljust(19 * 1024 * 1024))
+        status, _, result = self.request('/api/project/import', upload_data)
+        self.assertEqual(status, 200, result[:500])
+        self.assertEqual(json.loads(result)['estimate']['project_no'], 'LARGE-IMPORT')
+
+    def test_project_transport_rejects_oversized_requests_before_reading_the_body(self):
+        from estimator.server import MAX_BODY, MAX_PROJECT_FILE, PROJECT_REQUEST_OVERHEAD
+        write_limit = MAX_PROJECT_FILE + PROJECT_REQUEST_OVERHEAD
+        import_limit = 4 * ((MAX_PROJECT_FILE + 2) // 3) + PROJECT_REQUEST_OVERHEAD
+        for path, limit in (('/api/project/save-as', write_limit), ('/api/project/import', import_limit),
+                            ('/api/project/attachment', MAX_BODY)):
+            with self.subTest(path=path):
+                status, _, result = self.request(path, {}, {'Content-Length':str(limit + 1)})
+                self.assertEqual(status, 400, result)
+                self.assertIn('24 MB' if path.endswith('attachment') else '256 MB', json.loads(result)['error'])
 
     def test_download_and_load_round_trip_without_local_save(self):
         before = stored_rows(self.store)

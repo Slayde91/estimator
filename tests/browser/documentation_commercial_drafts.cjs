@@ -113,7 +113,7 @@ async function run() {
       launchedIds.add(view.editor.id);
       assert.equal(defaults.length, count + 1, 'A double-click must open exactly one draft.');
       assert.equal(defaults.at(-1).workspace_id, workspace);
-      await expect(host.locator('.commercial-sidebar').first().locator('summary').first()).toHaveText('Linked Companies');
+      await expect(host.locator('.commercial-sidebar').first().locator('summary').first()).toHaveText(/^Linked Companies \(\d+\)$/);
       if (!existing) {
         const saving = page.waitForResponse(r => new URL(r.url()).pathname === '/api/commercial/save');
         await host.locator('.commercial-editor-actions').getByRole('button', {name:'Save', exact:true}).click();

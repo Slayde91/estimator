@@ -1,4 +1,9 @@
 {
+  "Technical Library records are read-only.": [
+    "기술 라이브러리의 기록은 읽기 전용입니다.",
+    "Mababasa lamang ang mga tala sa Library ng teknikal.",
+    "Các bản ghi trong Thư viện kỹ thuật ở chế độ chỉ đọc."
+  ],
   "Add band": [
     "구간 추가",
     "Magdagdag ng saklaw",
@@ -1310,17 +1315,17 @@
     "TỔNG MỤC"
   ],
   "Midnight": [
-    "미드나잇",
+    "한밤",
     "Hatinggabi",
     "Nửa đêm"
   ],
   "Ocean": [
-    "오션",
+    "바다",
     "Karagatan",
     "Đại dương"
   ],
   "Forest": [
-    "포레스트",
+    "숲",
     "Kagubatan",
     "Rừng"
   ],
@@ -1410,7 +1415,7 @@
     "Giao diện"
   ],
   "Cycle through Ceasefire, Midnight, Ocean, Forest and Slate.": [
-    "Ceasefire, 미드나잇, 오션, 포레스트, 슬레이트 테마를 차례로 전환합니다.",
+    "Ceasefire, 한밤, 바다, 숲, 슬레이트 테마를 차례로 전환합니다.",
     "Magpalit sa Ceasefire, Hatinggabi, Karagatan, Kagubatan at Batong pisara.",
     "Chuyển lần lượt giữa Ceasefire, Nửa đêm, Đại dương, Rừng và Đá phiến."
   ],
@@ -1726,8 +1731,8 @@
   ],
   "Trace a closed Wall/Floor surface. Centred net Sqm stays visible; Display Values controls boundary dimensions.": [
     "닫힌 벽/바닥 표면을 추적합니다. 중앙 순면적 Sqm은 계속 표시되며, 값 표시로 경계 치수를 제어합니다.",
-    "I-trace ang saradong ibabaw ng Pader/Sahig. Nananatiling nakikita sa gitna ang netong Sqm; kinokontrol ng Ipakita ang mga Halaga ang mga dimensiyon ng hangganan.",
-    "Đo đường bao kín bề mặt Tường/Sàn. Sqm ròng ở giữa luôn hiển thị; Hiện giá trị điều khiển kích thước biên."
+    "I-trace ang saradong ibabaw ng Pader/Sahig. Nananatiling nakikita sa gitna ang netong m²; kinokontrol ng Ipakita ang mga Halaga ang mga dimensiyon ng hangganan.",
+    "Đo đường bao kín bề mặt Tường/Sàn. m² ròng ở giữa luôn hiển thị; Hiện giá trị điều khiển kích thước biên."
   ],
   "Add exclusion": [
     "제외 영역 추가",
@@ -1906,8 +1911,8 @@
   ],
   "Show or hide boundary dimensions. The centred net Sqm of a surface stays visible.": [
     "경계 치수를 표시하거나 숨깁니다. 표면 중앙의 순면적 Sqm은 계속 표시됩니다.",
-    "Ipakita o itago ang mga dimensiyon ng hangganan. Nananatiling nakikita ang netong Sqm sa gitna ng ibabaw.",
-    "Hiện hoặc ẩn kích thước biên. Sqm ròng ở giữa bề mặt luôn hiển thị."
+    "Ipakita o itago ang mga dimensiyon ng hangganan. Nananatiling nakikita ang netong m² sa gitna ng ibabaw.",
+    "Hiện hoặc ẩn kích thước biên. m² ròng ở giữa bề mặt luôn hiển thị."
   ],
   "Re-trace geometry / Exclusions": [
     "도형 다시 추적/제외 영역",
@@ -2350,19 +2355,19 @@
     "Giờ công tấm"
   ],
   "Board SQM": [
-    "보드 면적 (SQM)",
-    "Lawak ng tabla (SQM)",
-    "Diện tích tấm (SQM)"
+    "보드 면적 (m²)",
+    "Lawak ng tabla (m²)",
+    "Diện tích tấm (m²)"
   ],
   "Board SQM Required": [
-    "필요 보드 면적 (SQM)",
-    "Kinakailangang lawak ng tabla (SQM)",
-    "Diện tích tấm cần dùng (SQM)"
+    "필요 보드 면적 (m²)",
+    "Kinakailangang lawak ng tabla (m²)",
+    "Diện tích tấm cần dùng (m²)"
   ],
   "Board Total SQM": [
-    "보드 총면적 (SQM)",
-    "Kabuuang lawak ng tabla (SQM)",
-    "Tổng diện tích tấm (SQM)"
+    "보드 총면적 (m²)",
+    "Kabuuang lawak ng tabla (m²)",
+    "Tổng diện tích tấm (m²)"
   ],
   "Board Length (mm)": [
     "보드 길이 (mm)",
@@ -2395,19 +2400,19 @@
     "Giờ công khung"
   ],
   "Framing SQM": [
-    "프레임 면적 (SQM)",
-    "Lawak ng balangkas (SQM)",
-    "Diện tích khung (SQM)"
+    "프레임 면적 (m²)",
+    "Lawak ng balangkas (m²)",
+    "Diện tích khung (m²)"
   ],
   "Framing SQM Required": [
-    "필요 프레임 면적 (SQM)",
-    "Kinakailangang lawak ng balangkas (SQM)",
-    "Diện tích khung cần dùng (SQM)"
+    "필요 프레임 면적 (m²)",
+    "Kinakailangang lawak ng balangkas (m²)",
+    "Diện tích khung cần dùng (m²)"
   ],
   "Framing Total SQM": [
-    "프레임 총면적 (SQM)",
-    "Kabuuang lawak ng balangkas (SQM)",
-    "Tổng diện tích khung (SQM)"
+    "프레임 총면적 (m²)",
+    "Kabuuang lawak ng balangkas (m²)",
+    "Tổng diện tích khung (m²)"
   ],
   "Framing Length (mm)": [
     "프레임 길이 (mm)",
@@ -2440,19 +2445,19 @@
     "Giờ công đai chặn"
   ],
   "Collar SQM": [
-    "칼라 면적 (SQM)",
-    "Lawak ng collar (SQM)",
-    "Diện tích đai chặn (SQM)"
+    "칼라 면적 (m²)",
+    "Lawak ng collar (m²)",
+    "Diện tích đai chặn (m²)"
   ],
   "Collar SQM Required": [
-    "필요 칼라 면적 (SQM)",
-    "Kinakailangang lawak ng collar (SQM)",
-    "Diện tích đai chặn cần dùng (SQM)"
+    "필요 칼라 면적 (m²)",
+    "Kinakailangang lawak ng collar (m²)",
+    "Diện tích đai chặn cần dùng (m²)"
   ],
   "Collar Total SQM": [
-    "칼라 총면적 (SQM)",
-    "Kabuuang lawak ng collar (SQM)",
-    "Tổng diện tích đai chặn (SQM)"
+    "칼라 총면적 (m²)",
+    "Kabuuang lawak ng collar (m²)",
+    "Tổng diện tích đai chặn (m²)"
   ],
   "Collar Length (mm)": [
     "칼라 길이 (mm)",
@@ -2485,19 +2490,19 @@
     "Giờ công keo mastic"
   ],
   "Mastic SQM": [
-    "매스틱 면적 (SQM)",
-    "Lawak ng mastic (SQM)",
-    "Diện tích keo mastic (SQM)"
+    "매스틱 면적 (m²)",
+    "Lawak ng mastic (m²)",
+    "Diện tích keo mastic (m²)"
   ],
   "Mastic SQM Required": [
-    "필요 매스틱 면적 (SQM)",
-    "Kinakailangang lawak ng mastic (SQM)",
-    "Diện tích keo mastic cần dùng (SQM)"
+    "필요 매스틱 면적 (m²)",
+    "Kinakailangang lawak ng mastic (m²)",
+    "Diện tích keo mastic cần dùng (m²)"
   ],
   "Mastic Total SQM": [
-    "매스틱 총면적 (SQM)",
-    "Kabuuang lawak ng mastic (SQM)",
-    "Tổng diện tích keo mastic (SQM)"
+    "매스틱 총면적 (m²)",
+    "Kabuuang lawak ng mastic (m²)",
+    "Tổng diện tích keo mastic (m²)"
   ],
   "Mastic Length (mm)": [
     "매스틱 길이 (mm)",
@@ -2530,19 +2535,19 @@
     "Giờ công bọc"
   ],
   "Wrap SQM": [
-    "랩 면적 (SQM)",
-    "Lawak ng balot (SQM)",
-    "Diện tích bọc (SQM)"
+    "랩 면적 (m²)",
+    "Lawak ng balot (m²)",
+    "Diện tích bọc (m²)"
   ],
   "Wrap SQM Required": [
-    "필요 랩 면적 (SQM)",
-    "Kinakailangang lawak ng balot (SQM)",
-    "Diện tích bọc cần dùng (SQM)"
+    "필요 랩 면적 (m²)",
+    "Kinakailangang lawak ng balot (m²)",
+    "Diện tích bọc cần dùng (m²)"
   ],
   "Wrap Total SQM": [
-    "랩 총면적 (SQM)",
-    "Kabuuang lawak ng balot (SQM)",
-    "Tổng diện tích bọc (SQM)"
+    "랩 총면적 (m²)",
+    "Kabuuang lawak ng balot (m²)",
+    "Tổng diện tích bọc (m²)"
   ],
   "Wrap Length (mm)": [
     "랩 길이 (mm)",
@@ -2575,19 +2580,19 @@
     "Giờ công ống"
   ],
   "Pipes SQM": [
-    "배관 면적 (SQM)",
-    "Lawak ng mga tubo (SQM)",
-    "Diện tích ống (SQM)"
+    "배관 면적 (m²)",
+    "Lawak ng mga tubo (m²)",
+    "Diện tích ống (m²)"
   ],
   "Pipes SQM Required": [
-    "필요 배관 면적 (SQM)",
-    "Kinakailangang lawak ng mga tubo (SQM)",
-    "Diện tích ống cần dùng (SQM)"
+    "필요 배관 면적 (m²)",
+    "Kinakailangang lawak ng mga tubo (m²)",
+    "Diện tích ống cần dùng (m²)"
   ],
   "Pipes Total SQM": [
-    "배관 총면적 (SQM)",
-    "Kabuuang lawak ng mga tubo (SQM)",
-    "Tổng diện tích ống (SQM)"
+    "배관 총면적 (m²)",
+    "Kabuuang lawak ng mga tubo (m²)",
+    "Tổng diện tích ống (m²)"
   ],
   "Pipes Length (mm)": [
     "배관 길이 (mm)",
@@ -2620,19 +2625,19 @@
     "Giờ công nhân công bổ sung"
   ],
   "Additional Labour SQM": [
-    "추가 노무 면적 (SQM)",
-    "Lawak ng karagdagang paggawa (SQM)",
-    "Diện tích nhân công bổ sung (SQM)"
+    "추가 노무 면적 (m²)",
+    "Lawak ng karagdagang paggawa (m²)",
+    "Diện tích nhân công bổ sung (m²)"
   ],
   "Additional Labour SQM Required": [
-    "필요 추가 노무 면적 (SQM)",
-    "Kinakailangang lawak ng karagdagang paggawa (SQM)",
-    "Diện tích nhân công bổ sung cần dùng (SQM)"
+    "필요 추가 노무 면적 (m²)",
+    "Kinakailangang lawak ng karagdagang paggawa (m²)",
+    "Diện tích nhân công bổ sung cần dùng (m²)"
   ],
   "Additional Labour Total SQM": [
-    "추가 노무 총면적 (SQM)",
-    "Kabuuang lawak ng karagdagang paggawa (SQM)",
-    "Tổng diện tích nhân công bổ sung (SQM)"
+    "추가 노무 총면적 (m²)",
+    "Kabuuang lawak ng karagdagang paggawa (m²)",
+    "Tổng diện tích nhân công bổ sung (m²)"
   ],
   "Additional Labour Length (mm)": [
     "추가 노무 길이 (mm)",
@@ -2665,19 +2670,19 @@
     "Giờ công vật liệu khác"
   ],
   "Other Material SQM": [
-    "기타 자재 면적 (SQM)",
-    "Lawak ng ibang materyal (SQM)",
-    "Diện tích vật liệu khác (SQM)"
+    "기타 자재 면적 (m²)",
+    "Lawak ng ibang materyal (m²)",
+    "Diện tích vật liệu khác (m²)"
   ],
   "Other Material SQM Required": [
-    "필요 기타 자재 면적 (SQM)",
-    "Kinakailangang lawak ng ibang materyal (SQM)",
-    "Diện tích vật liệu khác cần dùng (SQM)"
+    "필요 기타 자재 면적 (m²)",
+    "Kinakailangang lawak ng ibang materyal (m²)",
+    "Diện tích vật liệu khác cần dùng (m²)"
   ],
   "Other Material Total SQM": [
-    "기타 자재 총면적 (SQM)",
-    "Kabuuang lawak ng ibang materyal (SQM)",
-    "Tổng diện tích vật liệu khác (SQM)"
+    "기타 자재 총면적 (m²)",
+    "Kabuuang lawak ng ibang materyal (m²)",
+    "Tổng diện tích vật liệu khác (m²)"
   ],
   "Other Material Length (mm)": [
     "기타 자재 길이 (mm)",
@@ -2710,19 +2715,19 @@
     "Giờ công khác"
   ],
   "Other SQM": [
-    "기타 면적 (SQM)",
-    "Lawak ng iba pa (SQM)",
-    "Diện tích khác (SQM)"
+    "기타 면적 (m²)",
+    "Lawak ng iba pa (m²)",
+    "Diện tích khác (m²)"
   ],
   "Other SQM Required": [
-    "필요 기타 면적 (SQM)",
-    "Kinakailangang lawak ng iba pa (SQM)",
-    "Diện tích khác cần dùng (SQM)"
+    "필요 기타 면적 (m²)",
+    "Kinakailangang lawak ng iba pa (m²)",
+    "Diện tích khác cần dùng (m²)"
   ],
   "Other Total SQM": [
-    "기타 총면적 (SQM)",
-    "Kabuuang lawak ng iba pa (SQM)",
-    "Tổng diện tích khác (SQM)"
+    "기타 총면적 (m²)",
+    "Kabuuang lawak ng iba pa (m²)",
+    "Tổng diện tích khác (m²)"
   ],
   "Other Length (mm)": [
     "기타 길이 (mm)",
@@ -2741,13 +2746,13 @@
   ],
   "% of total SQM": [
     "총면적 SQM의 %",
-    "% ng kabuuang SQM",
-    "% của tổng SQM"
+    "% ng kabuuang m²",
+    "% của tổng m²"
   ],
   "% of Total SQM": [
     "총면적 SQM의 %",
-    "% ng kabuuang SQM",
-    "% của tổng SQM"
+    "% ng kabuuang m²",
+    "% của tổng m²"
   ],
   "Service Circumference": [
     "설비 둘레",
@@ -2923,5 +2928,10 @@
     "CLASSIFIRE 시스템 ID",
     "ID ng system ng CLASSIFIRE",
     "Mã hệ thống CLASSIFIRE"
+  ],
+  "Source title": [
+    "원본 제목",
+    "Pamagat ng pinagmulan",
+    "Tiêu đề nguồn"
   ]
 }

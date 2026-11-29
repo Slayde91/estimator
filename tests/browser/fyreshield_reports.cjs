@@ -73,7 +73,12 @@ async function reportLink(scope, label, url) {
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     const calculations = request.method() === 'POST' && (url.pathname === '/api/calculate' || /^\/api\/calculators\/[^/]+\/(?:worksheet|calculate)$/.test(url.pathname) || /^\/api\/penetration\/(?:definition|calculate|references)$/.test(url.pathname));
-    if (url.origin !== origin || !['GET', 'HEAD'].includes(request.method()) && !calculations) {
+    // Acknowledge shell navigation locally so the all-table read-only check includes dashboard preferences.
+    if (url.origin === origin && request.method() === 'POST' && url.pathname === '/api/dashboards/resume') {
+      return route.fulfill({status: 204});
+    }
+    const dashboard = request.method() === 'POST' && url.pathname === '/api/dashboards/query';
+    if (url.origin !== origin || !['GET', 'HEAD'].includes(request.method()) && !calculations && !dashboard) {
       evidence.blocked_requests.push({ method: request.method(), url: request.url() }); await route.abort(); return;
     }
     await route.continue();

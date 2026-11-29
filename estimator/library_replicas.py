@@ -11,18 +11,24 @@ HASH = re.compile(r'[a-f0-9]{64}\Z')
 FILE = re.compile(r'[a-f0-9]{64}\.(?:png|jpg)\Z')
 
 
-def registry(directory, assets):
-    """An absent/invalid optional registry never prevents original retrieval."""
+def _read_index(directory):
     root = directory / 'replicas'
     path = root / 'index.json'
     try:
         if (not root.resolve().is_relative_to(directory.resolve())
                 or not path.resolve().is_relative_to(root.resolve()) or path.stat().st_size > LIMIT):
-            return {}
+            return b''
         with path.open('rb') as stream:
             payload = stream.read(LIMIT + 1)
-        if len(payload) > LIMIT:
-            return {}
+        return payload if len(payload) <= LIMIT else b''
+    except (OSError, ValueError):
+        return b''
+
+
+def _validate(payload, assets):
+    if not payload:
+        return {}
+    try:
         data = json.loads(payload)
         if type(data.get('version')) is not int or data['version'] != 1 or not isinstance(data.get('images'), dict) or len(data['images']) > 20000:
             return {}
@@ -40,6 +46,25 @@ def registry(directory, assets):
             continue
         result[key] = entry
     return result
+
+
+class ReplicaRegistry:
+    """Validate once per distinct registry payload and set of source assets."""
+
+    def __init__(self):
+        self._assets = self._payload = None
+        self._entries = {}
+
+    def read(self, directory, assets):
+        payload = _read_index(directory)
+        if self._assets is not assets or self._payload != payload:
+            self._entries = _validate(payload, assets)
+            self._assets, self._payload = assets, payload
+        return self._entries
+
+
+def registry(directory, assets):
+    return _validate(_read_index(directory), assets)
 
 
 def asset(directory, entry):

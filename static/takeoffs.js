@@ -12,7 +12,7 @@
   // capture the shared chosen defaults explicitly when they are created.
   const calloutDefaults = () => ({ stroke_enabled: true, stroke_color: "#FF3300", fill_color: "#FFDD33", font_color: "#000000", stroke_width: 4, fill_enabled: true, opacity: .75 });
   const state = { session: null, saved: null, opening: null, active: false, mode: "steel", document: null, page: 1,
-    zoom: 1, tool: "select", points: [], countEntries: [], countGeneration: 0, countDefaultLength: null, countFields: null, countQueue: Promise.resolve(), countFinishing: false, countContinuation: null, countSelection: new Map(), traceCursor: null, markupMenu: null, selected: new Set(), hovered: null, hidden: new Set(), collapsed: new Set(),
+    zoom: 1, tool: "select", points: [], countEntries: [], countGeneration: 0, countDefaultLength: null, countDefaultItem: null, countFields: null, countQueue: Promise.resolve(), countFinishing: false, countContinuation: null, countSelection: new Map(), traceCursor: null, markupMenu: null, selected: new Set(), hovered: null, hidden: new Set(), collapsed: new Set(),
     search: "", filter: "", sort: "mark", group: "", offset: 0, showDeleted: false, deletedOffset: 0, deletedHistory: null, calibration: "", calibrationContext: null, calibrationSelections: new Map(), busy: false, queue: Promise.resolve(),
     registerColumnFilters: new Map(), registerFilterSession: null,
     renderId: 0, searchId: 0, viewport: null, pageRotations: new Map(), pdfs: new Map(), pdfLoads: new Map(), thumbnailTasks: new Map(), thumbnailPages: new Map(), pdfWarnings: new Map(), pdfLibrary: null, resultMap: new Map(),
@@ -67,7 +67,7 @@
   const documentById = id => documents().find(doc => doc.id === id);
   const currentDocument = () => documentById(state.document);
   const pageMetadata = () => currentDocument()?.pages?.find(page => page.page === state.page);
-  const graphicsUI = X && window.CeasefireTakeoffGraphicsUI({ state, G, X, node, svg, button, clone, snapshot, documents, pageMetadata, currentDocument, pageDisplayKey, signatureMode, signatureInWorkspace, selectedSignature, selectedAnnotation, command, safely, message, renderSelection, renderOverlay, flushSettings, requireFinishedEdits, cancelTrace, setTool, ask, drawingPoint, drawingClickOpensSettings, bindSetting, markSettingsEdited, appearanceField, appendAppearanceFields, formField, currentVisibilityControl, renderPhysicalDetails, renderViewportPanel, toggleSettings, openStampMenu, activePageCalibrations, displayRotation: () => state.viewport?.rotation || 0, pdfMeasureResult: id => (state.session?.pdf_measure_results || []).find(result => result.id === id), formatLength });
+  const graphicsUI = X && window.CeasefireTakeoffGraphicsUI({ state, G, X, node, svg, button, clone, snapshot, documents, pageMetadata, currentDocument, pageDisplayKey, signatureMode, signatureInWorkspace, selectedSignature, selectedAnnotation, command, safely, message, renderSelection, renderOverlay, flushSettings, requireFinishedEdits, cancelTrace, setTool, ask, drawingPoint, drawingClickOpensSettings, countMarkerSettingsIntent, bindSetting, markSettingsEdited, appearanceField, appendAppearanceFields, formField, currentVisibilityControl, renderPhysicalDetails, renderViewportPanel, toggleSettings, openStampMenu, activePageCalibrations, displayRotation: () => state.viewport?.rotation || 0, pdfMeasureResult: id => (state.session?.pdf_measure_results || []).find(result => result.id === id), formatLength });
   const initialPagesUI = window.CeasefireTakeoffInitialPages?.({ state, G, S, svg, snapshot, currentDocument, pageMetadata, pageRotation, pageDisplayKey, signatureMode, drawingPoint, flushSettings, requireFinishedEdits, cancelTrace, setTool, command, safely, message, renderOverlay, renderSelection });
   const selectedItems = () => items().filter(item => state.selected.has(item.id) && inWorkspace(item.mode));
   const editableFields = (mode, calculator = state.ui?.target?.value) => (fields[mode] || []).filter(([key]) => !["zone", "group", "notes"].includes(key) && (key !== "sides" || calculator === "steel_board"));
@@ -75,7 +75,24 @@
   const isSurface = item => isArea(item?.mode) && !isStandalone(item);
   const isCount = item => ["count", "count-only"].includes(item?.geometry?.kind);
   const standaloneFields = [["mark", "Item"], ["level", "Level"], ["duct_size", "WxH (mm)"], ["frl", "FRL", []], ["orientation", "Orientation", ["Horizontal", "Vertical", "Both"]]];
-  const itemFields = item => isStandalone(item) ? standaloneFields : editableFields(item.mode, "steel_board");
+  const pyrocreteFactorFields = [["input_method", "Section factor basis", ["Section", "Hp/A", "ESA/M"]], ["factor", "Hp/A (m⁻¹)", "number"]];
+  const isPyrocreteFactorField = name => name === "input_method" || name === "factor";
+  const itemFields = item => isStandalone(item) ? standaloneFields : [...editableFields(item.mode, "steel_board"), ...(item.mode === "steel" ? pyrocreteFactorFields : [])];
+  function showPyrocreteFactorFields(controls, calculator, product) {
+    const active = calculator === "steel_vermiculite" && product.trim().toUpperCase() === "PYROCRETE 60";
+    const basis = controls.find(field => field.control.name === "input_method");
+    if (active && basis && !basis.control.value) basis.control.value = "Section";
+    for (const field of controls) {
+      if (field.control.name === "input_method") field.wrapper.hidden = !active;
+      if (field.control.name === "factor") {
+        field.wrapper.hidden = !active || basis?.control.value === "Section";
+        const label = basis?.control.value === "ESA/M" ? "ESA/M (m²/t)" : "Hp/A (m⁻¹)";
+        window.CeasefireI18n.text(field.wrapper.firstElementChild, label);
+        window.CeasefireI18n.attr(field.control, "aria-label", label);
+      }
+      if (field.control.name === "sides") field.wrapper.hidden = !active && calculator !== "steel_board";
+    }
+  }
   // Register selection covers the complete row; drawing selection may cover
   // only named physical members of that row. Length groups are not move groups.
   const selectedCountMemberIds = item => !isCount(item) || !state.selected.has(item.id) ? [] : item.member_ids.filter(id => !state.countSelection.has(item.id) || state.countSelection.get(item.id).has(id));
@@ -153,7 +170,7 @@
     "Count steel lengths": "M5 3v18M10 3v18M15 3v18M20 3v18M2 7l21 10",
     "Length": "M1 6v12M23 6v12M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
     "Trace surface": "M7 3h14v14H7zM3 3v14M1 5l2-2 2 2M1 15l2 2 2-2M7 21h14M9 19l-2 2 2 2M19 19l2 2-2 2",
-    "Add exclusion": "M7 3h14v14H7zM3 3v14M1 5l2-2 2 2M1 15l2 2 2-2M7 21h14M9 19l-2 2 2 2M19 19l2 2-2 2",
+    "Add exclusion": "M21 10V3H7v14h6M3 3v14M1 5l2-2 2 2M1 15l2 2 2-2M7 21h11M9 19l-2 2 2 2M15 12l8 8M23 12l-8 8",
     "Scale": "M2 7h20v10H2zM6 7v5M10 7v3M14 7v5M18 7v3",
     "Viewport": "M7 3H3v4M17 3h4v4M3 17v4h4M21 17v4h-4M7 7h10v10H7z",
     "Add viewport": "+",
@@ -215,10 +232,6 @@
           const area = document.createElementNS("http://www.w3.org/2000/svg", "text");
           for (const [key, value] of Object.entries({ x: "14", y: "11", "text-anchor": "middle", "font-family": "Arial, sans-serif", "font-size": "7", "font-weight": "600", fill: "currentColor", stroke: "none" })) area.setAttribute(key, value);
           area.textContent = "m²"; svg.append(area);
-          if (label === "Add exclusion") for (const [stroke, width] of [["white", "4"], ["currentColor", "1.8"]]) {
-            const cross = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            cross.setAttribute("d", "M15 12l8 8M23 12l-8 8"); cross.setAttribute("stroke", stroke); cross.setAttribute("stroke-width", width); svg.append(cross);
-          }
         }
         symbol.append(svg);
       }
@@ -228,9 +241,9 @@
   }
   function select(options, change, value) {
     const el = node("select"), groups = new Map();
-    for (const [v, text, group] of options) {
+    for (const [v, text, group, groupFormat] of options) {
       let host = el;
-      if (typeof group === "string" && group.trim()) { if (!groups.has(group)) { const section = node("optgroup"); window.CeasefireI18n.attr(section, "label", group); groups.set(group, section); el.append(section); } host = groups.get(group); }
+      if (typeof group === "string" && group.trim()) { if (!groups.has(group)) { const section = node("optgroup"); window.CeasefireI18n.attr(section, "label", groupFormat || group, groupFormat ? [group] : []); groups.set(group, section); el.append(section); } host = groups.get(group); }
       host.append(option(v, text));
     }
     if (value !== undefined) el.value = value; if (change) el.addEventListener("change", () => void safely(() => change(el.value))); return el;
@@ -259,12 +272,13 @@
     });
     root.addEventListener("focusout", event => { if (!root.contains(event.relatedTarget)) close(false); });
     document.body.addEventListener("pointerdown", event => { if (!root.contains(event.target)) close(false); });
-    for (const [confirmation, label] of [["confirmed", "Download confirmed items"], ["unconfirmed", "Download unconfirmed items"], ["all", "Download all items"]]) {
+    for (const [confirmation, label] of [["confirmed", "Confirmed items"], ["unconfirmed", "Unconfirmed items"], ["all", "All items"]]) {
       const action = button(label, () => { close(false); return downloadTakeoff("schedule-xlsx", confirmation, action); }, "button secondary calculator-document-action"), symbol = node("span", "download-format-icon"); symbol.setAttribute("aria-hidden", "true"); symbol.append(node("span", "download-arrow", "⇩"), node("span", "download-format", "XLSX")); action.replaceChildren(symbol, uiNode("span", "", label)); list.append(action);
     }
-    for (const [kind, label] of [["current-all", "Download Full Markup"], ["current-marked", "Download Markups Only"], ["all-all", "Download All Markups"], ["all-marked", "Download Full Markups Only"]]) {
-      const action = button(label, () => { close(false); return downloadMarkup(kind, action); }, "button secondary calculator-document-action"), symbol = node("span", "download-format-icon"); symbol.setAttribute("aria-hidden", "true"); symbol.append(node("span", "download-arrow", "⇩"), node("span", "download-format", "PDF")); action.replaceChildren(symbol, uiNode("span", "", label)); list.append(action);
-    }
+    const markups = button("Markups", () => { close(false); return documentationExport({ action: "markups" }, markups); }, "button secondary calculator-document-action");
+    const icon = node("span", "download-format-icon"); icon.setAttribute("aria-hidden", "true");
+    icon.append(node("span", "download-arrow", "⇩"), node("span", "download-format", "PDF"));
+    markups.replaceChildren(icon, uiNode("span", "", "Markups")); list.append(markups);
     return { root, toggle, list, close };
   }
   function currentVisibilityControl(kind, id) {
@@ -291,11 +305,14 @@
     releaseMessageSpace();
     const notice = state.ui.message; notice.textContent = ""; window.CeasefireI18n.nodeText(notice, text); notice.hidden = !text; notice.className = `message${error ? " error" : ""}`; notice.setAttribute("role", error ? "alert" : "status");
     if (state.linkedRecovery) notice.append(uiButton("Retry linked change", recoverLinkedOperation));
-    window.CeasefireNotifications?.show(notice, { persistent: !!(state.linkedRecovery || state.pageError) });
+    window.CeasefireNotifications?.show(notice, {
+      persistent: !!(state.linkedRecovery || state.pageError),
+      scrollToMessage: error,
+    });
   }
-  function setProgress(text = "") {
+  function setProgress(text = "", args = []) {
     if (!state.ui?.progress) return;
-    window.CeasefireI18n.text(state.ui.progress, text);
+    window.CeasefireI18n.text(state.ui.progress, text, args);
     // The source identity already appears in the document selector. Keep the
     // render status available to assistive technology without repeating it.
     state.ui.progress.classList.toggle("sr-only", !text || text.endsWith(" · Original source"));
@@ -355,7 +372,10 @@
       state.visualSearch?.sync();
       for (const control of state.ui.tableWrap?.querySelectorAll("input,select") || []) if (!control.closest(".takeoff-register-editor")) control.disabled = value || control.dataset.countReadOnly === "true";
       syncRegisterDeleteControls();
-      window.CeasefireI18n.text(state.ui.status, value ? "Working…" : "{0} items · {1} documents · Revision {2}", value ? [] : [items().length, documents().length, state.session?.revision || 0]);
+      if (state.ui.status) {
+        state.ui.status.hidden = !value;
+        if (value) window.CeasefireI18n.text(state.ui.status, "Working…");
+      }
       renderViewportPanel();
       updatePresentationTools();
     }
@@ -389,6 +409,7 @@
   }
   function formField(definition, initial = "") {
     const [key, title, kind] = definition, wrapper = node("label", "field"); wrapper.append(uiNode("span", "", title));
+    if (isPyrocreteFactorField(key)) wrapper.hidden = true;
     const numeric = kind === "number" || Array.isArray(kind) && numericOptionFields.has(key);
     if (kind === "checkbox") wrapper.classList.add("takeoff-checkbox-field");
     const reviewChoice = key === "confirmation" && title === "Status" && Array.isArray(kind) && JSON.stringify(kind.map(value => Array.isArray(value) ? value[0] : value)) === '["unconfirmed","confirmed"]';
@@ -504,15 +525,17 @@
     for (const field of fields.filter(field => field.control.type === "checkbox")) group.append(field.wrapper);
     container.append(group);
   }
-  async function ask(title, definitions, detail = "", action = "Apply", setup, splitFields = false, onOpen) {
+  async function ask(title, definitions, detail = "", action = "Apply", setup, splitFields = false) {
     if (state.modal) throw new Error("Finish the current review first.");
     setModal(true); const sessionId = state.session?.session_id;
     const dialog = node("dialog", "takeoff-dialog"), form = node("form"); form.method = "dialog";
-    const heading = uiNode("h2", "", title); heading.id = `takeoff-dialog-${uuid()}`; dialog.setAttribute("aria-labelledby", heading.id); form.append(heading, uiNode("p", "helper", detail));
+    const heading = uiNode("h2", "", title); heading.id = `takeoff-dialog-${uuid()}`; dialog.setAttribute("aria-labelledby", heading.id); form.append(heading);
+    if (detail) form.append(uiNode("p", "helper", detail));
     const controls = definitions.map(def => { const field = formField(def, def[3]); if (def[4]) field.control.required = true; form.append(field.wrapper); return field; });
     if (splitFields) {
-      const choices = controls.filter(field => field.control.name !== "section" && (field.control.tagName === "SELECT" || field.control.getAttribute("role") === "combobox"));
-      const entries = controls.filter(field => !choices.includes(field));
+      const common = controls.filter(field => !isPyrocreteFactorField(field.control.name));
+      const choices = common.filter(field => field.control.name !== "section" && (field.control.tagName === "SELECT" || field.control.getAttribute("role") === "combobox"));
+      const entries = common.filter(field => !choices.includes(field));
       const section = entries.find(field => field.control.name === "section"), mark = entries.find(field => field.control.name === "mark");
       if (section && mark) { entries.splice(entries.indexOf(section), 1); entries.splice(entries.indexOf(mark) + 1, 0, section); }
       if (choices.length) {
@@ -525,6 +548,9 @@
             grid.append(field);
           }
         }
+        const factor = controls.find(field => field.control.name === "factor");
+        const basis = controls.find(field => field.control.name === "input_method");
+        if (factor && basis) grid.append(basis.wrapper, factor.wrapper);
         form.append(grid);
       }
     }
@@ -537,16 +563,15 @@
       const accepted = await new Promise(resolve => {
         dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
         dialog.showModal();
-        onOpen?.();
         if (setup) Promise.resolve().then(() => setup(controls, ready => { readinessManaged = true; if (dialog.open) apply.disabled = !ready; })).then(() => { if (dialog.open && !readinessManaged) apply.disabled = false; }).catch(error => { if (dialog.open) { setupError = error; dialog.close("setup-error"); } });
       });
       if (setupError) throw setupError;
-      const result = accepted ? Object.fromEntries(controls.map(field => [field.control.name, field.read()])) : null;
+      const result = accepted ? Object.fromEntries(controls.filter(field => !field.wrapper.hidden || !isPyrocreteFactorField(field.control.name)).map(field => [field.control.name, field.read()])) : null;
       if (result && sessionId !== state.session?.session_id) throw new Error("The project changed during review. Repeat the action.");
       return result;
     } finally { setModal(false); dialog.remove(); }
   }
-  async function confirm(title, detail, action, onOpen) { return (await ask(title, [], detail, action, undefined, false, onOpen)) !== null; }
+  async function confirm(title, detail, action) { return (await ask(title, [], detail, action)) !== null; }
   function syncToolShortcuts() {
     const registry = window.CeasefireTakeoffShortcuts, tools = state.ui?.tools;
     if (!registry || !tools) return {};
@@ -583,7 +608,7 @@
     ui.countAnchor = node("div", "takeoff-count-anchor"); ui.tools.count.after(ui.countAnchor); ui.countAnchor.append(ui.tools.count);
     for (const [key, title, asset, action] of [["markups", "Markups", "takeoff-colour-wheel.png", toggleThicknessColours], ["legend", "Legend", "takeoff-legend.png", toggleLegend]]) {
       const control = uiButton(title, action), image = node("img"); image.src = `/icons/${asset}`; image.alt = ""; image.setAttribute("aria-hidden", "true"); image.width = 28; image.height = 28;
-      control.classList.add("icon-only", "takeoff-icon-button"); control.replaceChildren(image); control.setAttribute("aria-label", title); control.title = title; control.setAttribute("aria-pressed", "false"); ui.tools[key] = control;
+      control.classList.add("icon-only", "takeoff-icon-button"); control.replaceChildren(image); window.CeasefireI18n.attr(control, "aria-label", title); window.CeasefireI18n.attr(control, "title", title); control.setAttribute("aria-pressed", "false"); ui.tools[key] = control;
     }
     ui.presentationTools = node("div", "takeoff-toolbar takeoff-presentation-tools");
     ui.presentationTools.setAttribute("role", "group"); window.CeasefireI18n.attr(ui.presentationTools, "aria-label", "Colour and legend controls");
@@ -601,9 +626,9 @@
       ui.tools.pdfCount.dataset.tool = "pdf-count";
       measure.after(ui.tools.pdfTrace, ui.tools.pdfCount);
       for (const [kind, label] of [["area", "Area"], ["area-exclusion", "Area exclusion"]]) {
-        const control = button(kind === "area" ? "Trace surface" : "Add exclusion", () => graphicsUI.activate(kind)); control.dataset.tool = `graphic-${kind}`;
+        const control = uiButton(kind === "area" ? "Trace surface" : "Add exclusion", () => graphicsUI.activate(kind)); control.dataset.tool = `graphic-${kind}`;
         control.classList.add("icon-only", "takeoff-icon-button", "takeoff-graphic-tool");
-        control.setAttribute("aria-label", label); control.title = label; ui.tools[`graphic-${kind}`] = control; toolbar.append(control);
+        window.CeasefireI18n.attr(control, "aria-label", label); window.CeasefireI18n.attr(control, "title", label); ui.tools[`graphic-${kind}`] = control; toolbar.append(control);
       }
     }
     const visibility = uiButton("Visibility", () => { state.markupsHidden = !state.markupsHidden; visibility.setAttribute("aria-pressed", String(state.markupsHidden)); renderOverlay(); });
@@ -639,10 +664,9 @@
     const nextPage = uiButton("Page ›", () => navigatePage(state.page + 1)); window.CeasefireI18n.attr(nextPage, "title", "Next page (Ctrl+Right)"); nextPage.setAttribute("aria-keyshortcuts", "Control+ArrowRight");
     ui.pageCount = node("span", "helper", "/ 0"); pageNavigation.append(ui.page, ui.pageCount, nextPage, uiButton("Last page", () => navigatePage(currentDocument()?.pages.length || 1)));
     ui.tools.text = uiButton("Select PDF text", () => setTool("text")); ui.tools.text.dataset.tool = "text";
-    ui.rotate = uiButton("Rotate page", rotatePage); window.CeasefireI18n.attr(ui.rotate, "title", "Rotate page right (Ctrl+Down); left (Ctrl+Up)"); ui.rotate.setAttribute("aria-keyshortcuts", "Control+ArrowDown Control+ArrowUp"); ui.rotate.setAttribute("aria-description", "Rotate the displayed page 90 degrees clockwise. Original measurements stay unchanged.");
+    ui.rotate = uiButton("Rotate page", rotatePage); window.CeasefireI18n.attr(ui.rotate, "title", "Rotate page right (Ctrl+Down); left (Ctrl+Up)"); ui.rotate.setAttribute("aria-keyshortcuts", "Control+ArrowDown Control+ArrowUp"); window.CeasefireI18n.attr(ui.rotate, "aria-description", "Rotate the displayed page 90 degrees clockwise. Original measurements stay unchanged.");
     const fit = uiButton("Fit page", () => fitPage(true)); window.CeasefireI18n.attr(fit, "title", "Fit page (Ctrl+0)"); fit.setAttribute("aria-keyshortcuts", "Control+0");
     const zoomOut = button("−", () => zoomBy(1 / 1.25)), zoomIn = button("+", () => zoomBy(1.25)); window.CeasefireI18n.attr(zoomOut, "title", "Zoom out (Ctrl+-)"); window.CeasefireI18n.attr(zoomIn, "title", "Zoom in (Ctrl++)"); zoomOut.setAttribute("aria-keyshortcuts", "Control+-"); zoomIn.setAttribute("aria-keyshortcuts", "Control+Plus");
-    zoomOut.classList.add("takeoff-zoom-button"); zoomIn.classList.add("takeoff-zoom-button");
     pageControls.append(pageNavigation, ui.tools.select, ui.tools.pan, ui.tools.text, zoomOut, zoomIn, fit, ui.rotate);
     ui.zoom = node("span", "helper", "100%"); pageControls.append(ui.zoom);
     ui.search = node("input"); ui.search.type = "search"; ui.search.maxLength = 200; window.CeasefireI18n.attr(ui.search, "placeholder", "Search PDF text…"); window.CeasefireI18n.attr(ui.search, "aria-label", "Search original document text"); ui.search.setAttribute("aria-controls", "takeoff-text-search-results"); ui.search.setAttribute("aria-expanded", "false");
@@ -672,7 +696,9 @@
     layout.append(toolbar, ui.viewportPanel, ui.settingsPanel, ui.physicalDetails, drawingPane, markupRail);
     const register = ui.register = node("section", "takeoff-register");
     const heading = ui.registerHeading = node("div", "section-heading");
-    ui.registerTitle = uiNode("h2", "", "STEEL"); ui.status = uiNode("span", "status-label", "Ready");
+    ui.registerTitle = uiNode("h2", "", "STEEL");
+    ui.status = node("span", "status-label");
+    ui.status.hidden = true;
     ui.registerLayout = uiSelect([["below", "Register below drawing"], ["beside", "Register beside drawing"]], value => {
       workspace.classList.toggle("beside", value === "beside");
       ui.registerResize?.refresh();
@@ -702,7 +728,6 @@
     ui.split = uiButton("Split", splitSelected); ui.merge = uiButton("Merge", mergeSelected);
     const exports = node("div", "takeoff-register-controls"); ui.target = uiSelect(steelTargets, refreshRegisterOptions); window.CeasefireI18n.attr(ui.target, "aria-label", "Destination schedule");
     ui.transferControls = [ui.target, uiButton("Preview transfer", () => transfer(false)), uiButton("Update linked rows", () => transfer(true)), uiButton("Detach links", detachSelected)];
-    window.CeasefireI18n.attr(ui.transferControls[1], "title", "Calculate quantities");
     ui.areaNotice = uiNode("p", "helper takeoff-area-notice", "Area records export as m². Existing steel and duct calculators do not accept surface areas. Split/merge is unavailable for surfaces; group separate physical surfaces without changing their identities.");
     exports.append(...ui.transferControls, ui.areaNotice);
     ui.tableWrap = node("div", "takeoff-register-table"); ui.pagination = node("div", "takeoff-register-controls"); ui.deletedRecords = node("section", "takeoff-deleted-records"); ui.deletedRecords.hidden = true; register.append(controls, ui.bulk, exports, ui.tableWrap, ui.pagination, ui.deletedRecords);
@@ -759,6 +784,7 @@
       window.CeasefireTakeoffShortcuts?.dispatch(event, syncToolShortcuts(), !state.active || state.busy || state.modal || state.countFinishing || state.physicalPlacing || state.navigationBusy || !!document.querySelector?.("dialog[open], [role=dialog][aria-modal=true]"));
     }, { capture: true });
     ui.viewport.addEventListener("pointerdown", activatePlan, { capture: true }); ui.viewport.addEventListener("focusin", activatePlan);
+    bindCountSettingsDismissal(ui);
     ui.overlay.addEventListener("click", drawingPointer); ui.viewport.addEventListener("pointerdown", beginPan); ui.overlay.addEventListener("pointerdown", event => void safely(() => beginSelectionGesture(event)));
     ui.overlay.addEventListener("click", event => { if (graphicsUI?.isTool()) { event.stopImmediatePropagation(); void safely(() => graphicsUI.point(event)); } else if (state.tool === "signature") { event.stopImmediatePropagation(); drawingPointer(event); } }, { capture: true });
     ui.overlay.addEventListener("dblclick", event => void safely(() => finishTraceFromDoubleClick(event)));
@@ -805,6 +831,10 @@
     setModal(true);
     try {
       await window.CeasefireTakeoffPDFTools.open({ operation, documents: clone(documents()), expectedRevision: revision, defaultAction: "download",
+        savePDF: async (payload, button) => {
+          if (sessionId !== state.session?.session_id || revision !== state.session.revision) throw new Error("The project changed. Open Tools again.");
+          return window.CeasefireDownloads.save(`/api/takeoffs/sessions/${sessionId}/pdf-tools`, payload, { button });
+        },
         requestPDF: async payload => {
           if (sessionId !== state.session?.session_id || revision !== state.session.revision) throw new Error("The project changed. Open Tools again.");
           const path = `/api/takeoffs/sessions/${sessionId}/pdf-tools`, documentationHeaders = await window.CeasefireDocumentation?.downloadHeaders?.(path, payload) || {};
@@ -821,7 +851,8 @@
     if (!result) return;
     if (sessionId !== state.session?.session_id || revision !== state.session.revision) throw new Error("The project changed. Open Tools again.");
     if (result.action === "add-source") { await upload([new File([result.blob], result.filename, { type: "application/pdf" })]); }
-    else { const url = URL.createObjectURL(result.blob), link = node("a"); link.href = url; link.download = result.filename; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); message("PDF copy downloaded."); }
+    else if (result.saved) message(`PDF copy saved to ${result.path}.`);
+    else throw new Error("The PDF file save could not be confirmed.");
   }
   async function open() { build(); state.active = true; await ensureSession(); renderData(); scheduleLinkedThickness(true); return !state.document || await renderPage() === true; }
   function refreshNavigation() {
@@ -841,6 +872,7 @@
       const sessionId = state.session?.session_id;
       if (!await discardEditor() || sessionId !== state.session?.session_id) return false;
       if (state.ui.message.hidden) releaseMessageSpace();
+      state.visualFocusGeneration = (state.visualFocusGeneration || 0) + 1;
       invalidateLinkedThickness(); resetPlanInteraction(); cancelTrace();
       if (scope && scope !== state.physicalScope) {
         state.physicalUI?.destroy(); state.physicalUI = null;
@@ -850,16 +882,20 @@
       return true;
     } finally { state.navigationBusy = false; refreshNavigation(); }
   }
-  function setPhysicalDetailsOpen(open) {
-    state.lastDrawingClick = null;
+  function setPhysicalDetailsOpen(open, countMarkerKey = null) {
+    if (state.physicalDetailsOpen !== !!open) state.lastDrawingClick = null;
     state.physicalDetailsOpen = !!open;
+    state.physicalCountPaneSource = open ? countMarkerKey : null;
     if (open) { state.viewportsOpen = false; state.settingsOpen = false; state.settingsEditor = null; renderViewportPanel(); }
     renderPhysicalDetails();
   }
   function renderPhysicalDetails() {
     if (!state.ui?.physicalDetails) return;
     const open = state.mode === "physical" && state.physicalDetailsOpen;
+    const changingCountPane = state.ui.physicalDetails.hidden === open && (open ? physicalCountPaneKey() : state.ui.physicalCountPaneAnchored);
+    const paper = changingCountPane && state.ui.pageWrap?.getBoundingClientRect();
     state.ui.physicalDetails.hidden = !open; state.ui.layout.classList.toggle("with-physical-details", open);
+    if (paper) { preserveCountPagePosition(paper); state.ui.physicalCountPaneAnchored = open; }
     if (state.mode === "physical" && !selectedSignature() && !graphicsUI?.selected()) { state.ui.tools.settings.setAttribute("aria-controls", "takeoff-physical-details"); state.ui.tools.settings.setAttribute("aria-expanded", String(open)); state.ui.tools.settings.classList.toggle("takeoff-tool-active", open); }
     else state.ui.tools.settings.setAttribute("aria-controls", "takeoff-markup-settings");
   }
@@ -911,6 +947,7 @@
     for (const control of [state.ui.statusFilter, state.ui.sort, state.ui.group]) control.hidden = usesColumnFilters();
     const area = isArea();
     for (const control of state.ui.transferControls) { control.hidden = area; control.disabled = area; }
+    if (!area) window.CeasefireI18n.attr(state.ui.transferControls[1], "title", state.mode === "duct" ? "Add to Duct Schedule" : "Add to Steel Schedule");
     state.ui.areaNotice.hidden = !area;
     state.ui.tools.trace.hidden = area;
     state.ui.tools.count.hidden = state.mode !== "duct"; state.ui.countAnchor.hidden = state.mode !== "duct"; state.ui.tools.countLength.hidden = state.mode !== "steel"; state.ui.tools.measure.hidden = true;
@@ -1019,25 +1056,15 @@
         revealDrawingPanel(state.ui.viewport, true);
       },
       selectionChanged: ({ selected, openDetails = true }) => { if (openDetails && state.mode === "physical") setPhysicalDetailsOpen(selected.length > 0); },
+      fieldOptionsRevision: () => window.CeasefireLibraries.metadataRevision(),
       fieldOptions: async () => {
-        const configuration = clone(window.CeasefireProject?.configuration?.() || { inventory: {}, rates: {} });
-        const [response, catalogueResponse] = await Promise.all([
-          fetch("/api/penetration/definition", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ configuration }) }),
-          fetch("/api/libraries"),
-        ]);
-        const [definition, catalogue] = await Promise.all([response.json(), catalogueResponse.json()]);
-        if (!response.ok || !catalogueResponse.ok) throw new Error(definition.error || catalogue.error || "The current field choices could not be loaded.");
-        const columns = { orientation: "M", frl: "N" };
-        const choices = Object.fromEntries(Object.entries(columns).map(([key, column]) => {
-          const field = definition.row_fields?.find(value => value.column === column);
-          if (field?.type !== "select" || !Array.isArray(field.options) || !field.options.length || field.options.some(value => typeof value !== "string")) throw new Error(`The Firestopping ${key.replaceAll("_", " ")} choices are unavailable.`);
-          return [key, [...field.options]];
-        }));
-        choices.option_details = {};
-        const technical = catalogue.libraries?.find(library => library.id === "technical");
-        for (const [key, facet] of Object.entries({ substrate: "substrate", service: "category", service_type: "services" })) {
-          const field = technical?.filters?.find(value => value.key === facet);
-          if (!Array.isArray(field?.options) || !field.options.length || field.options.some(option => typeof option?.value !== "string" || !option.value.trim())) throw new Error(`The Technical Library ${facet} choices are unavailable.`);
+        const filters = await window.CeasefireLibraries.technicalFilters();
+        const choices = {option_details: {}};
+        for (const [key, facet] of Object.entries({ substrate: "substrate", orientation: "orientation", service: "category", service_type: "services", frl: "frl" })) {
+          let field = filters.find(value => value.key === facet);
+          // Older catalogues can omit orientation. Keep their existing physical entry choices.
+          if (!field && key === "orientation") field = {options: ["Horizontal", "Vertical"].map(value => ({value}))};
+          if (!Array.isArray(field?.options) || field.options.some(option => typeof option?.value !== "string" || !option.value.trim())) throw new Error(`The Technical Library ${facet} choices are unavailable.`);
           choices[key] = field.options.map(option => option.value);
           choices.option_details[key] = clone(field.options);
         }
@@ -1080,7 +1107,7 @@
         return { ...reply, snapshot: physicalSnapshot(reply.snapshot) };
       },
       drawingPdf: () => uiButton("Download PDF", () => downloadTakeoff("marked-pdf")),
-      export: exportPhysical, downloadMarkup, undo: async () => { const reply = await command("undo"); return { ...reply, snapshot: physicalSnapshot(reply.snapshot) }; }, history: showAudit,
+      export: exportPhysical, downloadMarkup, documentationExport, undo: async () => { const reply = await command("undo"); return { ...reply, snapshot: physicalSnapshot(reply.snapshot) }; }, history: showAudit,
       selection: async (ids, reference, focus, openDetails = true) => { state.physicalSelected = new Set(ids); if (ids.length) { state.signatureSelected = null; state.graphicSelected = null; state.settingsOpen = false; state.settingsEditor = null; renderSettingsPanel(); } if (openDetails && ids.length && state.mode === "physical") { setPhysicalDetailsOpen(true); state.ui.physicalDetails.scrollTop = 0; } if (reference && focus) await physicalSource(reference); else renderOverlay(); },
       hover: hoverPhysical,
       placeMarker: id => armPhysicalMarker(id),
@@ -1088,7 +1115,7 @@
       viewChanged: (ids, selected, hidden) => { state.physicalVisible = new Set(ids); state.physicalSelected = new Set(selected); state.physicalHidden = new Set(hidden); if (state.mode === "physical" && state.physicalUI) renderOverlay(); },
     });
   }
-  const scaleDenominators = [2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300];
+  const scaleDenominators = [2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 500, 1000];
   function activePageCalibrations() {
     const all = snapshot()?.calibrations || [], superseded = new Set(all.map(value => value.supersedes_id).filter(Boolean));
     return all.filter(value => value.document_id === state.document && value.page === state.page && !value.deleted && !superseded.has(value.id));
@@ -1189,13 +1216,18 @@
     const item = settingsSelectedItems()[0]; if (!item || isSurface(item)) return;
     const calculator = isStandalone(item) ? "firestopping" : state.ui.target.value, request = editor.optionRequest = (editor.optionRequest || 0) + 1;
     const product = editor.fields.find(field => field.control.name === "product")?.control.value || "", member = editor.fields.find(field => field.control.name === "member_type")?.control.value || "", exposure = editor.fields.find(field => field.control.name === "exposure")?.control.value || "";
+    showPyrocreteFactorFields(editor.fields, calculator, product);
     const choices = await loadCalculatorOptions(calculator, product, member, exposure);
     if (state.settingsEditor !== editor || request !== editor.optionRequest || (!isStandalone(item) && calculator !== state.ui.target.value)) return;
     populateCalculatorOptions(editor.fields, choices, calculator);
   }
   function renderSettingsPanel() {
     const panel = state.ui?.settingsPanel; if (!panel) return;
+    const openingCount = panel.hidden && state.settingsOpen && (graphicsUI?.selected()?.kind === "count" || selectedItems().some(isCount));
+    const closingCount = !panel.hidden && !state.settingsOpen && state.ui.countPaneAnchored;
+    const paper = (openingCount || closingCount) && state.ui.pageWrap?.getBoundingClientRect();
     panel.hidden = !state.settingsOpen; state.ui.layout.classList.toggle("with-settings", !!state.settingsOpen);
+    if (paper) { preserveCountPagePosition(paper); state.ui.countPaneAnchored = state.settingsOpen; }
     state.ui.tools.settings.setAttribute("aria-expanded", String(!!state.settingsOpen)); state.ui.tools.settings.classList.toggle("takeoff-tool-active", !!state.settingsOpen);
     if (!state.settingsOpen) return;
     if (graphicsUI?.selected()) { graphicsUI.settings(panel); return; }
@@ -1212,6 +1244,10 @@
     const first = selected[0];
     if (selected.some(item => (item.purpose || "standard") !== (first.purpose || "standard"))) { state.settingsEditor = null; panel.append(uiNode("p", "helper", "Select counts, measurements or calculator items separately to edit their details.")); return; }
     const editor = { key, sessionId: state.session.session_id, revision: state.session.revision, ids: selected.map(item => item.id), touched: new Map(), fields: [], appearance: [], quantity: null, lengths: [] }; state.settingsEditor = editor;
+    if (countsOnly && state.selected.size === 1) {
+      const members = selectedCountMemberIds(selected[0]);
+      if (members.length === 1) editor.countMarkerKey = `count:${selected[0].id}:${members[0]}`;
+    }
     const content = node("div", "takeoff-settings-fields"); panel.append(content);
     content.append(uiNode("h4", "", "Markup appearance"));
     const appearance = appearanceOf(first);
@@ -1229,6 +1265,7 @@
     // Hide this legacy source field only in the inspector. Untouched citations
     // remain in the item and its evidence; unrelated edits send touched fields only.
     editor.fields = commonItemFields(selected, itemFields).filter(([key]) => !["surface_citation", "surface_basis"].includes(key)).map(def => { const field = formField(def, def[0] === "duct_size" ? formatDuctSize(first.fields) : (def[0] === "layers" ? first.fields.layers ?? 1 : first.fields[def[0]])); bindSetting(editor, field, `fields:${def[0]}`); if (def[0] === "sides") field.wrapper.hidden = state.ui.target.value !== "steel_board"; if (["product", "member_type", "exposure"].includes(def[0])) field.control.addEventListener("change", () => void safely(() => loadSettingsOptions(editor))); content.append(field.wrapper); return field; });
+    bindPyrocreteBasis(editor.fields, () => state.ui.target.value, () => markSettingsEdited(editor, "fields:input_method"));
     if (selected.some(isCount)) {
       const counted = selected.filter(item => isCount(item) && !isStandalone(item));
       counted.forEach((item, index) => {
@@ -1448,7 +1485,9 @@
       state.ui.documentSelect.replaceChildren(...(choices.length ? choices : [uiOption("", "No PDFs uploaded")]));
     }
     state.ui.documentSelect.value = state.document || ""; state.ui.documentSelect.disabled = !documents().length;
-    state.ui.documentSelect.title = currentDocument() ? `${currentDocument().name} · ${currentDocument().pages.length} pages · ${units.format(currentDocument().size / 1048576)} MiB` : "Upload a PDF to choose a drawing document";
+    const sourceDocument = currentDocument();
+    if (sourceDocument) window.CeasefireI18n.attr(state.ui.documentSelect, "title", "{0} · {1} pages · {2} MiB", [sourceDocument.name, sourceDocument.pages.length, units.format(sourceDocument.size / 1048576)]);
+    else window.CeasefireI18n.attr(state.ui.documentSelect, "title", "Upload a PDF to choose a drawing document");
     state.ui.removeDocument.disabled = !currentDocument();
     updatePresentationTools();
   }
@@ -1492,7 +1531,10 @@
     await command("record_render", { document_id: docId, page, success: false, warnings: [...documentWarnings(docId), error.message] }, guard).catch(() => {});
   }
   function documentWarnings(id) {
-    const retained = (snapshot()?.render_checks || []).filter(check => check.document_id === id).flatMap(check => check.warnings || []).filter(text => text.startsWith("PDF warning:"));
+    // Older projects recorded discarded font hints as failures. A fresh successful
+    // page render can replace that proof, while retained content warnings still block it.
+    const retained = (snapshot()?.render_checks || []).filter(check => check.document_id === id).flatMap(check => check.warnings || [])
+      .filter(text => text.startsWith("PDF warning:") && !/^PDF warning: (?:Warning: )?TT: undefined function: \d+$/.test(text));
     return [...new Set([...(state.pdfWarnings.get(id) || []), ...retained])].slice(0, 20);
   }
   function notePdfWarning(id, text, sessionId = state.session?.session_id) {
@@ -1852,13 +1894,15 @@
     setProgress(({ "count-only": "Click once for each item. Double-click or Enter finishes the count. These counts stay in this register.", measure: "Click along the length, then double-click or Enter to finish the measurement.", count: "Click once for each steel member and enter its length manually. Double-click or Enter finishes without adding a marker. All members in this count share the same details; start another Count for different details. Right-click cancels the unfinished count.", viewport: "Click the first corner, then double-click the opposite corner to finish a rectangular viewport and choose its scale. A single click adjusts the opposite corner; Enter finishes two chosen corners. Right-click cancels; Backspace removes the last corner.", calibrate: state.pendingViewport || state.calibrationTarget ? "Click both endpoints of a known dimension inside the selected viewport." : "Click the two endpoints of a known distance on this drawing.", trace: "Click each vertex along one object. Double-click or Enter completes it. Right-click cancels; Backspace removes the last point.", polygon: `${surfaceHelp} Click each boundary vertex, then double-click or Enter. The final edge closes automatically.`, exclusion: "Trace the excluded opening strictly inside the selected surface. Double-click or Enter closes the boundary.", cite: "Click opposite corners around the source dimension or schedule entry. Enter its stated length next.", pan: "Drag the drawing to pan.", select: "Select a markup or register row to view its source and edit it in the register." })[tool] || "");
     if (tool === "count" && state.mode === "physical") setProgress("Click the drawing to place one barrier marker. Enter or select its substrate details, then add its services in Item Details. Each marker's callout updates from those records; drawing scale does not change service quantities.");
     if (tool === "callout") setProgress("Click the drawing to add a free Call-out, then type its Item Details. It does not add a register item or quantity.");
-    if (tool === "pdf-count") setProgress("Click each marker and enter its length manually. Enter or double-click finishes the count. These marks stay on the PDF and do not add register rows.");
+    if (tool === "pdf-count") setProgress(state.mode === "physical"
+      ? "Click each marker and enter its item. Enter or double-click finishes the count."
+      : "Click each marker and enter its length manually. Enter or double-click finishes the count. These marks stay on the PDF and do not add register rows.");
     if (tool === "text") void ensurePdfTextLayer();
   }
   function cancelTrace() { state.visualSample?.cancel(); graphicsUI?.cancel?.(true); initialPagesUI?.cancel(); state.signatureDraft = null; clearPdfTextSelection(); state.physicalPlacementTarget = null; cancelSelectionGesture(); resetCountDraft(); state.pendingViewport = null; state.calibrationTarget = null; state.retraceId = null; state.exclusionItemId = null; state.points = []; state.traceCursor = null; state.markupMenu = null; state.doubleClickEndpointValid = false; state.tool = "select"; if (state.ui) { state.ui.viewport.dataset.tool = "select"; for (const el of state.ui.root?.querySelectorAll("button[data-tool]") || []) el.classList.toggle("takeoff-tool-active", el.dataset.tool === "select"); renderOverlay(); } window.CeasefireProject?.changed?.(); }
   function resetCountDraft() {
     for (const entry of state.countEntries) clearTimeout(entry.timer);
-    state.countGeneration++; state.countEntries = []; state.countDefaultLength = null; state.countFields = null; state.countLastClick = null; state.countFinishing = false; state.countQueue = Promise.resolve(); state.countContinuation = null;
+    state.countGeneration++; state.countEntries = []; state.countDefaultLength = null; state.countDefaultItem = null; state.countFields = null; state.countLastClick = null; state.countFinishing = false; state.countQueue = Promise.resolve(); state.countContinuation = null;
   }
   function refreshCountDraft() { state.points = state.countEntries.map(entry => entry.point); renderOverlay(); window.CeasefireProject?.changed?.(); }
   function removePendingCount(entry) {
@@ -1867,12 +1911,31 @@
     refreshCountDraft();
   }
   function currentCountEntry(entry) { return entry.generation === state.countGeneration && ["count", "pdf-count"].includes(state.tool) && entry.sessionId === state.session?.session_id && entry.documentId === state.document && entry.page === state.page && state.countEntries.includes(entry); }
-  function queueCountLength(entry) {
+  function isItemCount() { return state.tool === "pdf-count" && state.mode === "physical"; }
+  function queueCountMarker(entry) {
     clearTimeout(entry.timer);
     const task = state.countQueue.then(async () => {
-      if (!currentCountEntry(entry) || entry.length_m != null) return;
-      if (state.countDefaultLength != null) { entry.length_m = state.countDefaultLength; refreshCountDraft(); return; }
+      if (!currentCountEntry(entry) || entry.length_m != null || entry.item != null) return;
       const revision = state.session?.revision;
+      if (isItemCount()) {
+        let item = state.countDefaultItem;
+        if (item == null) {
+          const answer = await ask("Count", [["item", "Item", "text", "", true], ["reuse", "Use this item for additional counts", "checkbox", false]], "", "Place marker", controls => {
+            controls[0].control.maxLength = 200;
+            controls[0].control.pattern = ".*\\S.*";
+          });
+          if (!currentCountEntry(entry)) return;
+          if (revision !== state.session?.revision) throw new Error("The count changed before it could finish.");
+          if (!answer) { removePendingCount(entry); return; }
+          item = answer.item.trim();
+          if (!item) throw new Error("Enter an item for each count marker.");
+          if (answer.reuse) state.countDefaultItem = item;
+        }
+        entry.item = item;
+        refreshCountDraft();
+        return;
+      }
+      if (state.countDefaultLength != null) { entry.length_m = state.countDefaultLength; refreshCountDraft(); return; }
       const creation = state.tool !== "pdf-count" && !state.countFields && !state.countContinuation, calculator = state.ui.target.value;
       const data = await ask("Counted member length", [...(creation ? creationFields(state.mode).filter(([key]) => key !== "quantity") : []), ["length_mm", "Manual Length (mm)", "number", "", true], ["reuse", "Use this length for additional counts", "checkbox", false]], "Enter the real length. Marker positions and drawing scale never calculate this length.", "Place marker", async (controls, ready) => { const length = controls.find(field => field.control.name === "length_mm").control; length.min = "0.000001"; length.max = "1000000000000000"; if (creation) await configureSteelCreation(controls, calculator, ready); }, ["steel", "duct"].includes(state.mode));
       if (!currentCountEntry(entry)) return;
@@ -1887,21 +1950,23 @@
   function stageCountMarker(point, event) {
     if (state.countFinishing) return;
     if (state.countEntries.length >= 10000) throw new Error("A count supports at most 10,000 markers.");
-    const entry = { point: [...point], length_m: state.countDefaultLength, generation: state.countGeneration, sessionId: state.session?.session_id, documentId: state.document, page: state.page, timeStamp: event.timeStamp, client: [event.clientX, event.clientY] };
+    const detail = isItemCount() ? { item: state.countDefaultItem } : { length_m: state.countDefaultLength };
+    const entry = { point: [...point], ...detail, generation: state.countGeneration, sessionId: state.session?.session_id, documentId: state.document, page: state.page, timeStamp: event.timeStamp, client: [event.clientX, event.clientY] };
     state.countEntries.push(entry); state.countLastClick = entry; refreshCountDraft();
-    // A double-click finishes the count. Defer its first click's length dialog
+    // A double-click finishes the count. Defer its first click's marker dialog
     // so it can be removed without an extra marker or a modal stealing focus.
-    entry.timer = setTimeout(() => { if (currentCountEntry(entry)) void safely(() => queueCountLength(entry)); }, 500);
+    entry.timer = setTimeout(() => { if (currentCountEntry(entry)) void safely(() => queueCountMarker(entry)); }, 500);
   }
   async function finishCount() {
     if (state.countFinishing || state.busy || state.modal || !["count", "pdf-count"].includes(state.tool)) return;
     const generation = state.countGeneration, tool = state.tool; state.countFinishing = true;
     try {
-      for (const entry of [...state.countEntries]) await queueCountLength(entry);
+      for (const entry of [...state.countEntries]) await queueCountMarker(entry);
       if (generation !== state.countGeneration || state.tool !== tool) return;
       if (!state.countEntries.length) { cancelTrace(); return; }
-      const markers = state.countEntries.map(entry => ({ point: [...entry.point], length_m: entry.length_m }));
-      if (markers.some(entry => !(entry.length_m > 0) || !Number.isFinite(entry.length_m))) throw new Error("Every count marker requires a positive manual length.");
+      const named = isItemCount();
+      if (named && state.countEntries.some(entry => !entry.item?.trim())) throw new Error("Enter an item for each count marker.");
+      if (!named && state.countEntries.some(entry => !(entry.length_m > 0) || !Number.isFinite(entry.length_m))) throw new Error("Every count marker requires a positive manual length.");
       const continuation = state.countContinuation;
       if (continuation) continuationTarget(continuation);
       const sessionId = state.session.session_id, revision = state.session.revision, mode = state.mode, documentId = state.document, page = state.page, sourceHash = currentDocument()?.sha256;
@@ -1909,14 +1974,18 @@
       const current = () => generation === state.countGeneration && sessionId === state.session?.session_id && mode === state.mode && documentId === state.document && page === state.page && sourceHash === currentDocument()?.sha256 && state.tool === tool;
       const createGuard = () => { if (!current() || revision !== state.session.revision || state.formDirty || state.settingsDirty || draft !== JSON.stringify([state.countEntries, state.countFields])) throw new Error("The count or source changed before it could finish. Start the count again."); return true; };
       if (tool === "pdf-count") {
+        const geometry = { points: state.countEntries.map(entry => [...entry.point]) };
+        if (named) geometry.item_names = state.countEntries.map(entry => entry.item);
+        else geometry.lengths_m = state.countEntries.map(entry => entry.length_m);
         const graphic = { mode: signatureMode(), document_id: documentId, source_sha256: sourceHash, page,
-          kind: "count", geometry: { points: markers.map(marker => marker.point), lengths_m: markers.map(marker => marker.length_m) }, text: "", appearance: X.defaults() };
+          kind: "count", geometry, text: "", appearance: X.defaults() };
         const reply = await command("create_graphic", { graphic }, createGuard);
         if (!reply || !current()) return;
         cancelTrace(); state.selected.clear(); state.countSelection.clear();
         await graphicsUI.select(reply.created_graphic_id, true);
         message("Count placed on the PDF. No register rows were added."); return;
       }
+      const markers = state.countEntries.map(entry => ({ point: [...entry.point], length_m: entry.length_m }));
       const reply = continuation
         ? await command("continue_count", { item_id: continuation.itemId, markers }, () => { if (state.formDirty || state.settingsDirty || generation !== state.countGeneration) throw new Error("The count changed before it could finish."); continuationTarget(continuation); return true; })
         : await command("add_count_items", { mode, document_id: documentId, page, markers, fields, appearance: newMarkupAppearance() }, createGuard);
@@ -2073,6 +2142,8 @@
   }
   function activatePlan(event) {
     if (!state.ui?.viewport || event?.target?.isContentEditable || event?.target?.closest?.("input,textarea,select,[contenteditable=true]")) return;
+    // A new press is independent of the synthetic click after the previous pointer capture.
+    if (event.type === "pointerdown" && event.button === 0 && !state.gesture && state.tool === "select") state.suppressSelectionClickUntil = 0;
     state.planActive = true; state.ui.viewport.dataset.scrollActive = "true";
     if (event?.type === "pointerdown" && !event.target?.closest?.("button,a")) state.ui.viewport.focus({ preventScroll: true });
     if (state.planController) return;
@@ -2080,6 +2151,56 @@
     const outside = next => { if (!state.ui?.viewport.contains(next.target)) { deactivatePlan(); if (state.controlMenu || state.markupMenu) { state.controlMenu = false; state.markupMenu = null; renderOverlay(); } } };
     document.addEventListener("pointerdown", outside, { capture: true, signal: controller.signal });
     document.addEventListener("focusin", outside, { signal: controller.signal });
+  }
+  function preserveCountPagePosition(paper) {
+    const frame = state.ui.viewport, bounds = frame.getBoundingClientRect();
+    positionPage(paper.left - bounds.left - frame.clientLeft, paper.top - bounds.top - frame.clientTop);
+  }
+  function physicalCountPaneKey() {
+    if (state.mode !== "physical" || !state.physicalDetailsOpen || state.physicalAppearancePart !== "marker" || state.physicalSelected.size !== 1) return null;
+    const id = state.physicalSelected.values().next().value;
+    const barrier = physicalGraph()?.barriers?.find(value => value.id === id && !value.deleted);
+    return barrier?.marker?.document_id === state.document && barrier?.marker?.page === state.page ? `physical:${id}:marker` : null;
+  }
+  function visiblePhysicalCountPaneKey() {
+    const key = state.physicalCountPaneSource;
+    return key && key === physicalCountPaneKey() ? key : null;
+  }
+  function bindCountSettingsDismissal(ui) {
+    let outsidePress = null;
+    document.addEventListener("pointerdown", event => {
+      outsidePress = null;
+      if (!state.active || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || state.modal) return;
+      const editor = state.settingsOpen && state.settingsEditor, physicalKey = visiblePhysicalCountPaneKey();
+      const activeKey = editor?.countMarkerKey || physicalKey;
+      if (!activeKey || (physicalKey ? ui.physicalDetails : ui.settingsPanel).contains(event.target) ||
+          ui.tools.settings.contains(event.target) || event.target.closest?.("dialog,[aria-modal=true]")) return;
+      const hit = event.target.closest?.("[data-count-marker-index],.takeoff-count-hit,.takeoff-physical-marker-hit");
+      const key = hit?.dataset.physicalId ? `physical:${hit.dataset.physicalId}:marker`
+        : hit?.dataset.countMemberId ? `count:${hit.dataset.countItemId}:${hit.dataset.countMemberId}`
+        : hit && `graphic:${hit.closest("[data-graphic-id]")?.dataset.graphicId}:${hit.dataset.countMarkerIndex}`;
+      if (key !== activeKey) outsidePress = {editor, physicalKey, pointerId:event.pointerId, x:event.clientX, y:event.clientY};
+    }, true);
+    document.addEventListener("pointerup", event => {
+      const press = outsidePress;
+      outsidePress = null;
+      if (!press || event.pointerId !== press.pointerId || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 4) return;
+      // Finish the click before resizing the drawing. A drag or a click in a settings dialog keeps its normal behavior.
+      void safely(async () => {
+        if (press.physicalKey) {
+          if (visiblePhysicalCountPaneKey() !== press.physicalKey) return;
+          await state.physicalUI?.completePendingEdits?.();
+          if (visiblePhysicalCountPaneKey() === press.physicalKey && !physicalUnfinished()) setPhysicalDetailsOpen(false);
+          return;
+        }
+        if (state.settingsEditor !== press.editor) return;
+        if (press.editor.touched.size || press.editor.applying) await flushSettings();
+        if (state.settingsEditor !== press.editor) return;
+        state.settingsOpen = false;
+        state.settingsEditor = null;
+        renderSettingsPanel();
+      });
+    }, true);
   }
   function resetPlanInteraction() {
     if (["annotation", "signature"].includes(state.gesture?.kind)) { state.gesture.cleanup?.(); state.gesture = null; }
@@ -2507,7 +2628,7 @@
       state.selected = new Set([id]); cancelTrace(); state.settingsOpen = true; renderSelection(); return;
     }
     const mode = state.mode, calculator = state.ui.target.value;
-    const details = await ask(`Add ${labels[mode].toLowerCase()} object`, creationFields(mode), `One trace represents one physical object. A repeated quantity must be explicitly supported by the source. New items are unconfirmed. Choices come from ${calculatorName(calculator)}. Unknown properties may stay blank until confirmation; calculator transfer requires exact supported values.${mode === "duct" ? " New duct runs are rectangular." : ""}`, "Add item", (controls, ready) => configureSteelCreation(controls, calculator, ready), ["steel", "duct"].includes(mode));
+    const details = await ask(`Add ${labels[mode].toLowerCase()} object`, creationFields(mode), "", "Add item", (controls, ready) => configureSteelCreation(controls, calculator, ready), ["steel", "duct"].includes(mode));
     if (!details) return cancelTrace(); if (!Number.isInteger(details.quantity) || details.quantity < 1) throw new Error("Enter an explicit positive whole quantity.");
     const { quantity, duct_size, ...enteredFields } = details;
     if (mode === "duct") Object.assign(enteredFields, parseDuctSize(duct_size));
@@ -2518,7 +2639,7 @@
     return [...["mark", "level", "member_type", "section", "fire_period_min", "exposure", "sides", "product", "critical_temperature"].filter(key => key !== "sides" || state.ui?.target?.value === "steel_board").map(key => {
       const [name, label, type] = fields.steel.find(field => field[0] === key);
       return [name, key === "product" ? "Product" : label, type || "text", "", key === "mark"];
-    }), ["quantity", "Count/QTY", "number", "", true]];
+    }), ["quantity", "Count/QTY", "number", "", true], ...(state.ui?.target?.value === "steel_vermiculite" ? pyrocreteFactorFields : [])];
   }
   const calculatorFieldColumns = { firestopping: { frl: "N" }, steel_vermiculite: { product: "B", exposure: "C", critical_temperature: "D", section: "F", fire_period_min: "H" }, steel_intumescent: { product: "B", exposure: "C", critical_temperature: "D", section: "F", fire_period_min: "H" }, steel_board: { product: "C", section: "D", sides: "G", fire_period_min: "H", member_type: "I", critical_temperature: "J" }, ductwork: { product: "C", frl: "E", exposure: "H", orientation: "I" } };
   async function loadCalculatorOptions(calculator, product = "", member = "", exposure = "") {
@@ -2544,20 +2665,52 @@
       if (!column || !field.control.isConnected) continue;
       const values = column.options || [];
       if (field.sectionSearch) field.sectionSearch.setOptions(values);
-      else if (field.control.tagName === "SELECT") { const current = field.control.value; field.control.replaceChildren(option("", "Choose…"), ...values.map(value => option(value))); if (current && !values.map(String).includes(current)) field.control.append(option(current, `${current} (retained)`)); field.control.value = current; }
+      else if (field.control.tagName === "SELECT") {
+        let current = field.control.value;
+        if (column.aliases) current = column.aliases[current.replace(/ \(web depth verified\)$/, "")] ?? current;
+        field.control.replaceChildren(option("", "Choose…"), ...values.map(value => option(value)));
+        if (current && !values.map(String).includes(current)) field.control.append(option(current, `${current} (retained)`));
+        field.control.value = current;
+      }
       else { let list = field.wrapper.querySelector("datalist"); if (!list) { list = node("datalist"); list.id = `takeoff-choices-${uuid()}`; field.wrapper.append(list); field.control.setAttribute("list", list.id); } list.replaceChildren(...values.map(value => option(value))); }
     }
+  }
+  function bindPyrocreteBasis(controls, calculator, sourceChanged) {
+    const basis = controls.find(field => field.control.name === "input_method");
+    const product = controls.find(field => field.control.name === "product");
+    const section = controls.find(field => field.control.name === "section");
+    if (!basis || !product || !section?.sectionSearch) return;
+    const refresh = () => showPyrocreteFactorFields(controls, calculator(), product.control.value);
+    const useSection = () => {
+      if (calculator() === "steel_vermiculite" && product.control.value === "PYROCRETE 60"
+          && section.control.value && basis.control.value !== "Section") {
+        basis.control.value = "Section";
+        refresh();
+        sourceChanged?.();
+      }
+    };
+    let previousSection = section.control.value;
+    const onSectionChange = section.sectionSearch.onChange;
+    section.sectionSearch.onChange = () => {
+      if (section.control.value !== previousSection) useSection();
+      previousSection = section.control.value;
+      onSectionChange?.();
+    };
+    basis.control.addEventListener("change", refresh);
+    product.control.addEventListener("change", useSection);
   }
   async function configureSteelCreation(controls, calculator, ready = () => {}) {
     const sessionId = state.session?.session_id; let request = 0;
     const refresh = async () => {
       const id = ++request, product = controls.find(field => field.control.name === "product")?.control.value || "", member = controls.find(field => field.control.name === "member_type")?.control.value || "", exposure = controls.find(field => field.control.name === "exposure")?.control.value || "";
+      showPyrocreteFactorFields(controls, calculator, product);
       ready(false);
       const choices = await loadCalculatorOptions(calculator, product, member, exposure);
       if (id !== request || sessionId !== state.session?.session_id) return;
       populateCalculatorOptions(controls, choices, calculator); ready(true);
     };
     for (const key of ["product", "member_type", "exposure"]) controls.find(field => field.control.name === key)?.control.addEventListener("change", () => void safely(refresh));
+    bindPyrocreteBasis(controls, () => calculator);
     await refresh();
   }
   async function finishTrace() {
@@ -2659,8 +2812,9 @@
     if (state.busy || state.modal || state.gesture || !await discardEditor()) return;
     const item = drawableItems().find(value => value.id === itemId);
     if (!isCount(item) || !item.member_ids.includes(memberId)) throw new Error("This marker changed. Select its current position again.");
+    state.graphicSelected = null; state.signatureSelected = null; state.annotationSelected = null; state.legendSelected = null;
     setCountMarkerSelection(item, memberId, additive);
-    if (openSettings) { state.settingsOpen = true; state.viewportsOpen = false; state.settingsEditor = null; }
+    if (openSettings !== null) { state.settingsOpen = openSettings; state.viewportsOpen = false; state.settingsEditor = null; }
     renderViewportPanel(); renderSelection();
   }
   function beginCountMarkerDrag(event, item, index, memberId) {
@@ -2696,7 +2850,7 @@
       next.preventDefault(); state.suppressSelectionClickUntil = Date.now() + 500;
       if (!gesture.moved || !valid) {
         state.selected = previous.items; state.countSelection = previous.members;
-        if (valid) void safely(() => selectCountMarker(item.id, memberId, additive, drawingClickOpensSettings(next, `count:${item.id}:${memberId}`))); else { renderSelection(); message("The drawing or count changed during the drag. Select the current markers and try again.", true); }
+        if (valid) void safely(() => selectCountMarker(item.id, memberId, additive, countMarkerSettingsIntent(next, `count:${item.id}:${memberId}`))); else { renderSelection(); message("The drawing or count changed during the drag. Select the current markers and try again.", true); }
         window.CeasefireProject?.changed?.(); return;
       }
       void safely(async () => {
@@ -2725,7 +2879,7 @@
       const hit = countSymbol(point, appearance, { class: "takeoff-hit takeoff-count-hit", fill: "transparent", stroke: "transparent", "stroke-width": Math.max(8, appearance.stroke_width * scale), tabindex: 0, role: "button", "aria-pressed": String(chosen), "aria-label": `Count marker ${index + 1} · ${item.fields.mark || item.id}${isStandalone(item) ? "" : ` · ${formatLength(item.measurement.length_m)} m`}` });
       hit.dataset.itemId = item.id; hit.dataset.countItemId = item.id; hit.dataset.countMemberId = memberId;
       hit.addEventListener("pointerdown", event => void safely(() => beginCountMarkerDrag(event, item, index, memberId)));
-      hit.addEventListener("click", event => { if (state.tool !== "select" || Date.now() < (state.suppressSelectionClickUntil || 0)) return; event.stopPropagation(); void safely(() => selectCountMarker(item.id, memberId, event.ctrlKey || event.metaKey || event.shiftKey, drawingClickOpensSettings(event, `count:${item.id}:${memberId}`))); });
+      hit.addEventListener("click", event => { if (state.tool !== "select" || Date.now() < (state.suppressSelectionClickUntil || 0)) return; event.stopPropagation(); void safely(() => selectCountMarker(item.id, memberId, event.ctrlKey || event.metaKey || event.shiftKey, countMarkerSettingsIntent(event, `count:${item.id}:${memberId}`))); });
       const menu = event => { if (state.tool !== "select" || state.busy || state.modal) return; event.preventDefault(); event.stopPropagation(); void safely(() => { requireFinishedEdits(); const reference = pointReference(item, index); markupTarget(reference); if (!selectedCountMemberIds(item).includes(memberId)) setCountMarkerSelection(item, memberId); state.controlPoint = null; state.controlMenu = false; state.markupMenu = { reference, memberId, point }; renderSelection(); state.ui.overlay.querySelector('.takeoff-markup-menu button')?.focus({ preventScroll: true }); }); };
       hit.addEventListener("contextmenu", menu);
       hit.addEventListener("keydown", event => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") menu(event); else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); void safely(() => selectCountMarker(item.id, memberId, event.ctrlKey || event.metaKey || event.shiftKey)); } });
@@ -2915,7 +3069,10 @@
     if (!state.points.length) return;
     if (["count", "count-only", "pdf-count"].includes(state.tool)) {
       const appearance = appearanceOf({ geometry: { kind: "count" } });
-      for (const entry of state.countEntries) overlay.append(countSymbol(G.transform(entry.point, state.viewport.transform), appearance, { class: "takeoff-count-pending", stroke: state.tool !== "count-only" && entry.length_m == null ? "#b46812" : appearance.stroke_color, "stroke-width": 2, fill: state.tool !== "count-only" && entry.length_m == null ? "#fff" : appearance.fill_color, opacity: 0.65 }));
+      for (const entry of state.countEntries) {
+        const pending = state.tool !== "count-only" && entry.length_m == null && entry.item == null;
+        overlay.append(countSymbol(G.transform(entry.point, state.viewport.transform), appearance, { class: "takeoff-count-pending", stroke: pending ? "#b46812" : appearance.stroke_color, "stroke-width": 2, fill: pending ? "#fff" : appearance.fill_color, opacity: 0.65 }));
+      }
       return;
     }
     if (state.tool === "viewport") {
@@ -3003,7 +3160,7 @@
     await flushSettings(); requireFinishedEdits();
     if (context !== pageDisplayKey() || mode !== state.mode || state.tool !== "select" || state.busy || state.modal || !annotations().some(value => value.id === id && inWorkspace(value.mode, mode) && value.document_id === state.document && value.page === state.page)) return;
     state.controlPoint = null; state.controlMenu = false; state.markupMenu = { annotation: { id, context, revision: state.session.revision, point: G.transform(sourcePoint, state.viewport.transform) } }; renderOverlay();
-    state.ui?.overlay?.querySelector?.('[aria-label="Call-out actions"] button:not(:disabled)')?.focus({ preventScroll: true });
+    state.ui?.overlay?.querySelector?.('.takeoff-markup-menu button:not(:disabled)')?.focus({ preventScroll: true });
   }
   async function closeAnnotationSettings(editor) {
     try { await flushSettings(); }
@@ -3266,7 +3423,10 @@
         let left = box.x, top = box.y, right = box.x + box.width, bottom = box.y + box.height;
         if (corner.includes("w")) left = Math.max(0, Math.min(right - minimum, left + dx)); else right = Math.min(state.viewport.width, Math.max(left + minimum, right + dx));
         if (corner.includes("n")) top = Math.max(0, Math.min(bottom - minimum, top + dy)); else bottom = Math.min(state.viewport.height, Math.max(top + minimum, bottom + dy));
-        gesture.width = (right - left) / scale; gesture.height = (bottom - top) / scale; gesture.label = G.inverse([left, top], state.viewport.transform);
+        gesture.width = (right - left) / scale; gesture.height = (bottom - top) / scale;
+        // Keep the exact PDF anchor when resizing leaves the top-left corner in place.
+        gesture.label = left === rawLabel[0] && top === rawLabel[1]
+          ? annotation.label_position : G.inverse([left, top], state.viewport.transform);
       } else { gesture.label = annotation.label_position.map((value, index) => value + delta[index]); if (part === "point") gesture.point = annotation.point.map((value, index) => value + delta[index]); }
       state.lastDrawingClick = null; next.preventDefault(); renderOverlay(); window.CeasefireProject?.changed?.();
     };
@@ -3364,10 +3524,15 @@
     if (state.physicalUI !== controller) throw new Error("The physical draft changed. Select its current marker again.");
     entity = physicalMarkerTarget({ ...reference, revision: physicalDrawingEntity(entity.id)?.revision });
     const multiple = event.ctrlKey || event.metaKey || event.shiftKey;
-    const openDetails = !(callout && event.type === "keydown") && drawingClickOpensSettings(event, `physical:${entity.id}:${callout ? "callout" : "marker"}`);
+    const key = `physical:${entity.id}:${callout ? "callout" : "marker"}`;
+    const isCount = !callout && physicalDrawingKind(entity) === "barrier";
+    const intent = isCount ? countMarkerSettingsIntent(event, key, visiblePhysicalCountPaneKey())
+      : !(callout && event.type === "keydown") && drawingClickOpensSettings(event, key);
+    const openDetails = intent === true;
     state.physicalAppearancePart = callout ? "callout" : "marker";
     await controller.selectDrawing(entity.id, multiple, false, openDetails);
-    if (openDetails || !callout && !state.physicalSelected.size) setPhysicalDetailsOpen(state.physicalSelected.size > 0);
+    if (isCount && intent === false) setPhysicalDetailsOpen(false);
+    else if (openDetails || !callout && !state.physicalSelected.size) setPhysicalDetailsOpen(state.physicalSelected.size > 0, isCount ? key : null);
     renderOverlay();
   }
   function renderPhysicalAppearance(container, entity) {
@@ -3858,7 +4023,8 @@
     const value = surface ? result?.duct_surface_m2 : result?.[thicknessKeys[calculatorId]];
     if ((surface ? result?.duct_surface_status : result?.status) !== "Current" || !Number.isFinite(value) || value <= 0 || result.calculator_source_sha256 !== binding.source_sha256 || !/^[0-9a-f]{64}$/.test(result.calculator_draft_sha256 || "")) return unavailable(result?.reason || `The existing calculator has no usable ${surface ? "duct surface" : "thickness"} result.`);
     // Keep the native numeric result; this is not a new thickness calculation.
-    const basis = surface ? "Duct surface from the current Ductwork calculator row." : calculatorId === "steel_vermiculite" ? `Estimating thickness. Published thickness: ${result.published_thickness_mm ?? "unavailable"} mm.` : calculatorId === "steel_intumescent" ? `Dry film thickness: ${result.intumescent_dft_um} µm. ${result.intumescent_thickness_status}. ${result.intumescent_thickness_source}.` : calculatorId === "ductwork" ? result.duct_thickness_basis : `Total board thickness. Stack: ${result.board_stack_mm}; layers: ${result.board_layers ?? "unavailable"}.`;
+    const sprayBasis = result.estimating_thickness_basis ? `${result.estimating_thickness_basis}.` : `Estimating thickness. Published thickness: ${result.published_thickness_mm ?? "unavailable"} mm.`;
+    const basis = surface ? "Duct surface from the current Ductwork calculator row." : calculatorId === "steel_vermiculite" ? sprayBasis : calculatorId === "steel_intumescent" ? `Dry film thickness: ${result.intumescent_dft_um} µm. ${result.intumescent_thickness_status}. ${result.intumescent_thickness_source}.` : calculatorId === "ductwork" ? result.duct_thickness_basis : `Total board thickness. Stack: ${result.board_stack_mm}; layers: ${result.board_layers ?? "unavailable"}.`;
     return { value, text: surface ? formatLength(value) : String(value), filter: String(value), detail: `${calculatorName(calculatorId)} · ${binding.sheet} row ${binding.row}. ${basis} Calculator source SHA-256: ${result.calculator_source_sha256}. Current draft SHA-256: ${result.calculator_draft_sha256}.` };
   }
   function updateLinkedThicknessCell(cell, item) {
@@ -4025,6 +4191,10 @@
     if (double) state.lastDrawingClick = null;
     return double;
   }
+  function countMarkerSettingsIntent(event, key, visibleKey = state.settingsOpen && state.settingsEditor?.countMarkerKey) {
+    if (!drawingClickOpensSettings(event, key)) return null;
+    return event.type === "keydown" || visibleKey !== key;
+  }
   async function selectDrawingItem(id, event, multiple = event.ctrlKey || event.metaKey || event.shiftKey) {
     const item = items().find(value => value.id === id), context = JSON.stringify([state.session?.session_id, state.mode, state.document, state.page]);
     const geometry = JSON.stringify(item?.geometry);
@@ -4061,7 +4231,7 @@
   function renderSelection() { syncSurfaceDetailsSelection(); renderRegister(); renderSettingsPanel(); renderOverlay(); }
   function revealDrawingPanel(panel, focus, gap = 12) {
     if (!panel || panel.hidden) return;
-    const bounds = panel.getBoundingClientRect?.(), header = document.querySelector?.(".app-header")?.getBoundingClientRect?.();
+    const bounds = panel.getBoundingClientRect?.(), header = document.querySelector?.(".app-top-bar")?.getBoundingClientRect?.();
     if (bounds && window.scrollBy) window.scrollBy({ top: bounds.top - Math.max(0, header?.bottom || 0) - gap, behavior: "auto" });
     if (focus) panel.focus?.({ preventScroll: true });
   }
@@ -4155,7 +4325,7 @@
     state.ui.bulk.hidden = !selected.length; window.CeasefireI18n.text(state.ui.selectionCount, "{0} selected", [selected.length]);
     const table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody"); window.CeasefireI18n.attr(table, "aria-label", "{0} editable takeoff register", [window.CeasefireI18n.term(labels[state.mode])]);
     const area = isArea(), columns = area ? ["mark", "surface_type", "level", "surface_basis", "substrate", "treatment", "system", "product", "frl", "layers"] : state.mode === "steel" ? ["mark", "level", "member_type", "section", "product", "fire_period_min", "critical_temperature", "exposure", ...(state.ui.target?.value === "steel_board" ? ["sides"] : [])] : ["mark", "level", "duct_size", "frl", "exposure", "wall_penetrations", "floor_penetrations", "orientation", "product"];
-    const headings = ["Select", "Hide", "View/Edit", "Status", ...columns.map(key => area && key === "mark" ? "Surface ID" : key === "surface_type" ? "Surface type" : fields[state.mode].find(field => field[0] === key)?.[1] || key), ...(area ? ["Gross (m²)", "Excluded (m²)", "Net (m²)", "Total (m²)"] : ["Qty", "Length each (m)", "Total (m)"]), ...(state.mode === "duct" ? ["Duct surface (m²)"] : []), ...(["steel", "duct"].includes(state.mode) ? ["Thickness (mm)", "Report"] : []), "Source document", "Delete"];
+    const headings = ["Select", "Hide", "View/Edit", "Status", ...columns.map(key => area && key === "mark" ? "Surface ID" : key === "surface_type" ? "Surface type" : fields[state.mode].find(field => field[0] === key)?.[1] || key), ...(area ? ["Gross (m²)", "Excluded (m²)", "Net (m²)", "Total (m²)"] : ["Qty", "Length each (m)", "Total (m)"]), ...(state.mode === "duct" ? ["Duct surface (m²)"] : []), ...(["steel", "duct"].includes(state.mode) ? ["Thickness (mm)", "Report"] : []), "Delete"];
     for (const title of headings) {
       const cell = uiNode("th", "", title);
       if (usesColumnFilters()) { const filterColumns = registerFilterColumns[state.mode], key = Object.keys(filterColumns).find(key => filterColumns[key] === title); if (key) cell.append(registerColumnFilterButton(key)); }
@@ -4197,7 +4367,10 @@
         updateLinkedThicknessCell(cell, item); row.append(cell);
         const reports = node("td"); reports.dataset.reportItemId = item.id; updateLinkedReportCell(reports, item); row.append(reports);
       }
-      const evidence = node("td"); evidence.append(node("span", "", item.geometry ? `${documentById(item.geometry.document_id)?.name || "Missing document"} · p${item.geometry.page}` : "Source markup missing")); if (!isStandalone(item) && item.mode === "duct" && item.fields.shape !== "rectangular") evidence.append(uiNode("span", "takeoff-row-issue", "Retained non-rectangular duct; calculator transfer unavailable.")); for (const issue of result.issues || []) evidence.append(node("span", "takeoff-row-issue", issueText(issue))); row.append(evidence, registerDeleteCell(item)); body.append(row);
+      if (!item.geometry) reviewCell.append(uiNode("span", "takeoff-row-issue", "Source markup missing"));
+      if (!isStandalone(item) && item.mode === "duct" && item.fields.shape !== "rectangular") reviewCell.append(uiNode("span", "takeoff-row-issue", "Retained non-rectangular duct; calculator transfer unavailable."));
+      for (const issue of result.issues || []) reviewCell.append(node("span", "takeoff-row-issue", issueText(issue)));
+      row.append(registerDeleteCell(item)); body.append(row);
       if (!area && calculator && rowFields.some(field => field.control.tagName === "SELECT" && ["frl", "fire_period_min"].includes(field.control.name))) {
         const url = `/options?calculator=${encodeURIComponent(calculator)}&product=${encodeURIComponent(item.fields.product || "")}&member_type=${encodeURIComponent(item.fields.member_type || "")}`;
         if (!optionRequests.has(url)) optionRequests.set(url, loadCalculatorOptions(calculator, item.fields.product || "", item.fields.member_type || ""));
@@ -4208,7 +4381,9 @@
     state.ui.tableWrap.replaceChildren(table);
     const standaloneRows = grouped.slice(state.offset, state.offset + 100).filter(item => item.purpose === "length-only");
     if (standaloneRows.length) renderStandaloneRegister(standaloneRows, state.ui.tableWrap);
-    if (!list.length) state.ui.tableWrap.append(node("p", "takeoff-register-empty", area ? `No matching surfaces. Calibrate the applicable drawing scale, then Trace surface. ${surfaceHelp}` : "No matching items. Calibrate and trace a member/run, or cite a source-stated length."));
+    if (!list.length) state.ui.tableWrap.append(area
+      ? uiNode("p", "takeoff-register-empty", "No matching surfaces. Calibrate the applicable drawing scale, then Trace surface. {0}", [window.CeasefireI18n.term(surfaceHelp)])
+      : uiNode("p", "takeoff-register-empty", "No matching items. Calibrate and trace a member/run, or cite a source-stated length."));
     renderDeletedHistory();
   }
   function renderItemSettingsTools(content, item, editor) {
@@ -4243,7 +4418,7 @@
       for (const exclusion of entries) { const entry = node("div", "takeoff-exclusion"), act = action => currentAction(current => { const retained = current.geometry?.exclusions?.find(value => value.id === exclusion.id); if (!retained) throw new Error("This exclusion is no longer available."); return action(current, retained); }); entry.append(node("p", "helper", exclusion.note), node("p", "takeoff-identity", exclusion.id), uiButton("Edit exclusion", act((current, retained) => editAreaBoundary(current, retained.id)), "text-button"), uiButton("Remove exclusion", act(removeAreaExclusion), "text-button")); exclusions.append(entry); }
       panel.append(exclusions);
     }
-    for (const evidence of item.evidence || []) panel.append(button(`${documentById(evidence.document_id)?.name || "Missing source"} · p${evidence.page}${evidence.fields?.length ? " · " + evidence.fields.join(", ") : ""}: ${evidence.note}`, () => navigateDocument(evidence.document_id, evidence.page), "text-button"));
+    for (const evidence of item.evidence || []) panel.append(button(`${documentById(evidence.document_id)?.name || "Missing source"} · p${evidence.page}${evidence.fields?.length ? " · " + evidence.fields.join(", ") : ""}: ${evidence.note}`, () => navigateDocument(evidence.document_id, evidence.page), "text-button record-title-link"));
   }
   async function useRectangularDuct(item) {
     requireFinishedEdits(); const current = currentLengthItem(item);
@@ -4358,7 +4533,16 @@
   async function addEvidence(item) { requireFinishedEdits(); const data = await ask("Link supporting source evidence", [["document_id", "Source document", documents().map(value => [value.id, value.name]), state.document, true], ["page", "Page", "number", state.page, true], ["field", "Source field (blank applies to the whole object)", [["quantity", "Physical quantity"], ...(isSurface(item) ? [["net_area_m2", "Surface area basis"]] : [["length_m", "Length basis"]]), ...fields[item.mode].map(value => [value[0], value[1]])], ""], ["note", "Evidence note / exact reference", "textarea", "", true]], "Supporting evidence does not create another physical object or add quantities. Use the cited page to corroborate this object's fields."); if (data) await command("update_item", { item_id: item.id, changes: { evidence: [...item.evidence, { document_id: data.document_id, page: data.page, note: data.note, ...(data.field ? { fields: data.field === "duct_size" ? ["width_mm", "height_mm"] : [data.field] } : {}) }] } }); }
   async function bulkEdit() { requireFinishedEdits(); const selected = settingsSelectedItems(); if (!selected.length) return; const key = state.ui.bulkField.value; if (key === "quantity" && selected.some(isCount)) throw new Error("Count quantities come from markers and cannot be edited manually."); if (isArea() && key === "quantity") throw new Error("Each surface is one physical object. Create separate evidenced items for other surfaces."); const definition = bulkSelectionFields(selected).find(value => value[0] === key); if (!definition) throw new Error("Choose a bulk edit field supported by every selected item."); const raw = state.ui.bulkValue.value.trim(), dimensions = key === "duct_size" ? parseDuctSize(raw) : null, value = definition[2] === "number" || numericOptionFields.has(key) ? raw === "" ? null : Number(raw) : raw; if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Enter a finite number."); if (!await confirm(`Change ${selected.length} items?`, `${definition[1]} will become ${raw || "blank"} for all selected items, including filtered-out selections. Review and confirmation are invalidated. Undo can restore this edit.`, "Apply bulk change")) return; await command("bulk_update", { item_ids: selected.map(item => item.id), changes: key === "quantity" ? { quantity: value } : { fields: dimensions || { [key]: value } } }); }
   async function selectedCommand(op) { await flushSettings(); requireFinishedEdits(); const selected = selectedItems(); if (!selected.length) throw new Error("Select at least one item."); await command(op, { item_ids: selected.map(item => item.id) }); }
-  async function confirmSelected() { await flushSettings(); requireFinishedEdits(); const selected = selectedItems(); if (!selected.length) throw new Error("Select items to confirm."); const areaDetail = "Inspect the original true-surface view, every boundary and excluded opening, calibration, gross/excluded/net m², substrate, treatment and fire rating. A wall footprint never establishes wall-face area; no second face or height is inferred. Confirmation permits register export only and does not certify technical suitability."; if (!await confirm(`Confirm ${selected.length} items?`, isArea() ? areaDetail : "Confirm only after inspecting the original drawings, physical quantities, base length, every riser/drop addition, dimensions, fire requirements and source references. Additions apply to each member/run. Deterministic checks must pass. Confirmation does not certify technical suitability.", "Confirm items")) return; await selectedCommand("confirm_items"); }
+  async function confirmSelected() {
+    await flushSettings();
+    requireFinishedEdits();
+    const selected = selectedItems();
+    if (!selected.length) throw new Error("Select items to confirm.");
+    const detail = isArea() ? "Inspect the original true-surface view, every boundary and excluded opening, calibration, gross/excluded/net m², substrate, treatment and fire rating. A wall footprint never establishes wall-face area; no second face or height is inferred. Confirmation permits register export only and does not certify technical suitability." : "";
+    if (await confirm(`Confirm ${selected.length} items?`, detail, "Confirm items")) {
+      await selectedCommand("confirm_items");
+    }
+  }
   async function deleteSelected() { requireFinishedEdits(); const selected = selectedItems(); if (!selected.length) return; return deleteItems(selected.map(item => item.id), { title: `Delete ${selected.length} objects?`, action: "Delete objects" }); }
   function uncertainLinkedOutcome(error) { return error instanceof TypeError || error.uncertainOutcome === true; }
   function requireSettledLinkedChange() {
@@ -4600,7 +4784,9 @@
   function drawingSearchVisible() { return state.active && !!state.ui && !state.ui.root.closest("[hidden]"); }
   function drawingSearchContext() {
     const doc = currentDocument();
-    return { enabled: drawingSearchVisible() && state.mode === "physical" && state.physicalScope === "service_plans", busy: state.busy || state.modal, session_id: state.session?.session_id, project_id: snapshot()?.project_id, revision: state.session?.revision,
+    return { enabled: drawingSearchVisible(), mode: state.mode === "physical" ? state.physicalScope : state.mode,
+      canCreateCallouts: state.mode === "physical" && state.physicalScope === "service_plans",
+      busy: state.busy || state.modal, session_id: state.session?.session_id, project_id: snapshot()?.project_id, revision: state.session?.revision,
       document_id: doc?.id, document_sha256: doc?.sha256, page: state.page,
       documents: documents().map(value => ({ id: value.id, sha256: value.sha256, name: value.name, pages: value.pages.map(page => page.page) })) };
   }
@@ -4621,10 +4807,10 @@
   async function selectVisualSample() {
     if (state.busy || state.modal) throw new Error("Finish the current operation before selecting a Visual Search example.");
     await state.physicalUI?.completePendingEdits?.(); requireFinishedEdits();
-    if (!drawingSearchContext().enabled || !state.viewport || state.displayKey !== pageDisplayKey()) throw new Error("Open a Service Plans source page before selecting an example.");
+    if (!drawingSearchContext().enabled || !state.viewport || state.displayKey !== pageDisplayKey()) throw new Error("Open a drawing before selecting an example.");
     state.visualSample?.cancel(); cancelTrace();
     const key = pageDisplayKey(), source = currentDocument(), page = state.page, viewport = state.viewport, layer = node("div", "takeoff-visual-selection"), box = node("div", "takeoff-visual-selection-box");
-    layer.setAttribute("role", "region"); layer.setAttribute("aria-label", "Select visual search example; drag a rectangle or press Escape to cancel"); layer.tabIndex = 0; layer.append(box); state.ui.pageWrap.append(layer); layer.focus(); setProgress("Drag a rectangle around one symbol. Press Escape to cancel.");
+    layer.setAttribute("role", "region"); window.CeasefireI18n.attr(layer, "aria-label", "Drag a rectangle around one symbol. Press Escape to cancel."); layer.tabIndex = 0; layer.append(box); state.ui.pageWrap.append(layer); layer.focus(); setProgress("Drag a rectangle around one symbol. Press Escape to cancel.");
     return new Promise(resolve => {
       let start = null, pointerId = null, settled = false;
       const position = event => { const rect = layer.getBoundingClientRect(); return [Math.max(0, Math.min(rect.width, event.clientX - rect.left)) * viewport.width / rect.width, Math.max(0, Math.min(rect.height, event.clientY - rect.top)) * viewport.height / rect.height]; };
@@ -4657,7 +4843,7 @@
   }
   async function focusVisualSearchHit(hit) {
     requireFinishedEdits();
-    if (state.busy || state.modal || !drawingSearchContext().enabled) throw new Error("Open Service Plans and finish the current operation before viewing a match.");
+    if (state.busy || state.modal || !drawingSearchContext().enabled) throw new Error("Open a drawing and finish the current operation before viewing a match.");
     if (documentById(hit.document_id)?.sha256 !== hit.document_sha256) throw new Error("The source for this result has changed.");
     const generation = state.visualFocusGeneration = (state.visualFocusGeneration || 0) + 1, sessionId = state.session?.session_id, projectId = snapshot()?.project_id;
     state.document = hit.document_id; state.page = hit.page;
@@ -5000,8 +5186,7 @@
     current();
     const title = removed ? uiText("Update {0} linked items?", [transferring.length]) : `${updateLinked ? "Update" : "Transfer"} ${transferring.length} confirmed items?`;
     const detail = transferSummary(preview, selected, sourceResults, choices.columns);
-    const onOpen = updateLinked ? undefined : window.CeasefireButtonSounds?.scheduleActionSucceeded;
-    const accepted = await confirm(title, detail, updateLinked ? "Update linked rows" : "Add to schedule", onOpen);
+    const accepted = await confirm(title, detail, updateLinked ? "Update linked rows" : "Add to schedule");
     if (!accepted) return;
     current();
     if (sessionId !== state.session?.session_id || preview.revision !== state.session.revision) throw new Error("Takeoffs changed during transfer review. Preview again.");
@@ -5188,7 +5373,7 @@
     state.calibration = result.revised_calibration_id || ""; renderCalibrations();
   }
   function projectSnapshot() { requireSettledLinkedChange(); if (state.busy || state.modal || state.countFinishing || state.physicalPlacing) throw new Error("Finish the current takeoff operation before saving."); if (state.formDirty || state.settingsDirty || state.gesture || state.points.length || state.pendingViewport || state.signatureDraft || physicalUnfinished()) throw new Error("Apply or discard the unfinished takeoff settings, drawing or physical edits before saving."); if (!state.session || !snapshot().documents.length && !snapshot().items.length && !snapshot().calibrations.length && !snapshot().transfers.length && !snapshot().physical && !snapshot().service_plans && !snapshot().image_extractions?.length) return undefined; return clone(snapshot()); }
-  function projectFingerprint() { return JSON.stringify({ session_id: state.session?.session_id, snapshot: snapshot(), busy: state.busy, formDirty: state.formDirty, formRevision: state.formRevision || 0, settingsDirty: state.settingsDirty, settingsRevision: state.settingsRevision || 0, gesture: state.gesture ? { kind: state.gesture.kind, initial: state.gesture.initial, current: state.gesture.current } : null, physicalUnfinished: physicalUnfinished(), physicalEditRevision: state.physicalUI?.editRevision?.() || 0, signatureDraft: state.signatureDraft || null, points: state.points, countEntries: state.countEntries.map(({ point, length_m }) => ({ point, length_m })), countDefaultLength: state.countDefaultLength, countFinishing: state.countFinishing, pendingViewport: state.pendingViewport, modal: state.modal }); }
+  function projectFingerprint() { if (!state.session && !state.ui && !state.busy) return undefined; return JSON.stringify({ session_id: state.session?.session_id, snapshot: snapshot(), busy: state.busy, formDirty: state.formDirty, formRevision: state.formRevision || 0, settingsDirty: state.settingsDirty, settingsRevision: state.settingsRevision || 0, gesture: state.gesture ? { kind: state.gesture.kind, initial: state.gesture.initial, current: state.gesture.current } : null, physicalUnfinished: physicalUnfinished(), physicalEditRevision: state.physicalUI?.editRevision?.() || 0, signatureDraft: state.signatureDraft || null, points: state.points, countEntries: state.countEntries.map(({ point, length_m, item }) => ({ point, length_m, item })), countDefaultLength: state.countDefaultLength, countDefaultItem: state.countDefaultItem, countFinishing: state.countFinishing, pendingViewport: state.pendingViewport, modal: state.modal }); }
   function hasUnsavedChanges() { return !!state.linkedRecovery || state.busy || state.countFinishing || state.physicalPlacing || state.formDirty || state.settingsDirty || !!state.gesture || !!state.pendingViewport || !!state.signatureDraft || physicalUnfinished() || state.points.length > 0 || !!state.session && snapshotKey(snapshot()) !== state.saved; }
   async function prepareDefaults() { requireSettledLinkedChange(); if (state.busy) throw new Error("Wait for the takeoff operation to finish."); return { session: null, saved: null }; }
   async function prepareProject(value, sessionId) { requireSettledLinkedChange(); if (state.busy) throw new Error("Wait for the takeoff operation to finish."); if (!value) return prepareDefaults(); if (!sessionId) throw new Error("This project has takeoffs but no authorised evidence session. Reopen the project from its companion folder."); const session = await api(`/sessions/${sessionId}`); return { session, saved: snapshotKey(session.snapshot) }; }

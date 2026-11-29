@@ -20,14 +20,14 @@ import uuid
 
 from .catalog import ValidationError
 from .project_temp import open_project_temp
-from .project_file import _same_project_values
+from .project_file import _same_project_values, encode_project_snapshot, PROJECT_FILE_LIMIT_LABEL
 from .commercial_sources import CommercialSources, source_id
 from .edition import require_project_edition, validate_edition
 from .native_dialogs import NativeDialogs, SaveSelection
 from .quote_details import QUOTE_DETAIL_LIMITS, compose_quote_title, validate_quote_details
 from .follow_up import FOLLOW_UP_LIMITS, save_project_follow_up, summary_fields
 from .project_requirements import require_project_details
-from .project_file import CALCULATOR_IDS, LEGACY_CALCULATOR_IDS, OPTIONAL_CALCULATOR_IDS, ESTIMATE_FIELDS, ESTIMATE_REQUIRED_FIELDS, MAX_PROJECT_FILE, PROJECT_EXTENSION, assert_project_overwrite, export_project, has_project_identity, is_project_filename, load_project_bytes, project_filename, project_summary, validate_project_status, estimate_descriptors, WORKSPACE_FIELDS
+from .project_file import CALCULATOR_IDS, LEGACY_CALCULATOR_IDS, OPTIONAL_CALCULATOR_IDS, ESTIMATE_FIELDS, ESTIMATE_REQUIRED_FIELDS, MAX_PROJECT_FILE, PROJECT_EXTENSION, assert_project_overwrite, export_project, has_project_identity, is_project_filename, load_project_bytes, project_filename, project_summary, validate_project_status, estimate_descriptors, estimate_addresses, WORKSPACE_FIELDS
 
 
 MAX_PROJECT_FILES = 200
@@ -41,6 +41,14 @@ _DIALOG_LOCK = threading.Lock()
 
 class ProjectDetailsConflict(ValidationError):
     """The pane's saved-file revision no longer matches its selected project."""
+
+
+class ProjectNumberSourceError(ValidationError):
+    message_key = 'Cannot verify project numbers in the unreadable file or folder “{0}”. Restore it or move it outside the linked folder before assigning a new number.'
+
+    def __init__(self, name):
+        self.name = name
+        super().__init__(self.message_key.format(name))
 
 
 def _linked(info):
@@ -101,13 +109,13 @@ def _read_file(path, *, scan=False):
         if _linked(before) or not stat.S_ISREG(before.st_mode):
             raise ValidationError("Project files must be regular files, not links.")
         if before.st_size > MAX_PROJECT_FILE and not scan:
-            raise ValidationError("The project file must be at most 16 MB.")
+            raise ValidationError(f"The project file must be at most {PROJECT_FILE_LIMIT_LABEL}.")
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(path, flags), "rb") as stream:
             opened = os.fstat(stream.fileno())
             if _identity(before) != _identity(opened):
                 raise ValidationError("The project file changed while opening it. Try again.")
-            payload = stream.read(MAX_PROJECT_FILE + 1)
+            payload = stream.read(min(before.st_size, MAX_PROJECT_FILE) + 1)
             after = os.fstat(stream.fileno())
         if (len(payload) > MAX_PROJECT_FILE and not scan) or _identity(before) != _identity(after) or _identity(before) != _identity(path.lstat()):
             raise ValidationError("The project file changed while reading it. Try again.")
@@ -254,6 +262,9 @@ def _metadata(path, info, project, folder, payload):
     from .commercial_documents import commercial_cards
     from .directory_documents import snapshot_cards
     estimate = project["estimate"]
+    addresses = project.get('saved_addresses')
+    if addresses is None:
+        addresses = estimate_addresses([estimate, *(entry['workspace']['estimate'] for entry in project.get('estimates', []))])
     cards = project["commercial_cards"] if "commercial_cards" in project else commercial_cards(project.get("commercial_documents"))
     directory_cards = project['directory_cards'] if 'directory_cards' in project else snapshot_cards(project, project.get('source_project_id') or (project.get('certifications') or {}).get('project_id'))
     inside = folder is not None and path.is_relative_to(folder)
@@ -262,7 +273,7 @@ def _metadata(path, info, project, folder, payload):
             "path": str(path), "source": source_id(path), "relative_path": relative,
             "relative_folder": str(Path(relative).parent).replace("\\", "/") if inside else "",
             "title": estimate["title"], "project_no": estimate.get("project_no", ""),
-            "client": estimate.get("client", ""), "site_address": estimate.get("site_address", ""),
+            "client": estimate.get("client", ""), "site_address": estimate.get("site_address", ""), "saved_addresses": addresses,
             **summary_fields(project.get("project_follow_up", {}).get("actions", [])),
             "account_id": estimate.get("account_id", ""), "contact_id": estimate.get("contact_id", ""),
             "contact_name": estimate.get("contact_name", ""), "contact_phone": estimate.get("contact_phone", ""), "contact_email": estimate.get("contact_email", ""),
@@ -270,6 +281,7 @@ def _metadata(path, info, project, folder, payload):
             "commercial_cards": cards, "quote_cards": [card for card in cards if card['kind'] == 'quote'],
             "directory_cards": directory_cards,
             "certification_manifest": project.get('certification_manifest', project.get('certifications')),
+            "documentation_manifest": project.get('documentation_manifest', project.get('documentation')),
             "clients": project.get("clients", [estimate.get("client", "")]),
             "project_numbers": project.get("project_numbers", [estimate.get("project_no", "")]),
             "project_status": validate_project_status(project.get("project_status", "New")),
@@ -324,8 +336,20 @@ def _atomic_write(selection, payload):
         # Recheck both the directory and confirmed file after preparing the bytes.
         if _directory(folder) != folder or file_fingerprint(path) != expected:
             raise ValidationError("The selected file changed. Reload the project or use Save As to confirm its current contents.")
-        os.replace(temporary, path)
-        temporary = None
+        if expected is None:
+            # Publish new projects exclusively, even if a sync client or a
+            # second Estimator creates the destination after the last check.
+            try:
+                if os.name == 'nt':
+                    os.rename(temporary, path)
+                    temporary = None
+                else:
+                    os.link(temporary, path)
+            except FileExistsError as error:
+                raise ValidationError("The selected file changed. Reload the project or use Save As to confirm its current contents.") from error
+        else:
+            os.replace(temporary, path)
+            temporary = None
         return path, saved_info
     except OSError as error:
         raise ValidationError("The project could not be saved. Check the folder permissions and try again.") from error
@@ -347,6 +371,7 @@ class ProjectLibrary:
         self.certifications = certifications
         self.documentation = documentation
         self.project_details = project_details
+        self.record_resources = None
         self.commercial = None
         self.swms = None
         self.dialogs = dialogs if dialogs is not None else NativeDialogs()
@@ -676,6 +701,7 @@ class ProjectLibrary:
         """Bound each request, retaining traversal state so no total cap hides files."""
         scan = self._scan
         discovered = []
+        numbered_files = []
         consumed = processed = inspected = 0
         deadline = time.monotonic() + MAX_SCAN_SECONDS
         # Yield between filesystem operations so a cold/cloud-backed directory
@@ -747,22 +773,41 @@ class ProjectLibrary:
                 identity = _identity(info)
                 cached = self._cache.get(key)
                 if cached is None or cached[0] != identity:
-                    if consumed + min(info.st_size, MAX_PROJECT_FILE + 1) > MAX_LIST_BYTES:
+                    read_size = min(info.st_size, MAX_PROJECT_FILE + 1)
+                    # A single valid project may exceed the batch budget. Read it
+                    # alone so the next request can advance past this file.
+                    if consumed and consumed + read_size > MAX_LIST_BYTES:
                         scan["deferred"] = path
                         break
-                    consumed += min(info.st_size, MAX_PROJECT_FILE + 1)
+                    consumed += read_size
                     recognized = cached[2] if cached is not None else False
+                    payload = None
                     try:
                         payload, info = _read_file(path, scan=True)
                         recognized = has_project_identity(payload, previously_recognized=recognized)
+                        if not recognized and cached is None and self.project_details and self.project_details.known_numbered_file(path):
+                            recognized = has_project_identity(payload, previously_recognized=True)
                         if recognized:
                             if info.st_size > MAX_PROJECT_FILE:
-                                raise ValidationError("The project file must be at most 16 MB.")
+                                raise ValidationError(f"The project file must be at most {PROJECT_FILE_LIMIT_LABEL}.")
                             value = _metadata(path, info, project_summary(payload, edition=self.edition), scan["folder"], payload)
+                            numbered_files.append((path, identity, value['project_numbers']))
                         else:
                             value = {"ignored": True}
                     except (OSError, ValidationError) as error:
                         value = {"name": relative, "error": str(error)}
+                        if self.project_details and recognized and payload is not None:
+                            from .project_file import project_number_manifest
+                            verified = project_number_manifest(payload)
+                            if verified is not None:
+                                numbered_files.append((path, identity, verified))
+                                value['numbers_verified'] = True
+                        if self.project_details and payload is None:
+                            # A cloud file can be temporarily unreadable. Only its exact
+                            # previously observed revision is covered by the number register.
+                            known = self.project_details.known_numbered_file(path)
+                            if identity == known and _identity(path.lstat()) == known:
+                                value['numbers_verified'] = True
                     cached = (identity, value, recognized)
                     self._cache[key] = cached
                 scan["seen"].add(key)
@@ -770,17 +815,19 @@ class ProjectLibrary:
                 if "error" in value:
                     scan["errors"].append(value)
                 elif not value.get("ignored"):
-                    scan["files"][value["id"]] = value
+                    self._index_scan_file(value)
                     discovered.append(value)
                 processed += 1
                 scan["json_files"] += 1
             except (OSError, ValidationError) as error:
                 scan["errors"].append({"name": relative, "error": str(error)})
             scan["deferred"] = None
+        if self.project_details:
+            self.project_details.remember_numbered_files(numbered_files)
         self._commercial_sources.remember(discovered)
         scan["scanned_at"] = datetime.now(timezone.utc).isoformat()
 
-    def listing(self, search="", sort="modified_desc", offset=0, limit=100, refresh=False):
+    def listing(self, search="", sort="modified_desc", offset=0, limit=100, refresh=False, compact=False):
         if not isinstance(search, str) or len(search) > 500 or sort not in {"modified_desc", "modified_asc", "name_asc", "name_desc"}:
             raise ValidationError("Choose a valid project search and sort order.")
         try:
@@ -793,7 +840,50 @@ class ProjectLibrary:
             raise ValidationError("Choose a nonnegative project offset and a page size between 1 and 200.") from error
         if refresh not in (True, False, "0", "1"):
             raise ValidationError("Refresh must be 0 or 1.")
-        refresh = refresh in (True, "1")
+        if compact not in (True, False, "0", "1"):
+            raise ValidationError("Compact must be 0 or 1.")
+        result = self._listing(search, sort, offset, limit, refresh in (True, "1"))
+        if compact in (True, "1"):
+            # The Projects board and table show project metadata. Embedded document
+            # indexes belong to their own registers and remain in the scan cache.
+            indexes = {"commercial_cards", "quote_cards", "directory_cards", "certification_manifest", "documentation_manifest", "saved_addresses"}
+            result["files"] = [{key: value for key, value in row.items() if key not in indexes} for row in result["files"]]
+        return result
+
+    def project_register(self):
+        """Read every row of the Projects register from one bounded scan pass."""
+        return self._listing("", "modified_desc", 0, None, False)
+
+    def _index_scan_file(self, row):
+        self._scan['files'][row['id']] = row
+        self._scan.pop('saved_addresses', None)
+
+    def _advance_scan(self, folder, refresh=False):
+        if self._scan is None or self._scan["folder"] != folder or refresh or (
+                self._scan["completed"] is not None and time.monotonic() - self._scan["completed"] > SCAN_CACHE_SECONDS):
+            self._start_scan(folder)
+        cached = self._scan["completed"] is not None
+        if not cached:
+            self._scan_batch()
+        return cached
+
+    def saved_addresses(self):
+        """Return cached project addresses and whether another bounded discovery pass is needed."""
+        selected = self.store.project_folder()
+        if not selected:
+            return (), False
+        try:
+            folder = _directory(selected)
+            with self._lock:
+                self._advance_scan(folder)
+                if 'saved_addresses' not in self._scan:
+                    self._scan['saved_addresses'] = tuple(dict.fromkeys(
+                        address for row in self._scan['files'].values() for address in row['saved_addresses']))
+                return self._scan['saved_addresses'], self._scan['completed'] is None
+        except (OSError, ValidationError):
+            return (), False
+
+    def _listing(self, search, sort, offset, limit, refresh):
         selected = self.store.project_folder()
         result = {"folder": selected, "files": [], "errors": [], "truncated": False,
                   "total": 0, "matched": 0, "offset": offset, "limit": limit, "scan_pending": False,
@@ -803,12 +893,7 @@ class ProjectLibrary:
         try:
             folder = _directory(selected)
             with self._lock:
-                if self._scan is None or self._scan["folder"] != folder or refresh or (
-                        self._scan["completed"] is not None and time.monotonic() - self._scan["completed"] > SCAN_CACHE_SECONDS):
-                    self._start_scan(folder)
-                result["cached"] = self._scan["completed"] is not None
-                if not result["cached"]:
-                    self._scan_batch()
+                result["cached"] = self._advance_scan(folder, refresh)
                 scan = self._scan
                 needle = search.strip().casefold()
                 files = [value for value in scan["files"].values() if not needle or needle in " ".join(
@@ -816,7 +901,8 @@ class ProjectLibrary:
                 field = "modified_at" if sort.startswith("modified") else "title"
                 files.sort(key=lambda value: (value[field].casefold(), value["relative_path"].casefold()), reverse=sort.endswith("desc"))
                 pending = scan["completed"] is None
-                result.update(files=files[offset:offset + limit], total=len(scan["files"]), matched=len(files),
+                visible = files if limit is None else files[offset:offset + limit]
+                result.update(files=visible, total=len(scan["files"]), matched=len(files),
                               errors=scan["errors"][:200], error_count=len(scan["errors"]), scan_pending=pending,
                               truncated=pending, scanned_at=scan["scanned_at"], scanned_entries=scan["entries"], scanned_files=scan["json_files"])
         except (OSError, ValidationError) as error:
@@ -1131,9 +1217,7 @@ class ProjectLibrary:
                     # The pane must not rewrite any estimate's immutable number.
                     estimate["project_no"] = number
                     estimate["title"] = compose_quote_title(**{key: estimate[key] for key in ("project_no", "client", "site_address")}, fallback=estimate.get("title"))
-                updated = json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
-                if len(updated) > MAX_PROJECT_FILE:
-                    raise ValidationError("The updated project exceeds the 16 MB file limit.")
+                updated = encode_project_snapshot(snapshot)
                 # Validate identity/collection structure without recalculating or
                 # re-exporting pricing, attachments, or issued document snapshots.
                 summary = project_summary(updated, edition=self.edition)
@@ -1147,7 +1231,7 @@ class ProjectLibrary:
                 self._details_receipts = receipts
             metadata = _metadata(path, info, summary, folder, payload)
             if metadata["id"] and self._scan and self._scan["folder"] == folder:
-                self._scan["files"][metadata["id"]] = metadata
+                self._index_scan_file(metadata)
                 self._cache.pop((str(folder), str(path)), None)
             return {"id": metadata["id"], "revision": revision,
                     "project_id": summary.get("source_project_id"), "project_follow_up": follow_up,
@@ -1176,9 +1260,7 @@ class ProjectLibrary:
             if not receipt and previous != follow_up:
                 snapshot = json.loads(payload.decode("utf-8-sig"))
                 snapshot["project_follow_up"] = follow_up
-                updated = json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
-                if len(updated) > MAX_PROJECT_FILE:
-                    raise ValidationError("The updated project exceeds the 16 MB file limit.")
+                updated = encode_project_snapshot(snapshot)
                 summary = project_summary(updated, edition=self.edition)
                 selection = SaveSelection(str(path), {"size":info.st_size, "mtime_ns":info.st_mtime_ns, "sha256":revision})
                 path, info = _atomic_write(selection, updated)
@@ -1190,7 +1272,7 @@ class ProjectLibrary:
             self._details_receipts = receipts
             folder = self._scan["folder"]
             metadata = _metadata(path, info, summary, folder, payload)
-            self._scan["files"][metadata["id"]] = metadata
+            self._index_scan_file(metadata)
             self._cache.pop((str(folder), str(path)), None)
             return {"id":metadata["id"], "revision":revision, "project_follow_up":follow_up,
                     "file":self._authorize_save(path, info, payload, metadata)}
@@ -1218,9 +1300,7 @@ class ProjectLibrary:
             project = load_project_bytes(self.store, payload, edition=self.edition)
             snapshot = json.loads(payload.decode("utf-8-sig"))
             snapshot["project_status"] = status
-            updated = json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
-            if len(updated) > MAX_PROJECT_FILE:
-                raise ValidationError("The updated project exceeds the 16 MB file limit.")
+            updated = encode_project_snapshot(snapshot)
             selection = SaveSelection(str(path), {"size": info.st_size, "mtime_ns": info.st_mtime_ns, "sha256": revision})
             path, info = _atomic_write(selection, updated)
             project["project_status"] = status
@@ -1231,7 +1311,7 @@ class ProjectLibrary:
                 folder = None
             metadata = _metadata(path, info, project, folder, updated)
             if self._scan is not None and self._scan["folder"] == folder and metadata["id"]:
-                self._scan["files"][metadata["id"]] = metadata
+                self._index_scan_file(metadata)
                 self._cache.pop((str(folder), str(path)), None)
             if token is not None:
                 del self._save_targets[token]
@@ -1258,6 +1338,7 @@ class ProjectLibrary:
             except OSError as error:
                 raise ValidationError("The project could not be deleted. Check folder permissions and retry.") from error
             self._scan["files"].pop(request["id"], None)
+            self._scan.pop('saved_addresses', None)
             self._commercial_sources.delete(path)
             self._commercial_walk = None
             self._cache.pop((str(self._scan["folder"]), str(path)), None)
@@ -1372,26 +1453,22 @@ class ProjectLibrary:
 
     def capture_download(self, request, *, project_id=None):
         """Bind an export to its requesting window's selected file, not global state."""
-        from .download_files import DownloadDestination, standard_downloads_directory
+        from .download_files import DownloadDestination
         if not isinstance(request, dict) or set(request) != {'project_token'}:
             raise ValidationError('Download options must contain the current project token only.')
         token = request['project_token']
         if token is None:
-            if project_id is not None:
-                raise ValidationError('Save this project before downloading its commercial documents.')
-            return DownloadDestination(standard_downloads_directory(), 'downloads')
+            raise ValidationError('Save the current project before downloading. Files save beside its project file.')
         if not isinstance(token, str) or not 1 <= len(token) <= 200:
             raise ValidationError('The download project selection is invalid. Reload the project or use Save As.')
         with self._lock:
             selection = self._save_targets.get(token)
             if selection is None:
                 raise ValidationError('The download project selection is no longer available. Reload the project or use Save As.')
-            if file_fingerprint(selection.path) != selection.fingerprint:
-                raise ValidationError('The project file changed or was removed. Reload it or use Save As before downloading.')
+            path = Path(selection.path)
+            payload = _confirmed_bytes(path, selection,
+                'The project file changed or was removed. Reload it or use Save As before downloading.')
             if project_id is not None:
-                payload, _ = _read_file(selection.path)
-                if hashlib.sha256(payload).hexdigest() != selection.fingerprint['sha256']:
-                    raise ValidationError('The project file changed before its document workspace could be checked. Reload it.')
                 snapshot = json.loads(payload.decode('utf-8-sig'))
                 from .certification_projects import validate_manifest
                 manifest = snapshot.get('certifications')
@@ -1399,7 +1476,7 @@ class ProjectLibrary:
                     raise ValidationError('Save the current project before downloading its commercial documents.')
                 if validate_manifest(manifest)['project_id'] != project_id:
                     raise ValidationError('The document workspace belongs to a different project. Save or reload this project before downloading.')
-            return DownloadDestination(_directory(Path(selection.path).parent), 'project')
+            return DownloadDestination(_directory(path.parent), 'project')
 
     def save_attachment(self, request):
         """Save an uploaded file beside the project selected by an opaque capability."""
@@ -1494,7 +1571,7 @@ class ProjectLibrary:
                 or set(request["calculators"]) - set(CALCULATOR_IDS)):
             raise ValidationError("Save must include the three original calculator drafts and any loaded steel intumescent draft.")
         if (not isinstance(request["estimate"], dict) or not ESTIMATE_REQUIRED_FIELDS <= set(request["estimate"])
-                or set(request["estimate"]) - ESTIMATE_FIELDS):
+                or set(request["estimate"]) - ESTIMATE_FIELDS - {"pricing_selection"}):
             raise ValidationError("Save must include the complete estimate inputs and pricing snapshot.")
         token = request["save_token"]
         if not isinstance(token, str):
@@ -1548,7 +1625,7 @@ class ProjectLibrary:
             if folder is not None:
                 self._start_scan(folder)
                 if metadata["in_linked_folder"]:
-                    self._scan["files"][metadata["id"]] = metadata
+                    self._index_scan_file(metadata)
             else:
                 self._scan = None
             metadata = self._authorize_save(path, info, payload, metadata)
@@ -1645,7 +1722,7 @@ class ProjectLibrary:
             self._commercial_walk = None
             return {'ignored': ignored, 'id': token}
 
-    def commercial_register(self, *, refresh=False, active_workspace=None):
+    def commercial_register(self, *, refresh=False, active_workspace=None, include_statement_sources=False):
         # Continue a cold external-file scan between requests. Only the linked
         # folder is enumerated; all other reads target a previously selected file.
         with self._lock:
@@ -1700,7 +1777,11 @@ class ProjectLibrary:
                 for owner, title in self.commercial.issued_source_labels():
                     if owner not in present and owner not in walk['known_owners'] and owner not in ignored:
                         missing.append({'id': self._commercial_source_token(owner), 'title': title, 'reason': 'unlocated'})
-            return {'documents': documents, 'revisions': {f['path']: f['revision'] for f in files.values()},
+            sources = {}
+            if include_statement_sources:
+                sources['statement_sources'] = [(f['source_project_id'], f['path'], f['documentation_manifest'])
+                                                for f in files.values() if f.get('documentation_manifest')]
+            return {**sources, 'documents': documents, 'revisions': {f['path']: f['revision'] for f in files.values()},
                     'scan_pending': False, 'error_count': walk['errors'], 'unavailable_sources': missing}
 
     def account_relation_projects(self):
@@ -1774,16 +1855,14 @@ class ProjectLibrary:
                 raise CommercialConflict('This file now belongs to a different project. Load its current copy from Projects.')
             snapshot = json.loads(payload.decode('utf-8-sig'))
             def commit():
-                updated = json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2).encode('utf-8')
-                if len(updated) > MAX_PROJECT_FILE:
-                    raise ValidationError('The updated project exceeds the 16 MB file limit.')
+                updated = encode_project_snapshot(snapshot)
                 selection = SaveSelection(str(path), {'size': info.st_size, 'mtime_ns': info.st_mtime_ns, 'sha256': revision})
                 _, after = _atomic_write(selection, updated)
                 summary = project_summary(updated, edition=self.edition)
                 folder = self._scan['folder'] if self._scan else None
                 metadata = _metadata(path, after, summary, folder, updated)
                 if folder is not None and metadata['id']:
-                    self._scan['files'][metadata['id']] = metadata
+                    self._index_scan_file(metadata)
                     self._cache.pop((str(folder), str(path)), None)
                 self._outside_file_cache.pop(source_id(path), None)
                 self._commercial_walk = None
@@ -1804,6 +1883,30 @@ class ProjectLibrary:
             self.project_details.observe(value for row in records for value in row.get('project_numbers', [row.get('project_no', '')]))
         return {'clients': sorted(clients.values(), key=str.casefold), 'scan_pending': listing['scan_pending'],
                 'error_count': listing['error_count'], 'errors': listing['errors']}
+
+    def _observe_linked_numbers(self):
+        selected = self.store.project_folder()
+        if selected is None:
+            return
+        folder = _directory(selected)
+        # Files may arrive after the client suggestions were displayed.
+        with self._lock:
+            self._start_scan(folder)
+        while True:
+            # Other register requests can make progress between bounded batches.
+            with self._lock:
+                scan = self._scan
+                if scan is None or scan['folder'] != folder:
+                    raise ValidationError('The linked project folder changed. Review the selected folder and save again.')
+                if scan['completed'] is None:
+                    self._scan_batch()
+                if scan['completed'] is not None:
+                    unresolved = next((error for error in scan['errors'] if not error.get('numbers_verified')), None)
+                    if unresolved:
+                        raise ProjectNumberSourceError(unresolved['name'])
+                    records = list(scan['files'].values())
+                    break
+        self.project_details.observe(value for row in records for value in row.get('project_numbers', [row.get('project_no', '')]))
 
     @staticmethod
     def _apply_project_numbers(captured, values):
@@ -1858,10 +1961,13 @@ class ProjectLibrary:
                                 'abn_acn': lead.get('abn_acn', ''), 'account_id': lead.get('account_id') or '',
                                 'contact_id': lead.get('contact_id') or ''},
                    'calculators': {key: {'inputs': empty_schedule_inputs(key)} for key in CALCULATOR_IDS}}
-        result = self.save_as(request, linked_folder=True)
+        if lead.get('project_follow_up', {}).get('actions'):
+            request['project_follow_up'] = lead['project_follow_up']
+        result = self.save_as(request, converted_lead=lead['id'])
         return {'project_no': result['file']['project_no'], 'path': result['file']['path']}
 
-    def save_as(self, request, *, linked_folder=False):
+    def save_as(self, request, *, linked_folder=False, converted_lead=None):
+        linked_folder = linked_folder or converted_lead is not None
         if self.project_details is None:
             if linked_folder:
                 raise ValidationError('Project numbering is unavailable.')
@@ -1872,30 +1978,23 @@ class ProjectLibrary:
         identifier = request_id(request.get('project_save_request', str(uuid.uuid4())))
         request = {key: value for key, value in request.items() if key != 'project_save_request'}
         captured = self._capture_takeoffs(request)
+        if converted_lead and self.certifications is not None:
+            # A lost response must reproduce this exact owner and save fingerprint.
+            owner = str(uuid.uuid5(uuid.NAMESPACE_URL, 'classifire:converted-lead-project:' + converted_lead))
+            captured['certifications'] = self.certifications.empty_snapshot(owner)
         require_project_details(captured['estimate'], automatic_number=True)
         # Complete validation still precedes reservations and native dialogs.
         load_project_bytes(self.store, export_project(self.store, captured, edition=self.edition), edition=self.edition)
         self.project_details.recover(_read_file)
         if not self.project_details.known(captured, identifier):
-            # A file can arrive from another window or a synced folder after
-            # the client dropdown was populated. Allocation must not rely on
-            # that short-lived display cache. Re-scan metadata in bounded
-            # batches; no calculator or report work is involved.
-            discovered = self.clients(refresh=True)
-            for _ in range(99):
-                if not discovered['scan_pending']:
-                    break
-                discovered = self.clients()
-            if discovered['scan_pending']:
-                raise ValidationError('The project folder is still being read. Wait for the previous clients to finish loading and save again.')
-            if discovered['error_count']:
-                raise ValidationError('Resolve unreadable project files in the linked folder before assigning a new project number.')
+            self._observe_linked_numbers()
         ticket = self.project_details.begin(identifier, captured)
         if ticket['replay']:
             return self._saved_number_result(ticket, request)
         prepared = self._apply_project_numbers(captured, json.loads(ticket['numbers_json']))
         try:
-            result = self._save_as(request, captured=prepared, ticket=ticket, linked_folder=linked_folder)
+            result = self._save_as(request, captured=prepared, ticket=ticket, linked_folder=linked_folder,
+                                   converted_lead=converted_lead)
             if result.get('cancelled'):
                 self.project_details.cancel(identifier)
             return result
@@ -1906,7 +2005,7 @@ class ProjectLibrary:
             self.project_details.cancel(identifier)
             raise
 
-    def _save_as(self, request, *, captured=None, ticket=None, linked_folder=False):
+    def _save_as(self, request, *, captured=None, ticket=None, linked_folder=False, converted_lead=None):
         # No dialog or preference/file writes until the complete captured state is valid.
         captured = self._capture_takeoffs(request) if captured is None else captured
         require_project_details(captured['estimate'], automatic_number=self.project_details is not None)
@@ -1935,7 +2034,7 @@ class ProjectLibrary:
                     previous = self._preserve_overwrite(existing, request)
                 if previous:
                     merged = self._merge_project_metadata(captured, previous)
-                elif "project_follow_up" in captured:
+                elif "project_follow_up" in captured and converted_lead is None:
                     merged = {"project_follow_up":save_project_follow_up({}, captured["project_follow_up"], new_file=True)}
                 else:
                     merged = {}
@@ -1949,6 +2048,8 @@ class ProjectLibrary:
                         payload = export_project(self.store, published, edition=self.edition)
                         project = load_project_bytes(self.store, payload, edition=self.edition)
                     captured = published
+                if converted_lead and self.record_resources is not None:
+                    self.record_resources.copy_lead_to_new_project(converted_lead, captured['certifications']['project_id'], selected_path)
                 if ticket:
                     self.project_details.prepare(ticket['id'], selected_path, payload)
                 with self._commercial_publication(request, captured, selection, payload):
@@ -1977,7 +2078,7 @@ class ProjectLibrary:
                 if folder is not None:
                     self._start_scan(folder)
                     if metadata["in_linked_folder"]:
-                        self._scan["files"][metadata["id"]] = metadata
+                        self._index_scan_file(metadata)
                 else:
                     self._scan = None
         metadata = self._authorize_save(path, saved_info, payload, metadata)

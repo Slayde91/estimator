@@ -4,13 +4,28 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from estimator.active_pricing import active_configuration
+from estimator.active_pricing import active_configuration, default_pricing_configuration
 from estimator.catalog import baseline, catalog_signature, effective_catalog
 from estimator.pricing_workbook import export_pricing_workbook, import_pricing_workbook
 from estimator.storage import Store
 
 
 class ActivePricingTests(unittest.TestCase):
+    def test_new_quotes_and_reset_use_workbook_prices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / 'db.sqlite3')
+            reset = default_pricing_configuration()
+            self.assertEqual(store.shared_configuration(), reset)
+            product = next(row for row in reset['catalog']['inventory'] if row['id'] == '112')
+            self.assertEqual((product['supplier_price'], product['markup'], product['sales_price']),
+                             (231.255, 0.3, 300.6315))
+            rate = next(row for row in reset['catalog']['rate_groups']['access_hire'] if row['inventory_id'] == '112')
+            quote = store.prepare_quote({})
+            self.assertEqual(quote['configuration']['rates'][rate['id']]['price'], 300.6315)
+            store.save_configuration({'inventory': {'112': {'supplier_price': 250, 'markup': 0.2}}})
+            self.assertEqual(store.prepare_quote({})['configuration']['rates'][rate['id']]['price'], 300)
+            self.assertEqual(active_configuration({}), reset)
+
     def test_shared_linked_uses_follow_sell_price_and_keep_nonpricing_metadata(self):
         catalog = baseline()
         primer = catalog["rate_groups"]["primers"][0]
@@ -89,13 +104,50 @@ class ActivePricingTests(unittest.TestCase):
                 db.execute('INSERT INTO settings VALUES (1,?)', (json.dumps(legacy),))
             reopened = Store(store.path)
             shared = reopened.configuration()
-            self.assertEqual(len(shared['catalog']['inventory']), 393)
+            self.assertEqual(len(shared['catalog']['inventory']), 265)
             self.assertEqual(len(shared['catalog']['rate_groups']['labour_rates']), 15)
             self.assertNotIn('100', shared['inventory'])
+            self.assertIn('224', {row['id'] for row in original['configuration']['catalog']['inventory']})
+            self.assertNotIn('224', {row['id'] for row in shared['catalog']['inventory']})
             self.assertEqual(reopened.quote(original['id']), original)
             self.assertEqual(reopened.prepare_quote({}, original['id'])['result'], original['result'])
             self.assertEqual(reopened.save_configuration(legacy), shared)
             self.assertEqual(Store(store.path).configuration(), shared)
+
+    def test_unassigned_cleanup_preserves_new_products_and_reassigned_legacy_rows(self):
+        catalog = baseline()
+        products = {row['id']: row for row in catalog['inventory']}
+        catalog['inventory'].append(dict(products['224'], id='new-unassigned', name='New material'))
+        products['225']['firestopping_groups'] = ['materials']
+        catalog['rate_groups']['primers'].append(dict(catalog['rate_groups']['primers'][0],
+                                                     id='new-primer', name='New primer', inventory_id='227'))
+        stale = {'catalog': catalog, 'catalog_signature': catalog_signature(catalog),
+                 'inventory': {'224': {'markup': 0.5}, '226': {'sales_description': 'Custom sealant'}}}
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / 'db.sqlite3')
+            clean = store.save_configuration(stale)
+            self.assertEqual(clean['catalog_signature'], catalog_signature(clean['catalog']))
+            for result in (clean, store.shared_configuration(), store.save_configuration(stale)):
+                ids = {row['id'] for row in result['catalog']['inventory']}
+                self.assertNotIn('224', ids)
+                self.assertNotIn('224', result['inventory'])
+                self.assertTrue({'225', '226', '227', 'new-unassigned'} <= ids)
+                self.assertEqual(result['inventory']['226']['sales_description'], 'Custom sealant')
+            imported = import_pricing_workbook(export_pricing_workbook(stale), 'saved.xlsx', default_pricing_configuration(),
+                                               active_library=True)['configuration']
+            self.assertEqual({row['id'] for row in imported['catalog']['inventory']}, ids)
+
+    def test_override_only_legacy_draft_validates_retired_rows_and_keeps_inferred_reassignment(self):
+        current = active_configuration({'inventory': {'224': {'markup': 0.5},
+                                                        '226': {'sales_description': 'Custom sealant'}}})
+        ids = {row['id'] for row in current['catalog']['inventory']}
+        self.assertNotIn('224', ids)
+        self.assertIn('226', ids)
+        retained = next(row for row in current['catalog']['inventory'] if row['id'] == '226')
+        self.assertEqual((retained['supplier_price'], retained['markup'], retained['sales_price']),
+                         (11.539976, 0.3, 15.0019688))
+        self.assertEqual(current['inventory'], {'226': {'sales_description': 'Custom sealant'}})
+        self.assertNotIn('226', {row['id'] for row in default_pricing_configuration()['catalog']['inventory']})
 
     def test_import_and_reset_keep_weekly_hire_and_non_labour_sheeting_products(self):
         original = baseline()
@@ -107,7 +159,9 @@ class ActivePricingTests(unittest.TestCase):
         old = {'catalog': original, 'inventory': {}, 'rates': {}}
         reset = active_configuration({})
         imported = import_pricing_workbook(export_pricing_workbook(old), 'old.xlsx', reset, active_library=True)
-        self.assertEqual(imported['summary']['inventory']['added'], 2)
+        added = {row['id'] for row in imported['configuration']['catalog']['inventory']} - {
+            row['id'] for row in reset['catalog']['inventory']}
+        self.assertEqual(added, {'sheet-material', 'generator', '900'})
         inventory = imported['configuration']['catalog']['inventory']
         self.assertIn('sheet-material', {row['id'] for row in inventory})
         self.assertTrue(any(row['sales_description'].strip().lower().endswith('weekly hire') for row in inventory))

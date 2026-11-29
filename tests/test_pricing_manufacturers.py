@@ -117,7 +117,7 @@ class PricingManufacturerTests(unittest.TestCase):
 
     def test_shared_defaults_do_not_write_settings_or_backfill_frozen_quote_and_project(self):
         store = Store(self.root / 'state.sqlite3')
-        raw = store.save_configuration({'inventory': {}, 'rates': {}})
+        raw = store.save_configuration({'catalog': baseline(), 'inventory': {}, 'rates': {}})
         old = store.save_quote({'title': 'Frozen older project', 'inputs': {}, 'configuration': raw})
         with store.connect() as db:
             stored_before = db.execute('SELECT data FROM quotes WHERE id=?', (old['id'],)).fetchone()[0]

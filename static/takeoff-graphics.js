@@ -136,8 +136,9 @@
     if (graphic.kind === "count") {
       points.forEach(([x,y], index) => {
         group.append(make("circle", {...ink, cx:x, cy:y, r:5*scale, fill:style.fill_enabled ? style.fill_color : "none"}));
-        const label = make("text", {x:x+7*scale,y:y-7*scale,fill:style.font_color,opacity:style.opacity,class:"takeoff-value-label","pointer-events":"none"});
-        label.textContent = `${index+1} · ${formatLength(graphic.geometry.lengths_m[index])} m`; group.append(label);
+        const label = make("text", {x:x+7*scale,y:y-7*scale,fill:style.font_color,opacity:style.opacity,class:"takeoff-value-label","data-count-marker-index":index,"data-graphic-part":"move"});
+        const detail = graphic.geometry.item_names?.[index] ?? `${formatLength(graphic.geometry.lengths_m[index])} m`;
+        label.textContent = `${index+1} · ${detail}`; group.append(label);
       });
       return group;
     }

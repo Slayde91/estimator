@@ -40,7 +40,10 @@ async function tab(name){await page.locator('#calculator-pages').getByRole('butt
  await expect(page.getByRole('table',{name:'PRODUCT ORDER SUMMARY',exact:true})).toHaveCount(0);
  await tab('SETTINGS');await expect(page.locator('#calculator-grid').getByRole('button',{name:'COMMON CALCULATION RULES',exact:true})).toHaveCount(0);
  await page.locator('#calculator-grid').getByRole('button',{name:'GLOBAL SETTINGS',exact:true}).click();
- const global=page.locator('#calculator-settings-steel_vermiculite-SETTINGS-A9');await expect(global).toContainText('COMMON CALCULATION RULES');await expect(global).toContainText('Lookup method');
+ const global=page.locator('#calculator-settings-steel_vermiculite-SETTINGS-A9');
+ await expect(global).not.toContainText('COMMON CALCULATION RULES');
+ await expect(global.getByText('Lookup method', {exact:true})).toHaveCount(0);
+ await expect(global.locator('[data-calculator-cell="D14"]')).toBeVisible();
  await page.screenshot({path:path.join(output,'global-settings.png'),fullPage:true});
  await chooseCalculator(page,'Steel (board)');await idle();await expect(page.locator('#calculator-pages').getByRole('button',{name:'START',exact:true})).toHaveCount(0);await expect(page.locator('#calculator-pages').getByRole('button',{name:'EXTRA BOARDS',exact:true})).toHaveCount(0);
  await tab('SCHEDULE');await expect(page.locator('#calculator-product-totals')).toHaveCount(0);await expect(page.locator('#calculator-grid')).toContainText('STRUCTURAL STEEL BOARD SCHEDULE');
@@ -85,18 +88,18 @@ async function tab(name){await page.locator('#calculator-pages').getByRole('butt
      const form=panel.getByRole('table',{name:'FYREWRAP',exact:true});
      const rows=await form.locator('tr[data-source-row]').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.sourceRow)));
      assert.deepEqual(rows,[95,96,97,98,99,100,111,112]);
-     await expect(panel.locator('[data-calculator-output="J94"]')).toHaveText('FYREWRAP APPLICATION TABLE');
-     await expect(panel.locator('[data-calculator-output="J96"]')).toBeVisible();
+     await expect(panel.getByRole('table')).toHaveCount(1);
+     await expect(panel.getByRole('heading',{name:'FYREWRAP APPLICATION TABLE',exact:true})).toHaveCount(0);
      await expect(panel.locator('.calculator-projected-note.calculator-technical-note')).toHaveCount(0);
-     for(const address of ['A101','A115','A117','J115','J117'])await expect(panel.locator(`[data-calculator-output="${address}"]`)).toHaveCount(0);
+     for(const address of ['A101','A115','A117','J94','J96','J115','J117'])await expect(panel.locator(`[data-calculator-output="${address}"]`)).toHaveCount(0);
    }
    noteChecks.push({sheet:'PRODUCT SETTINGS',id,sourceNoteRetained:true,browserNoteRemoved:true,adjacentControlOrOutputVisible:true});
  }
  assert.ok(rawSettings.presentation_tables.find(table=>table.title_address==='J94').note.startsWith('FyreWrap application FRLs preserve directional requirements:'));
  assert.ok(rawSettings.settings_sections.find(section=>section.id==='J115').note.startsWith('Counts cover standard four-sided details:'));
  const settingsCells=new Map(rawSettings.rows.flatMap(row=>row.cells.map(cell=>[cell.address,cell])));
- for(const address of ['B50','B101','A115','A117','J115','J117'])assert.ok(settingsCells.has(address),`${address}: hidden settings remain in API`);
- await page.screenshot({path:path.join(output,'duct-fyrewrap-core-and-application.png'),fullPage:true});
+ for(const address of ['B50','B101','A115','A117','J94','J96','J115','J117'])assert.ok(settingsCells.has(address),`${address}: hidden settings remain in API`);
+ await page.screenshot({path:path.join(output,'duct-fyrewrap-settings.png'),fullPage:true});
  // SC902 uses the same compact pack form and shared product summary. Opening
  // either page leaves raw settings, retained legacy inputs and drafts intact.
  await chooseCalculator(page,'Steel (intumescent)');await idle();await tab('SETTINGS');
@@ -104,17 +107,19 @@ async function tab(name){await page.locator('#calculator-pages').getByRole('butt
  const intumSettings=await intumSettingsResponse.json(),intumSettingsRaw=JSON.stringify(intumSettings),intumCells=new Map(intumSettings.rows.flatMap(row=>row.cells.map(cell=>[cell.address,cell])));
  await page.locator('[data-calculator-settings-section="A4"]').click();
  const sc902=page.locator('#calculator-settings-steel_intumescent-SETTINGS-A4');await expect(sc902).toBeVisible();
- const productTabs=page.locator('#calculator-grid .calculator-product-tabs');
+ const productTabs=page.locator('#calculator-grid .calculator-settings-chooser');
  await expect(productTabs.getByRole('button')).toHaveText(['Nullifire SC902','FIRETEX FX5090','FIRETEX FX6010']);
  const productViewport=page.viewportSize();
  for(const width of [1254,320]){
    await page.setViewportSize({width,height:884});
    const choices=productTabs.getByRole('button'),last=choices.last();
    await choices.nth(1).focus();await page.keyboard.press('Tab');await expect(last).toBeFocused();await expect(last).toBeInViewport({ratio:0.99});
-   const rule=await productTabs.evaluate(el=>({edge:el.getBoundingClientRect().right,last:el.lastElementChild.getBoundingClientRect().right,
-     line:getComputedStyle(el).borderBottom,marker:getComputedStyle(el.querySelector('[aria-expanded=true]')).borderBottomColor}));
-   assert.ok(Math.abs(rule.edge-rule.last)<1,JSON.stringify(rule));assert.match(rule.line,/1px solid rgb\((237, 0, 27|241, 13, 27)\)/);
-   assert.equal(rule.marker,'rgb(255, 255, 255)');
+   await expect(productTabs).toHaveCSS('border-bottom','1px solid rgb(54, 60, 70)');
+   const selected=productTabs.locator('[aria-expanded=true]');
+   await expect(selected).toHaveCSS('border-bottom','3px solid rgb(237, 0, 27)');
+   await expect(selected).toHaveCSS('background-color','rgb(32, 37, 45)');
+   await expect(selected).toHaveCSS('font-size','11px');
+   assert.ok(await productTabs.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Product tabs fit the viewport');
    await page.screenshot({path:path.join(output,'intumescent-product-tabs-'+width+'.png')});
  }
  await page.setViewportSize(productViewport);
@@ -156,7 +161,7 @@ async function tab(name){await page.locator('#calculator-pages').getByRole('butt
  await page.screenshot({path:path.join(output,'sc902-compact-pack-settings.png'),fullPage:true});
  assert.equal(JSON.stringify(intumSettings),intumSettingsRaw);
  await tab('SUMMARY');
- const intumSummary=page.getByRole('table',{name:'Intumescent product summary',exact:true});await expect(intumSummary).toBeVisible();
+ const intumSummary=page.locator('table.calculator-intumescent-totals');await expect(intumSummary).toHaveAccessibleName('Intumescent product summary');await expect(intumSummary).toBeVisible();
  await expect(page.locator('#calculator-grid table')).toHaveCount(1);await expect(intumSummary.getByRole('columnheader')).toHaveCount(15);await expect(intumSummary.locator('tbody tr')).toHaveCount(3);
  for(const product of ['Nullifire SC902','FIRETEX FX5090','FIRETEX FX6010'])await expect(intumSummary).toContainText(product);
  const summaryViewport=page.getByRole('region',{name:'Intumescent product summary · scroll horizontally for all columns',exact:true});
@@ -167,6 +172,7 @@ async function tab(name){await page.locator('#calculator-pages').getByRole('butt
    ['Pack mass (kg)','Pack mass (kg)'],['Pack volume (L)','Mixed pack volume (L)'],['Dry volume (L)','Dry coating volume (L)'],
    ['Unresolved','Unresolved items'],['Status','Order status']];
  const checkSummaryHeadings=async()=>{
+   await expect(intumSummary).toHaveAccessibleName(await page.evaluate(()=>window.CeasefireI18n.translate('Intumescent product summary')));
    const expected=await page.evaluate(pairs=>pairs.map(([short,full])=>[window.CeasefireI18n.translate(short),window.CeasefireI18n.translate(full),window.CeasefireI18n.translate(full)]),summaryHeadings);
    assert.deepEqual(await intumSummary.locator('thead th').evaluateAll(headers=>headers.map(header=>[header.textContent,header.title,header.getAttribute('aria-label')])),expected);
  };

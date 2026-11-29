@@ -1,5 +1,11 @@
 # Settings layout and linked-record search
 
+Use the Appearance button in Settings to cycle through themes. Modern Simple
+uses a neutral palette, Indigo uses indigo and teal accents, and Deep Purple
+uses plum accents. These three themes keep navigation in a left pane, which
+can expand on a narrow screen. The browser remembers the selected theme for
+the next session.
+
 Settings uses one scoped label column and one control column. The label column is
 240px; controls are capped at 720px. Below 600px, labels stack above controls. The
 numbering table retains its semantic column headers and scrolls within its own

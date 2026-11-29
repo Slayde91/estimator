@@ -1,4 +1,6 @@
+const {themeIds}=require('./theme_navigation.cjs');
 // Retained artwork and simplified headers preserve controls, responsive flow and drafts.
+const { referenceFixtureArgs, verifyWorkstationCatalogue } = require('./reference_fixture.cjs');
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
@@ -12,7 +14,8 @@ const calculatorBannersOnly=process.argv.includes('--calculator-banners-only')||
 const runMode=takeoffWidthOnly?'takeoff-width-only':rtlCalculatorMenusOnly?'rtl-calculator-menus-only':calculatorBannersOnly?'calculator-banners-only':'complete-artwork';
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`workspace-art-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+// Exercise the real library API in a disposable database.
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,...referenceFixtureArgs()],{cwd:root,windowsHide:true});
 let logs='',browser,page;
 server.stderr.on('data',v=>logs+=v);
 const ready=new Promise((resolve,reject)=>{let data='';const timer=setTimeout(()=>reject(Error('Fixture startup timeout')),120000);server.stdout.on('data',v=>{data+=v;if(data.includes('\n')){clearTimeout(timer);resolve(JSON.parse(data.split('\n')[0]));}});server.once('error',reject);});
@@ -26,7 +29,6 @@ const assetContract={
  '/header-steel-board.png':{sha256:'c033e82dda0f1f82071eb600019423cb74dc562702abaaff9b50d09b32928bef',natural:[2172,724]},
  '/header-ductwork.png':{sha256:'3858a2d0997569021153c717f0cd74c57cf7b195ef838dbce48966fdf36c4a28',natural:[2172,724]},
  '/header-estimate.png':{sha256:'f0924181f62ff1ac5bab85f86d645d6516752e2f028467e1bd22ed627d151303',natural:[2172,724]},
- '/home-steel-frame.png':{sha256:'c50cd4ef38af99e5cc5d74abb77a9ddadc4eb2ac3ecaa0671075b1c53ef719b6',natural:[1122,1402]},
  '/header-firestopping.png':{sha256:'31e1f70d8966af0df4e9ca99a661fea3493bd8c9e026153b69553f87781c23e2',natural:[1122,1402]},
  '/takeoff-header-steel.png':{sha256:'6d484b95a0ecfcfb83b73dcd2f89d41cffe75516e7108840389e9d4ccaaf0577',natural:[2172,724]},
  '/takeoff-header-ductwork.png':{sha256:'9644a3ccad3749bfa595433cbe8366c9123005b748b4e8415b18d8692fb6cc42',natural:[1122,1402]},
@@ -47,7 +49,7 @@ async function translatedCalculator(id){
 async function theme(id,name){
  if(await page.locator('html').getAttribute('data-theme')===id)return;
  await page.locator('nav [data-view="settings"]').click();await idle();
- for(let i=0;i<5&&await page.locator('html').getAttribute('data-theme')!==id;i++)await page.locator('#theme-toggle').click();
+ for(let i=0;i<themeIds.length&&await page.locator('html').getAttribute('data-theme')!==id;i++)await page.locator('#theme-toggle').click();
  await expect(page.locator('html')).toHaveAttribute('data-theme',id);
  if(name==='estimate')await chooseEstimate();
  else if(name==='firestopping')await chooseCalculator(page,'Firestopping');
@@ -73,21 +75,6 @@ async function documentActions(toggleSelector,ids,name){
  }
  evidence.push({name:name+'-document-actions',checks});await page.setViewportSize({width:1384,height:764});
 }
-async function art(selector,name,header=false){
- const frame=page.locator(selector);await expect(frame).toBeVisible();await expect.poll(()=>frame.evaluate(el=>{const image=el.matches('img')?el:el.querySelector('img');return image.complete&&image.naturalWidth>0;}),{timeout:30000}).toBe(true);
- const value=await frame.evaluate(el=>{const image=el.matches('img')?el:el.querySelector('img'),s=getComputedStyle(el),r=el.getBoundingClientRect();return{src:image.getAttribute('src'),alt:image.alt,hidden:el.getAttribute('aria-hidden')||el.parentElement.getAttribute('aria-hidden'),position:s.position,mask:s.maskImage,composite:s.maskComposite,pointer:s.pointerEvents,width:r.width,height:r.height};});
- assert.equal(value.alt,'');assert.equal(value.hidden,'true');assert.match(value.mask,/linear-gradient.*transparent|linear-gradient.*rgba\(0, 0, 0, 0\)/);assert.match(value.composite,/intersect/);if(!['firestopping','steel_vermiculite','steel_board','ductwork'].includes(name))assert.ok(value.width>value.height*2,name+' uses a wide banner');
- if(header){
-  assert.equal(value.position,'absolute');
-  const sizes=await frame.evaluate(el=>{const parent=el.closest('.workspace-banner-heading,.penetration-banner-heading')||el.parentElement,a=parent.getBoundingClientRect().height,original=el.style.getPropertyValue('display'),priority=el.style.getPropertyPriority('display'),attribute=el.getAttribute('style');try{el.style.display='none';if(getComputedStyle(el).display!=='none')throw Error('Artwork was not hidden');return[a,parent.getBoundingClientRect().height];}finally{if(original)el.style.setProperty('display',original,priority);else el.style.removeProperty('display');if(attribute===null&&el.style.length===0){el.getAttribute('style');el.removeAttribute('style');}}});assert.equal(sizes[0],sizes[1],name+' retains existing header height');
-  if(name!=='firestopping'){
-   const calculator=await frame.evaluate(el=>Boolean(el.closest('#calculator-workspace')));
-   const actionHost=page.locator(calculator?'#calculator-toolbar-actions':'.workspace-banner-heading:visible');
-   await actionHost.locator(':is(.actions,.calculator-header-actions) button').first().click();await page.keyboard.press('Escape');
-  }
- }
- evidence.push({name,...value});await page.screenshot({path:path.join(output,name+'.png')});
-}
 async function openProjectsList(){
  const toggle=page.locator('#projects-navigation-toggle');
  await toggle.click();await idle();
@@ -96,7 +83,7 @@ async function openProjectsList(){
  await page.mouse.move(0,0);await toggle.press('Escape');await expect(page.locator('#projects-navigation-menu')).toBeHidden();
  await expect(page.locator('#view-quotes')).toBeVisible();await idle();
 }
-async function followupBanners(themes=['ceasefire','midnight','ocean','forest','slate'],widths=[1384,1020,825,390]){
+async function followupBanners(themes=['ceasefire','midnight','ocean'],widths=[1384,1020,825,390]){
  for(const themeId of themes){
   await theme(themeId,'estimate');await chooseEstimate();
   for(const workspace of ['estimate','projects','technical','penetration','pricing']){
@@ -116,7 +103,9 @@ async function followupBanners(themes=['ceasefire','midnight','ocean','forest','
     if(workspace==='projects'){
      for(const id of ['new-quote','load-project','link-project-folder','refresh-quotes'])await page.locator('#'+id).click({trial:true});
      await expect(heading.locator('.eyebrow')).toHaveCount(0);await expect(page.locator('.project-evidence-art,.project-heading-art-slot')).toHaveCount(0);
-     const tabs=page.locator('#project-pages');await expect(tabs).toBeVisible();await expect(tabs.locator('button')).toHaveCount(4);
+     const tabs=page.locator('#project-pages');await expect(tabs).toBeVisible();
+     assert.deepEqual(await tabs.locator('button').evaluateAll(nodes=>nodes.map(node=>node.dataset.projectSection)),
+        ['quotes','quote','work-orders','purchase-orders','invoices','statements']);
      const tabBox=await tabs.boundingBox();assert.ok(tabBox.x>=0&&tabBox.x+tabBox.width<=width+1,'Project tabs stay within the viewport');
     }
     evidence.push({name:'header-followup',workspace,theme:themeId,viewport:width,...data});await page.screenshot({path:path.join(output,`followup-${workspace}-${themeId}-${width}.png`)});
@@ -126,7 +115,7 @@ async function followupBanners(themes=['ceasefire','midnight','ocean','forest','
  await openProjectsList();await page.emulateMedia({media:'print'});await expect(page.locator('.project-evidence-art,.project-heading-art-slot')).toHaveCount(0);await page.emulateMedia({media:'screen'});
  await theme('ceasefire','estimate');await page.setViewportSize({width:1384,height:764});
 }
-async function calculatorFraming(kind,name,themes=['ceasefire','midnight','ocean','forest','slate'],widths=[1384,1146,825,390]){
+async function calculatorFraming(kind,name,themes=['ceasefire','midnight','ocean'],widths=[1384,1146,825,390]){
  const heading=page.locator('.calculator-workspace-heading');
  for(const themeId of themes){
   await theme(themeId,name);
@@ -158,7 +147,7 @@ async function calculatorFraming(kind,name,themes=['ceasefire','midnight','ocean
  await page.setViewportSize({width:1384,height:764});
 }
 async function firestoppingHeader(){
- for(const themeId of ['ceasefire','midnight','ocean','forest','slate']){
+ for(const themeId of ['ceasefire','midnight','ocean']){
   await theme(themeId,'firestopping');
   for(const width of [1384,825,390]){
    await page.setViewportSize({width,height:764});await page.evaluate(()=>scrollTo(0,0));
@@ -172,7 +161,7 @@ async function firestoppingHeader(){
  }
  await page.setViewportSize({width:1384,height:764});
 }
-async function takeoffHeading(name,route,themes=['ceasefire','midnight','ocean','forest','slate'],widths=[1384,825,390]){
+async function takeoffHeading(name,route,themes=['ceasefire','midnight','ocean'],widths=[1384,825,390]){
  const heading=page.locator('.takeoff-workspace-heading');
  for(const themeId of themes){
   await theme(themeId,'takeoff:'+name);
@@ -195,12 +184,12 @@ async function takeoffHeading(name,route,themes=['ceasefire','midnight','ocean',
  await page.setViewportSize({width:1384,height:764});
 }
 (async()=>{
- const fixture=await ready;assert.notEqual(fixture.port,8765);browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1384,height:764}});page.setDefaultTimeout(60000);
+ const fixture=await ready;assert.notEqual(fixture.port,8765);await verifyWorkstationCatalogue(fixture);browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1384,height:764}});page.setDefaultTimeout(60000);
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Content Security Policy'))csp.push(m.text());});
  await page.goto(`http://127.0.0.1:${fixture.port}/`);await idle();
  for(const [route,contract]of Object.entries(assetContract)){const response=await page.request.get(new URL(route,page.url()).href);assert.equal(response.status(),200);assert.match(response.headers()['content-type'],/image\/png/);const bytes=await response.body(),sha256=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sha256,contract.sha256,'Served artwork exactly matches the supplied or unchanged original');assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'static',route.slice(1)))).digest('hex'),sha256);assetEvidence.push({route,sha256,bytes:bytes.length,natural:contract.natural});}
  await page.evaluate(async()=>{await window.CeasefireCalculators.completeProjectSnapshot();await window.CeasefirePenetrations.completeProjectSnapshot();});
- if(followupsOnly){const before=await snapshot();if(followupRtlOnly){await page.locator('nav [data-view="settings"]').click();await idle();await page.locator('#application-language').selectOption('ar');}await chooseEstimate();await followupBanners(followupRtlOnly?['slate']:undefined,followupRtlOnly?[1020,390]:undefined);assert.deepEqual(await snapshot(),before,'Header artwork preserves every project draft');assert.deepEqual(errors,[]);assert.deepEqual(csp,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,mode:'header-followups-only',assets:assetEvidence,evidence,draftsUnchanged:true,errors,csp},null,2));console.log('PASS header followups: '+output);return;}
+ if(followupsOnly){const before=await snapshot();if(followupRtlOnly){await page.locator('nav [data-view="settings"]').click();await idle();await page.locator('#application-language').selectOption('ar');}await chooseEstimate();await followupBanners(followupRtlOnly?['ocean']:undefined,followupRtlOnly?[1020,390]:undefined);assert.deepEqual(await snapshot(),before,'Header artwork preserves every project draft');assert.deepEqual(errors,[]);assert.deepEqual(csp,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,mode:'header-followups-only',assets:assetEvidence,evidence,draftsUnchanged:true,errors,csp},null,2));console.log('PASS header followups: '+output);return;}
  await chooseTakeoff(page,'Steel');await takeoffIdle();await page.locator('#takeoff-upload').setInputFiles(fixture.fixture);
  await page.waitForFunction(()=>!window.CeasefireTakeoffs.hasPendingOperation()&&window.CeasefireTakeoffs.projectSnapshot()?.documents.length===1);
  // Upload metadata is accepted before automatic Fit has loaded and verified
@@ -211,7 +200,8 @@ async function takeoffHeading(name,route,themes=['ceasefire','midnight','ocean',
  const before=await snapshot();
  if(!takeoffWidthOnly&&!calculatorBannersOnly){
  await page.locator('nav [data-view="home"]').click();await idle();
- await art('.home-laser-art','home');
+ await expect(page.locator('#view-home').getByRole('heading',{name:'Dashboards',exact:true,level:1})).toBeVisible();
+ await expect(page.locator('#home-dashboards-root')).toBeVisible();
  await chooseEstimate();await expect(page.locator('.workspace-header-art--estimate')).toHaveCount(0);
  await followupBanners();
  await documentActions('[aria-controls="firestopping-document-actions"]',['download-full-schedule','download-full-product-summary'],'estimate');
@@ -238,16 +228,16 @@ async function takeoffHeading(name,route,themes=['ceasefire','midnight','ocean',
  for(const [name,route]of [['Steel','/takeoff-header-steel.png'],['Duct','/takeoff-header-ductwork.png'],['Defect Reports','/takeoff-header-physical.png'],['Service Plans','/takeoff-header-service-plans.png']]){await chooseTakeoff(page,name);await takeoffIdle();await takeoffHeading(name,route);}
  await chooseTakeoff(page,'Walls/Floors');await takeoffIdle();await expect(page.locator('.takeoff-heading-art:visible')).toHaveCount(0);evidence.push({name:'takeoff-walls-floors',artHidden:true});
  await page.locator('nav [data-view="settings"]').click();await idle();await page.locator('#application-language').selectOption('ar');await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- for(const [name,route]of [['Steel','/takeoff-header-steel.png'],['Duct','/takeoff-header-ductwork.png'],['Defect Reports','/takeoff-header-physical.png'],['Service Plans','/takeoff-header-service-plans.png']]){await translatedTakeoff(name);await takeoffHeading(name,route,['slate'],[825,390]);}
+ for(const [name,route]of [['Steel','/takeoff-header-steel.png'],['Duct','/takeoff-header-ductwork.png'],['Defect Reports','/takeoff-header-physical.png'],['Service Plans','/takeoff-header-service-plans.png']]){await translatedTakeoff(name);await takeoffHeading(name,route,['ocean'],[825,390]);}
  }
  if(!takeoffWidthOnly){
  await page.locator('nav [data-view="settings"]').click();await idle();await page.locator('#application-language').selectOption('ar');await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- for(const [id,kind]of [['steel_vermiculite','spray'],['steel_board','board'],['ductwork','ductwork']]){await translatedCalculator(id);await calculatorFraming(kind,id,['slate'],[825,390]);}
- if(!calculatorBannersOnly)await followupBanners(['slate'],[1020,390]);
+ for(const [id,kind]of [['steel_vermiculite','spray'],['steel_board','board'],['ductwork','ductwork']]){await translatedCalculator(id);await calculatorFraming(kind,id,['ocean'],[825,390]);}
+ if(!calculatorBannersOnly)await followupBanners(['ocean'],[1020,390]);
  }
  await page.locator('nav [data-view="settings"]').click();await idle();await page.locator('#application-language').selectOption('en');await expect(page.locator('html')).toHaveAttribute('dir','ltr');
- for(const width of [906,390]){await page.setViewportSize({width,height:764});await page.locator('nav [data-view="home"]').click();await idle();await expect(page.locator('.home-laser-art')).toBeVisible();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);await page.screenshot({path:path.join(output,'home-'+width+'.png')});}
+ for(const width of [906,390]){await page.setViewportSize({width,height:764});await page.locator('nav [data-view="home"]').click();await idle();await expect(page.locator('#home-dashboards-root')).toBeVisible();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);await page.screenshot({path:path.join(output,'home-'+width+'.png')});}
  assert.deepEqual(await snapshot(),before,'Decorative images and navigation preserve project data');
- await page.emulateMedia({media:'print'});await expect(page.locator('.home-laser-art')).toBeHidden();await expect(page.locator('.workspace-header-art--estimate')).toHaveCount(0);await page.emulateMedia({media:'screen'});
+ await page.emulateMedia({media:'print'});await expect(page.locator('.workspace-header-art--estimate')).toHaveCount(0);await page.emulateMedia({media:'screen'});
  assert.deepEqual(errors,[]);assert.deepEqual(csp,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,mode:runMode,assets:assetEvidence,evidence,draftsUnchanged:true,errors,csp},null,2));console.log('PASS workspace artwork: '+output);
 })().catch(async error=>{console.error(error);process.exitCode=1;await page?.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:false,mode:runMode,error:String(error),evidence,errors,csp},null,2));}).finally(async()=>{fs.writeFileSync(path.join(output,'server.log'),logs);await browser?.close();server.kill();});

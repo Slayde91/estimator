@@ -29,15 +29,15 @@
     "Maglagay ng numerong hindi negatibo o iwanang blangko.",
     "Nhập số không âm hoặc để trống."
   ],
-  "Use Main Estimator group names and = to enter individual values.": [
-    "개별 값을 입력하려면 기본 견적기 그룹 이름과 = 기호를 사용하세요.",
-    "Gamitin ang mga pangalan ng pangkat sa pangunahing Estimator at = para maglagay ng magkakahiwalay na halaga.",
-    "Dùng tên nhóm trong bộ ước tính chính và dấu = để nhập từng giá trị."
+  "Use Estimates group names and = to enter individual values.": [
+    "개별 값을 입력하려면 견적 그룹 이름과 = 기호를 사용하세요.",
+    "Gamitin ang mga pangalan ng grupo ng pagtatantiya at = para maglagay ng magkakahiwalay na halaga.",
+    "Dùng tên nhóm dự toán và dấu = để nhập từng giá trị."
   ],
-  "Enter a valid Main Estimator group: {0}.": [
-    "유효한 기본 견적기 그룹을 입력하세요: {0}.",
-    "Maglagay ng wastong pangkat ng pangunahing Estimator: {0}.",
-    "Nhập một nhóm hợp lệ của bộ ước tính chính: {0}."
+  "Enter a valid Estimates group: {0}.": [
+    "유효한 견적 그룹을 입력하세요: {0}.",
+    "Maglagay ng wastong grupo ng pagtatantiya: {0}.",
+    "Nhập nhóm dự toán hợp lệ: {0}."
   ],
   "Enter each group once: {0}.": [
     "그룹은 한 번씩만 입력하세요: {0}.",
@@ -63,5 +63,15 @@
     "0 이상의 가격을 입력하세요.",
     "Maglagay ng presyong hindi negatibo.",
     "Nhập giá không âm."
+  ],
+  "Not used in Estimates": [
+    "견적에서 사용하지 않음",
+    "Hindi ginagamit sa Mga pagtatantiya",
+    "Không dùng trong Dự toán"
+  ],
+  "Not used in Firestopping Calculator": [
+    "방화 충전 계산기에서 사용하지 않음",
+    "Hindi ginagamit sa kalkulador ng firestopping",
+    "Không dùng trong máy tính bịt kín chống cháy"
   ]
 }

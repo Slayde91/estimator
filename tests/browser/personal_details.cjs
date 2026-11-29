@@ -56,7 +56,7 @@ function seedPreviousProfile(signature){
   await settings();
   const first={name:'Signer <literal> One',position:'Site Manager',qualification:'Cert 2\nAdditional qualification',accreditation:'ACC-123'};
   for(const [name,value]of Object.entries(first))await page.locator('#personal-'+name).fill(value);
-  await page.locator('#personal-details-save').click();await expect(page.locator('#personal-details-status')).toContainText('copied to a certificate only when it is signed');await idle();
+  await page.locator('#personal-details-save').click();await expect(page.locator('#personal-details-status')).toBeHidden();await idle();
   const saved=await defaults();assert.deepEqual(saved.fields,first);assert.equal(saved.signature_image,signature);assert.equal(saved.signature_name,'Saved signer.png');
   checks.push('Personal text saves through existing signer-default API without changing signature artwork');
   await openProjectSection(page,'certification');await idle();
@@ -70,7 +70,7 @@ function seedPreviousProfile(signature){
   const creation=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/certifications'&&r.request().method()==='POST');
   await expect(page.locator('#certification-save')).toHaveCount(0);await generateCertificate(page,1);const document=await (await creation).json();await idle();
   assert.ok(document.id);checks.push('New certificate starts blank; explicit signing fills empty fields from saved Personal Details');
-  await settings();await page.locator('#personal-name').fill('Updated future signer');await page.locator('#personal-details-save').click();await expect(page.locator('#personal-details-status')).toContainText('copied to a certificate only when it is signed');await idle();
+  await settings();await page.locator('#personal-name').fill('Updated future signer');await page.locator('#personal-details-save').click();await expect(page.locator('#personal-details-status')).toBeHidden();await idle();
   await openProjectSection(page,'certification');await idle();await openCertificateEditor(page);await expect(page.locator('#certification-name')).toHaveValue(first.name);
   const workspace=await page.evaluate(()=>window.CeasefireCertification.sessionId());
   const old=await (await page.request.get(base+'/api/certifications/'+document.id+'?workspace='+workspace)).json();assert.equal(old.fields.name,first.name);
@@ -86,7 +86,7 @@ function seedPreviousProfile(signature){
   await page.locator('#personal-details-save').click();await expect(page.locator('#personal-details-status')).toContainText('changed in another window');
   await page.locator('#personal-details-save').click();const dialog=page.getByRole('dialog',{name:'Personal details changed',exact:true});await dialog.getByRole('button',{name:'Keep editing',exact:true}).click();
   assert.equal((await defaults()).fields.name,'Other window signer');await expect(page.locator('#personal-name')).toHaveValue('Keep my personal draft');
-  await page.locator('#personal-details-save').click();await dialog.getByRole('button',{name:'Use entered details',exact:true}).click();await expect(page.locator('#personal-details-status')).toContainText('copied to a certificate only when it is signed');
+  await page.locator('#personal-details-save').click();await dialog.getByRole('button',{name:'Use entered details',exact:true}).click();await expect(page.locator('#personal-details-status')).toBeHidden();
   assert.equal((await defaults()).fields.name,'Keep my personal draft');assert.equal((await defaults()).signature_image,signature);
   checks.push('Concurrent defaults conflict preserves entries, supports cancellation, and requires explicit approval');
   await page.locator('#personal-details-heading').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,'personal-details.png')});
@@ -100,7 +100,7 @@ function seedPreviousProfile(signature){
   await expect(page.getByRole('button',{name:'Review previous personal details',exact:true})).toHaveCount(0);
   const empty=await defaults();assert.equal(empty.version,1);assert.equal(empty.signature_image,null);
   await page.locator('#personal-name').fill('My current profile');await page.locator('#personal-details-save').click();
-  await expect(page.locator('#personal-details-status')).toContainText('copied to a certificate only when it is signed');
+  await expect(page.locator('#personal-details-status')).toBeHidden();
   const savedProfile=await defaults();assert.equal(savedProfile.fields.name,'My current profile');assert.equal(savedProfile.signature_image,null);
   await page.reload();await idle();await settings();await expect(page.locator('#personal-name')).toHaveValue('My current profile');
   assert.deepEqual(await defaults(),savedProfile);

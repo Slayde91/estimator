@@ -1,6 +1,7 @@
 'use strict';
 // Real UI against fixture-owned storage; no live projects or preferences touched.
 const {chromium,expect}=require('@playwright/test');
+const {themeColors, modernThemes}=require('./theme_navigation.cjs');
 const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {openProjectSection,createNewProject}=require('./project_actions.cjs');
@@ -15,6 +16,35 @@ const ready=new Promise((resolve,reject)=>{let data='';const timer=setTimeout(()
   server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}`));});});
 const errors=[],checks=[];
 async function idle(){await page.waitForFunction(()=>{const status=window.CeasefireDesktop?.status();return status?.ready&&!status.busy;});}
+async function checkDocumentCoverRows() {
+  const [coversResponse,docsResponse]=await Promise.all(['/api/pdf-covers','/api/documentation/catalog']
+    .map(route=>page.request.get(new URL(route,page.url()).href)));
+  assert.ok(coversResponse.ok());assert.ok(docsResponse.ok());
+  const {items}=await coversResponse.json(),{documents}=await docsResponse.json();
+  // Statements have their own workspace. The other configurable covers belong in Documents.
+  const covers=items.filter(item=>item.kind!=='statements');
+  const pdfs=new Map(documents.filter(doc=>doc.format==='pdf').map(doc=>[doc.id,doc]));
+  const table=page.locator('#documentation-pdf-rows');
+  const rows=table.locator('tr[data-cover-kind]');
+  await expect(rows).toHaveCount(covers.length);
+  assert.deepEqual((await rows.evaluateAll(nodes=>nodes.map(row=>row.dataset.coverKind))).sort(),
+    covers.map(item=>item.kind).sort(),'Each configurable document cover appears exactly once');
+  for(const label of ['Schedules','Inspections','Registers','Product summaries','Other documents']) {
+    const toggle=table.getByRole('button',{name:label,exact:true});
+    if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+  }
+  for(const {kind,label} of covers){
+    const row=table.locator('tr[data-cover-kind="'+kind+'"]');
+    const documentId=await row.getAttribute('data-document-kind'),document=pdfs.get(documentId);
+    assert.ok(document,'PDF catalogue entry for '+kind);
+    await expect(row.locator('.documentation-name')).toHaveText(document.label);
+    const action=(document.adapter==='commercial'?'New ':'Download ')+document.label;
+    await expect(row.getByRole('button',{name:action,exact:true})).toBeVisible();
+    await expect(row.getByLabel('PDF cover sheet for '+label,{exact:true})).toHaveAttribute('type','file');
+    await expect(row.getByRole('button',{name:'Delete cover sheet for '+label,exact:true})).toBeVisible();
+  }
+  checks.push(covers.length+' document cover rows matched the catalogue, labels and controls across five PDF groups');
+}
 (async()=>{
   const info=await ready;assert.notEqual(info.port,8765);
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1254,height:831}});
@@ -53,32 +83,39 @@ async function idle(){await page.waitForFunction(()=>{const status=window.Ceasef
   checks.push('Play last; aligned uploads, adjacent trash and below-upload preview at desktop/mobile');
   await page.setViewportSize({width:1254,height:831});await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','midnight');
   const logo=path.join(output,'midnight-logo.png');await page.locator('.app-header .brand').screenshot({path:logo});
-  const pixels=spawnSync(python,['-c',"from PIL import Image; import sys; im=Image.open(sys.argv[1]).convert('RGB'); w,h=im.size; white=im.getpixel((round(w*205/2172),round(h*225/724))); red=im.getpixel((round(w*340/2172),round(h*225/724))); assert min(white)>230,white; assert red[0]>150 and red[1]<100 and red[2]<100,red; print('White mark and retained red square verified')",logo],{encoding:'utf8',windowsHide:true});
-  assert.equal(pixels.status,0,pixels.stderr);checks.push(pixels.stdout.trim());
-  for(const theme of ['midnight','ocean','forest','slate','ceasefire']){
+  const wordmark = await themeColors(page,['ink','theme-edge']);
+  const mask = await page.locator('.app-header .brand').evaluate(el => getComputedStyle(el,'::after').maskImage);
+  assert.match(mask,/classifire-logo\.png/);
+  const sampleLogo = [
+    'from PIL import Image', 'import json, sys', "im = Image.open(sys.argv[1]).convert('RGB')",
+    'w, h = im.size', 'print(json.dumps([im.getpixel((round(w*x/2172), round(h*225/724))) for x in (205, 340)]))'
+  ].join('\n');
+  const pixels=spawnSync(python,['-c',sampleLogo,logo],{encoding:'utf8',windowsHide:true});
+  assert.equal(pixels.status,0,pixels.stderr);
+  const samples = JSON.parse(pixels.stdout);
+  for (const [i,name] of ['ink','theme-edge'].entries()) {
+    const expected = wordmark[name].match(/\d+/g).map(Number);
+    assert.ok(samples[i].every((channel,index)=>Math.abs(channel-expected[index])<=3),name+' screenshot colour');
+  }
+  checks.push('Midnight wordmark uses the theme ink and edge colours');
+  for(const theme of ['midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire','ceasefire']){
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
-    await expect(page.locator('#save-current-project')).toHaveCSS('background-color','rgb(208, 0, 27)');
-    await expect(page.locator('#save-current-project')).toHaveCSS('color','rgb(255, 255, 255)');
+    const save = page.locator('#save-current-project');
+    let background = 'rgb(208, 0, 27)', ink = 'rgb(255, 255, 255)';
+    if (theme !== 'ceasefire') {
+      const [fill, text] = theme.startsWith('cyberpunk') ? ['cy-action','cy-action-ink'] : ['theme-button','theme-on-button'];
+      const palette = await themeColors(page,[fill,text]);
+      background = palette[fill]; ink = palette[text];
+    }
+    await expect(save).toHaveCSS('background-color',background);
+    await expect(save).toHaveCSS('color',ink);
     await page.locator('#theme-toggle').click();
   }
-  checks.push('Red Save button in all five themes');
+  checks.push('Save action matches each application theme');
   await createNewProject(page,{client:'SYNTHETIC SETTINGS REVIEW'});
   assert.equal(await page.evaluate(()=>window.CeasefireProject.hasCreatedProject()),true);
   await openProjectSection(page,'documentation');
-  const covered=page.locator('#documentation-pdf-rows tr[data-cover-kind]');
-  const catalogResponse=await page.request.get(`http://127.0.0.1:${info.port}/api/pdf-covers`);
-  await expect(catalogResponse).toBeOK();
-  const catalog=await catalogResponse.json();
-  const expectedKinds=catalog.items.map(item=>item.kind).sort();
-  assert.ok(expectedKinds.length>0,'The PDF cover catalog contains document kinds');
-  await expect.poll(()=>covered.evaluateAll(rows=>rows.map(row=>row.dataset.coverKind).sort())).toEqual(expectedKinds);
-  for(const label of ['Schedules','Product summaries','Other documents'])await page.locator('#documentation-pdf-rows').getByRole('button',{name:label,exact:true}).click();
-  for(const row of await covered.all()){
-    await expect(row.locator('td').nth(2).getByRole('button')).toBeVisible();
-    await expect(row.locator('td').nth(3).locator('input[type=file]')).toHaveCount(1);
-    await expect(row.locator('td').nth(4).getByRole('button')).toHaveCount(1);
-  }
-  checks.push(`All ${expectedKinds.length} PDF cover rows match the catalog and contain the document controls`);
+  await checkDocumentCoverRows();
   await page.locator('#cover-sheets-heading').scrollIntoViewIfNeeded();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.locator('#settings-play-button').scrollIntoViewIfNeeded();

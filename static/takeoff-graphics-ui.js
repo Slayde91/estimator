@@ -18,6 +18,8 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     return state.calibration;
   }
   let activationGeneration = 0, stampGeneration = 0, stampPending = false, measureControl = null, exclusionTarget = null;
+  let countMarker = null;
+  const countMarkerKey = (id, index) => `graphic:${id}:${index}`;
   const stampKey = () => JSON.stringify([state.session?.session_id,state.document,currentDocument()?.sha256,state.page,signatureMode()]);
   function hasStampTemplate() {
     if (state.stampTemplate && state.stampTemplate.key !== stampKey()) state.stampTemplate = null;
@@ -153,14 +155,19 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     if(kind === "stamp") { if(generation!==stampGeneration || context!==pageDisplayKey() || mode!==signatureMode() || tool!==state.tool) return;const stored=records().find(value=>value.id===reply.created_graphic_id);if(!stored)throw new Error("The created Stamp is unavailable. Select Stamp again.");state.stampTemplate={key:stampKey(),geometry:clone(stored.geometry),text:stored.text,appearance:clone(stored.appearance),...(stored.stamp_image?{stamp_image:clone(stored.stamp_image)}:{})};state.points=[];state.traceCursor=null;state.graphicSelected=null;renderSelection();message("Stamp placed. Click for another copy; right-click or select Stamp again to stop.");return; }
     cancelTrace(); await select(reply.created_graphic_id, true); message(`${X.labels[graphic.kind]} placed. Drag to move, resize its handles, or edit it in Settings.`);
   }
-  async function select(id, openSettings = true) {
+  async function select(id, openSettings = true, markerIndex = null) {
     if (state.tool !== "select" || state.busy || state.modal || state.gesture) return;
     await flushSettings(); requireFinishedEdits();
     if (!records().some(v=>v.id===id && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page)) throw new Error("Select a PDF markup on this page.");
     state.selected.clear(); state.countSelection.clear(); state.annotationSelected = null; state.signatureSelected = null; state.legendSelected = null; state.controlPoint = null; state.markupMenu = null;
-    await state.physicalUI?.clearSelection?.(); state.physicalDetailsOpen = false; state.viewportsOpen = false;
-    measureControl = null; state.graphicSelected = id; state.settingsOpen = openSettings || state.settingsOpen; state.settingsEditor = null; renderPhysicalDetails(); renderViewportPanel(); renderSelection();
-    if (!openSettings) state.ui.viewport.focus();
+    if (state.physicalSelected.size) await state.physicalUI?.clearSelection?.();
+    state.physicalDetailsOpen = false; state.viewportsOpen = false;
+    countMarker = markerIndex === null ? null : {id, index:markerIndex};
+    measureControl = null; state.graphicSelected = id;
+    if (markerIndex !== null && openSettings !== null) state.settingsOpen = openSettings;
+    else if (openSettings) state.settingsOpen = true;
+    state.settingsEditor = null; renderPhysicalDetails(); renderViewportPanel(); renderSelection();
+    if (!openSettings) state.ui.viewport.focus({preventScroll:true});
   }
   async function remove() {
     await flushSettings(); requireFinishedEdits(); const value = selected(); if (!value) return;
@@ -185,8 +192,13 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     else if(value.stamp_image) controls.append(uiNode("p","helper", "Stamp image: {0} × {1} pixels.", [value.stamp_image.width, value.stamp_image.height]));
     if(value.kind === "count") {
       const actions=node("div","actions takeoff-appearance-actions"), count=value.geometry.points.length;
-      actions.append(uiButton("Edit marker length", () => editCount(false)), uiButton("Remove marker", () => editCount(true)));
-      controls.append(uiNode("p", "helper", "{0} {1} · {2} m total manual length", [count, count===1 ? "marker" : "markers", host.formatLength(value.geometry.lengths_m.reduce((sum, length) => sum + length, 0))]),actions);
+      if (countMarker?.id === value.id && countMarker.index < count) editor.countMarkerKey = countMarkerKey(value.id, countMarker.index);
+      const named = Array.isArray(value.geometry.item_names);
+      actions.append(uiButton(named ? "Edit marker item" : "Edit marker length", () => editCount(false)), uiButton("Remove marker", () => editCount(true)));
+      const markerCount = [count, window.CeasefireI18n.term(count === 1 ? "marker" : "markers")];
+      const summary = named ? uiNode("p", "helper", "{0} {1}", markerCount)
+        : uiNode("p", "helper", "{0} {1} · {2} m total manual length", [...markerCount, host.formatLength(value.geometry.lengths_m.reduce((sum, length) => sum + length, 0))]);
+      controls.append(summary, actions);
     }
     if(["measure","area"].includes(value.kind)) {
       const result=measureResult(value), definitions=value.kind === "area" ? [["gross_area_m2","Gross area (m²)"],["excluded_area_m2","Excluded area (m²)"],["net_area_m2","Area (m²)"]] : [["length_m","Length (m)"]];
@@ -226,20 +238,50 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     await flushSettings(); requireFinishedEdits();
     const value=selected(), selectionKey=key(), revision=state.session?.revision;
     if(value?.kind!=="count" || state.tool!=="select")throw new Error("Select a PDF Count first.");
-    const fields=[["marker","Marker number","number",1,true], ...(!removeMarker ? [["length_mm","Manual Length (mm)","number",value.geometry.lengths_m[0]*1000,true]] : [])];
-    const answer=await ask(removeMarker ? "Remove marker" : "Edit marker length", fields, "Marker positions and drawing scale do not change manual lengths.", removeMarker ? "Remove marker" : "Apply length", controls=>{
+    const selectedIndex = countMarker?.id === value.id && countMarker.index < value.geometry.points.length ? countMarker.index : 0;
+    const named = Array.isArray(value.geometry.item_names);
+    const markerValue = index => named ? value.geometry.item_names[index] : value.geometry.lengths_m[index] * 1000;
+    const fields = [["marker", "Marker number", "number", selectedIndex + 1, true]];
+    if (!removeMarker) fields.push(named ? ["item", "Item", "text", markerValue(selectedIndex), true]
+      : ["length_mm", "Manual Length (mm)", "number", markerValue(selectedIndex), true]);
+    const title = removeMarker ? "Remove marker" : named ? "Edit marker item" : "Edit marker length";
+    const action = removeMarker ? "Remove marker" : named ? "Apply" : "Apply length";
+    const answer=await ask(title, fields, named ? "" : "Marker positions and drawing scale do not change manual lengths.", action, controls=>{
       const marker=controls[0].control;marker.min="1";marker.max=String(value.geometry.points.length);marker.step="1";
-      if(controls[1]) {const length=controls[1].control;length.min="0.000001";length.max="1000000000000000";marker.addEventListener("change",()=>{const index=Number(marker.value)-1;if(Number.isInteger(index)&&index>=0&&index<value.geometry.points.length)length.value=String(value.geometry.lengths_m[index]*1000);});}
+      if (removeMarker) return;
+      const detail = controls[1].control;
+      if (named) { detail.maxLength = 200; detail.pattern = ".*\\S.*"; }
+      else { detail.min = "0.000001"; detail.max = "1000000000000000"; }
+      marker.addEventListener("change", () => {
+        const index = Number(marker.value) - 1;
+        if (Number.isInteger(index) && index >= 0 && index < value.geometry.points.length) detail.value = String(markerValue(index));
+      });
     });
     if(!answer)return;
     const index=answer.marker-1;
     if(!Number.isInteger(index)||index<0||index>=value.geometry.points.length)throw new Error("Choose an existing marker number.");
-    if(!removeMarker && (!(answer.length_mm>0)||!Number.isFinite(answer.length_mm)||answer.length_mm>1e15))throw new Error("Enter a positive finite manual length.");
     const geometry=clone(value.geometry);
-    if(removeMarker){geometry.points.splice(index,1);geometry.lengths_m.splice(index,1);}else geometry.lengths_m[index]=answer.length_mm/1000;
+    if (removeMarker) {
+      geometry.points.splice(index, 1);
+      (named ? geometry.item_names : geometry.lengths_m).splice(index, 1);
+    } else if (named) {
+      const item = answer.item.trim();
+      if (!item) throw new Error("Enter an item for each count marker.");
+      geometry.item_names[index] = item;
+    } else {
+      if (!(answer.length_mm > 0) || !Number.isFinite(answer.length_mm) || answer.length_mm > 1e15) throw new Error("Enter a positive finite manual length.");
+      geometry.lengths_m[index] = answer.length_mm / 1000;
+    }
     const guard=()=>selected()===value && key()===selectionKey && state.session?.revision===revision && state.tool==="select";
     const reply=await command(geometry.points.length ? "update_graphic" : "delete_graphic", {graphic_id:value.id,...(geometry.points.length?{changes:{geometry}}:{})},guard);
-    if(reply){if(!geometry.points.length)state.graphicSelected=null;state.settingsEditor=null;renderSelection();}
+    if(reply){
+      if(!geometry.points.length)state.graphicSelected=null;
+      if(removeMarker && countMarker?.id === value.id) {
+        if(countMarker.index === index) countMarker=null;
+        else if(countMarker.index > index) countMarker.index--;
+      }
+      state.settingsEditor=null;renderSelection();
+    }
   }
   async function apply(editor) {
     if(state.settingsEditor !== editor) return; clearTimeout(editor.timer);editor.timer=null;if(editor.applying) return editor.applying;
@@ -266,7 +308,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     const value=selected();
     if(state.tool!=="select" || state.busy || state.modal || state.navigationBusy || state.gesture || value?.id!==id || !["measure","area"].includes(value.kind) || !Number.isInteger(index) || !controlRing(value,{exclusionId})?.[index])return;
     requireFinishedEdits(); measureControl={id,index,version:value.version,key:key(),menu,exclusionId}; renderOverlay();
-    if(menu)state.ui.overlay?.querySelector?.(`[aria-label="${X.labels[value.kind]} control point actions"] button:not(:disabled)`)?.focus({preventScroll:true});
+    if(menu)state.ui.overlay?.querySelector?.(".takeoff-graphic-control-menu button:not(:disabled)")?.focus({preventScroll:true});
     else state.ui.viewport.focus?.({preventScroll:true});
   }
   async function editMeasurePoint(insert=false) {
@@ -300,12 +342,13 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
       const group=svg("g",{class:`takeoff-graphic${active?" selected":""}`,"data-graphic-id":value.id,role:"button",tabindex:0,"aria-label":X.labels[value.kind],"aria-pressed":String(active)});
       group.append(X.paint(graphic,transform,scale,svg,measure,gesture ? null : measureResult(value),host.formatLength));
       const closed=graphic.geometry.quad_pdf || ["polygon","area"].includes(value.kind);
-      if(value.kind === "count") points.forEach(([cx,cy])=>group.append(svg("circle",{cx,cy,r:Math.max(8,7*scale),fill:"transparent","pointer-events":"all","data-graphic-part":"move"})));
+      if(value.kind === "count") points.forEach(([cx,cy],index)=>group.append(svg("circle",{cx,cy,r:Math.max(8,7*scale),fill:"transparent","pointer-events":"all","data-graphic-part":"move","data-count-marker-index":index})));
       else group.append(svg(closed ? "polygon" : "polyline",{points:points.map(p=>p.join(",")).join(" "),fill:closed ? "transparent":"none",stroke:"transparent","stroke-width":Math.max(12,graphic.appearance.stroke_width*scale),"pointer-events":"all","data-graphic-part":"move"}));
       if(active) { const bounds=G.bounds(points);group.append(svg("rect",{x:bounds[0]-3,y:bounds[1]-3,width:bounds[2]-bounds[0]+6,height:bounds[3]-bounds[1]+6,fill:"none",stroke:"#1264c4","stroke-width":1.5,"pointer-events":"none"})); if(state.tool==="select") { const handles=graphic.geometry.quad_pdf ? [[2,points[2],null]] : [...points.map((p,index)=>[index,p,null]),...(graphic.geometry.exclusions || []).flatMap(hole=>hole.points.map((p,index)=>[index,transform(p),hole.id]))]; for(const[index,p,exclusionId]of handles) {
         const measured=["measure","area"].includes(value.kind), label=`${exclusionId ? "Area exclusion" : X.labels[value.kind]} control point ${index+1}`;
         const cursorRole=X.handleCursorRole(value);
         const handle=svg("rect",{x:p[0]-5,y:p[1]-5,width:10,height:10,fill:"white",stroke:"#1264c4","data-graphic-part":exclusionId ? `hole:${exclusionId}:${index}` : String(index),"data-cursor-role":cursorRole,"aria-label":measured || cursorRole === "move" ? label : "Resize markup"});
+        if(value.kind === "count") handle.setAttribute("data-count-marker-index",String(index));
         if(measured) {
           handle.setAttribute("tabindex","0");handle.setAttribute("role","button");
           handle.addEventListener("click",event=>{event.stopPropagation();void safely(()=>selectMeasurePoint(value.id,index,false,exclusionId));});
@@ -314,7 +357,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
         }
         group.append(handle);
       } } }
-      group.addEventListener("click",event=>{event.stopPropagation();if(state.tool==="select"&&Date.now()>=(state.suppressSelectionClickUntil||0))void safely(()=>select(value.id,drawingClickOpensSettings(event,`graphic:${value.id}`)));});
+      group.addEventListener("click",event=>{event.stopPropagation();if(state.tool==="select"&&Date.now()>=(state.suppressSelectionClickUntil||0))void safely(()=>selectHit(value,event,event.target));});
       group.addEventListener("keydown",event=>{if(["Enter"," "].includes(event.key)){event.preventDefault();event.stopPropagation();void safely(()=>select(value.id));}});
       if(value.kind==="stamp") group.addEventListener("contextmenu",event=>{if(state.tool!=="select"||state.busy||state.modal)return;event.preventDefault();event.stopPropagation();void safely(()=>host.openStampMenu(value.id,drawingPoint(event)));});
       group.addEventListener("pointerdown",event=>void safely(()=>drag(event,value))); overlay.append(group);
@@ -322,7 +365,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     const target=measurePointTarget();
     if(target && measureControl.menu) {
       const ring=controlRing(target),point=transform(ring[measureControl.index]), box=svg("foreignObject",{x:Math.max(0,Math.min(point[0]+8,(state.viewport.width||600)-220)),y:Math.max(0,Math.min(point[1]+8,(state.viewport.height||800)-105)),width:210,height:100});
-      const menu=node("div","takeoff-control-menu");menu.setAttribute("role","menu");window.CeasefireI18n.attr(menu, "aria-label", "{0} control point actions", [window.CeasefireI18n.term(X.labels[target.kind])]);
+      const menu=node("div","takeoff-control-menu takeoff-graphic-control-menu");menu.setAttribute("role","menu");window.CeasefireI18n.attr(menu, "aria-label", "{0} control point actions", [window.CeasefireI18n.term(X.labels[target.kind])]);
       const removePoint=uiButton("Delete control point",()=>editMeasurePoint()),insertPoint=uiButton("Insert midpoint",()=>editMeasurePoint(true));
       removePoint.disabled=ring.length<=(target.kind==="area" ? 3 : 2);insertPoint.disabled=(target.kind==="area" ? areaVertexCount(target.geometry)>=1000 : ring.length>=1000 || measureControl.index>=ring.length-1);
       for(const control of [removePoint,insertPoint])control.setAttribute("role","menuitem");
@@ -333,6 +376,11 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
       if(points.length>=2) { const geometry=X.boxes.has(kind) ? X.box(points,p=>G.transform(p,state.viewport.transform),p=>G.inverse(p,state.viewport.transform)) : {points}; if(!geometry.quad_pdf || [1,3].every(index=>Math.hypot(...geometry.quad_pdf[index].map((n,axis)=>n-geometry.quad_pdf[0][axis]))>0)) overlay.append(X.paint({kind,geometry,text:"",appearance:{...X.defaults(),opacity:.6}},transform,scale,svg,measure)); }
       for(const point of state.points.map(transform))overlay.append(svg("circle",{cx:point[0],cy:point[1],r:3,fill:"#1264c4","pointer-events":"none"}));
     }
+  }
+  function selectHit(value, event, target) {
+    const index = target.dataset.countMarkerIndex;
+    if (index === undefined) return select(value.id, drawingClickOpensSettings(event, `graphic:${value.id}`));
+    return select(value.id, host.countMarkerSettingsIntent(event, countMarkerKey(value.id,index)), Number(index));
   }
   function drag(event,value) {
     if(state.tool!=="select"||event.button!==0||state.busy||state.modal||state.gesture)return;
@@ -346,7 +394,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
       if(part!=="move"&&part!==undefined) { if(original.quad_pdf) { const u=source[1].map((n,i)=>n-source[0][i]),v=source[3].map((n,i)=>n-source[0][i]),d=gesture.current.map((n,i)=>n-source[0][i]),ul=Math.hypot(...u),vl=Math.hypot(...v),a=Math.max(10/ul,d.reduce((sum,n,i)=>sum+n*u[i],0)/ul**2),b=Math.max(10/vl,d.reduce((sum,n,i)=>sum+n*v[i],0)/vl**2);points=[[0,0],[a,0],[a,b],[0,b]].map(([x,y])=>source[0].map((n,i)=>n+x*u[i]+y*v[i])); } else points=source.map((p,index)=>index===pointIndex?gesture.current:p); }
       else { const dx=Math.max(view[0]-Math.min(...source.map(p=>p[0])),Math.min(view[2]-Math.max(...source.map(p=>p[0])),gesture.current[0]-initial[0])),dy=Math.max(view[1]-Math.min(...source.map(p=>p[1])),Math.min(view[3]-Math.max(...source.map(p=>p[1])),gesture.current[1]-initial[1]));points=source.map(([x,y])=>[x+dx,y+dy]);if(geometry.exclusions)geometry.exclusions=geometry.exclusions.map(hole=>({...hole,points:hole.points.map(([x,y])=>[x+dx,y+dy])})); }
       if(points.every(([x,y])=>x>=view[0]&&y>=view[1]&&x<=view[2]&&y<=view[3])) { if(original.quad_pdf)geometry.quad_pdf=points;else if(exclusionId)geometry.exclusions.find(hole=>hole.id===exclusionId).points=points;else geometry.points=points;gesture.geometry=original.quad_pdf && part!=="move" && part!==undefined ? X.resizedTextBox(value,geometry,pageMetadata().user_unit) : geometry; } next.preventDefault();renderOverlay();window.CeasefireProject?.changed?.();};
-    const finish=next=>{if(next.pointerId!==event.pointerId)return;const current=valid();cleanup();state.gesture=null;state.suppressSelectionClickUntil=Date.now()+500;if(!gesture.moved&&current){if(["measure","area"].includes(value.kind)&&part!==undefined&&part!=="move")void safely(()=>selectMeasurePoint(value.id,pointIndex,false,exclusionId));else void safely(()=>select(value.id,drawingClickOpensSettings(next,`graphic:${value.id}`)));}else if(current&&JSON.stringify(original)!==JSON.stringify(gesture.geometry)){void safely(()=>command("update_graphic",{graphic_id:value.id,changes:{geometry:gesture.geometry}},()=>selectionKey===key()&&revision===state.session?.revision));}renderOverlay();window.CeasefireProject?.changed?.();};
+    const finish=next=>{if(next.pointerId!==event.pointerId)return;const current=valid();cleanup();state.gesture=null;state.suppressSelectionClickUntil=Date.now()+500;if(!gesture.moved&&current){if(["measure","area"].includes(value.kind)&&part!==undefined&&part!=="move")void safely(()=>selectMeasurePoint(value.id,pointIndex,false,exclusionId));else void safely(()=>selectHit(value,next,event.target));}else if(current&&JSON.stringify(original)!==JSON.stringify(gesture.geometry)){void safely(()=>command("update_graphic",{graphic_id:value.id,changes:{geometry:gesture.geometry}},()=>selectionKey===key()&&revision===state.session?.revision));}renderOverlay();window.CeasefireProject?.changed?.();};
     const cancel=()=>{cleanup();if(state.gesture===gesture)state.gesture=null;renderOverlay();window.CeasefireProject?.changed?.();};
     const cleanup=gesture.cleanup=()=>{element.removeEventListener("pointermove",move);element.removeEventListener("pointerup",finish);element.removeEventListener("pointercancel",cancel);element.removeEventListener("lostpointercapture",cancel);if(element.hasPointerCapture?.(event.pointerId))element.releasePointerCapture(event.pointerId);};
     element.addEventListener("pointermove",move);element.addEventListener("pointerup",finish);element.addEventListener("pointercancel",cancel);element.addEventListener("lostpointercapture",cancel);element.setPointerCapture?.(event.pointerId);event.preventDefault();

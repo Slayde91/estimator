@@ -1,4 +1,4 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 const { chooseTakeoff } = require('./section_navigation.cjs');
 const { chooseNewDefect, startDefect } = require('./physical_dialogs.cjs');
 const { clickProjectControl,prepareProjectForSave} = require('./project_actions.cjs');
@@ -8,10 +8,11 @@ const { chromium, expect } = require('@playwright/test');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime', 'browser-qa', `penetrations-${Date.now()}`);
 fs.mkdirSync(output, { recursive: true });
 const python = process.env.CEASEFIRE_PYTHON || 'python';
-const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output, '--physical-legacy'], { cwd: root, windowsHide: true });
+const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output, '--physical-legacy', '--sample-reference-library'], { cwd: root, windowsHide: true });
 let logs = '', browser, page, state, physicalChoices;
 server.stderr.on('data', data => { logs += data; });
 const ready = new Promise((resolve, reject) => {
@@ -20,6 +21,42 @@ const ready = new Promise((resolve, reject) => {
   server.once('exit', code => { clearTimeout(timer); reject(new Error(`Server exited ${code}: ${logs}`)); });
 });
 const errors = [], inventoryRequests = [], physicalRequests = [], automaticFieldChecks = {}, retainedEvidenceChecks = {};
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+function exactBytes(actual, expected, label) {
+  const detail = { actual_bytes: actual.length, expected_bytes: expected.length, actual_sha256: sha256(actual), expected_sha256: sha256(expected) };
+  assert.equal(actual.equals(expected), true, label + ': ' + JSON.stringify(detail));
+  return detail;
+}
+function legacySaveBoundary(original, saved) {
+  const additions = new Set(['/active_estimate_id', '/certifications', '/commercial_documents', '/documentation', '/estimate/pricing_selection', '/estimates', '/penetration', '/project_follow_up', '/swms']);
+  const renderProof = new Set(['/takeoffs/audit_head', '/takeoffs/render_checks', '/takeoffs/revision']);
+  const changes = [];
+  const digest = value => sha256(Buffer.from(JSON.stringify(value)));
+  function compare(before, after, location = '') {
+    if (isDeepStrictEqual(before, after)) return;
+    if (renderProof.has(location)) { changes.push({ path: location, kind: 'render-proof', before_sha256: digest(before), after_sha256: digest(after) }); return; }
+    if (before && after && typeof before === 'object' && typeof after === 'object' && !Array.isArray(before) && !Array.isArray(after)) {
+      for (const key of Object.keys(before)) {
+        const child = location + '/' + key.replace(/~/g, '~0').replace(/\//g, '~1');
+        assert.equal(Object.hasOwn(after, key), true, 'Normal Save retains original legacy field ' + child);
+        compare(before[key], after[key], child);
+      }
+      for (const key of Object.keys(after)) if (!Object.hasOwn(before, key)) {
+        const child = location + '/' + key.replace(/~/g, '~0').replace(/\//g, '~1');
+        assert.equal(additions.has(child), true, 'Only diagnosed complete-Project envelope additions are permitted: ' + child);
+        changes.push({ path: child, kind: 'envelope-addition', after_sha256: digest(after[key]) });
+      }
+      return;
+    }
+    assert.equal(isDeepStrictEqual(before, after), true, 'Normal Save preserves complete original legacy business field ' + location + ': ' + JSON.stringify({ before_sha256: digest(before), after_sha256: digest(after) }));
+  }
+  compare(original, saved);
+  assert.deepEqual(saved.estimate.pricing_selection, {source: 'current'});
+  assert.deepEqual(saved.project_follow_up, {actions: []});
+  assert.deepEqual(saved.takeoffs.physical, original.takeoffs.physical, 'Normal Save retains the entire legacy physical-v1 object');
+  assert.deepEqual(changes.filter(change => change.kind === 'envelope-addition').map(change => change.path).sort(), [...additions].sort());
+  return changes;
+}
 const activeGraph = () => state.snapshot.physical;
 const records = () => ['defects', 'barriers', 'services'].flatMap(kind => activeGraph()[kind]);
 const record = id => records().find(entity => entity.id === id);
@@ -123,12 +160,11 @@ async function associateImage(id, image) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { const url = new URL(request.url()); if (url.pathname.endsWith('/images') && request.method() === 'GET') inventoryRequests.push({ extraction: url.searchParams.get('extraction_id'), limit: url.searchParams.get('limit') }); if (/\/physical\/(preview|apply)$/.test(url.pathname)) physicalRequests.push({ path: url.pathname, body: request.postDataJSON() }); });
   await page.addInitScript(() => { window.qaCsp = []; document.addEventListener('securitypolicyviolation', event => window.qaCsp.push({ directive: event.effectiveDirective, blocked: event.blockedURI })); });
-  const initial = await page.goto(`http://127.0.0.1:${info.port}/`); assert.ok(!initial.headers()['content-security-policy'].includes('unsafe-inline'));
+  const initial = await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page); assert.ok(!initial.headers()['content-security-policy'].includes('unsafe-inline'));
   await page.waitForFunction(() => window.CeasefireDesktop?.status().ready); await expect.poll(() => page.evaluate(() => window.CeasefireDesktop?.status().ready)).toBe(true); const calculators = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot());
-  const definitionReply=await page.request.post(`http://127.0.0.1:${info.port}/api/penetration/definition`,{data:{configuration:await page.evaluate(()=>window.CeasefireProject.configuration())}});assert.equal(definitionReply.status(),200);
-  const definition=await definitionReply.json();physicalChoices=Object.fromEntries(Object.entries({orientation:'M',frl:'N'}).map(([key,column])=>[key,definition.row_fields.find(field=>field.column===column).options]));
+  physicalChoices={};
   const catalogueReply=await page.request.get(`http://127.0.0.1:${info.port}/api/libraries`);assert.equal(catalogueReply.status(),200);const technical=(await catalogueReply.json()).libraries.find(library=>library.id==='technical');
-  for(const [key,facet] of Object.entries({substrate:'substrate',service:'category',service_type:'services'}))physicalChoices[key]=technical.filters.find(field=>field.key===facet).options.map(option=>option.value);
+  for(const [key,facet] of Object.entries({substrate:'substrate',orientation:'orientation',service:'category',service_type:'services',frl:'frl'}))physicalChoices[key]=technical.filters.find(field=>field.key===facet).options.map(option=>option.value);
   await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await chooseTakeoff(page, 'physical');
   await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toBeHidden(); await expect(page.getByRole('button', { name: 'Preview transfer', exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Add defect', exact: true })).toHaveCount(0);
@@ -202,8 +238,7 @@ async function associateImage(id, image) {
   await select(cable); for(const label of ['Physical / takeoff audit history','Undo physical / takeoff edit'])await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0); const historyReply=await page.request.post(await page.evaluate(()=>`${location.origin}/api/takeoffs/sessions/${window.CeasefireTakeoffs.sessionId()}/history`),{data:{offset:0,limit:100}});assert.equal(historyReply.status(),200);assert.ok(JSON.stringify(await historyReply.json()).includes(occupied),'Audit identity remains available after toolbar removal'); await page.screenshot({ path: path.join(output, 'physical-hierarchy.png'), fullPage: true });
   state = await response(() => page.getByRole('button', { name: 'Page ›', exact: true }).click(), '/commands'); await idle(); const emptyExtraction = await extract(2); assert.notEqual(emptyExtraction, firstExtraction); assert.equal((await imageInventory(emptyExtraction)).total, 0);
   assert.deepEqual((await imageInventory(firstExtraction)).items, firstInventory.items); await retainedBitmap(firstInventory.items[0]);
-  await prepareProjectForSave(page);
-  const save = await response(() => clickProjectControl(page, 'Save'), '/api/project/save-as'); assert.ok(save); await expect(page.locator('#project-save-state')).toHaveText('Saved project'); const saved = JSON.parse(fs.readFileSync(info.project)); assert.equal(saved.version, 2); assert.equal(saved.takeoffs.version, 2); assert.equal(saved.takeoffs.items.length, 0); assert.equal(saved.takeoffs.image_extractions.length, 2); assert.deepEqual(saved.takeoffs.physical, activeGraph());
+  const save = await response(() => clickProjectControl(page, 'Save'), '/api/project/save'); assert.ok(save); await expect(page.locator('#project-save-state')).toHaveText('Saved project'); const saved = JSON.parse(fs.readFileSync(info.project)); assert.equal(saved.version, 2); assert.equal(saved.takeoffs.version, 2); assert.equal(saved.takeoffs.items.length, 0); assert.equal(saved.takeoffs.image_extractions.length, 2); assert.deepEqual(saved.takeoffs.physical, activeGraph());
   // A later keystroke in an already-dirty form must defeat a delayed native load.
   await select(cable); let releaseRead, readReady;
   const holdRead = new Promise(resolve => { releaseRead = resolve; }), reachedRead = new Promise(resolve => { readReady = resolve; });
@@ -307,9 +342,24 @@ async function associateImage(id, image) {
     await expect(legacyInspector.locator('input, textarea, select:not(.takeoff-physical-navigation select)')).toHaveCount(0);
     assert.deepEqual(await page.evaluate(() => window.CeasefireTakeoffs.projectSnapshot().physical), legacySaved.takeoffs.physical);
   }
+  // Establish the native complete-Project envelope through its real Save before
+  // measuring export immutability. The untouched original source stays separate.
+  await page.waitForFunction(() => !window.CeasefireActivity.active);
+  await idle();
+  exactBytes(fs.readFileSync(info.legacy_project), legacyBytes, 'Original legacy source remains unchanged before normal Save');
+  const legacySave = await response(() => clickProjectControl(page, 'Save'), '/api/project/save');
+  assert.equal(legacySave.cancelled, false); await expect(page.locator('#project-save-state')).toHaveText('Saved project');
+  await page.waitForFunction(() => { const desktop = window.CeasefireDesktop?.status(); return desktop?.ready && !desktop.busy && !window.CeasefireActivity.active; });
+  await idle();
+  const legacyWorkingBytes = fs.readFileSync(info.project), legacyWorkingSaved = JSON.parse(legacyWorkingBytes);
+  const legacyNormalization = legacySaveBoundary(legacySaved, legacyWorkingSaved);
+  exactBytes(fs.readFileSync(info.legacy_project), legacyBytes, 'Normal Save cannot change the original legacy source');
+  assert.deepEqual(await page.evaluate(() => window.CeasefireTakeoffs.projectSnapshot().physical), legacySaved.takeoffs.physical);
+  retainedEvidenceChecks.legacyExplicitSave = { original_source_bytes: legacyBytes.length, original_source_sha256: sha256(legacyBytes), saved_working_copy_bytes: legacyWorkingBytes.length, saved_working_copy_sha256: sha256(legacyWorkingBytes), original_business_fields_preserved: true, complete_physical_v1_preserved: true, exact_normalization_changes: legacyNormalization };
   const legacyDownload = waitForTakeoffDownload(page); await page.evaluate(() => window.CeasefireTakeoffs.exportPhysical('csv')); const legacyFile = await legacyDownload; const legacyFilename = path.join(output, 'legacy-physical.csv'); await legacyFile.saveAs(legacyFilename);
   const legacyCsv = fs.readFileSync(legacyFilename, 'utf8'); for (const value of ['opening_id', 'LEGACY-OPENING', 'Legacy 100 mm', ...['barriers', 'defects', 'openings', 'services'].flatMap(key => legacySaved.takeoffs.physical[key].map(entity => entity.id))]) assert.ok(legacyCsv.includes(value), value);
-  assert.deepEqual(fs.readFileSync(info.legacy_project), legacyBytes); assert.deepEqual(fs.readFileSync(info.project), legacyBytes);
+  exactBytes(fs.readFileSync(info.legacy_project), legacyBytes, 'CSV export preserves the original legacy source bytes');
+  retainedEvidenceChecks.legacyExplicitSave.export_preserves_exact_working_copy = exactBytes(fs.readFileSync(info.project), legacyWorkingBytes, 'CSV export preserves every byte of the explicitly saved active legacy copy');
   await page.screenshot({ path: path.join(output, 'legacy-read-only.png'), fullPage: true }); await page.getByRole('table', { name: 'Draft penetration hierarchy register' }).screenshot({ path: path.join(output, 'legacy-table.png') }); assert.deepEqual(errors, []); assert.deepEqual(await page.evaluate(() => window.qaCsp), []);
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ completed: true, ids: { defect, otherDefect, empty, occupied, pipe, cable, undone, deleted, afterReopen }, savedIdentities, evidence, firstExtraction, emptyExtraction, inventoryRequests, physicalRequests, automaticFieldChecks, retainedEvidenceChecks, errors, csp: [], contextual_child_creation: true, stable_serials_after_undo_delete_reopen: true, legacy_read_only_preserved: true, unfinished_edit_preserved: true, delayed_load_race_rejected: true }, null, 2));
   console.log(`PASS: numbered Defect → Barrier → Service hierarchy, contextual child creation, serials preserved across Undo/deletion/reopen, legacy v1 read-only/export, retained repeated bitmap, exact evidence, hover/filter, bulk/undo, cascade/restore, Save As/reopen and unapproved CSV/XLSX; calculators unchanged. Evidence: ${output}`);

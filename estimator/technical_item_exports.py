@@ -1,7 +1,7 @@
 """Read-only Technical Library item exports from canonical, refetched evidence.
 
-Only a library ID is accepted. Images use the library's registered, hash-checked
-asset reader; report links use the shared whitelist. No caller text, paths,
+Only a library ID is accepted. Images use the library's current, hash-checked
+display reader; report links use the shared whitelist. No caller text, paths,
 URLs, calculator inputs or library mutations enter these downloads.
 """
 
@@ -9,27 +9,29 @@ from copy import deepcopy
 from hashlib import sha256
 from html import escape
 from io import BytesIO
-from .document_theme import accent_hex
-from .company_settings import company_logo
+from .document_theme import THEMES, accent_hex, pdf_accent
+from .company_settings import classifire_logo
 import json
 import re
 
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image as ExcelImage
-from openpyxl.styles import Alignment, Font
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from PIL import Image as PillowImage
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Image, KeepTogether, SimpleDocTemplate, Spacer
 
-from .calculator_register import _sheet, _table
+from .calculator_register import _cell, _height, _sheet
 from .catalog import ValidationError
 from .firestopping_library import MAX_DIAGRAM_BYTES, _render_diagram
-from .library_report_links import validate_report_links
+from .illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
+from .library_report_links import validate_report_links, report_href
 from .pricing_workbook import _serialize_exact
 from .reference_library import INSPECTION_FILTERS, identifier
 from .pdf_fonts import FONT_REGULAR
-from .report import _Report, _company_header, _escaped, _register_fonts, _LINE, _MUTED
+from .report import _Report, _company_header, _escaped, _register_fonts, _MUTED
 from .technical_fields import is_hidden_technical_label
+from .technical_field_layout import order_technical_fields
 from .technical_discovery import ALLPROOF_MANUAL_SOURCE, LEGACY_ALLPROOF_TYPE
 from .library_opening_types import OPENING_TYPES, project_opening_types
 from .firestopping_taxonomy import canonical_opening_type
@@ -39,14 +41,34 @@ _NOTE = 'Technical Library item details.'
 _HIDDEN = {'diagram captions (visually checked)', 'workbook report revision', 'reference review',
            'reference qualification', 'workbook / source differences', 'workbook / source difference',
            'source issues', 'assessment basis', 'basis / review note', 'thickness source',
-           'source information', 'source references', 'technical basis'}
+           'source information', 'source references', 'technical basis', 'published rating qualification'}
 _HIDDEN_COLUMNS = {'id', 'configuration', 'source configuration'}
+_DIAGRAM_FIELDS = {'diagrams & figures', 'artistic illustration', 'illustration', 'source diagram', 'source diagrams'}
+_RED = THEMES['ceasefire'][1:].upper()
+_RED_FILL = PatternFill('solid', fgColor=_RED)
+_RED_SIDE = Side(style='thin', color=_RED)
+_RED_BORDER = Border(top=_RED_SIDE, bottom=_RED_SIDE, left=_RED_SIDE, right=_RED_SIDE)
 MAX_IMAGES = 64
 MAX_IMAGE_BYTES = 60 * 1_048_576
 MAX_IMAGE_PIXELS = 80_000_000
 MAX_CELLS = 20_000
 MAX_TEXT_BYTES = 2 * 1_048_576
 _SELECTOR_ID = re.compile(r'^(?:\d+|sys_var_\d+_au)(?:\s*\(\+\d+ variants listed below\))?$', re.I)
+_FULL_DIAGRAM_REPORTS = (
+    'https://bossfire.com/documents/test-reports/148817%20FTR%20V2.1.pdf',
+    'https://bossfire.com/documents/test-reports/CSIRO-FSP-2084.pdf',
+    'https://media.promat.com/cert_372004_gb/original/-1398617563/ul-eu-00924-cpr---silverseal-hs-compound.pdf?brand=promatconstruction&market=gb',
+)
+
+
+def _full_report_diagram(value):
+    """Return the display caption and page link for an approved complete report."""
+    if not isinstance(value, dict) or value.get('url') not in _FULL_DIAGRAM_REPORTS:
+        return None
+    page, caption = value.get('page'), value.get('caption')
+    if type(page) is not int or not 1 <= page <= 2**53 - 1 or not isinstance(caption, str) or not caption.strip():
+        return None
+    return {'caption': f'{caption.strip()} (full PDF)', 'url': f'{value["url"]}#page={page}'}
 
 
 def _text(value):
@@ -78,14 +100,17 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
             raise ValidationError('This technical item exceeds the bounded item download size.')
 
     metadata = {name: _text(record.get(name)) for name in ('id', 'title', 'subtitle', 'notice', 'diagram_status')}
-    for name in ('source_code', 'configuration'):
+    report_diagram = _full_report_diagram(record.get('boss_report_diagram')) if include_diagrams else None
+    if report_diagram:
+        account([report_diagram['caption'], report_diagram['url']])
+    for name in ('source_code', 'configuration', 'classifire_system_id', 'system_id_label'):
         if name in record:
             metadata[name] = _text(record[name])
     account(list(metadata.values()))
     inspection_rows = set()
     if inspection_filters is not None:
         for facet in INSPECTION_FILTERS:
-            label = {'services': 'Service', 'frl': 'FRL'}.get(facet, facet.capitalize())
+            label = {'frl': 'FRL'}.get(facet, facet.capitalize())
             choices = record['inspection_options'][facet]
             selected = inspection_filters.get(facet)
             if facet == 'type' and selected:
@@ -94,8 +119,18 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
                     and len(choices) == 1 and choices[0] in OPENING_TYPES):
                 selected = choices[0]
             if selected and selected not in choices:
-                raise ValidationError(f'The selected {label} no longer matches this Technical Library item. Select the item again before downloading.')
-            source_values = [f['value'] for f in record.get('fields', []) if f['label'].casefold() == label.casefold() and f.get('value')]
+                previously_selected = getattr(library, 'was_technical_classification', None)
+                if facet in ('category', 'services', 'frl') and previously_selected and previously_selected(record['id'], facet, selected):
+                    selected = None
+                else:
+                    raise ValidationError(f'The selected {label} no longer matches this Technical Library item. Select the item again before downloading.')
+            labels = ('service', 'services') if facet == 'services' else (label.casefold(),)
+            source_values = [f['value'] for f in record.get('fields', []) if f['label'].casefold() in labels and f.get('value')]
+            if facet in ('services', 'category') and source_values:
+                if selected and selected not in source_values:
+                    fields.append({'label': f'Selected {label}', 'value': selected, 'report_links': []})
+                    account([label, selected])
+                continue
             if facet in ('services', 'frl') and (source_values or len(choices) != 1):
                 continue  # Keep full source descriptions; only fill genuinely missing, unambiguous values.
             if selected:
@@ -113,8 +148,11 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
             account([label, value])
     for field in record.get('fields', []):
         label = field['label']
-        if _hidden_field(record, field) or (not include_diagrams and label.strip().casefold() == 'diagrams & figures'):
+        diagram_field = label.strip().casefold() in _DIAGRAM_FIELDS
+        if _hidden_field(record, field) or (not include_diagrams and diagram_field):
             continue
+        if report_diagram and diagram_field and field.get('value') == metadata['diagram_status']:
+            field = {**field, 'value': ''}
         has_content = any(field.get(name) for name in ('table', 'tables', 'table_links')) or (include_diagrams and field.get('images'))
         if not _text(field.get('value')).strip() and not has_content:
             continue
@@ -148,8 +186,9 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
     if len(image_refs) > MAX_IMAGES:
         raise ValidationError('This technical item has too many source diagrams for one download.')
     images, image_bytes, pixels = [], 0, 0
-    for image_id, ref in image_refs.items():
-        payload, mime, filename = library.asset(image_id, pdf=False)
+    contact_url = manufacturer_contact_url(record) if image_refs else None
+    for image_id in image_refs:
+        payload, mime, filename = library.display_asset(image_id)
         image_bytes += len(payload)
         if mime not in {'image/png', 'image/jpeg'} or not 0 < len(payload) <= MAX_DIAGRAM_BYTES or image_bytes > MAX_IMAGE_BYTES:
             raise ValidationError('Technical source diagrams must be bounded registered PNG or JPEG images.')
@@ -161,9 +200,9 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
         if pixels > MAX_IMAGE_PIXELS:
             raise ValidationError('This technical item exceeds the source diagram pixel budget.')
         rendered = _render_diagram(payload)
-        caption = _text(ref.get('caption') or 'Source diagram')
-        account([caption, filename])
-        images.append({'id': image_id, 'filename': filename, 'caption': caption,
+        account([CONTACT_CAPTION, contact_url, filename])
+        images.append({'id': image_id, 'filename': filename, 'caption': CONTACT_CAPTION if contact_url else '',
+                       'caption_url': contact_url,
                        'source_sha256': sha256(payload).hexdigest(), **rendered})
     sources = []
     for source in record.get('sources', []):
@@ -174,21 +213,23 @@ def prepare_technical_item(body, *, library, include_diagrams=True, inspection_f
     related = [[_text(link.get(name)) for name in ('title', 'id', 'relationship', 'notice')] for link in record.get('links', [])]
     for row in related:
         account(row)
-    return {'record': metadata,
-            'fields': fields, 'tables': tables, 'images': images, 'sources': sources, 'related': related}
+    return {'record': metadata, 'include_diagrams': include_diagrams, 'report_diagram': report_diagram,
+            'fields': order_technical_fields(fields) if inspection_filters is not None else fields,
+            'tables': tables, 'images': images, 'sources': sources, 'related': related}
 
 
 def technical_export_rows(snapshot):
     for field in snapshot['fields']:
         if _hidden_field(snapshot['record'], field):
             continue
-        links = {link['label']: link['url'] for link in field['report_links']}
+        links = {link['label']: report_href(link['label'], link['url'], user_authored=True)
+                 for link in field['report_links']}
         if links:
             for label in field['value'].splitlines():
                 if label.strip():
                     yield compact_technical_text(field['label']), compact_technical_text(label.strip()), links.get(label.strip())
         elif field['label'] == 'ID' and field['value'] == snapshot['record'].get('source_code'):
-            yield field['label'], field['value'], None
+            yield snapshot['record'].get('system_id_label', field['label']), field['value'], None
         else:
             yield compact_technical_text(field['label']), technical_field_text(field['label'], field['value']), None
 
@@ -198,8 +239,13 @@ def _display_rows(table):
             for row in table['rows']]
 
 
-def _diagram_caption(image):
-    return 'Diagram'
+def _item_detail_rows(snapshot):
+    for label, value, url in technical_export_rows(snapshot):
+        if label.strip().casefold() in _DIAGRAM_FIELDS:
+            continue  # Both file formats present the captured diagrams after the details.
+        if label == 'ID' and value and value == snapshot['record'].get('classifire_system_id'):
+            label = 'CLASSIFIRE System ID'
+        yield label, value, url
 
 
 def _new_sheet(workbook, name, title, widths):
@@ -216,16 +262,35 @@ def _xlsx_cells(values):
 
 
 def _xlsx_table(sheet, row, columns, records, widths):
-    _xlsx_cells(columns)
+    if columns:
+        _xlsx_cells(columns)
+        for index, label in enumerate(columns, 1):
+            cell = _cell(sheet, row, index, label, heading=True)
+            cell.fill, cell.border = _RED_FILL, _RED_BORDER
+        _height(sheet, row, columns, widths, minimum=42)
+        row += 1
     for values in records:
         _xlsx_cells(values)
-    return _table(sheet, row, columns, records, widths)
+        for index, value in enumerate(values, 1):
+            row_label = not columns and index == 1
+            cell = _cell(sheet, row, index, value, heading=row_label)
+            cell.border = _RED_BORDER
+            if row_label:
+                cell.fill = _RED_FILL
+        _height(sheet, row, values, widths)
+        row += 1
+    return row + 1
+
+
+def _xlsx_link(cell, url):
+    cell.hyperlink = url
+    cell.font = Font(name='Arial', size=10, color='0563C1', underline='single')
 
 
 def build_technical_item_xlsx(snapshot):
     record = snapshot['record']
     intro = [['Selected configuration', record['configuration']]] if record.get('configuration') else []
-    rows = list(technical_export_rows(snapshot))
+    rows = list(_item_detail_rows(snapshot))
     # Preflight the actual emitted cell text before constructing any workbook.
     # Report-number fields may split into several cells; the PDF snapshot keeps
     # its existing capacity and is never restricted by Excel's per-cell bound.
@@ -237,30 +302,45 @@ def build_technical_item_xlsx(snapshot):
             _xlsx_cells(values)
     for image in snapshot['images']:
         _xlsx_cells([image['caption'], image['filename'], image['source_sha256']])
+    report_diagram = snapshot.get('report_diagram')
+    if report_diagram:
+        _xlsx_cells([report_diagram['caption']])
     workbook = Workbook()
     workbook.remove(workbook.active)
     workbook.properties.creator = 'CLASSIFIRE'
     workbook.properties.title = 'Technical Library Item Details'
     sheet = _new_sheet(workbook, 'Item Details', 'TECHNICAL LIBRARY ITEM DETAILS', [32, 82])
-    _xlsx_table(sheet, 4, ['Field', 'Value'], intro + [[label, value] for label, value, _ in rows], [32, 82])
-    for index, (_, _, url) in enumerate(rows, 5 + len(intro)):
+    _xlsx_table(sheet, 4, [], intro + [[label, value] for label, value, _ in rows], [32, 82])
+    for index, (_, _, url) in enumerate(rows, 4 + len(intro)):
         if url:
-            cell = sheet.cell(index, 2)
-            cell.hyperlink = url
-            cell.font = Font(name='Arial', size=10, color='0563C1', underline='single')
-    sheet.freeze_panes = 'A5'
+            _xlsx_link(sheet.cell(index, 2), url)
+    sheet.freeze_panes = 'A4'
     for ordinal, table in enumerate(snapshot['tables'], 1):
         widths = [max(16, 114 / len(table['columns']))] * len(table['columns'])
         target = _new_sheet(workbook, f'Installation Table {ordinal}', compact_technical_text(table['label']), widths)
         _xlsx_table(target, 4,
                     [compact_technical_text(value) for value in table['columns']],
                     _display_rows(table), widths)
-    diagrams = _new_sheet(workbook, 'Source Diagrams', 'SOURCE DIAGRAMS', [32, 82])
+    if snapshot.get('include_diagrams', True):
+        _xlsx_diagrams(workbook, snapshot['images'], report_diagram)
+    for target in workbook:
+        for cells in target:
+            for cell in cells:
+                if cell.row > 2:
+                    cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
+    return _serialize_exact(workbook)
+
+
+def _xlsx_diagrams(workbook, images, report_diagram):
+    diagrams = _new_sheet(workbook, 'Source Diagrams', 'ILLUSTRATION', [32, 82])
     row = 4
-    if not snapshot['images']:
+    if report_diagram:
+        row = _xlsx_table(diagrams, row, ['Source report'], [[report_diagram['caption']]], [114])
+        diagrams.merge_cells('A5:B5')
+        _xlsx_link(diagrams['A5'], report_diagram['url'])
+    elif not images:
         _xlsx_table(diagrams, row, ['Diagram'], [['No diagram is recorded.']], [114])
-    for image in snapshot['images']:
-        row = _xlsx_table(diagrams, row, ['Source diagram'], [[_diagram_caption(image)]], [114])
+    for image in images:
         drawing = ExcelImage(BytesIO(image['image_data']))
         ratio = min(760 / drawing.width, 320 / drawing.height, 1)
         drawing.width *= ratio
@@ -270,13 +350,13 @@ def build_technical_item_xlsx(snapshot):
         height_rows = max(1, int(drawing.height / 20) + 1)
         for offset in range(height_rows):
             diagrams.row_dimensions[row + offset].height = 15
-        row += height_rows + 2
-    for target in workbook:
-        for cells in target:
-            for cell in cells:
-                if cell.row > 2:
-                    cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
-    return _serialize_exact(workbook)
+        row += height_rows
+        if image.get('caption_url'):
+            cell = _cell(diagrams, row, 1, CONTACT_CAPTION)
+            diagrams.merge_cells(start_row=row, start_column=1, end_row=row, end_column=2)
+            _xlsx_link(cell, image['caption_url'])
+            row += 1
+        row += 2
 
 
 def append_technical_heading(report, snapshot):
@@ -330,31 +410,41 @@ def render_technical_item_pdf(snapshot, *, company=None):
     report = _Report({})
     width, height = A4
     margin, content = 32, width - 64
+    accent = pdf_accent()
     append_technical_heading(report, snapshot)
-    rows = [[report.p(label, 'cell'), cell] for label, cell in technical_pdf_rows(report, snapshot)]
+    rows = [[report.p(label, 'head'), technical_pdf_cell(report, value, url)]
+            for label, value, url in _item_detail_rows(snapshot)]
     if rows:
-        report.story.append(report.table(['Field', 'Value'], rows, [content * .3, content * .7]))
-    append_technical_tables(report, snapshot['tables'], content)
-    if not snapshot['images']:
-        report.story.extend([report.p('Diagram', 'subheading'), report.p('No diagram is recorded.')])
+        report.story.append(report.table([], rows, [content * .3, content * .7],
+                                         row_header_color=accent, grid_color=accent))
+    append_technical_tables(report, snapshot['tables'], content, grid_color=accent)
+    report_diagram = snapshot.get('report_diagram')
+    if report_diagram:
+        report.story.append(KeepTogether([report.p('Source report', 'subheading'),
+                                          technical_pdf_cell(report, report_diagram['caption'], report_diagram['url'])]))
+    elif snapshot.get('include_diagrams', True) and not snapshot['images']:
+        report.story.extend([report.p('Illustration', 'subheading'), report.p('No diagram is recorded.')])
     for index, image in enumerate(snapshot['images']):
         scale = min(content / image['width'], 330 / image['height']) * (2 / 3)
-        diagram = ([report.p('Source diagram', 'subheading')] if index == 0 else []) + [
-            Image(BytesIO(image['image_data']), width=image['width'] * scale, height=image['height'] * scale), Spacer(1, 10)]
+        diagram = ([report.p('Illustration', 'subheading')] if index == 0 else []) + [
+            Image(BytesIO(image['image_data']), width=image['width'] * scale, height=image['height'] * scale)]
+        if image.get('caption_url'):
+            diagram.append(technical_pdf_cell(report, CONTACT_CAPTION, image['caption_url']))
+        diagram.append(Spacer(1, 10))
         report.story.append(KeepTogether(diagram))
-    logo = company_logo(company)
+    logo = classifire_logo()
     output = BytesIO()
     document = SimpleDocTemplate(output, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=91, bottomMargin=43,
                                  pageCompression=1, title='CLASSIFIRE - Technical Library Item Details', author='CLASSIFIRE')
 
     def decorate(canvas, doc):
         canvas.saveState()
-        _company_header(canvas, logo, width, height, margin, 'TECHNICAL ITEM', label_below_logo=True, company=company)
-        canvas.setStrokeColor(_LINE)
+        _company_header(canvas, logo, width, height, margin, '', show_company_details=False)
+        canvas.setStrokeColor(accent)
         canvas.line(margin, 32, width - margin, 32)
         canvas.setFont(FONT_REGULAR, 7)
         canvas.setFillColor(_MUTED)
-        canvas.drawString(margin, 20, 'CLASSIFIRE ESTIMATOR | Technical Library record snapshot')
+        canvas.drawString(margin, 20, 'TECHNICAL ITEM')
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 

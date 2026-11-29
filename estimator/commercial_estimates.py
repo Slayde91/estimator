@@ -11,10 +11,11 @@ import json
 import math
 import re
 
-from .calculator_report import project_calculator_report, calculator_schedule_table
+from .calculator_report import quote_calculator_schedule
 from .catalog import ValidationError
 from .commercial_documents import MAX_DOCUMENT_AMOUNT, linked_estimate_ids
 from .commercial_documents import validate_rich_text
+from .currency import dollar_symbol
 from .edition import require_project_edition
 from .penetration_calculator import calculate as calculate_penetration, definition
 from .penetration_report import penetration_schedule_table
@@ -52,7 +53,7 @@ def _scope_tables(project, name, library=None, *, pending=False, estimate_id=Non
             tables.append({'title': name + ' — ' + TITLES[calculator_id], 'headers': [], 'rows': [],
                            'pending': True, 'estimate_id': estimate_id})
             continue
-        table = calculator_schedule_table(project_calculator_report(calculator_id, inputs))
+        table = quote_calculator_schedule(calculator_id, inputs)
         if not table['rows']:
             continue
         tables.append({'title': name + ' — ' + TITLES[calculator_id], **table})
@@ -64,7 +65,7 @@ def _scope_tables(project, name, library=None, *, pending=False, estimate_id=Non
     return tables
 
 
-def derive_estimates(store, body, *, edition='full', company=None, library=None, include_pdfs=False):
+def derive_estimates(store, body, *, edition='full', company=None, library=None, include_pdfs=False, flow_quote_opening=False):
     """Return trusted linked prices, visible scope and optional original PDFs."""
     if not isinstance(body, dict):
         raise ValidationError('Include the captured project estimates.')
@@ -130,7 +131,7 @@ def derive_estimates(store, body, *, edition='full', company=None, library=None,
         # Half a cent beyond either limit rounds to an unsupported line price.
         if abs(price) >= MAX_DOCUMENT_AMOUNT + Decimal('.005'):
             raise ValidationError(f"{item['name']} has a total outside the Quote line range of "
-                                  f"-${MAX_DOCUMENT_AMOUNT:,} to ${MAX_DOCUMENT_AMOUNT:,}. "
+                                  f"-{dollar_symbol()}{MAX_DOCUMENT_AMOUNT:,} to {dollar_symbol()}{MAX_DOCUMENT_AMOUNT:,}. "
                                   "Check its quantities, daily outputs and rates before linking it.")
         output['lines'].append({'estimate_id': identity, 'description': item['name'],
                                 'quantity': '1', 'unit_price': str(price.quantize(Decimal('.01'), rounding=ROUND_HALF_UP))})
@@ -148,12 +149,14 @@ def derive_estimates(store, body, *, edition='full', company=None, library=None,
                                        'table_start': start, 'table_count': len(tables)})
         if include_pdfs and tables:
             calculators = {key: {'inputs': value['inputs']} for key, value in project['calculators'].items()}
+            opening = flow_quote_opening and not output['scope_documents']
             document = build_project_report(calculators,
                 project.get('penetration', {}).get('draft'), project['estimate']['configuration'],
-                project['project_details'], company=company, library=library, portrait=True, quote_scope=True,
+                project['project_details'], company=company, library=library, portrait=True, quote_scope=True, flow_quote_opening=opening,
                 scope_intro={'name': item['name'], 'heading': not output['scope_documents'],
                              'preamble': preamble if not output['scope_documents'] else '',
                              'source_scope': scope_source if not output['scope_documents'] else ''})
-            output['scope_documents'].append({'estimate_id': identity, 'name': item['name'], 'pdf': document})
+            output['scope_documents'].append({'estimate_id': identity, 'name': item['name'],
+                                              'opening_schedule' if opening else 'pdf': document})
     output['scope'] = ''.join(paragraphs)
     return output

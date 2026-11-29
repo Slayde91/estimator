@@ -253,16 +253,11 @@ async function checkWorkspaceTabs(info) {
     }
 
     await page.getByRole('button', { name: 'Home', exact: true }).click(); await idle();
-    const cards = page.locator('#view-home .home-card');
-    assert.equal(await cards.count(), 10);
-    for (let i = 0; i < await cards.count(); i++) {
-      const card = cards.nth(i); await card.hover();
-      assert.match(await card.evaluate(el => getComputedStyle(el).cursor), /laser-reticle\.svg.*16 16, pointer/);
-      assert.match(await card.locator('strong').evaluate(el => getComputedStyle(el).cursor), /laser-reticle\.svg/);
-    }
+    await expect(page.locator('#view-home').getByRole('heading', { name: 'Dashboards', exact: true, level: 1 })).toBeVisible();
+    await expect(page.locator('#home-dashboards-root')).toBeVisible();
     await openMenu('calculator-navigation', width);
     await page.screenshot({ path: path.join(output, `stacked-menu-${width}.png`) });
-    evidence.widths.push({ width, rows: rows.length, estimate: true, calculatorSubmenu: true, servicePlansSubmenu: true, library: true, directButton: true, disclosureDismissal, homeCardReticles: 6 });
+    evidence.widths.push({ width, rows: rows.length, estimate: true, calculatorSubmenu: true, servicePlansSubmenu: true, library: true, directButton: true, disclosureDismissal, homeDashboards: true });
     await page.mouse.move(0, 0);
   }
 
@@ -330,7 +325,7 @@ async function checkWorkspaceTabs(info) {
   for(const [name,hash]of Object.entries(navigationHashes))assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex'),hash,'Navigation production source stayed fixed: '+name);
   assert.deepEqual(errors, []); assert.deepEqual(await page.evaluate(() => window.qaCsp), []);
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ passed: true, evidence, errors, csp: [] }, null, 2));
-  console.log(`PASS: stacked navigation pointer paths, view selection, keyboard/touch and Home card cursors. Evidence: ${output}`);
+  console.log(`PASS: stacked navigation pointer paths, view selection, keyboard/touch and Home dashboards. Evidence: ${output}`);
 })().catch(async error => {
   console.error(error); console.error(logs.slice(-4000));
   if (page) await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});

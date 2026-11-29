@@ -19,7 +19,7 @@
   const inputError = value => typeof value === "string" && /^#(?:VALUE!|REF!|NUM!|DIV\/0!|N\/A|NAME\?|NULL!|CALC!)/.test(value);
 
   const number = new Intl.NumberFormat("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const currency = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+  const currency = window.ClassifireCurrency;
   const percent = new Intl.NumberFormat("en-AU", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const node = (tag, className = "", text) => { const element = document.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = String(text); return element; };
   function display(value, format) {
@@ -74,9 +74,9 @@
       return;
     }
   }
-  const zeroCurrency = currency.format(0);
+
   const displaysZeroCost = value => value == null || value === "" ||
-    (Number.isFinite(value) && currency.format(Math.abs(value)) === zeroCurrency);
+    (Number.isFinite(value) && currency.format(Math.abs(value)) === currency.format(0));
   const bothCostsZero = item => displaysZeroCost(item?.material_costs) && displaysZeroCost(item?.labour_costs);
   function render(definition, row, { schedule = false, hideZeroSubtotal = false } = {}) {
     const container = node("div", "penetration-breakdown-content");
@@ -111,7 +111,9 @@
       body.append(line);
     }
     if (!hideZeroSubtotal || !bothCostsZero(breakdown.totals)) {
-      const label = uiNode("th", "", "Subtotal"); label.setAttribute("scope", "row"); label.colSpan = 3; subtotal.append(label);
+      const label = uiNode("th", "", "Subtotal"); label.setAttribute("scope", "row");
+      const unused = node("td"); unused.colSpan = 2;
+      subtotal.append(label, unused);
       for (const [key, format] of [["material_costs", "currency"], ["labour_costs", "currency"], ["task_hours", "number"]]) subtotal.append(displayNode("td", breakdown.totals?.[key], format));
       foot.append(subtotal);
     } else if (!body.children.length) {

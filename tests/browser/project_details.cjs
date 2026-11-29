@@ -34,7 +34,8 @@ async function settings(prefix,start){await page.locator('nav [data-view="settin
  const second=await createNewProject(page,{client:'Beta'});assert.equal(second.project.estimate.project_no,'PK-42');await expect(page.locator('#project-no')).toHaveValue('PK-42');
  await settings('PK',1);await expect(page.locator('#project-number-next')).toContainText('PK-43');
  const series=page.locator('#document-number-settings');
- await expect(series.locator('tbody tr')).toHaveCount(6);
+ await expect(series.locator('tbody tr')).toHaveCount(7);
+ await expect(series.locator('tr[data-document-kind="invoice"]')).toContainText('Invoices');
  await expect(page.locator('#project-details-settings-save')).toHaveCount(0);
  await expect(series.locator('tbody tr').first()).toContainText('Projects');
  await expect(series.locator('tr').filter({hasText:'Quotes'})).toContainText('Q-01');

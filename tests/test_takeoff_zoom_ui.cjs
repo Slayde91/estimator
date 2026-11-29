@@ -93,18 +93,24 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     assert.equal(h.state.viewport, null); assert.equal(h.state.displayPage, null); assert.equal(h.state.displayKey, null); assert.equal(h.ui.pageWrap.hidden, true); assert.equal(h.commands.length, 1); assert.equal(h.commands[0].success, false);
   });
   await check('Refinement reuses only the exact successful page proof and still records new PDF warnings', async () => {
-    for (const scenario of ['matching', 'wrong-source', 'other-page', 'prior-failed', 'new-warning']) {
+    for (const scenario of ['matching', 'wrong-source', 'other-page', 'prior-failed', 'prior-hint', 'mixed-warnings', 'new-warning']) {
       const h = harness(), proof = { document_id: 'doc', page: 1, sha256: 'a'.repeat(64), success: true, warnings: [] };
       if (scenario === 'wrong-source') proof.sha256 = 'b'.repeat(64);
       if (scenario === 'other-page') proof.page = 2;
       if (scenario === 'prior-failed') proof.success = false;
+      if (scenario === 'prior-hint' || scenario === 'mixed-warnings') {
+        proof.success = false;
+        proof.warnings = ['PDF warning: Warning: TT: undefined function: 32'];
+        if (scenario === 'mixed-warnings') proof.warnings.push('PDF warning: Missing source font');
+      }
       h.state.session.snapshot.render_checks = [proof];
       await h.audit.zoomBy(1.5, [200, 150]); h.frame(); h.timer(120); await flush();
       if (scenario === 'new-warning') h.state.pdfWarnings.set('doc', ['PDF warning: Missing source font']);
       const gesture = h.state.gesture = { kind: 'point', reference: { revision: 0 } };
       await h.finish(); assert.equal(h.state.gesture, gesture); assert.equal(h.state.session.revision, 0);
       assert.equal(h.commands.length, scenario === 'matching' ? 0 : 1, scenario);
-      if (scenario === 'new-warning') { assert.equal(h.commands[0].success, false); assert.deepEqual(h.commands[0].warnings, ['PDF warning: Missing source font']); assert.match(h.ui.message.textContent, /Review and confirmation are blocked/); }
+      if (scenario === 'prior-hint') { assert.equal(h.commands[0].success, true); assert.deepEqual(h.commands[0].warnings, []); }
+      if (scenario === 'new-warning' || scenario === 'mixed-warnings') { assert.equal(h.commands[0].success, false); assert.deepEqual(h.commands[0].warnings, ['PDF warning: Missing source font']); assert.match(h.ui.message.textContent, /Review and confirmation are blocked/); }
     }
   });
   await check('Rotated cropped page previews preserve the cursor source point without changing saved data', async () => {

@@ -53,6 +53,8 @@ async function workspaceTitleMeasurements(page, output) {
     await page.waitForFunction(()=>{const s=window.CeasefireDesktop?.status();return s?.ready&&!s.busy;});
   }
   await chooseTakeoff(page,'Steel');await record('Takeoffs Steel','.takeoff-workspace-title');
+  await page.locator('nav [data-view="help"]').click();
+  await record('Help','#help-heading');
   for(const [kind,id] of [['pricing','pricing'],['penetration','penetration-library'],['technical','technical-library']]){
     await chooseLibrary(page,kind);await record(kind+' library','#'+id+'-heading');
   }
@@ -111,6 +113,24 @@ async function workspaceTitleMeasurements(page, output) {
   } finally {
     await page.evaluate(index=>[...document.styleSheets].find(sheet=>sheet.href?.endsWith('/styles.css')).deleteRule(index),ruleIndex);
   }
+  await page.locator('nav [data-view="settings"]').click();
+  const settingsTitle=page.locator('#view-settings > .page-heading');
+  for(const width of [1254,390]) {
+    await page.setViewportSize({width,height:884});
+    await expect(settingsTitle.getByRole('heading',{name:'Settings'})).toBeVisible();
+    assert.equal((await settingsTitle.boundingBox()).height,22,'The Settings heading row fits its title');
+    await expect(page.locator('#main')).toHaveCSS('padding-top','8px');
+    await expect(settingsTitle).toHaveCSS('margin-bottom','8px');
+  }
   return measurements;
 }
-module.exports={workspaceTitleMeasurements};
+async function expectSingleLineTitle(title) {
+  await expect(title).toBeVisible();
+  const lines=await title.evaluate(el=>{
+    const range=document.createRange();
+    range.selectNodeContents(el);
+    return new Set(Array.from(range.getClientRects(),rect=>rect.top)).size;
+  });
+  assert.equal(lines,1,'The workspace title fits on one line');
+}
+module.exports={workspaceTitleMeasurements,expectSingleLineTitle};

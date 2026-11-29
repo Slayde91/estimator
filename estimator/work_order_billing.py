@@ -28,6 +28,19 @@ def valid_id(value):
 
 
 def normalized(raw):
+    if isinstance(raw,dict) and raw.get('invoice_contact') is True:
+        # Invoice recipient snapshots are independent of the CRM directory.
+        # An explicit contact choice in the Work Order resumes normal CRM validation.
+        raw = {key:value for key,value in raw.items() if key != 'invoice_contact'}
+        if not raw.keys() & (IDS - {'account_id'}) and 'sync_fields' not in raw:
+            from .invoices import validate, empty
+            if raw.keys() - (FIELDS.keys() | {'account_id'}):
+                raise ValidationError('Invalid Work Order billing details.')
+            if raw.get('account_id'):
+                valid_id(raw['account_id'])
+            view = {**empty(), **{('billing_address' if k=='address' else k):v for k,v in raw.items() if k in FIELDS}}
+            validate(view)
+            return {**{k:v for k,v in raw.items() if v}, 'invoice_contact': True}
     if not isinstance(raw,dict) or raw.keys() - (FIELDS.keys() | IDS | {'company_name', 'sync_fields'}):
         raise ValidationError('Invalid Work Order billing details.')
     result = {}
@@ -198,30 +211,33 @@ class WorkOrderBilling:
                 raise ValidationError(COMPANY_REQUIRED)
             self._person(db,billing,review,project,document_id,previous)
 
-    def _with_saved(self, source, doc_id, version, complete, *, include_recipient=False):
+    def _with_saved(self, source, doc_id, version, complete, *, include_recipient=False, kind='work_order'):
         from .commercial_documents import CommercialConflict
+        reopen = 'Reopen the saved invoice before updating the billing Company.' if kind == 'invoice' else REOPEN
         def verified(doc, details, project):
-            if not isinstance(doc,Mapping) or doc['kind']!='work_order' or doc['version']!=version:
-                raise CommercialConflict(REOPEN)
+            if not isinstance(doc,Mapping) or doc['kind']!=kind or doc['version']!=version:
+                raise CommercialConflict(reopen)
             if project in self.projects._commercial_sources.ignored_owners():
-                raise CommercialConflict(REOPEN)
+                raise CommercialConflict(reopen)
             owner = details.get('account_id')
+            if kind == 'invoice':
+                return complete(doc['fields']['invoice'], doc['fields']['details'].get('account_id', owner), project)
             if include_recipient:
                 owner = {doc['fields']['details'].get('account_id') or owner}
             return complete(normalized(doc['fields'].get('billing',{})),owner,project)
         if not isinstance(source,dict) or len(source)!=2 or not isinstance(source.get('revision'),str):
-            raise ValidationError(REOPEN)
+            raise ValidationError(reopen)
         if 'project_token' in source:
             token = source['project_token']
             if not isinstance(token,str) or not token or len(token)>140:
-                raise ValidationError(REOPEN)
+                raise ValidationError(reopen)
             owner = self.projects.participant_project('native:'+token)
             if owner['revision'] != source['revision']:
-                raise CommercialConflict(REOPEN)
+                raise CommercialConflict(reopen)
             source = {'file_id':owner['source'],'revision':owner['revision']}
         file_id = source.get('file_id')
         if not isinstance(file_id,str):
-            raise ValidationError(REOPEN)
+            raise ValidationError(reopen)
         if file_id.startswith('local-'):
             service = self.projects.commercial
             with service._connect() as db:
@@ -348,6 +364,89 @@ class WorkOrderBilling:
                 db.commit()
                 return {'contact_id':ident,'account_id':account,'created':created}
             return self._with_saved(body.get('source'),document_id,body['version'],finish,include_recipient=True)
+
+    def invoice_defaults(self, fields):
+        account = fields['details'].get('account_id')
+        if account:
+            with self.directory.connection() as db:
+                accounts = crm_identity.aliases(db)['accounts']
+                company = db.execute('SELECT billing_address,abn_acn FROM accounts WHERE id=?',
+                                     (accounts.get(account, account),)).fetchone()
+                if company:
+                    for key in ('billing_address', 'abn_acn'):
+                        if company[key]:
+                            fields['invoice'][key] = company[key]
+
+    @staticmethod
+    def _invoice_changes(db, invoice, owner, original, document_id, project):
+        from .commercial_documents import CommercialConflict
+        mapping = crm_identity.aliases(db)
+        accounts = mapping['accounts']
+        account = accounts.get(owner, owner)
+        contact = invoice.get('accounts_contact_id')
+        if contact and contact != original.get('accounts_contact_id'):
+            person = db.execute('SELECT account_id FROM contacts WHERE id=?',
+                                (mapping['contacts'].get(contact, contact),)).fetchone()
+            if not person or accounts.get(person[0], person[0]) != account or not account:
+                raise ValidationError('Choose an existing Contact linked to this Company.')
+        intent = invoice.get('company_sync')
+        if not intent:
+            return None
+        if not account or accounts.get(intent['account_id'], intent['account_id']) != account:
+            raise ValidationError('Choose a valid billing contact or company.')
+        fingerprint = crm_identity.digest([project, document_id, intent,
+                                           invoice['billing_address'] if 'original_address' in intent else None,
+                                           invoice['abn_acn'] if intent.get('fill_abn') else None])
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE name='invoice_billing_sync'").fetchone():
+            receipt = db.execute('SELECT intent FROM invoice_billing_sync WHERE id=?', (intent['id'],)).fetchone()
+            if receipt:
+                if receipt[0] != fingerprint:
+                    raise CommercialConflict('The billing details changed. Review the claim again.')
+                return None
+        row = db.execute('SELECT company,billing_address,abn_acn FROM accounts WHERE id=?', (account,)).fetchone()
+        if not row:
+            raise ValidationError('Choose a valid billing contact or company.')
+        data = dict(row)
+        if 'original_address' in intent:
+            if data['billing_address'] not in (intent['original_address'], invoice['billing_address']):
+                raise CommercialConflict('The Company billing address changed. Reopen the invoice and review the address.')
+            data['billing_address'] = invoice['billing_address']
+        if intent.get('fill_abn') and not data['abn_acn']:
+            data['abn_acn'] = invoice['abn_acn']
+        changed = dict(row) != data
+        if changed:
+            checked_fields('accounts', data)
+            crm_identity.check_save(db, 'accounts', data, account, None)
+        return account, data, changed, fingerprint
+
+    def validate_invoice(self, invoice, owner, original, document_id, project):
+        with self.directory.connection() as db:
+            self._invoice_changes(db, invoice, owner, original, document_id, project)
+
+    def complete_invoice(self, body, actor):
+        if set(body) != {'source','id','version','sync_key'} or type(body['version']) is not int:
+            raise ValidationError('Reopen the saved invoice before updating the billing Company.')
+        identity, key = valid_id(body['id']), valid_id(body['sync_key'])
+        with self.directory.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            def finish(invoice, owner, project):
+                if invoice.get('company_sync', {}).get('id') != key:
+                    raise ValidationError('Reopen the saved invoice before updating the billing Company.')
+                plan = self._invoice_changes(db, invoice, owner, invoice, identity, project)
+                if plan:
+                    account, data, changed, fingerprint = plan
+                    if changed:
+                        crm_activity.begin_tracking(db)
+                        db.execute('UPDATE accounts SET billing_address=?,abn_acn=? WHERE id=?',
+                                   (data['billing_address'], data['abn_acn'], account))
+                        crm_activity.finish_tracking(db,actor)
+                        crm_identity.index_changes(db)
+                        db.execute('UPDATE revision SET version=version+1 WHERE id=1')
+                    db.execute('CREATE TABLE IF NOT EXISTS invoice_billing_sync (id TEXT PRIMARY KEY,intent TEXT NOT NULL)')
+                    db.execute('INSERT INTO invoice_billing_sync VALUES (?,?)', (key, fingerprint))
+                db.commit()
+                return {'updated': bool(plan and plan[2])}
+            return self._with_saved(body['source'], identity, body['version'], finish, kind='invoice')
 
     def complete(self, body, actor=None):
         if isinstance(body,dict) and 'sync_key' in body:

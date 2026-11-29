@@ -199,7 +199,6 @@ function element(parent, { control = false, zone = "", brand = false } = {}) {
           || (selector.includes("#project-pages") && (selector.split(", ").includes("#" + node.zone) || selector.split(", ").includes("." + node.zone)))
           || (selector === "#takeoff-viewport" && node.zone === "drawing")
           || (selector === ".takeoff-control-menu" && node.zone === "drawing-menu")
-          || (selector === ".takeoff-zoom-button" && node.zone === "zoom")
           || (selector === ".takeoff-preview-transfer" && node.zone === "transfer")
           || (selector === 'dialog, [role="dialog"]' && node.zone === "dialog")
           || (selector === "[inert]" && node.inert)) return node;
@@ -209,25 +208,27 @@ function element(parent, { control = false, zone = "", brand = false } = {}) {
   };
 }
 
-test("Takeoff zoom clicks and successful schedule actions use their own audio cues", () => {
+test("Takeoff zoom uses the standard tool sound while transfers and library schedule buttons stay silent", () => {
   const h = audioHarness(), settings = h.host.CeasefireAudioSettings = createAudioSettings(h.host);
-  const sounds = createFeedback(h.document, h.host, h.menu);
+  createFeedback(h.document, h.host, h.menu);
   const takeoff = element(null, {zone: "takeoff"});
   const zoom = element(takeoff, {control: true, zone: "zoom"});
   const transfer = element(takeoff, {control: true, zone: "transfer"});
   h.document.emit("click", {target: element(zoom)});
-  h.document.emit("click", {target: transfer});
-  assert.deepEqual(h.plays().map(call => call[1]), [feedbackSources.zoom]);
-  sounds.scheduleActionSucceeded();
-  assert.deepEqual(h.plays().map(call => call[1]), [feedbackSources.zoom, feedbackSources.electric]);
+  h.document.emit("click", {target: element(transfer)});
+  h.document.takeoffsActive = false;
+  const libraryAdd = element(null, {control: true, zone: "transfer"});
+  h.document.emit("click", {target: element(libraryAdd)});
+  assert.deepEqual(h.plays().map(call => call[1]), [feedbackSources.select]);
+  assert.ok(h.players.every(audio => audio.src !== "/sounds/zoom.mp3"));
+  assert.ok(h.players.every(audio => audio.src !== "/sounds/electric.mp3"));
   settings.setEnabled(false);
   assert.ok(h.players.every(audio => audio.paused));
   h.document.emit("click", {target: zoom});
-  sounds.scheduleActionSucceeded();
   settings.setEnabled(true);
   h.document.hidden = true;
-  sounds.scheduleActionSucceeded();
-  assert.equal(h.plays().length, 2);
+  h.document.emit("click", {target: zoom});
+  assert.equal(h.plays().length, 1);
 });
 
 test("Quote acceptance preloads once and shares the audio preference and page lifecycle", () => {
@@ -303,6 +304,40 @@ test("Workspace tabs wait for the navigation owner to confirm the destination", 
   assert.deepEqual(h.plays().map(row => row[1]), ["/sounds/page.mp3"]);
   feedback.navigationOpened("calculatorTab");
   assert.deepEqual(h.plays().map(row => row[1]), ["/sounds/page.mp3", "/sounds/shutter.mp3"]);
+  feedback.navigationOpened("cardTab"); feedback.navigationOpened("cardTab");
+  assert.deepEqual(h.plays().slice(-2).map(row => row[1]), ["/sounds/card.mp3", "/sounds/card.mp3"]);
+});
+
+test("A component-owned tab can restart the decoded Card clip on a rapid second click", () => {
+  const h=audioHarness(), feedback=createFeedback(h.document,h.host,h.menu);
+  h.document.takeoffsActive=false;
+  const tab=element(null,{control:true}), closest=tab.closest.bind(tab);
+  tab.closest=selector=>selector.includes('.dash-tabs [data-tab-id]') ? tab : closest(selector);
+  const card=h.players.find(audio=>audio.src===feedbackSources.cardTab);
+  let time=0;
+  Object.defineProperty(card,"currentTime",{get:()=>time,set:value=>{time=value;card.readyState=1;}});
+  feedback.navigationOpened("cardTab");
+  time=.05;
+  h.document.emit("click",{target:tab,detail:1});
+  feedback.navigationOpened("cardTab");
+  assert.deepEqual(h.plays().map(row=>row[1]),["/sounds/card.mp3","/sounds/card.mp3"]);
+  feedback.close();
+});
+
+test("The technician shell preloads only the card clip and respects the audio preference", () => {
+  const portal=fs.readFileSync(path.join(__dirname,"../static/scheduler-only.html"),"utf8");
+  assert.match(portal,/src="\/audio-settings\.js"[\s\S]*src="\/header-menu-sounds\.js"[\s\S]*src="\/scheduler-only\.js"/);
+  const h=audioHarness(), preference=h.host.CeasefireAudioSettings=createAudioSettings(h.host);
+  h.document.body.id="staff-scheduler-page";
+  const feedback=createFeedback(h.document,h.host,h.menu);
+  assert.deepEqual(h.players.map(audio=>audio.src),["/sounds/card.mp3"]);
+  feedback.navigationOpened("cardTab");
+  assert.equal(h.plays().length,1);
+  preference.setEnabled(false);
+  assert.ok(h.players[0].paused);
+  feedback.navigationOpened("cardTab");
+  assert.equal(h.plays().length,1);
+  feedback.close(); preference.close();
 });
 
 test("PDF drawing hits and handles are silent while pane and explicit context-menu buttons keep Takeoff feedback", () => {
@@ -399,6 +434,7 @@ test("muting immediately stops header, Takeoff and logo clips without replay aft
   feedback.navigationOpened("header");assert.ok(h.players.some(audio=>!audio.paused));
   const count=h.plays().length;preference.setEnabled(false);assert.ok(h.players.every(audio=>audio.paused));
   feedback.navigationOpened("calculatorTab");
+  feedback.navigationOpened("cardTab");
   button.emit('pointerenter',{pointerType:'mouse'});button.emit('click');
   h.document.emit('click',{target:element(element(null,{zone:'header'}),{brand:true})});
   h.document.emit('click',{target:element(element(null,{zone:'takeoff'}),{control:true})});

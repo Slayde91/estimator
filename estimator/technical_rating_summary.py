@@ -43,9 +43,9 @@ def summarize_ratings(values: list[str]) -> dict:
     This function does not select a substrate, orientation, source, applicable
     column or governing rating. Those associations stay with the source rows.
     """
-    observed = []
-    unparsed = []
-    qualified = []
+    observed: list[tuple[int | None, ...]] = []
+    unparsed: list[str] = []
+    qualified: list[str] = []
     empty_count = 0
     for original in values:
         if not isinstance(original, str):
@@ -74,9 +74,10 @@ def summarize_ratings(values: list[str]) -> dict:
         elif not _EXPRESSION.fullmatch(expression):
             _append_unique(qualified, original)
 
+    ratings = [_format(rating) for rating in observed]
     result = {
         'summary': '',
-        'ratings': [_format(rating) for rating in observed],
+        'ratings': ratings,
         'unparsed': unparsed,
         'qualified': qualified,
         'empty_count': empty_count,
@@ -95,7 +96,7 @@ def summarize_ratings(values: list[str]) -> dict:
     if len(masks) == 1:
         ordered = sorted(observed, key=lambda rating: tuple(-1 if part is None else part for part in rating))
         comparable = all(
-            all(left is None or left <= right for left, right in zip(before, after))
+            all(left is None or (right is not None and left <= right) for left, right in zip(before, after))
             for before, after in zip(ordered, ordered[1:])
         )
         if comparable:
@@ -106,5 +107,5 @@ def summarize_ratings(values: list[str]) -> dict:
             )
             return result
 
-    result.update(summary='; '.join(result['ratings']), kind='distinct')
+    result.update(summary='; '.join(ratings), kind='distinct')
     return result

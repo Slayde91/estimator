@@ -20,11 +20,25 @@
     "جدول الفولاذ | ألواح",
     "ตารางเหล็ก | แผ่น"
   ],
-  "Duct Schedule": [
-    "风管明细表",
-    "डक्ट अनुसूची",
-    "Cuadro de conductos",
-    "جدول مجاري الهواء",
-    "ตารางท่อลม"
+  "Currency": [
+    "币种",
+    "मुद्रा",
+    "Moneda",
+    "العملة",
+    "สกุลเงิน"
+  ],
+  "AUD — Australian dollar (10% GST)": [
+    "AUD — 澳元（10% GST）",
+    "AUD — ऑस्ट्रेलियाई डॉलर (10% GST)",
+    "AUD — Dólar australiano (10% GST)",
+    "AUD — دولار أسترالي (GST بنسبة 10٪)",
+    "AUD — ดอลลาร์ออสเตรเลีย (GST 10%)"
+  ],
+  "NZD — New Zealand dollar (15% GST)": [
+    "NZD — 新西兰元（15% GST）",
+    "NZD — न्यूज़ीलैंड डॉलर (15% GST)",
+    "NZD — Dólar neozelandés (15% GST)",
+    "NZD — دولار نيوزيلندي (GST بنسبة 15٪)",
+    "NZD — ดอลลาร์นิวซีแลนด์ (GST 15%)"
   ]
 }

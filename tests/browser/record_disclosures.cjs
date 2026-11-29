@@ -1,4 +1,5 @@
 'use strict';
+const {modernThemes}=require('./theme_navigation.cjs');
 
 async function expandPanels(host, ...labels) {
   for (const label of labels) {
@@ -9,21 +10,30 @@ async function expandPanels(host, ...labels) {
 }
 async function checkLinkedRecordAppearance(link) {
   const assert = require('node:assert/strict');
-  const appearances = await link.evaluate(button => {
+  const appearances = await link.evaluate((button,modernThemes) => {
     const panel = button.closest('.commercial-side-panel');
     const root = document.documentElement, previous = root.getAttribute('data-theme');
+    const previousLayout = root.getAttribute('data-theme-layout');
+    const accent = document.createElement('span');
+    accent.style.color = 'var(--button-accent-ink,var(--accent))';
+    panel.append(accent);
     try {
-      return ['ceasefire','midnight','ocean','forest','slate'].map(theme => {
+      return ['ceasefire','midnight','ocean',...modernThemes].map(theme => {
         root.setAttribute('data-theme', theme);
+        if (modernThemes.includes(theme)) root.dataset.themeLayout='sidebar';
+        else root.removeAttribute('data-theme-layout');
         const css = getComputedStyle(button), panelStyle = getComputedStyle(panel);
-        return {theme, ink:panelStyle.color, color:css.color, underline:css.textDecorationColor,
+        return {theme, ink:theme === 'ceasefire' ? panelStyle.color : getComputedStyle(accent).color, color:css.color, underline:css.textDecorationColor,
           line:css.textDecorationLine, align:css.textAlign, weight:css.fontWeight, panelWeight:panelStyle.fontWeight};
       });
     } finally {
+      accent.remove();
+      if (previousLayout === null) root.removeAttribute('data-theme-layout');
+      else root.setAttribute('data-theme-layout',previousLayout);
       if (previous === null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', previous);
     }
-  });
+  },modernThemes);
   for (const style of appearances) {
     assert.equal(style.color, style.ink, style.theme);
     assert.equal(style.underline, 'rgb(200, 16, 46)', style.theme);

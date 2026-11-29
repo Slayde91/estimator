@@ -19,20 +19,46 @@ _WALL_EDGE_SCOPE = (
     'Wall installations against a floor or ceiling require a separately assessed three-sided wrap detail '
     'for PVC-insulated and sheathed copper power or communication cables.')
 _PRODUCT_LOCATOR = re.compile(r'\s*\((?:FRF\s+\d+\s+)?Item\s+\d+\)', re.I)
+# FAS190235 lists FIREFLYMastic as Item 6 and FIREFLYMastic HP as Item 74.
+_BATT_MASTIC_CONFLICT = re.compile(
+    r'\bFIREFLYMastic(?:\s+HP\s*\(\s*Item\s+6\s*\)|\s*\(\s*Item\s+74\s*\))', re.I)
 _REFERENCE = re.compile(r'\b(?:tables?|figures?|figs?\.?|pages?)\s+\d', re.I)
 _NUMBER = re.compile(r'(?<!\S)(\d{1,2}\.)(?=\s+[A-Z•])')
 _NO_PROCEDURE = {'', 'none', 'none.', 'fireflymastic hp'}
-_KNOWN_ISSUES = {
-    'H115': 'The report calls for a 25 × 25 mm topside fillet. It names FIREFLYMastic HP but gives the '
-            'product reference for FIREFLYMastic. Confirm the fillet sealant before using this detail.',
-    'V115': 'The report calls for a 25 × 25 mm fillet on both sides. It names FIREFLYMastic HP but gives the '
-            'product reference for FIREFLYMastic. Confirm the fillet sealant before using this detail.',
-    'H127': 'The report specifies a nominal 10 mm annular gap and a full-depth seal. It names FIREFLYMastic HP '
-            'but gives the product reference for FIREFLYMastic. Confirm the sealant before using this detail.',
-    'H128(b)': 'The report specifies an underside FRF-100 collar and also describes using threaded rod to join '
-              'two collars. Confirm the collar arrangement before using this detail.',
-    'H151': 'The report has an unfinished note about the gap. Confirm any additional gap requirement '
-            'for this configuration.',
+_CONDUIT_SEAL = (
+    '1. Leave a nominal 10 mm annular gap between the conduit and the FIREFLYBatt.\n'
+    '2. Fill the gap through the full depth of the batt with FIREFLYMastic HP. Finish flush on both faces.\n')
+_MASTIC_SELECTION = (
+    'CLASSIFIRE specifies FIREFLYMastic HP whenever the source is ambiguous between '
+    'FIREFLYMastic and FIREFLYMastic HP.')
+_FILLET_SCOPE = _MASTIC_SELECTION + ' FAS190235 names HP (Item 74) for the fillet and cites Item 6 (FIREFLYMastic).'
+_QUALIFIED_BATT_DETAILS = {
+    'V115': (44, _FILLET_SCOPE, _CONDUIT_SEAL +
+             '3. Form a 25 × 25 mm FIREFLYMastic HP fillet between the conduit and the batt on both wall faces.'),
+    'H115': (103, _FILLET_SCOPE, _CONDUIT_SEAL +
+             '3. Form a 25 × 25 mm FIREFLYMastic HP fillet between the conduit and the batt on the top face only.'),
+    'H127': (109, _MASTIC_SELECTION + ' FAS190235 names HP for the annular seal and cites Item 6 (FIREFLYMastic).',
+             '1. Use the insulated pair coil listed for H127 with two 6 mm² 3C+E cables and one 18 mm '
+             'diameter condensate hose.\n'
+             '2. Leave a nominal 10 mm annular gap between the service bundle and the FIREFLYBatt.\n'
+             '3. Fill the gap with FIREFLYMastic HP through the full depth of the batt.'),
+    'H128(b)': (110, 'CLASSIFIRE specifies one underside collar. FAS190235 identifies the M5 through-fixings. '
+                'The anchorage for this single-collar arrangement still needs manufacturer confirmation.',
+                '1. Obtain the assessed M5 through-fixing detail for a single underside collar before installation.\n'
+                '2. Seal the service to the FIREFLYBatt with FIREFLYMastic through the full depth of the batt.\n'
+                '3. Fit one FIREFLY FRF-100 collar around the service on the underside of the batt. Secure it '
+                'with M5 threaded rod, nuts and washers in accordance with the confirmed fixing detail.\n'
+                '4. Fill the gap between the service and the collar with FIREFLYMastic HP through the full '
+                'depth of the collar.'),
+    'H151': (119, 'FAS190235 gives the opening diameter for the maximum pipe size. Its separate annular-gap '
+             'clause ends mid-sentence.',
+             '1. Confirm the assessed annular gap for the selected pipe size before cutting the batt. For the '
+             'maximum listed pipe (NB500, 508 mm outside diameter), use a nominal 528 mm diameter opening.\n'
+             '2. Fill the gap around the steel pipe with FIREFLYMastic through the full depth of the batt layers.\n'
+             '3. Fit four FIREFLY Penowrap layers on each side and secure each layer with stainless steel ties '
+             'as specified under Service Wrap. Measure the layers from the batt, working from the innermost '
+             'layer outwards. Use lengths of 850, 350, 250 and 150 mm on top, and 300, 200, 100 and 50 mm below.\n'
+             '4. Form a 10 mm FIREFLYMastic fillet between the outer wrap and the top face of the batt.'),
 }
 
 # Shared source cells that split over a page boundary. Keep the two page
@@ -137,14 +163,18 @@ def _batt_review(record, fields, by_label, system):
 
     local_step = local.strip().casefold() not in _NO_PROCEDURE
     wrap_step = wrap.strip().casefold() not in _NO_PROCEDURE
-    if system in _KNOWN_ISSUES:
-        # The complete method remains unresolved. Keep the conflicting clause
-        # in the retained source and make the qualification visible in exports.
-        warning = 'Installation details are pending source clarification. ' + _KNOWN_ISSUES[system]
-        if warning in by_label.get('Assessment Scope', {}).get('value', ''):
-            return fields
+    if system in _QUALIFIED_BATT_DETAILS:
+        page, qualification, details = _QUALIFIED_BATT_DETAILS[system]
         result = [field for field in fields if field is not protection]
-        _append_field(result, 'Assessment Scope', warning)
+        evidence = _source(record, 'fas190235', _BATT_SHA, system, page)
+        if evidence:
+            labels = [evidence['label']]
+            if system != 'H151':
+                labels.append('CLASSIFIRE clarification')
+            _append_field(result, _INSTALLATION, details, source_labels=labels)
+            _append_field(result, 'Assessment Scope', qualification)
+        else:
+            _append_field(result, 'Assessment Scope', f'Check the installation detail against the assessed row for {system}.')
         return result
     if not local_step and not wrap_step:
         return fields
@@ -159,7 +189,9 @@ def _batt_review(record, fields, by_label, system):
     if before_seal:
         move_wrap = _NO_WRAP.sub('', flat_wrap)
     procedure_parts = (move_wrap, move_local) if before_seal else (move_local, move_wrap)
-    procedure = '\n\n'.join(filter(None, (_plain(part) for part in procedure_parts)))
+    source_text = '\n\n'.join(filter(None, procedure_parts))
+    procedure, mastic_conflicts = _BATT_MASTIC_CONFLICT.subn('FIREFLYMastic HP', source_text)
+    procedure = _plain(procedure)
     if not procedure or _REFERENCE.search(procedure):
         return fields
 
@@ -170,8 +202,12 @@ def _batt_review(record, fields, by_label, system):
         result[index] = {**service_wrap, 'value': 'None'}
     source_labels = list(dict.fromkeys(label for field, move in ((protection, local_step), (service_wrap, wrap_step))
                                       if move for label in field.get('source_labels', [])))
+    if mastic_conflicts:
+        source_labels.append('CLASSIFIRE clarification')
     metadata = {'source_labels': source_labels} if source_labels else {}
     _append_field(result, _INSTALLATION, procedure, **metadata)
+    if mastic_conflicts:
+        _append_field(result, 'Assessment Scope', _MASTIC_SELECTION)
     if edge:
         _append_field(result, 'Assessment Scope', _WALL_EDGE_SCOPE)
     return result

@@ -1,4 +1,5 @@
 {
+  "Schedule": ["排班表","कार्य-सारणी","Calendario","الجدول الزمني","ตารางงาน"],
   "Scheduler": [
     "排班",
     "अनुसूचक",
@@ -47,6 +48,13 @@
     "DOCUMENTOS",
     "المستندات",
     "เอกสาร"
+  ],
+  "Illustration": [
+    "插图",
+    "चित्रण",
+    "Ilustración",
+    "رسم توضيحي",
+    "ภาพประกอบ"
   ],
   "Artistic Illustration": [
     "艺术插图",
@@ -261,7 +269,7 @@
   "Back to Quotes": [
     "返回报价",
     "कोटेशन पर वापस",
-    "Volver a presupuestos",
+    "Volver a cotizaciones",
     "العودة إلى عروض الأسعار",
     "กลับไปยังใบเสนอราคา"
   ],

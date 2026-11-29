@@ -73,18 +73,18 @@ target.write_bytes(export_project(store,{**first,'estimates':[{'id':'estimate-1'
   }
   checks.push('42px Add custom row remains left of a 261px responsive native summary; Tab/Enter/Space retain keyboard details behavior at 1213/1915/390');
   await page.setViewportSize({width:1915,height:1000});const rows=quote.locator('.commercial-lines tbody tr');
-  await rows.first().locator('textarea').fill('Manual linked-estimate description');await rows.first().locator('input[type="number"]').first().fill('2');
-  const generatedUnit=Number(await rows.first().locator('input[type="number"]').last().inputValue());
+  await rows.first().locator('textarea').fill('Manual linked-estimate description');await rows.first().getByLabel(/^Quantity \d+$/).fill('2');
+  const generatedUnit=money(await rows.first().getByLabel(/^Unit price \d+$/).inputValue());
   await add.click();assert.equal(await picker.evaluate(item=>item.open),false);await expect(rows).toHaveCount(2);
-  await rows.last().locator('textarea').fill('Custom layout row');await rows.last().locator('input[type="number"]').first().fill('2');await rows.last().locator('input[type="number"]').last().fill('50');
+  await rows.last().locator('textarea').fill('Custom layout row');await rows.last().getByLabel(/^Quantity \d+$/).fill('2');await rows.last().getByLabel(/^Unit price \d+$/).fill('50');
   await expect(quote.locator('.commercial-totals p').last().locator('span')).toHaveText(new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format((generatedUnit*2+100)*1.1));
   let heldResolve;const held=new Promise(resolve=>heldResolve=resolve),gate=new Promise(resolve=>releaseHeld=resolve);let once=true;
   await page.route('**/api/commercial/derive',async route=>{if(!once)return route.continue();once=false;const response=await route.fetch();heldResolve();await gate;await route.fulfill({response});});
   await summary.click();await quote.getByRole('checkbox',{name:secondaryName,exact:true}).check();
   let timer;try{await Promise.race([held,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Selection did not request its missing estimate')),30000))]);}finally{clearTimeout(timer);}
   await expect(add).toBeDisabled();releaseHeld();await expect(rows).toHaveCount(3);await expect(add).toBeEnabled();await page.unroute('**/api/commercial/derive');
-  await expect(rows.first().locator('textarea')).toHaveValue('Manual linked-estimate description');await expect(rows.first().locator('input[type="number"]').first()).toHaveValue('2');
-  await expect(rows.last().locator('textarea')).toHaveValue('Custom layout row');await expect(rows.last().locator('input[type="number"]').last()).toHaveValue('50');
+  await expect(rows.first().locator('textarea')).toHaveValue('Manual linked-estimate description');await expect(rows.first().getByLabel(/^Quantity \d+$/)).toHaveValue('2');
+  await expect(rows.last().locator('textarea')).toHaveValue('Custom layout row');await expect(rows.last().getByLabel(/^Unit price \d+$/)).toHaveValue('$50.00');
   assert.ok(derive.every(body=>body.include_scope_tables===false));await expect(quote.locator('.commercial-scope tbody tr')).toHaveCount(0);
   await quote.locator('.commercial-scope details summary').first().click();await expect(quote.locator('.commercial-scope tbody tr')).toHaveCount(1);
   assert.equal(derive.at(-1).include_scope_tables,undefined);const before=derive.length;

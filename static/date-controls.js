@@ -65,7 +65,9 @@
         if(native.value && entered!==text.value.trim())text.value=wallTime(native.value);
         const malformed=Boolean(text.value && !native.value);
         native.setCustomValidity(malformed ? text.placeholder : '');
-        text.setCustomValidity(native.validationMessage);
+        // The visible input enforces its own required state. Copying the native
+        // valueMissing message would leave a custom error after required changes.
+        text.setCustomValidity(native.validity.valueMissing && !malformed ? '' : native.validationMessage);
         forwarding=true;
         try {native.dispatchEvent(new Event(eventType,{bubbles:true}));} finally {forwarding=false;}
       });

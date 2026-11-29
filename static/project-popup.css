@@ -12,12 +12,13 @@
 @media(max-width:520px){.header-project-details-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.project-new-dialog{width:calc(100vw - 24px)}.project-new-dialog .project-pane-fields{gap:14px 10px}.project-new-dialog .field>label,.project-new-dialog .field>span{font-size:11px}.project-new-dialog input{font-size:12px;padding-inline:10px}.project-new-dialog .project-account-search input{padding-inline-start:32px}}
 .project-details-pane .project-location-fields{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
-.project-location-fields .project-account-field{grid-column:auto}
+.project-form-group{min-inline-size:0;margin:0;padding:14px;border:1px solid var(--line);border-radius:8px}
+.project-form-group+.project-form-group{margin-top:16px}
+.project-form-group>legend{padding-inline:5px;font-weight:700}
+@media(max-width:520px){.project-details-pane .project-location-fields,.project-details-pane .project-primary-contact-fields{grid-template-columns:minmax(0,1fr)}}
 #project-pane-address{field-sizing:content;min-height:calc(1.4em + 22px)}
 #project-pane-billing-address{field-sizing:content;box-sizing:border-box;min-height:42px;padding-block:9px}
-.project-details-pane .project-follow-up-fields{margin-top:16px}
-.project-details-pane .project-company-fields{grid-template-columns:minmax(0,1fr);margin-top:16px}
-.project-primary-contact-fields{margin-top:16px}
+.project-details-pane .project-company-fields{grid-template-columns:minmax(0,1fr)}
 #project-participants-panel{margin:0;min-width:0;overflow-wrap:anywhere}
 #project-participants-panel .text-button{text-align:start;overflow-wrap:anywhere}
 #project-participants-panel ul{padding-inline-start:20px;margin:0}

@@ -31,6 +31,11 @@ async function expectDocumentDestination(section='documentation') {
   if (section === 'documentation' || section === 'forms') await expect(choice).toHaveAttribute('aria-pressed','true');
   else await expect(choice).toHaveCount(0);
   await expect(page.locator('#document-pages [aria-current="page"]')).toHaveCount(section==='documentation' ? 1 : 0);
+  if (section === 'documentation') {
+    const heading = await page.locator('#documentation-heading').boundingBox();
+    const tabs = await page.locator('#document-pages').boundingBox();
+    assert.ok(heading.y + heading.height <= tabs.y, 'Documents heading is above its tabs');
+  }
 }
 async function openPdfForm(section) {
   await openProjectSection(page,'documentation');
@@ -100,12 +105,13 @@ async function snapshot() { return page.evaluate(()=>({configuration:window.Ceas
   await headerDestination('certification');
   const menu = page.locator('#projects-navigation-menu'), documentsMenu = page.locator('#documents-navigation-menu');
   await page.locator('#projects-navigation-toggle').hover();await expect(menu).toBeVisible();
-  assert.deepEqual(await menu.locator('button').allTextContents(), ['Projects', 'Quotes', 'Work Orders', 'Purchase Orders']);
+  const projectLabels = ['Projects', 'Quotes', 'Work Orders', 'Purchase Orders', 'Invoices', 'Statements'];
+  assert.deepEqual(await menu.locator('button').allTextContents(), projectLabels);
   await menu.locator('[data-project-section="quotes"]').click();
   await expect(page.locator('#view-quotes')).toBeVisible();
   await page.mouse.move(0,0);await expect(menu).toBeHidden();
-  const tabs=page.locator('#project-pages'),sections=['quotes','quote','work-orders','purchase-orders'];
-  assert.deepEqual(await tabs.locator('button').allTextContents(),['Projects','Quotes','Work Orders','Purchase Orders']);
+  const tabs=page.locator('#project-pages'),sections=['quotes','quote','work-orders','purchase-orders','invoices','statements'];
+  assert.deepEqual(await tabs.locator('button').allTextContents(),projectLabels);
   const tabStyles=nav=>{const style=getComputedStyle(nav);return Object.fromEntries(['height','minHeight','paddingTop','paddingBottom','alignItems','backgroundColor'].map(key=>[key,style[key]]));};
   await page.locator('#contacts-navigation-toggle').click();await expect(page.locator('.contacts-tabs')).toBeVisible();
   const contactsTabStyles=await page.locator('.contacts-tabs').evaluate(tabStyles);
@@ -117,13 +123,12 @@ async function snapshot() { return page.evaluate(()=>({configuration:window.Ceas
     assert.equal(await tabs.evaluate(nav=>nav.previousElementSibling?.classList.contains('page-heading')),true,'Tabs follow the active page heading');
     assert.equal(await page.locator('#project-pages').count(),1);assert.deepEqual(await snapshot(),draftBefore);
   }
-  evidence.checks.push('Projects tabs open all four sections, retain one navigation element after render, and keep the current Project and drafts');
+  evidence.checks.push('Projects tabs open all six sections, retain one navigation element after render, and keep the current Project and drafts');
   await headerDestination('quotes');assert.deepEqual(await snapshot(),draftBefore);
   await openProjectSection(page,'work-orders');await headerDestination('work-orders');
-  await home();await page.locator('[data-home-view="projects"]').click();await expect(page.locator('#view-work-orders')).toBeVisible();
   const work=page.locator('#view-work-orders');
   await work.getByRole('button',{name:'New Work Order',exact:true}).click();
-  const cost=work.getByLabel('Estimated cost (AUD)',{exact:true});await cost.fill('182.47');
+  const cost=work.getByLabel('Estimated cost (including GST)',{exact:true});await cost.fill('182.47');
   await page.locator('#projects-navigation-toggle').click();
   await expect(cost).toHaveValue('182.47');await expect(page.locator('#discard-dialog')).toBeHidden();
   await tabs.locator('[data-project-section="quotes"]').click();
@@ -141,7 +146,7 @@ async function snapshot() { return page.evaluate(()=>({configuration:window.Ceas
   await headerDestination('certification');
   await home();assert.equal(await openProjectTools(page),'home');await expect(page.locator('#view-quotes')).toBeVisible();
   await openProjectSection(page,'certification');await expect(page.locator('#certification-client')).toHaveValue('Navigation draft retained');
-  for(const [owner,first,last] of [['projects','quotes','purchase-orders'],['documents','documentation','forms']]){
+  for(const [owner,first,last] of [['projects','quotes','statements'],['documents','documentation','forms']]){
     await home();const toggle=page.locator(`#${owner}-navigation-toggle`), choices=page.locator(`#${owner}-navigation-menu`), attr=owner==='documents'?'document':'project';
     await toggle.focus();await toggle.press('ArrowDown');await expect(choices.locator(`[data-${attr}-section="${first}"]`)).toBeFocused();
     await page.keyboard.press('End');await expect(choices.locator(`[data-${attr}-section="${last}"]`)).toBeFocused();

@@ -103,7 +103,7 @@ jobs:
       - run: node tests/test_takeoff_shortcuts_ui.cjs
       - run: node tests/test_takeoff_upload_ui.cjs
       - run: node tests/test_takeoff_annotation_ui.cjs
-      - run: python scripts/build.py
+      - run: python scripts/build.py --release
   takeoff-browser:
     runs-on: ubuntu-latest
     steps:

@@ -1,5 +1,5 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
+const { cycleTheme, themeIds, modernThemes, themeColors } = require('./theme_navigation.cjs');
 const { chooseTakeoff } = require('./section_navigation.cjs');
 const { clickInspectorAdd } = require('./parent_controls_helpers.cjs');
 const { chooseNewDefect } = require('./physical_dialogs.cjs');
@@ -59,8 +59,8 @@ async function physicalThemeLabels(kind) {
   const labels = kind === 'Marker' ? ['Line Colour','Line Width','Fill Colour','Opacity','Marker Size','Fill Enabled','Line Enabled'] : ['Line Colour','Line Width','Fill Colour','Opacity','Font Colour','Fill Enabled','Line Enabled'];
   const draftBefore = structuredClone(await snapshot()), calculatorsBefore = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot()), requestCount = requests.length;
   const initialTheme = await page.locator('html').getAttribute('data-theme'), results = [];
-  async function setTheme(theme) { for(let attempt=0;attempt<5 && await page.locator('html').getAttribute('data-theme')!==theme;attempt++) await cycleTheme(page); await expect(page.locator('html')).toHaveAttribute('data-theme',theme); }
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']) {
+  async function setTheme(theme) { for(let attempt=0;attempt<themeIds.length && await page.locator('html').getAttribute('data-theme')!==theme;attempt++) await cycleTheme(page); await expect(page.locator('html')).toHaveAttribute('data-theme',theme); }
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes]) {
     await setTheme(theme); await expect(details().getByRole('heading',{name:`${kind} Settings`,exact:true})).toBeVisible();
     assert.deepEqual(await details().locator('.takeoff-settings-fields .field>span:first-child').allTextContents(),labels);
     const appearanceLayout = await require('./appearance_layout_helpers.cjs').assertAppearanceLayout(details());
@@ -70,7 +70,8 @@ async function physicalThemeLabels(kind) {
       const channels=value=>value.match(/[\d.]+/g).slice(0,3).map(Number), luminance=value=>channels(value).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0), fg=luminance(css.color),bg=luminance(background);
       return {label:el.textContent,color:css.color,background,contrast:(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)};
     }));
-    for(const value of colours){assert.equal(value.color,'rgb(255, 255, 255)',`${theme} ${kind} ${value.label}`);assert.ok(value.contrast>=4.5,`${theme} ${kind} ${value.label}: ${value.contrast}`);}
+    const labelInk=theme==='ceasefire'?'rgb(255, 255, 255)':(await themeColors(page,['ink'])).ink;
+    for(const value of colours){assert.equal(value.color,labelInk,`${theme} ${kind} ${value.label}`);assert.ok(value.contrast>=4.5,`${theme} ${kind} ${value.label}: ${value.contrast}`);}
     if(kind==='Callout') {
       const icon=details().getByRole('button',{name:'Set as default',exact:true}).locator('.takeoff-default-icon');
       assert.ok((await icon.evaluate(el=>getComputedStyle(el).maskImage)).includes('takeoff-set-default.png'));
@@ -84,7 +85,7 @@ async function physicalThemeLabels(kind) {
   const info = await ready; assert.notEqual(info.port, 8765); const sourceHash = hash(info.fixture);
   browser = await chromium.launch({ headless: true }); page = await browser.newPage({ viewport: { width: 1146, height: 900 } }); page.setDefaultTimeout(30000);
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => { if (/\/physical\/(preview|apply)$/.test(request.url())) requests.push({ endpoint: new URL(request.url()).pathname, body: request.postDataJSON() }); });
-  await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page); await page.waitForFunction(() => { const value = window.CeasefireDesktop?.status(); return value?.ready && !value.busy; });
+  await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page); await page.waitForFunction(() => { const value = window.CeasefireDesktop?.status(); return value?.ready && !value.busy; });
   await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await renderDrawing(page, () => page.locator('#takeoff-upload').setInputFiles(info.fixture), 1);
   await renderDrawing(page, async () => { await page.getByLabel('Page number', { exact: true }).fill('3'); await page.getByLabel('Page number', { exact: true }).press('Tab'); }, 3);
   const calculators = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot());
@@ -109,7 +110,15 @@ async function physicalThemeLabels(kind) {
   await hide.check(); await expect(callout()).toHaveCount(0); await expect(marker()).toHaveCount(0);
   const exportRequest=page.waitForRequest(request=>request.url().endsWith('/export/marked-pdf')),hiddenDownload=waitForTakeoffDownload(page);
   await page.evaluate(() => window.CeasefireTakeoffs.downloadDrawing()); assert.deepEqual((await exportRequest).postDataJSON().item_ids,[]); await(await hiddenDownload).saveAs(path.join(output,'hidden-defect.pdf'));
-  assert.deepEqual(await snapshot(),beforeHide); await hide.uncheck(); await expect(callout()).toBeVisible(); evidence.hidePresentationAndPdfOnly=true;
+  const afterHiddenExport=await snapshot();
+  const {companion_folder:companionFolder,...afterHiddenDraft}=afterHiddenExport;
+  const {companion_folder:beforeCompanion,...beforeHiddenDraft}=beforeHide;
+  assert.deepEqual(afterHiddenDraft,beforeHiddenDraft,'Hiding and exporting preserves every takeoff draft field');
+  assert.match(companionFolder,/^\.ceasefire-evidence\/[0-9a-f-]+$/);
+  if(beforeCompanion)assert.equal(companionFolder,beforeCompanion);
+  assert.ok(fs.statSync(path.resolve(path.dirname(info.project),companionFolder)).isDirectory(),'First export creates its project-owned evidence directory');
+  assert.equal(JSON.parse(fs.readFileSync(info.project,'utf8')).takeoffs.companion_folder,companionFolder,'Automatic Save persists the exact evidence directory');
+  await hide.uncheck(); await expect(callout()).toBeVisible(); evidence.hidePresentationAndPdfOnly=true;
   await page.getByRole('button', { name: 'Close Item Details', exact: true }).click(); await expect(details()).not.toBeVisible(); await fit();
   await callout().press('Enter'); await expect(details()).not.toBeVisible(); await expect(page.locator('.takeoff-physical-callout-handle')).toHaveCount(4);
   await marker().press('Enter'); await expect(details()).toBeVisible(); await callout().press(' '); await expect(details()).toBeVisible(); await marker().press('Control+Enter'); await expect(details()).not.toBeVisible(); await fit();
@@ -124,7 +133,7 @@ async function physicalThemeLabels(kind) {
   await details().getByLabel('Defect Ref.', { exact: true }).fill('UPDATED-FRAMED-DEFECT'); await details().getByLabel('Defect Ref.', { exact: true }).press('Tab'); await expect(callout()).toContainText('UPDATED-FRAMED-DEFECT'); await snapshot(); await textFits();
   await page.getByRole('button', { name: 'Close Item Details', exact: true }).click(); await fit(); const savedGraph = structuredClone((await snapshot()).physical);
   const download = waitForTakeoffDownload(page); await page.evaluate(() => window.CeasefireTakeoffs.downloadDrawing()); const pdf = await download; await pdf.saveAs(path.join(output, 'defect-callout.pdf')); assert.ok(fs.statSync(path.join(output, 'defect-callout.pdf')).size > 1000); assert.deepEqual((await snapshot()).physical, savedGraph);
-  await response(() => clickProjectControl(page, 'Save'), '/api/project/save-as'); const saved = JSON.parse(fs.readFileSync(info.project, 'utf8')); assert.deepEqual(saved.takeoffs.physical, savedGraph);
+  await response(() => clickProjectControl(page, 'Save'), '/api/project/save'); const saved = JSON.parse(fs.readFileSync(info.project, 'utf8')); assert.deepEqual(saved.takeoffs.physical, savedGraph);
   // Reopen retains the old canvas while its new worker reads the PDF. Delay
   // that read and its render-proof reply independently so navigation must wait
   // for both, rather than editing a page field an older render can replace.

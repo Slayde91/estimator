@@ -35,6 +35,17 @@ class AccessTests(unittest.TestCase):
         with self.assertRaises(AccessError) as caught:self.access.authorize(handler,route)
         self.assertEqual(caught.exception.status,code)
 
+    def test_only_administrators_can_read_or_change_invoice_bank_details(self):
+        route = '/api/invoice-bank-settings'
+        admin_id = self.admin['user']['id']
+        worker_id = self.login['user']['id']
+        for method in ('GET', 'POST'):
+            with self.subTest(method=method):
+                self.assert_denied(401, self.handler(method=method), route)
+                self.assert_denied(403, self.handler(self.login['token'], method, worker_id), route)
+                self.assert_denied(409, self.handler(self.admin['token'], method, worker_id), route)
+                self.access.authorize(self.handler(self.admin['token'], method, admin_id), route)
+
     def test_signin_is_mandatory_for_new_and_previously_disabled_installations(self):
         with self.scheduler.connect() as db:before=[tuple(r) for r in db.execute('SELECT * FROM scheduler_members ORDER BY id')]
         self.assert_denied(401,self.handler(),'/api/contacts/directory')
@@ -48,6 +59,18 @@ class AccessTests(unittest.TestCase):
         with self.scheduler.connect() as db:self.assertEqual(before,[tuple(r) for r in db.execute('SELECT * FROM scheduler_members ORDER BY id')])
         self.assertEqual(self.access.settings(),{'enabled':1,'version':2})
         with self.assertRaises(AccessError):self.access.configure({'enabled':False,'version':2},self.admin['token'])
+
+    def test_public_assets_skip_identity_queries_but_entry_pages_and_api_require_them(self):
+        token = self.admin['token']
+        with patch.object(self.access, 'user', wraps=self.access.user) as lookup:
+            for path in ('/app.js', '/styles.css', '/fonts/Montserrat-Regular.ttf', '/icons/document.png'):
+                self.access.authorize(self.handler(token), path)
+            lookup.assert_not_called()
+            for path in ('/', '/index.html', '/api/bootstrap', '/download-files/example'):
+                handler = self.handler(token)
+                self.access.authorize(handler, path)
+                self.assertEqual(handler.crm_user['id'], self.admin['user']['id'])
+            self.assertEqual(lookup.call_count, 4)
 
     def test_roles_default_to_scheduler_only_and_minimal_roster_never_exposes_pay_or_credentials(self):
         self.enable()
@@ -64,8 +87,12 @@ class AccessTests(unittest.TestCase):
         for route in ['/api/bootstrap','/api/contacts/directory','/api/commercial/pdf/revision','/api/projects']:
             self.access.authorize(self.handler(self.login['token']),route)
         self.access.authorize(self.handler(self.login['token'],'POST',person),'/api/calculate')
+        self.access.authorize(self.handler(self.login['token'],'POST',person),'/api/commercial/saved-open')
+        for member in (None,self.admin['user']['id']):
+            self.assert_denied(409,self.handler(self.login['token'],'POST',member),'/api/commercial/saved-open')
         for route in ['/api/contacts/leads','/api/commercial/save','/api/project/save','/api/new-future-write',
-                      '/api/contacts/leads/follow-up','/api/projects/follow-up']:
+                      '/api/contacts/leads/follow-up','/api/projects/follow-up','/api/commercial/saved-save',
+                      '/api/commercial/saved-delete']:
             self.assert_denied(403,self.handler(self.login['token'],'POST',person),route)
         self.assert_denied(409,self.handler(self.login['token']),'/api/libraries/technical/new')
         self.assert_denied(403,self.handler(self.login['token'],member=person),'/api/libraries/technical/new')
@@ -159,6 +186,13 @@ class AccessTests(unittest.TestCase):
                 self.assertEqual(self.access.user(token)['account_type'], kind)
                 self.access.authorize(self.handler(token), '/api/libraries/technical')
                 self.access.authorize(self.handler(token), '/api/scheduler/state')
+                travel = self.handler(token, 'POST', worker)
+                if kind in ('estimator', 'coordinator'):
+                    self.access.authorize(travel, '/api/travel/route')
+                    self.assertIsNotNone(travel.crm_request_id)
+                    self.assert_denied(409, self.handler(token, 'POST', manager), '/api/travel/route')
+                else:
+                    self.assert_denied(403, travel, '/api/travel/route')
                 self.assert_denied(403, self.handler(token, 'POST', worker), '/api/libraries/technical')
                 self.assert_denied(403, self.handler(token), '/api/company-settings')
                 if kind != 'estimator':

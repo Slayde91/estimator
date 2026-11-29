@@ -19,6 +19,7 @@ function harness(){
     'calculator.steel_board.product_summary.pdf':'steel_board_product_summary',
     'calculator.ductwork.product_summary.pdf':'ductwork_product_summary',
     'swms':'swms','commercial.quote':'quote','commercial.work_order':'work_order','commercial.purchase_order':'purchase_order',
+    'commercial.invoice':'invoice','statements.pdf':'statements',
   };
   for(const kind of Object.values(addedKinds))records.set(kind,{kind,label:kind,cover_pdf:null,cover_pdf_name:'',version:1});
   let override=null,approve=true,lostReply=false;
@@ -136,7 +137,7 @@ async function check(name,fn){const h=harness();await h.api.open();await fn(h);c
     assert.equal(h.records.get('certification').cover_pdf_name,'Other window.pdf');
   });
   await check('Every product summary and issued document has an independent cover saved through main Save',async h=>{
-    const kinds=['steel_vermiculite_product_summary','steel_intumescent_product_summary','steel_board_product_summary','ductwork_product_summary','swms','quote','work_order','purchase_order'];
+    const kinds=['steel_vermiculite_product_summary','steel_intumescent_product_summary','steel_board_product_summary','ductwork_product_summary','swms','quote','work_order','purchase_order','invoice','statements'];
     for(const kind of kinds){assert.equal(h.row(kind).actions.children.length,1);await h.upload(kind,{name:kind+'.pdf'});assert.equal(h.records.get(kind).cover_pdf,null);}
     await h.api.saveAll();
     for(const kind of kinds){assert.equal(h.records.get(kind).cover_pdf,cover);assert.equal(h.records.get(kind).cover_pdf_name,kind+'.pdf');}

@@ -118,7 +118,7 @@ class EditionPolicyTests(unittest.TestCase):
         payload = (ROOT / 'static/index.html').read_bytes()
         self.assertEqual(render_index(payload, 'full'), payload)
         standard = render_index(payload, 'standard')
-        for forbidden in (b'/takeoff', b'data-view="takeoffs"', b'id="view-takeoffs"'):
+        for forbidden in (b'/takeoff', b'data-view="takeoffs"', b'id="view-takeoffs"', b'id="help-glossary-results"'):
             self.assertNotIn(forbidden, standard)
         for required in (b'/penetration.js', b'/calculators.js', b'/libraries.js', b'id="view-estimate"'):
             self.assertIn(required, standard)
@@ -127,8 +127,8 @@ class EditionPolicyTests(unittest.TestCase):
             'missing start': payload.replace(b'TAKEOFFS:START', b'TAKEOFFS:WRONG', 1),
             'missing pair': payload.replace(start, b'', 1).replace(end, b'', 1),
             'extra pair': payload + start + b'<p>Unexpected block</p>' + end,
-            'misordered': end + start + (start + end) * 4,
-            'overlapping': start + start + end + end + (start + end) * 3,
+            'misordered': end + start + (start + end) * 5,
+            'overlapping': start + start + end + end + (start + end) * 4,
             'unsupported outside block': payload + b'<script src="/takeoffs.js"></script>',
             'ungated Home Takeoffs action': payload + b'<button data-home-view="takeoffs">Takeoffs</button>',
         }
@@ -136,14 +136,14 @@ class EditionPolicyTests(unittest.TestCase):
             with self.subTest(label=label), self.assertRaises(ValidationError):
                 render_index(broken, 'standard')
 
-    def test_standard_home_keeps_help_and_hides_takeoffs_card(self):
+    def test_both_editions_open_dashboards_and_keep_header_help(self):
         payload = (ROOT / 'static/index.html').read_bytes()
-        self.assertIn(b'data-home-view="takeoffs"', render_index(payload, 'full'))
-        standard = render_index(payload, 'standard')
-        for forbidden in (b'data-home-view="takeoffs"', b'/icons/navigation-takeoffs.png'):
-            self.assertNotIn(forbidden, standard)
-        for required in (b'data-home-view="help"', b'data-view="help"', b'id="view-help"'):
-            self.assertIn(required, standard)
+        for edition in ('standard', 'full'):
+            index = render_index(payload, edition)
+            self.assertNotIn(b'data-home-view=', index)
+            self.assertIn(b'id="home-dashboards-root"', index)
+            self.assertIn(b'data-view="help"', index)
+            self.assertIn(b'id="view-help"', index)
 
 
 class StandardProjectTests(unittest.TestCase):
@@ -322,7 +322,7 @@ class StandardHTTPTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertNotIn(b'/takeoff', payload)
             self.assertNotIn(b'data-home-view="takeoffs"', payload)
-            self.assertIn(b'data-home-view="help"', payload)
+            self.assertIn(b'id="home-dashboards-root"', payload)
             self.assertIn(b'/penetration.js', payload)
             self.assertIn(b'href="/pdf-cursors.css"', payload)
             self.assertIn("script-src 'self'", headers['Content-Security-Policy'])

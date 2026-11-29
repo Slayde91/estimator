@@ -10,8 +10,8 @@ async function checkPointerEffects(page,output) {
   }
   const cursor=locator=>locator.evaluate(el=>getComputedStyle(el).cursor);
   await home.hover();
-  assert.match(await cursor(home),/laser-reticle\.svg.*16 16, pointer/);
-  assert.match(await cursor(home.locator('svg,img').first()),/laser-reticle\.svg/,'Reticle also covers button icons');
+  assert.equal(await cursor(home),'default');
+  assert.equal(await cursor(home.locator('svg,img').first()),'default','Header icons use the same arrow as the navigation background');
   const asset=await page.request.get(new URL('/laser-reticle.svg',page.url()).href);
   assert.equal(asset.status(),200);assert.match(asset.headers()['content-type'],/svg/);
 
@@ -33,7 +33,7 @@ async function checkPointerEffects(page,output) {
 
   // Smoke also appears on plain content, stays bounded under rapid clicks,
   // and disappears immediately when the motion preference changes.
-  const heading=page.locator('#view-home h1');
+  const heading=page.locator('#view-home').getByRole('heading',{name:'Dashboards',exact:true,level:1});
   await smokeClick(heading);await expect(page.locator('.click-smoke-puff')).toHaveCount(4);
   const point=await heading.boundingBox();
   for(let i=0;i<15;i++)await page.mouse.click(point.x+4,point.y+4);
@@ -41,7 +41,7 @@ async function checkPointerEffects(page,output) {
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(page.locator('.click-smoke-layer')).toHaveCount(0);
   await home.click();await expect(page.locator('.click-smoke-layer')).toHaveCount(0);
-  assert.match(await cursor(home),/laser-reticle\.svg/,'Static reticle remains available with reduced motion');
+  assert.equal(await cursor(home),'default','Header navigation keeps the arrow with reduced motion');
   await page.emulateMedia({reducedMotion:'no-preference'});
 
   await page.evaluate(()=>{window.CeasefireDialogs.confirm('Pointer effect check','Synthetic dialog; no saved state changes.','Continue');});
@@ -52,7 +52,7 @@ async function checkPointerEffects(page,output) {
   assert.equal(await page.locator('.click-smoke-layer').evaluate(el=>el.matches(':popover-open')),true,'Smoke paints above the native modal');
   await expect(dialog).toBeVisible();
   assert.equal(await dialog.evaluate(el=>el===document.activeElement||el.contains(document.activeElement)),true,'Pointer effect leaves focus inside the modal');
-  assert.match(await cursor(dialog.getByRole('button',{name:'Continue',exact:true})),/cursors\/link\.png/,'Dialog actions use the red link cursor');
+  assert.match(await cursor(dialog.getByRole('button',{name:'Continue',exact:true})),/^pointer$/,'Dialog actions use the system link cursor');
   await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
   await expect(page.locator('.click-smoke-layer')).toHaveCount(0);
 
@@ -76,16 +76,16 @@ async function checkPointerEffects(page,output) {
   await page.locator('#estimate-navigation-menu [data-estimator-kind="estimate"]').click();
   const tab=page.locator('#main-section-tabs [role="tab"]').first();await expect(tab).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/\bapp-busy\b/,{timeout:60000});
-  await tab.hover();await expect.poll(()=>cursor(tab),{message:'Ordinary tabs use the red link cursor'}).toMatch(/cursors\/link\.png/);
+  await tab.hover();await expect.poll(()=>cursor(tab),{message:'Ordinary tabs use the system link cursor'}).toMatch(/^pointer$/);
   const input=page.locator('#measurements');
   assert.doesNotMatch(await cursor(input),/laser-reticle/,'Text fields keep their editing cursor');
   const originalDisabled=await tab.evaluate(el=>{const before=el.disabled;el.disabled=true;return before;});
-  assert.match(await cursor(tab),/cursors\/unavailable\.png/,'Disabled controls use the red unavailable cursor');
+  assert.match(await cursor(tab),/^not-allowed$/,'Disabled controls use the system unavailable cursor');
   await tab.evaluate((el,value)=>{el.disabled=value;},originalDisabled);
   await page.evaluate(()=>document.documentElement.classList.add('app-busy'));
-  assert.match(await cursor(home),/cursors\/busy\.png/,'Busy state uses the red loading cursor');
+  assert.match(await cursor(home),/^progress$/,'Busy state uses the system loading cursor');
   await page.evaluate(()=>document.documentElement.classList.remove('app-busy'));
   await home.click();await expect(page.locator('.click-smoke-layer')).toHaveCount(0);
-  return{reticle:true,icons:true,tabs:true,modal:true,transientDialog:true,cardinalSmoke:true,plainContent:true,cleanup:true,bounded:true,reducedMotion:true,keyboardFocus:true,editingCursor:true};
+  return{headerArrow:true,icons:true,tabs:true,modal:true,transientDialog:true,cardinalSmoke:true,plainContent:true,cleanup:true,bounded:true,reducedMotion:true,keyboardFocus:true,editingCursor:true};
 }
 module.exports={checkPointerEffects};

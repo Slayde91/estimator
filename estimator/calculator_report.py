@@ -1,8 +1,9 @@
 """Full calculator schedule PDFs from one immutable input snapshot.
 
-The projection selects original output cells; it never derives thicknesses,
-rerounds purchasing quantities, changes source data, or saves calculator state.
-Only explicitly named display totals sum already-calculated numeric outputs.
+The projection retains original output cells and never derives thicknesses,
+changes source orders, or saves calculator state. Incomplete material summaries
+may display known partial whole-unit quantities using the existing pooled rule;
+these are explicitly marked INCOMPLETE and never replace retained orders.
 """
 
 from copy import deepcopy
@@ -17,7 +18,8 @@ from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import CondPageBreak, PageBreak, SimpleDocTemplate, Spacer, TableStyle, Paragraph
-from .assessment_references import UNAVAILABLE_RESULT, schedule_report_references, schedule_result_available, steel_calculation_note
+from .assessment_references import (UNAVAILABLE_RESULT, pyrocrete_estimate_label, pyrocrete_schedule_result, schedule_report_references,
+                                    schedule_result_available, steel_calculation_note)
 
 from .excel_engine import column_name
 from .pdf_fonts import FONT_REGULAR
@@ -26,7 +28,9 @@ from .workbook_calculators import FYREWRAP_DIRECTION_NOTE, calculator_session, s
 from .date_display import display_source_dates, pdf_download_date
 from .board_steel_area import board_net_steel_areas, steel_area_display
 from .download_disclosure import calculator_download_data, duct_schedule_outputs
-from .document_theme import CLASSIFIRE_RED
+from .document_theme import brand_accent
+from .summary_quantities import mark_incomplete_quantities, QUANTITY_COLUMNS
+from . import pyrocrete60
 
 
 REPORT_SCOPES = {
@@ -172,6 +176,20 @@ def project_calculator_report(calculator_id, inputs=None):
         return _project_calculator_report(calculator_id, normalized, engine)
 
 
+@calculation_work()
+def quote_calculator_schedule(calculator_id, inputs):
+    """Reuse a verified schedule for the lifetime of its exact calculator session."""
+    normalized, engine, lock = calculator_session(calculator_id, inputs)
+    with lock:
+        # Sessions are bounded and keyed by the validated inputs and assessment
+        # versions. A report built for another input or assessment cannot match.
+        table = getattr(engine, 'quote_schedule_table', None)
+        if table is None:
+            table = calculator_schedule_table(_project_calculator_report(calculator_id, normalized, engine))
+            engine.quote_schedule_table = table
+        return deepcopy(table)
+
+
 def _project_calculator_report(calculator_id, normalized, engine):
     model = source_model(calculator_id)
     sheets = {sheet['name']: sheet for sheet in model['sheets']}
@@ -209,6 +227,13 @@ def _project_calculator_report(calculator_id, normalized, engine):
             record['complete'] = _numeric(values['N'] if record['wrap'] else values['M'])
         elif calculator_id == 'steel_vermiculite':
             record['complete'] = isinstance(values['W'], str) and values['W'].startswith('QUANTIFIED')
+            if pyrocrete60.is_product(values['B']):
+                lookup = pyrocrete_schedule_result(engine, row)
+                record['estimating_thickness_basis'] = pyrocrete_estimate_label(lookup)
+                if pyrocrete60.is_user_corrected(lookup):
+                    record['user_correction_table'] = lookup.table
+                if pyrocrete60.is_upper_factor(lookup):
+                    record['factor_selection'] = (lookup.actual_factor, lookup.table_factor)
             if ((str(values['B']).casefold() in ('monokote mk-6 hy', 'monokote z106')
                     and str(values['C']).casefold() == 'hollow - 4 sides')
                     or str(values['B']).casefold() == 'perlifoc hp eco+'):
@@ -223,8 +248,9 @@ def _project_calculator_report(calculator_id, normalized, engine):
             elif (str(values['B']).casefold() in ('monokote mk-6 hy', 'monokote z106')
                     and str(values['C']).casefold() == 'pfc web to slab - 3 sides'):
                 record['source_reference'] = values['X']
-            elif str(values['B']).casefold() in ('cafco 300', 'mandolite cp2', 'fendolite mii'):
-                record['assessment_id'] = 'promat-steel-spray-reports-v1'
+            elif pyrocrete60.is_product(values['B']) or str(values['B']).casefold() in ('cafco 300', 'mandolite cp2', 'fendolite mii'):
+                record['assessment_id'] = (pyrocrete60.DATASET_ID if pyrocrete60.is_product(values['B'])
+                                           else 'promat-steel-spray-reports-v1')
                 record['assessment_reference'] = values['X']
                 record['assessment_source'] = '\n'.join(str(value) for value in (values['X'], values['Y'])
                                                        if value not in (None, ''))
@@ -264,7 +290,8 @@ def _project_calculator_report(calculator_id, normalized, engine):
         for index, (name, total) in enumerate(pools.items(), 7):
             summary['rows'].append({'row': index, 'values': dict(zip('ABCDEFGHI',
                 [name, total['area'], total['kg'], total['litres'], total['net'], total['waste'],
-                 total['whole'], total['order_litres'], total['status']]))})
+                 total['whole'], total['order_litres'], total['status']])),
+                 'quantity_pack_litres': total['kit_litres']})
             estimate_label = 'Estimated ' if name == 'FIRETEX FX6010' else ''
             components = '; '.join(estimate_label + 'Part ' + part.upper() + ': ' + _number(total.get('part_' + part), blank='Unavailable') + ' kg'
                                    for part in ('a', 'b', 'c') if total.get('part_' + part) not in (None, ''))
@@ -329,7 +356,8 @@ def _project_calculator_report(calculator_id, normalized, engine):
             data['basis'] += ' ' + THICKNESS_BASIS
             data['assessment_receipt'] = f'{REPORT}, {ISSUED}; source report SHA-256: {REPORT_SHA256}'
     elif calculator_id == 'steel_vermiculite':
-        data['summaries'] = [table('Product order totals', 'BAGS', 19, 20, 25, 'ABCDEFGHI',
+        has_pyrocrete = any(row.get('assessment_id') == pyrocrete60.DATASET_ID for row in rows)
+        data['summaries'] = [table('Product order totals', 'BAGS', 19, 20, 26 if has_pyrocrete else 25, 'ABCDEFGHI',
             note='Whole bags per product are pooled from net bags, then the product waste allowance and rounding are applied once. They are not the sum of the schedule line bag counts.')]
         data['totals'] = [('Available spray surface (m²)', engine.value('SCHEDULE', 'A5')),
                           ('Quantified coating volume (m³)', engine.value('SCHEDULE', 'G5')),
@@ -363,6 +391,18 @@ def _project_calculator_report(calculator_id, normalized, engine):
                 receipts.append('Promat steel spray dataset SHA-256: ' + assessment.digest
                                 + '; source report SHA-256s: ' + ', '.join(assessment.report_sha256s)
                                 if not assessment.error else assessment.error)
+            if has_pyrocrete:
+                assessment = engine.pyrocrete_assessment
+                data['pyrocrete_material_basis'] = pyrocrete60.material_basis(
+                    engine.value('SETTINGS', 'D573'), engine.value('SETTINGS', 'D577'))
+                evidence.append({'id': pyrocrete60.DATASET_ID, 'dataset_sha256': assessment.digest,
+                                 'source_report_sha256': assessment.source_sha256,
+                                 'available': not bool(assessment.error)})
+                scopes.append('PYROCRETE 60 uses the section factor for the selected member and exposed faces, '
+                              'the critical steel temperature and the structural fire-resistance period (FRL/FRR). '
+                              + data['pyrocrete_material_basis'])
+                receipts.append(f'{pyrocrete60.REPORT_CAPTION}, 24 February 2026. Dataset SHA-256: {assessment.digest}. '
+                                f'Source report SHA-256: {assessment.source_sha256}.' if not assessment.error else assessment.error)
             data['assessment_scope'] = ' '.join(scopes)
             data['basis'] += ' ' + data['assessment_scope']
             # Retain the legacy single-assessment object for existing consumers.
@@ -412,12 +452,13 @@ def _project_calculator_report(calculator_id, normalized, engine):
 
 
 class _ScheduleReport(_Report):
-    def __init__(self, data, project_details=None, page_size=A4):
+    def __init__(self, data, project_details=None, page_size=A4, margin=_MARGIN):
         super().__init__({})
         self.data = calculator_download_data(data)
+        mark_incomplete_quantities(self.data)
         self.project_details = project_details or {}
         self.width, self.height = page_size
-        self.content_width = self.width - 2 * _MARGIN
+        self.content_width = self.width - 2 * margin
 
     def p(self, text, style='body'):
         text = _text(text).translate({ord(character): '-' for character in '\u2010\u2011\u2012\u2013\u2014'})
@@ -534,9 +575,19 @@ class _ScheduleReport(_Report):
                     self.numeric(v['O']), self.numeric(v['R']),
                     self.p(str(v['V']) + '; ' + str(v['W']), 'cell')])
             elif data['id'] == 'steel_vermiculite':
+                section = self.p(v['F'], 'cell')
+                if item.get('factor_selection'):
+                    actual, selected = item['factor_selection']
+                    section = self.detail(v['F'], f'Hp/A {actual} m⁻¹, table {selected:g} m⁻¹')
+                if item.get('estimating_thickness_basis'):
+                    dft = self.p(f"{v['P']:.1f}", 'numeric')
+                elif pyrocrete60.is_product(v['B']) and _numeric(v['O']):
+                    dft = self.p(f"{v['O']:.1f}", 'numeric')
+                else:
+                    dft = self.numeric(v['O'])
                 rows.append([self.p(identity, 'cell'), self.p(v['AA'], 'cell'), self.p(v['A'], 'cell'),
-                    self.p(v['B'] or 'Product missing', 'cell'), self.p(v['F'], 'cell'),
-                    self.numeric(v['I']), self.numeric(v['J']), self.numeric(v['O'])])
+                    self.p(v['B'] or 'Product missing', 'cell'), section,
+                    self.numeric(v['I']), self.numeric(v['J']), dft])
             else:
                 rows.append([self.p(identity, 'cell'), self.p(v['A'], 'cell'), self.p(v['B'], 'cell'),
                     self.p(v['C'] or 'Product missing', 'cell'), self.detail(v['D'],
@@ -641,6 +692,8 @@ class _ScheduleReport(_Report):
             products = '; '.join(f'{product} ({count} schedule item(s))' for product, count in unresolved.items())
             self.story.append(self.p('Unresolved material requirements: ' + products +
                                      '. Review the schedule statuses for the missing quantities.', 'alert'))
+        if any(item.get('quantity_incomplete') for summary, items in summaries for item in items):
+            self.story.append(self.p('Quantities marked INCOMPLETE include only quantified requirements; unresolved items may increase them.', 'small'))
         if not summaries:
             self.story.append(self.p('No quantified material requirements are available.' if unresolved or data['extra_rows'] else
                                      'No materials are required by the current inputs.'))
@@ -670,7 +723,14 @@ class _ScheduleReport(_Report):
                     value = summary_display_value(data, summary, item, column)
                     if data['id'] == 'ductwork' and summary['title'] == 'Product totals' and ((item['row'] < 11 and column in 'EFG') or (item['row'] == 11 and column == 'D')):
                         value = 'N/A'
-                    formatted.append(self.numeric(value, blank='-', percent=data['id'] in {'steel_vermiculite', 'steel_intumescent'} and column == 'F') if _numeric(value) else self.p(self.display(value, blank='-'), 'cell'))
+                    incomplete = item.get('quantity_incomplete') and column in QUANTITY_COLUMNS[data['id']] and value != 'N/A'
+                    if incomplete:
+                        value = item['available_quantities'].get(column, value)
+                        if isinstance(value, str) and value.upper().startswith('INCOMPLETE'):
+                            value = None
+                        formatted.append(self.rich(escape(self.display(value, blank='-')) + ' <font size="5.5">INCOMPLETE</font>', 'numeric'))
+                    else:
+                        formatted.append(self.numeric(value, blank='-', percent=data['id'] in {'steel_vermiculite', 'steel_intumescent'} and column == 'F') if _numeric(value) else self.p(self.display(value, blank='-'), 'cell'))
                 rows.append(formatted)
             from .quote_schedule import fitted_column_widths
             headings = [labels[column] for column in columns]
@@ -704,11 +764,11 @@ def calculator_schedule_table(data):
     return {'headers': heads, 'rows': [[visible_text(cell) for cell in row] for row in rows]}
 
 
-def build_calculator_report(calculator_id, inputs=None, *, project_details=None, company=None, include_project_details=True, project_report_title=None, report_footer=None, portrait=True, quote_scope=False, scope_intro=None):
+def build_calculator_report(calculator_id, inputs=None, *, project_details=None, company=None, include_project_details=True, project_report_title=None, report_footer=None, portrait=True, quote_scope=False, scope_intro=None, return_story=False):
     """Return the full schedule only; reading a draft never saves it."""
     return _build_calculator_pdf(calculator_id, inputs, materials=False, project_details=project_details, company=company,
                                  include_project_details=include_project_details, project_report_title=project_report_title, report_footer=report_footer,
-                                 portrait=portrait, quote_scope=quote_scope, scope_intro=scope_intro)
+                                 portrait=portrait, quote_scope=quote_scope, scope_intro=scope_intro, return_story=return_story)
 
 
 def build_calculator_summary_report(calculator_id, inputs=None, *, project_details=None, company=None, include_project_details=True, project_report_title=None, include_references=True, report_footer=None):
@@ -718,7 +778,7 @@ def build_calculator_summary_report(calculator_id, inputs=None, *, project_detai
                                  include_references=include_references, report_footer=report_footer)
 
 
-def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=None, company=None, include_project_details=True, project_report_title=None, include_references=True, report_footer=None, portrait=True, quote_scope=False, scope_intro=None):
+def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=None, company=None, include_project_details=True, project_report_title=None, include_references=True, report_footer=None, portrait=True, quote_scope=False, scope_intro=None, return_story=False):
     data = project_calculator_report(calculator_id, inputs)
     _register_fonts()
     logo = company_logo(company)
@@ -726,7 +786,7 @@ def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=N
     # legacy portrait argument remains accepted for saved callers.
     page_size = A4
     width, height = page_size
-    report = _ScheduleReport(data, project_details, page_size)
+    report = _ScheduleReport(data, project_details, page_size, margin=36 if return_story else _MARGIN)
     from .quote_schedule import configure_quote_schedule
     configure_quote_schedule(report)
     if scope_intro:
@@ -753,6 +813,8 @@ def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=N
     # containing only its header and footer. It carries no report content.
     while report.story and isinstance(report.story[-1], Spacer):
         report.story.pop()
+    if return_story:
+        return report.story
     report_title = 'Material quantities and summary' if materials else 'Full schedule'
     output = BytesIO()
     # SimpleDocTemplate's frame adds 6 pt padding. Embedded tables use the
@@ -767,7 +829,7 @@ def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=N
         title = schedule_header if doc.page == 1 else ''
         _company_header(canvas, logo, width, height, _MARGIN,
                         title, label_below_logo=True, company=company,
-                        centered_title_color=CLASSIFIRE_RED if title else None)
+                        centered_title_color=brand_accent() if title else None)
         if quote_scope:
             # The assembled quotation supplies the only page-number sequence.
             canvas.restoreState()

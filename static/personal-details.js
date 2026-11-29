@@ -24,7 +24,8 @@
     if (window.CeasefireI18n) window.CeasefireI18n.text(status, source);
     else status.textContent = source;
     status.className = error ? 'message error' : 'helper';
-    window.CeasefireNotifications?.show(status);
+    status.hidden = !source;
+    if (source) window.CeasefireNotifications?.show(status);
   }
   function lock() {
     for (const control of Object.values(controls)) control.disabled = busy || !current;
@@ -89,7 +90,7 @@
       if (!accepted) return;
       for (const name of names) controls[name].value = previous.fields[name];
       copiedSignature = previous.signature_image ? {signature_image:previous.signature_image, signature_name:previous.signature_name} : null;
-      generation++; closePreview(); message(dirty() ? 'Unsaved changes' : 'Saved');
+      generation++; closePreview(); message(dirty() ? 'Unsaved changes' : '');
     } catch (error) { message(error.message, true); }
     finally { busy = false; lock(); }
   }
@@ -105,10 +106,10 @@
     try {
       const saved = await request();
       if (revision !== generation || busy || dirty() || current && saved.version < current.version) return;
-      render(saved); message('Saved');
+      render(saved); message('');
     } catch (error) { if (revision === generation) message(error.message, true); }
   }
-  form.addEventListener('input', () => { generation++; if (current && !busy) message(dirty() ? 'Unsaved changes' : 'Saved'); });
+  form.addEventListener('input', () => { generation++; if (current && !busy) message(dirty() ? 'Unsaved changes' : ''); });
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!current || busy || !form.reportValidity()) return;
     const desired = fields();
@@ -129,7 +130,7 @@
         body:JSON.stringify({fields:desired, expected_version:current.version, ...copiedSignature})});
       current = saved; conflicted = false; copiedSignature = null;
       if (stamp(fields()) === stamp(desired)) render(saved);
-      message(dirty() ? 'Unsaved changes' : 'Personal details saved. They are copied to a certificate only when it is signed.');
+      message(dirty() ? 'Unsaved changes' : '');
       if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('ceasefire:signer-defaults-saved', {detail:saved}));
     } catch (error) {
       if (error.status === 409) conflicted = true;
@@ -145,7 +146,7 @@
     try {
       const saved = valid(event.detail);
       if (current && saved.version < current.version) return;
-      generation++; render(saved); message('Saved');
+      generation++; render(saved); message('');
     } catch { /* Ignore incomplete external notifications; refresh verifies the API. */ }
   });
   window.addEventListener('beforeunload', event => {

@@ -7,11 +7,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from .catalog import ValidationError, effective_catalog
 from .certification_projects import ProjectWorkspaceUnavailable
+from .currency import current_currency, document_currency, use_document_currency, validate_currency
 from .crm_identity import DuplicateReview
 from .crm_access import AccessError
 from .account_types import COORDINATOR, ESTIMATOR, COMMERCIAL_EDIT_TYPES
-from .commercial_documents import KINDS, STATUSES, CommercialConflict, default_fields, linked_estimate_ids, project_document_details, apply_project_document_details
+from .commercial_documents import KINDS, STATUSES, CommercialConflict, default_fields, default_terms, linked_estimate_ids, project_document_details, apply_project_document_details
 from .commercial_requirements import requirements
+from .invoices import issue_day
 from .work_order_signing import SECTION_INPUTS
 from .unfiled_commercial import quote_context
 
@@ -34,7 +36,10 @@ class CommercialHTTP:
     def _derive(self, body, include_pdfs=False):
         if self.derive is None:
             raise ValidationError('Linked estimate calculations are unavailable.')
-        return self.derive(body, include_pdfs=include_pdfs)
+        fields = body.get('fields')
+        currency = document_currency(fields) if isinstance(fields, dict) else current_currency()
+        with use_document_currency(currency):
+            return self.derive(body, include_pdfs=include_pdfs)
 
     def dispatch(self, handler, route):
         prefix = '/api/commercial/'
@@ -49,13 +54,13 @@ class CommercialHTTP:
                 if handler.command != 'GET':
                     handler.send_payload(405, {'error': 'Use GET for Pricing Library searches.'})
                     return True
-                if set(query) - {'search'}:
+                if set(query) - {'search', 'kind'} or ('kind' in query and query['kind'] != ['invoice']):
                     raise ValidationError('Use the Pricing Library search only.')
                 search = query.get('search', [''])[0]
                 if len(search) > 500:
                     raise ValidationError('Use a pricing search of up to 500 characters.')
                 from .commercial_pricing import search_pricing
-                handler.send_payload(200, search_pricing(self.pricing() if self.pricing else {}, search))
+                handler.send_payload(200, search_pricing(self.pricing() if self.pricing else {}, search, invoice='kind' in query))
                 return True
             if action == 'rate-defaults' and self.rate_defaults is not None:
                 if query:
@@ -72,6 +77,21 @@ class CommercialHTTP:
                 handler.send_payload(200, result)
                 return True
             if handler.command == 'GET':
+                if action == 'revisions':
+                    from .commercial_revisions import revisions
+                    result = revisions(self.service, self.saved.projects if self.saved else None, query)
+                    if 'pdf' in query:
+                        from .project_file import project_download_header
+                        filename, payload = result
+                        disposition = project_download_header(filename).replace('attachment;', 'inline;', 1)
+                        handler.send_payload(200, payload, 'application/pdf', {'Content-Disposition': disposition})
+                    else:
+                        handler.send_payload(200, result)
+                    return True
+                if action == 'factory-terms' and not (set(query) - {'currency'}):
+                    currency = validate_currency(query['currency'][0]) if 'currency' in query else None
+                    handler.send_payload(200, {'terms': default_terms(self._company(), currency)})
+                    return True
                 if action == 'work-order-labour' and self.scheduler:
                     catalog = self.saved.projects._commercial_sources if self.saved else None
                     if set(query) == {'workspace', 'document'}:
@@ -155,7 +175,11 @@ class CommercialHTTP:
                 expected_workspace = handler.headers.get('X-Estimator-Documentation-Workspace')
                 if expected_workspace and expected_workspace != workspace:
                     raise CommercialConflict('The export belongs to a different project workspace.')
-                if action == 'complete-billing' and self.billing and not expected_workspace:
+                if action == 'complete-invoice-billing' and self.billing and not expected_workspace:
+                    if role in COMMERCIAL_EDIT_TYPES:
+                        self._require_kind(role, 'invoice')
+                    result = self.billing.complete_invoice(body,getattr(handler,'crm_actor',None))
+                elif action == 'complete-billing' and self.billing and not expected_workspace:
                     result = self.billing.complete(body,getattr(handler,'crm_actor',None))
                 elif action in {'ignore-source', 'restore-source'} and self.saved and set(body) == {'workspace_id', 'id'} and not expected_workspace:
                     self.service.certifications.project_id(workspace)
@@ -196,7 +220,7 @@ class CommercialHTTP:
     def _authorize_edit(self, role, action, body):
         if role not in COMMERCIAL_EDIT_TYPES:
             return
-        if action == 'derive' and role == ESTIMATOR or action == 'purchase-order-defaults' and role == COORDINATOR:
+        if action == 'derive' and role == ESTIMATOR or action in ('purchase-order-defaults','invoice-defaults') and role == COORDINATOR:
             return
         document = None
         if body.get('id'):
@@ -206,12 +230,13 @@ class CommercialHTTP:
         if 'kind' in body or not document:
             self._require_kind(role, body.get('kind'))
 
-    def execute(self, action, body, *, owner_key=None, actor=None, account_type=None):
+    def execute(self, action, body, *, owner_key=None, actor=None, account_type=None, defer_wording=False):
         common = {'workspace_id', 'estimates', 'active_estimate_id'}
         fields_by_action = {
             'defaults': {'kind', 'details', 'project_details'}, 'derive': {'fields', 'selected_ids', 'include_scope_tables'},
             'purchase-order-defaults': {'work_order_id', 'work_order_version'},
-            'save': {'id', 'version', 'kind', 'status', 'fields', 'retain_unfiled', 'project_details', 'billing_review', 'signature_actions','follow_up_actions'},
+            'invoice-defaults': {'work_order_id', 'work_order_version'},
+            'save': {'id', 'version', 'kind', 'status', 'fields', 'retain_unfiled', 'project_details', 'billing_review', 'signature_actions','follow_up_actions','quote_board_target','quote_wording','remove_payment_id'},
             'delete': {'id', 'version'}, 'status': {'id', 'version', 'status'},
             'notes': {'id', 'version', 'notes'},
             'activity': {'id','version','activity'},
@@ -234,17 +259,32 @@ class CommercialHTTP:
                                          actor=actor, staff=self.staff)
         project, document = self.service.document_context(workspace, identity if action in {'save', 'notes', 'issue'} else None)
         if action == 'defaults':
-            self.service.certifications.require_created_project(workspace)
+            if body.get('kind') != 'invoice':
+                self.service.certifications.require_created_project(workspace)
             profile = self.rate_defaults.read() if self.rate_defaults is not None else None
             result = {'fields': default_fields(body.get('kind'), body.get('details'), self._company(),
-                                               rates=profile['rates'] if profile else None)}
+                                               rates=profile['rates'] if profile else None,
+                                               issued_on=issue_day(self.scheduler) if body.get('kind')=='invoice' else None)}
+            if body.get('kind') == 'quote':
+                self.service.apply_quote_wording(result['fields'])
             if 'project_details' in body:
                 result['fields']['details'].update(project_document_details(
-                    body['project_details'], with_recipient=body.get('kind') in ('quote','work_order')))
+                    body['project_details'], with_recipient=body.get('kind') in ('quote','work_order','invoice')))
+                if body.get('kind') == 'invoice':
+                    for key in ('billing_address','abn_acn'):
+                        result['fields']['invoice'][key] = result['fields']['details'].get(key,'')
                 if body.get('kind') == 'purchase_order':
                     result['fields']['order']['ship_to_address'] = result['fields']['details']['site_address']
             if profile is not None:
                 result['rate_defaults'] = profile
+            if body.get('kind') == 'invoice' and self.billing:
+                self.billing.invoice_defaults(result['fields'])
+        elif action == 'invoice-defaults':
+            from .invoices import defaults
+            result = {'fields': defaults(self.service,workspace,body.get('work_order_id'),body.get('work_order_version'),self._company(),
+                                         issued_on=issue_day(self.scheduler))}
+            if self.billing:
+                self.billing.invoice_defaults(result['fields'])
         elif action == 'purchase-order-defaults':
             self.service.certifications.require_created_project(workspace)
             profile = self.rate_defaults.read() if self.rate_defaults is not None else None
@@ -262,18 +302,28 @@ class CommercialHTTP:
             result = self.service.save(workspace, {'id': doc['id'], 'version': body.get('version'), 'kind': doc['kind'],
                 'status': doc['status'], 'fields': {**doc['fields'], 'notes': body.get('notes')}})
         elif action == 'save':
-            if document is None:
+            if document is None and body.get('kind') != 'invoice':
                 self.service.certifications.require_created_project(workspace)
             fields = deepcopy(body.get('fields'))
+            wording = body.get('quote_wording', [])
+            if (not isinstance(wording, list) or len(wording) > 3
+                    or any(key not in ('introduction','rate_introduction','terms','reset_terms') for key in wording)
+                    or len(set(wording)) != len(wording) or ('terms' in wording and 'reset_terms' in wording)
+                    or (wording and (body.get('kind') != 'quote' or not isinstance(fields,dict)))):
+                raise ValidationError('Choose valid Quote wording to remember.')
+            if 'reset_terms' in wording:
+                fields['terms'] = default_terms(self._company(), document_currency(fields))
             if isinstance(fields,dict) and 'billing' in fields and body.get('kind')=='work_order':
                 from .work_order_billing import normalized, contact_id
                 billing = normalized(fields['billing'])
-                if contact_id(billing) or billing.get('sync_key'):
+                prior = document['fields'].get('billing', {}) if document else {}
+                # The work-order editor retains historical invoice defaults verbatim.
+                # Only an actual billing edit or review needs the contact directory.
+                if (billing != prior or body.get('billing_review')) and (contact_id(billing) or billing.get('sync_key')):
                     if self.billing is None:
                         raise ValidationError('The billing contact directory is unavailable.')
                     if 'project_details' in body and not isinstance(body['project_details'],dict):
                         raise ValidationError('Include the document and its project details.')
-                    prior = document['fields'].get('billing', {}) if document else {}
                     self.billing.validate_selection(billing,prior,(body.get('project_details') or {}).get('account_id'),
                                                     body.get('billing_review'), project, identity,
                                                     (fields.get('details') or {}).get('account_id'))
@@ -281,7 +331,8 @@ class CommercialHTTP:
                 if not isinstance(fields, dict) or not isinstance(fields.get('details'), dict):
                     raise ValidationError('Include the document and its project details.')
                 requested_number = fields['details'].get('project_no', '')
-                apply_project_document_details(fields, project_document_details(body['project_details']))
+                if not (document and document['kind']=='invoice' and document['status']!='Draft'):
+                    apply_project_document_details(fields, project_document_details(body['project_details']))
                 if body.get('kind') == 'work_order':
                     if not isinstance(fields.get('order'), dict):
                         raise ValidationError('Commercial document details contain unsupported fields.')
@@ -300,7 +351,35 @@ class CommercialHTTP:
                         if requested_number not in (('', bound_number) if first_link else (bound_number,)):
                             raise ValidationError('The project number cannot change after a work order reference is assigned.')
                         fields['details']['project_no'] = bound_number
-            if body.get('kind') == 'quote':
+            if body.get('kind') == 'invoice' and isinstance(fields,dict) and isinstance(fields.get('invoice'),dict):
+                raw = fields['invoice']
+                if raw.get('company_sync') or raw.get('accounts_contact_id'):
+                    from .invoices import validate
+                    if self.billing is None:
+                        raise ValidationError('The billing contact directory is unavailable.')
+                    project_owner = (body.get('project_details') or {}).get('account_id')
+                    if 'account_id' not in fields['details'] and project_owner:
+                        fields['details']['account_id'] = project_owner
+                    owner = fields['details'].get('account_id')
+                    prior = (document or {}).get('fields',{})
+                    original = prior.get('invoice',{}) if prior.get('details',{}).get('account_id',project_owner) == owner else {}
+                    self.billing.validate_invoice(validate(raw), owner, original, identity, project)
+            if body.get('kind') == 'quote' and body.get('quote_board_target') is not None:
+                if not document or document['kind'] != 'quote':
+                    raise ValidationError('This commercial document changed. Reopen it before saving.')
+                # A board sign-off reviews the saved Quote. Its captured estimates,
+                # prices and scope must not be regenerated during a status change.
+                entered = fields.get('details', {}) if isinstance(fields, dict) else {}
+                fields = deepcopy(document['fields'])
+                sign_actions = body.get('signature_actions')
+                staff_signing = isinstance(sign_actions, list) and any(
+                    isinstance(item, dict) and item.get('key') in ('quoted_by','reviewed_by') and not item.get('clear')
+                    for item in sign_actions)
+                if staff_signing and isinstance(entered, dict):
+                    for key, value in fields['details'].items():
+                        if not value and key in entered:
+                            fields['details'][key] = entered[key]
+            elif body.get('kind') == 'quote':
                 if not isinstance(fields, dict) or not isinstance(fields.get('details'), dict):
                     raise ValidationError('Include the Quote project details.')
                 estimates = body.get('estimates', [])
@@ -328,20 +407,21 @@ class CommercialHTTP:
                     line['unit_price'] = prices[identity]
                 fields['scope_tables'] = derived['scope_tables']
                 fields['sources'] = derived['sources']
-            allowed = {key: body[key] for key in ('id', 'version', 'kind', 'status', 'signature_actions','follow_up_actions') if key in body}
+            allowed = {key: body[key] for key in ('id', 'version', 'kind', 'status', 'signature_actions','follow_up_actions','quote_board_target','remove_payment_id') if key in body}
             if 'retain_unfiled' in body and body['retain_unfiled'] is not True:
                 raise ValidationError('Invalid local document save.')
             captured = None
             if body.get('retain_unfiled'):
                 captured = quote_context(body) if body.get('kind') == 'quote' else {}
-                if body.get('kind') in ('quote','work_order') and isinstance(body.get('project_details'),dict):
+                if body.get('kind') in ('quote','work_order','invoice') and isinstance(body.get('project_details'),dict):
                     from .work_order_billing import project_context
                     context = project_context(body['project_details'])
                     if context:
                         captured['billing_project'] = context
             linked_quote_transition = {}
             result = self.service.save(workspace, {**allowed, 'fields': fields}, unfiled_context=captured,
-                                       linked_quote_transition=linked_quote_transition, actor=actor)
+                                       linked_quote_transition=linked_quote_transition, actor=actor,
+                                       quote_wording=() if defer_wording else wording)
             if linked_quote_transition:
                 result = {**result, 'linked_quote_transition': linked_quote_transition}
         elif action == 'delete':
@@ -362,7 +442,8 @@ class CommercialHTTP:
                 derived = self._derive({**body, 'fields': document['fields'], 'selected_ids': linked_estimate_ids(document['fields']['lines'])}, include_pdfs=True)
                 if derived['sources'] != document['fields']['sources']:
                     raise CommercialConflict('Linked estimates changed. Save the quote again before downloading.')
-                scopes = [item['pdf'] for item in derived.get('scope_documents', [])]
+                scopes = [item['opening_schedule'] if 'opening_schedule' in item else item['pdf']
+                          for item in derived.get('scope_documents', [])]
             result = self.service.issue(workspace, body.get('id'), body.get('version'), body.get('request_id'), self._company(), scopes, fingerprint, owner_key=owner_key)
             return result
         else:

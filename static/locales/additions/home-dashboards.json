@@ -1,0 +1,872 @@
+{
+  "Scheduler / Time entries": [
+    "일정 / 근무 시간 기록",
+    "Iskedyul / Mga tala ng oras",
+    "Lịch làm việc / Bản ghi thời gian"
+  ],
+  "Clock-in date": [
+    "출근 기록 날짜",
+    "Petsa ng pagpasok",
+    "Ngày chấm công vào"
+  ],
+  "Clock-out date": [
+    "퇴근 기록 날짜",
+    "Petsa ng pag-uwi",
+    "Ngày chấm công ra"
+  ],
+  "Paid hours": [
+    "유급 근무 시간",
+    "Mga oras na may bayad",
+    "Giờ được trả lương"
+  ],
+  "Paid hours are available for completed time entries.": [
+    "근무 시간 기록이 완료되면 유급 근무 시간을 확인할 수 있습니다.",
+    "Makikita ang mga oras na may bayad sa mga nakumpletong tala ng oras.",
+    "Giờ được trả lương hiển thị cho các bản ghi thời gian đã hoàn tất."
+  ],
+  "The time entry is no longer available.": [
+    "이 근무 시간 기록을 더 이상 볼 수 없습니다.",
+    "Hindi na makuha ang tala ng oras na ito.",
+    "Bản ghi thời gian này không còn khả dụng."
+  ],
+  "Clocked in": [
+    "출근 기록됨",
+    "Nakapag-clock in",
+    "Đã chấm công vào"
+  ],
+  "Payment date": [
+    "지급일",
+    "Petsa ng pagbabayad",
+    "Ngày thanh toán"
+  ],
+  "Tab reporting period": [
+    "탭 보고 기간",
+    "Panahon ng ulat para sa tab",
+    "Kỳ báo cáo của thẻ"
+  ],
+  "The preview uses the tab reporting period.": [
+    "미리보기에는 탭의 보고 기간이 적용됩니다.",
+    "Ginagamit ng preview ang panahon ng ulat para sa tab.",
+    "Bản xem trước sử dụng kỳ báo cáo của thẻ."
+  ],
+  "This dashboard tab is no longer available.": [
+    "이 대시보드 탭은 더 이상 사용할 수 없습니다.",
+    "Hindi na magagamit ang tab na ito ng dashboard.",
+    "Thẻ bảng điều khiển này không còn khả dụng."
+  ],
+  "All time": [
+    "전체 기간",
+    "Lahat ng panahon",
+    "Toàn bộ thời gian"
+  ],
+  "This month": [
+    "이번 달",
+    "Ngayong buwan",
+    "Tháng này"
+  ],
+  "Last month": [
+    "지난달",
+    "Nakaraang buwan",
+    "Tháng trước"
+  ],
+  "Last 7 days": [
+    "최근 7일",
+    "Nakaraang 7 araw",
+    "7 ngày qua"
+  ],
+  "Last 30 days": [
+    "최근 30일",
+    "Nakaraang 30 araw",
+    "30 ngày qua"
+  ],
+  "This year": [
+    "올해",
+    "Ngayong taon",
+    "Năm nay"
+  ],
+  "Custom range": [
+    "사용자 지정 기간",
+    "Sariling saklaw ng petsa",
+    "Khoảng ngày tùy chọn"
+  ],
+  "Date field": [
+    "날짜 필드",
+    "Field ng petsa",
+    "Trường ngày"
+  ],
+  "Choose a valid reporting period.": [
+    "올바른 보고 기간을 선택하세요.",
+    "Pumili ng wastong panahon para sa ulat.",
+    "Chọn kỳ báo cáo hợp lệ."
+  ],
+  "Choose a date field for the reporting period.": [
+    "보고 기간에 사용할 날짜 필드를 선택하세요.",
+    "Pumili ng field ng petsa para sa panahon ng ulat.",
+    "Chọn trường ngày cho kỳ báo cáo."
+  ],
+  "Enter a start date and an end date.": [
+    "시작일과 종료일을 입력하세요.",
+    "Ilagay ang petsa ng simula at pagtatapos.",
+    "Nhập ngày bắt đầu và ngày kết thúc."
+  ],
+  "The end date must be on or after the start date.": [
+    "종료일은 시작일과 같거나 그 이후여야 합니다.",
+    "Dapat kapareho o mas huli sa petsa ng simula ang petsa ng pagtatapos.",
+    "Ngày kết thúc phải trùng hoặc sau ngày bắt đầu."
+  ],
+  "Saved lists": [
+    "저장된 목록",
+    "Mga naka-save na listahan",
+    "Danh sách đã lưu"
+  ],
+  "Save list": [
+    "목록 저장",
+    "I-save ang listahan",
+    "Lưu danh sách"
+  ],
+  "List name": [
+    "목록 이름",
+    "Pangalan ng listahan",
+    "Tên danh sách"
+  ],
+  "List saved.": [
+    "목록을 저장했습니다.",
+    "Na-save na ang listahan.",
+    "Đã lưu danh sách."
+  ],
+  "No saved lists.": [
+    "저장된 목록이 없습니다.",
+    "Walang naka-save na listahan.",
+    "Chưa có danh sách đã lưu."
+  ],
+  "All stages": [
+    "모든 단계",
+    "Lahat ng yugto",
+    "Tất cả giai đoạn"
+  ],
+  "Stage": [
+    "단계",
+    "Yugto",
+    "Giai đoạn"
+  ],
+  "Unspecified": [
+    "지정되지 않음",
+    "Hindi tinukoy",
+    "Chưa xác định"
+  ],
+  "Back to dashboard": [
+    "대시보드로 돌아가기",
+    "Bumalik sa dashboard",
+    "Quay lại bảng điều khiển"
+  ],
+  "The original list is no longer available in this dashboard.": [
+    "이 대시보드에서는 기존 목록을 더 이상 사용할 수 없습니다.",
+    "Hindi na available ang dating listahan sa dashboard na ito.",
+    "Danh sách ban đầu không còn khả dụng trong bảng điều khiển này."
+  ],
+  "View 1 record": [
+    "레코드 1개 보기",
+    "Tingnan ang 1 tala",
+    "Xem 1 bản ghi"
+  ],
+  "View {0} records": [
+    "레코드 {0}개 보기",
+    "Tingnan ang {0} tala",
+    "Xem {0} bản ghi"
+  ],
+  "Filters ({0})": [
+    "필터 ({0})",
+    "Mga filter ({0})",
+    "Bộ lọc ({0})"
+  ],
+  "Search records": [
+    "레코드 검색",
+    "Maghanap ng mga tala",
+    "Tìm bản ghi"
+  ],
+  "1 matching record": [
+    "일치하는 레코드 1개",
+    "1 tumutugmang tala",
+    "1 bản ghi phù hợp"
+  ],
+  "{0} matching records": [
+    "일치하는 레코드 {0}개",
+    "{0} tumutugmang tala",
+    "{0} bản ghi phù hợp"
+  ],
+  "Enter up to 200 characters to search records.": [
+    "레코드를 검색하려면 최대 200자까지 입력하세요.",
+    "Maglagay ng hanggang 200 character upang maghanap ng mga tala.",
+    "Nhập tối đa 200 ký tự để tìm bản ghi."
+  ],
+  "Updating · Showing data from {0}": [
+    "업데이트 중 · {0} 기준 데이터 표시",
+    "Ina-update · Ipinapakita ang datos mula {0}",
+    "Đang cập nhật · Hiển thị dữ liệu lúc {0}"
+  ],
+  "Refresh failed · Showing data from {0}": [
+    "새로고침 실패 · {0} 기준 데이터 표시",
+    "Hindi na-refresh · Ipinapakita ang datos mula {0}",
+    "Không thể làm mới · Hiển thị dữ liệu lúc {0}"
+  ],
+  "Checked {0}": [
+    "{0} 확인",
+    "Sinuri noong {0}",
+    "Kiểm tra lúc {0}"
+  ],
+  "Choose a valid table page.": [
+    "올바른 표 페이지를 선택하세요.",
+    "Pumili ng wastong pahina ng talahanayan.",
+    "Chọn một trang hợp lệ trong bảng."
+  ],
+  "Projects and Orders": [
+    "프로젝트 및 주문",
+    "Mga proyekto at order",
+    "Dự án và đơn hàng"
+  ],
+  "Projects by status": [
+    "상태별 프로젝트",
+    "Mga proyekto ayon sa katayuan",
+    "Dự án theo trạng thái"
+  ],
+  "Work Orders by status": [
+    "상태별 작업 지시서",
+    "Mga utos sa trabaho ayon sa katayuan",
+    "Lệnh công việc theo trạng thái"
+  ],
+  "Purchase Orders by status": [
+    "상태별 구매 주문서",
+    "Mga purchase order ayon sa katayuan",
+    "Đơn đặt hàng theo trạng thái"
+  ],
+  "Add filter": [
+    "필터 추가",
+    "Magdagdag ng filter",
+    "Thêm bộ lọc"
+  ],
+  "Add tab": [
+    "탭 추가",
+    "Magdagdag ng tab",
+    "Thêm thẻ"
+  ],
+  "Add widget": [
+    "위젯 추가",
+    "Magdagdag ng widget",
+    "Thêm tiện ích"
+  ],
+  "All filters": [
+    "모든 필터",
+    "Lahat ng filter",
+    "Tất cả bộ lọc"
+  ],
+  "Alphabetical": [
+    "가나다순",
+    "Pa-alpabeto",
+    "Theo bảng chữ cái"
+  ],
+  "Any filter": [
+    "하나 이상의 필터",
+    "Alinmang filter",
+    "Bất kỳ bộ lọc nào"
+  ],
+  "At least": [
+    "이상",
+    "Hindi bababa sa",
+    "Ít nhất"
+  ],
+  "At most": [
+    "이하",
+    "Hindi hihigit sa",
+    "Tối đa"
+  ],
+  "Average": [
+    "평균",
+    "Karaniwan",
+    "Trung bình"
+  ],
+  "Back to dashboards": [
+    "대시보드 목록으로",
+    "Bumalik sa mga dashboard",
+    "Quay lại danh sách bảng điều khiển"
+  ],
+  "Bar chart": [
+    "막대 차트",
+    "Tsart na bar",
+    "Biểu đồ cột"
+  ],
+  "Chart data": [
+    "차트 데이터",
+    "Datos ng chart",
+    "Dữ liệu biểu đồ"
+  ],
+  "Condition": [
+    "조건",
+    "Kondisyon",
+    "Điều kiện"
+  ],
+  "Contains": [
+    "포함",
+    "Naglalaman ng",
+    "Chứa"
+  ],
+  "Count records": [
+    "레코드 수",
+    "Bilangin ang mga tala",
+    "Đếm bản ghi"
+  ],
+  "Current member": [
+    "현재 구성원",
+    "Kasalukuyang miyembro",
+    "Thành viên hiện tại"
+  ],
+  "Dashboard name": [
+    "대시보드 이름",
+    "Pangalan ng dashboard",
+    "Tên bảng điều khiển"
+  ],
+  "Dashboard saved.": [
+    "대시보드를 저장했습니다.",
+    "Na-save ang dashboard.",
+    "Đã lưu bảng điều khiển."
+  ],
+  "Dashboard settings": [
+    "대시보드 설정",
+    "Mga setting ng dashboard",
+    "Cài đặt bảng điều khiển"
+  ],
+  "Dashboard tabs": [
+    "대시보드 탭",
+    "Mga tab ng dashboard",
+    "Các thẻ bảng điều khiển"
+  ],
+  "Dashboards": [
+    "대시보드",
+    "Mga dashboard",
+    "Bảng điều khiển"
+  ],
+  "Data labels": [
+    "데이터 레이블",
+    "Mga label ng datos",
+    "Nhãn dữ liệu"
+  ],
+  "Date granularity": [
+    "날짜 그룹 단위",
+    "Yunit ng pagpapangkat ng petsa",
+    "Đơn vị nhóm ngày"
+  ],
+  "Day": [
+    "일",
+    "Araw",
+    "Ngày"
+  ],
+  "Delete dashboard": [
+    "대시보드 삭제",
+    "Tanggalin ang dashboard",
+    "Xóa bảng điều khiển"
+  ],
+  "Delete dashboard?": [
+    "대시보드를 삭제할까요?",
+    "Tanggalin ang dashboard?",
+    "Xóa bảng điều khiển?"
+  ],
+  "Delete tab": [
+    "탭 삭제",
+    "Tanggalin ang tab",
+    "Xóa thẻ"
+  ],
+  "Delete tab?": [
+    "탭을 삭제할까요?",
+    "Tanggalin ang tab?",
+    "Xóa thẻ?"
+  ],
+  "Delete this dashboard and its tabs and widgets?": [
+    "이 대시보드와 모든 탭 및 위젯을 삭제할까요?",
+    "Tatanggalin ba ang dashboard na ito at ang mga tab at widget nito?",
+    "Xóa bảng điều khiển này cùng các thẻ và tiện ích?"
+  ],
+  "Discard changes?": [
+    "변경 사항을 버릴까요?",
+    "Itapon ang mga pagbabago?",
+    "Bỏ thay đổi?"
+  ],
+  "Discard the unsaved dashboard changes?": [
+    "저장하지 않은 대시보드 변경 사항을 버릴까요?",
+    "Iwan ang mga pagbabago sa dashboard nang hindi sine-save?",
+    "Bỏ các thay đổi chưa lưu của bảng điều khiển?"
+  ],
+  "Duplicate dashboard": [
+    "대시보드 복제",
+    "Kopyahin ang dashboard",
+    "Nhân bản bảng điều khiển"
+  ],
+  "Duplicate tab": [
+    "탭 복제",
+    "Kopyahin ang tab",
+    "Nhân bản thẻ"
+  ],
+  "Duplicate widget": [
+    "위젯 복제",
+    "Kopyahin ang widget",
+    "Nhân bản tiện ích"
+  ],
+  "Edit {0}": [
+    "{0} 편집",
+    "I-edit ang {0}",
+    "Chỉnh sửa {0}"
+  ],
+  "Enter a name for the dashboard, its tabs and its widgets.": [
+    "대시보드, 탭 및 위젯의 이름을 입력하세요.",
+    "Pangalanan ang dashboard at ang mga tab at widget nito.",
+    "Nhập tên cho bảng điều khiển, các thẻ và tiện ích."
+  ],
+  "Favourite": [
+    "즐겨찾기",
+    "Paborito",
+    "Yêu thích"
+  ],
+  "Favourite dashboard": [
+    "대시보드 즐겨찾기",
+    "Gawing paborito ang dashboard",
+    "Đánh dấu bảng điều khiển yêu thích"
+  ],
+  "Favourites": [
+    "즐겨찾기",
+    "Mga paborito",
+    "Mục yêu thích"
+  ],
+  "Filters": [
+    "필터",
+    "Mga filter",
+    "Bộ lọc"
+  ],
+  "Full width": [
+    "전체 너비",
+    "Buong lapad",
+    "Toàn chiều rộng"
+  ],
+  "Grand total (incl. GST)": [
+    "총액(GST 포함)",
+    "Kabuuang halaga (kasama ang GST)",
+    "Tổng cộng (gồm GST)"
+  ],
+  "Greater than": [
+    "보다 큼",
+    "Mas malaki kaysa",
+    "Lớn hơn"
+  ],
+  "Group by": [
+    "그룹 기준",
+    "Igrupo ayon sa",
+    "Nhóm theo"
+  ],
+  "Has open follow-up": [
+    "미완료 후속 작업 있음",
+    "May nakabinbing follow-up",
+    "Có việc theo dõi đang mở"
+  ],
+  "Highest first": [
+    "높은 값부터",
+    "Pinakamataas muna",
+    "Cao nhất trước"
+  ],
+  "Invalid configuration.": [
+    "구성이 유효하지 않습니다.",
+    "Hindi wasto ang configuration.",
+    "Cấu hình không hợp lệ."
+  ],
+  "Is": [
+    "같음",
+    "Katumbas ng",
+    "Bằng"
+  ],
+  "Is empty": [
+    "비어 있음",
+    "Walang laman",
+    "Trống"
+  ],
+  "Is not": [
+    "같지 않음",
+    "Hindi katumbas ng",
+    "Khác"
+  ],
+  "Is not empty": [
+    "비어 있지 않음",
+    "May laman",
+    "Không trống"
+  ],
+  "Leads by stage": [
+    "단계별 잠재 고객",
+    "Mga lead ayon sa yugto",
+    "Khách hàng tiềm năng theo giai đoạn"
+  ],
+  "Leads with open follow-ups": [
+    "후속 작업이 남은 잠재 고객",
+    "Mga lead na may nakabinbing follow-up",
+    "Khách hàng tiềm năng còn việc theo dõi"
+  ],
+  "Less than": [
+    "보다 작음",
+    "Mas maliit kaysa",
+    "Nhỏ hơn"
+  ],
+  "Line chart": [
+    "꺾은선형 차트",
+    "Tsart na linya",
+    "Biểu đồ đường"
+  ],
+  "Loading dashboards…": [
+    "대시보드 목록을 불러오는 중…",
+    "Nilo-load ang mga dashboard…",
+    "Đang tải danh sách bảng điều khiển…"
+  ],
+  "Loading dashboard…": [
+    "대시보드를 불러오는 중…",
+    "Nilo-load ang dashboard…",
+    "Đang tải bảng điều khiển…"
+  ],
+  "Lowest first": [
+    "낮은 값부터",
+    "Pinakamababa muna",
+    "Thấp nhất trước"
+  ],
+  "Match": [
+    "일치 조건",
+    "Pagtutugma",
+    "Điều kiện khớp"
+  ],
+  "Maximum": [
+    "최댓값",
+    "Pinakamataas",
+    "Lớn nhất"
+  ],
+  "Minimum": [
+    "최솟값",
+    "Pinakamababa",
+    "Nhỏ nhất"
+  ],
+  "Missing amounts in {0} records": [
+    "레코드 {0}개에 금액이 없습니다",
+    "Walang halaga sa {0} tala",
+    "Thiếu số tiền trong {0} bản ghi"
+  ],
+  "Move earlier": [
+    "앞으로 이동",
+    "Ilipat nang mas maaga",
+    "Chuyển lên trước"
+  ],
+  "Move later": [
+    "뒤로 이동",
+    "Ilipat nang mas huli",
+    "Chuyển ra sau"
+  ],
+  "My requested forms": [
+    "작성을 요청받은 양식",
+    "Mga form na ipinapasagot sa akin",
+    "Biểu mẫu tôi được yêu cầu điền"
+  ],
+  "My work": [
+    "내 작업",
+    "Aking trabaho",
+    "Công việc của tôi"
+  ],
+  "New dashboard": [
+    "새 대시보드",
+    "Bagong dashboard",
+    "Bảng điều khiển mới"
+  ],
+  "New tab": [
+    "새 탭",
+    "Bagong tab",
+    "Thẻ mới"
+  ],
+  "No": [
+    "아니요",
+    "Hindi",
+    "Không"
+  ],
+  "No data sources are available.": [
+    "사용 가능한 데이터 원본이 없습니다.",
+    "Walang available na mapagkukunan ng datos.",
+    "Không có nguồn dữ liệu khả dụng."
+  ],
+  "No matching dashboards.": [
+    "일치하는 대시보드가 없습니다.",
+    "Walang tumutugmang dashboard.",
+    "Không có bảng điều khiển phù hợp."
+  ],
+  "No matching groups.": [
+    "일치하는 그룹이 없습니다.",
+    "Walang tumutugmang grupo.",
+    "Không có nhóm phù hợp."
+  ],
+  "No tabs are available for your account.": [
+    "이 계정에서 사용할 수 있는 탭이 없습니다.",
+    "Walang tab na available para sa iyong account.",
+    "Tài khoản của bạn không có thẻ nào khả dụng."
+  ],
+  "None": [
+    "없음",
+    "Wala",
+    "Không có"
+  ],
+  "Omit zero values": [
+    "0 값 제외",
+    "Huwag isama ang mga sero",
+    "Bỏ qua giá trị bằng 0"
+  ],
+  "On or after": [
+    "해당 날짜 이후(당일 포함)",
+    "Sa petsang ito o pagkatapos",
+    "Từ ngày này trở đi"
+  ],
+  "On or before": [
+    "해당 날짜 이전(당일 포함)",
+    "Sa petsang ito o bago nito",
+    "Đến hết ngày này"
+  ],
+  "One column": [
+    "한 열",
+    "Isang column",
+    "Một cột"
+  ],
+  "Operations": [
+    "운영",
+    "Mga operasyon",
+    "Vận hành"
+  ],
+  "Options": [
+    "옵션",
+    "Mga opsyon",
+    "Tùy chọn"
+  ],
+  "Overview": [
+    "개요",
+    "Pangkalahatang-ideya",
+    "Tổng quan"
+  ],
+  "Pie chart": [
+    "원형 차트",
+    "Pabilog na tsart",
+    "Biểu đồ tròn"
+  ],
+  "Pie charts require positive values.": [
+    "원형 차트에는 양수가 필요합니다.",
+    "Kailangan ng positibong halaga para sa pie chart.",
+    "Biểu đồ tròn cần giá trị dương."
+  ],
+  "Pipeline": [
+    "영업 파이프라인",
+    "Daloy ng benta",
+    "Quy trình bán hàng"
+  ],
+  "Presented quote value (incl. GST)": [
+    "제시된 견적 금액(GST 포함)",
+    "Halaga ng mga iniharap na quote (kasama ang GST)",
+    "Giá trị báo giá đã trình (gồm GST)"
+  ],
+  "Quarter": [
+    "분기",
+    "Quarter",
+    "Quý"
+  ],
+  "Quote reference": [
+    "견적 참조 번호",
+    "Sanggunian ng quote",
+    "Mã tham chiếu báo giá"
+  ],
+  "Refreshing…": [
+    "새로 고치는 중…",
+    "Nire-refresh…",
+    "Đang làm mới…"
+  ],
+  "Remove filter": [
+    "필터 제거",
+    "Alisin ang filter",
+    "Gỡ bộ lọc"
+  ],
+  "Remove this tab and its widgets from the layout?": [
+    "레이아웃에서 이 탭과 해당 위젯을 제거할까요?",
+    "Alisin ang tab na ito at ang mga widget nito sa layout?",
+    "Gỡ thẻ này và các tiện ích của thẻ khỏi bố cục?"
+  ],
+  "Remove widget": [
+    "위젯 제거",
+    "Alisin ang widget",
+    "Gỡ tiện ích"
+  ],
+  "Retry": [
+    "다시 시도",
+    "Subukang muli",
+    "Thử lại"
+  ],
+  "Search dashboards": [
+    "대시보드 검색",
+    "Maghanap ng dashboard",
+    "Tìm bảng điều khiển"
+  ],
+  "Showing {0} of {1} records": [
+    "레코드 {1}개 중 {0}개 표시",
+    "Ipinapakita ang {0} sa {1} tala",
+    "Hiển thị {0} trên {1} bản ghi"
+  ],
+  "Slices": [
+    "조각",
+    "Mga bahagi",
+    "Các lát cắt"
+  ],
+  "Some groups are hidden. Narrow the filters to show all groups.": [
+    "일부 그룹이 숨겨져 있습니다. 모든 그룹을 보려면 필터 범위를 좁히세요.",
+    "May mga nakatagong grupo. Limitahan ang mga filter para makita ang lahat.",
+    "Một số nhóm bị ẩn. Thu hẹp bộ lọc để xem tất cả các nhóm."
+  ],
+  "Some matching quotes have no recorded amount.": [
+    "일치하는 일부 견적에 금액이 기록되어 있지 않습니다.",
+    "Walang nakatalang halaga para sa ilang tumutugmang quote.",
+    "Một số báo giá phù hợp chưa được ghi số tiền."
+  ],
+  "Some project files are unavailable. Figures cover the available quotes.": [
+    "일부 프로젝트 파일을 사용할 수 없습니다. 수치는 사용 가능한 견적에 대한 것입니다.",
+    "Hindi available ang ilang file ng proyekto. Para sa mga available na quote ang mga bilang.",
+    "Một số tệp dự án không khả dụng. Số liệu chỉ bao gồm các báo giá hiện có."
+  ],
+  "Some project files are unavailable. Figures cover the available quotes. Some matching quotes have no recorded amount.": [
+    "일부 프로젝트 파일을 사용할 수 없습니다. 수치는 사용 가능한 견적에 대한 것입니다.일치하는 일부 견적에 금액이 기록되어 있지 않습니다.",
+    "Hindi available ang ilang file ng proyekto. Para sa mga available na quote ang mga bilang. Walang nakatalang halaga para sa ilang tumutugmang quote.",
+    "Một số tệp dự án không khả dụng. Số liệu chỉ bao gồm các báo giá hiện có. Một số báo giá phù hợp chưa được ghi số tiền."
+  ],
+  "Some source records are unavailable.": [
+    "일부 원본 레코드를 사용할 수 없습니다.",
+    "Hindi available ang ilang pinagmulang tala.",
+    "Một số bản ghi nguồn không khả dụng."
+  ],
+  "Source unavailable.": [
+    "원본을 사용할 수 없습니다.",
+    "Hindi available ang pinagmulan.",
+    "Nguồn không khả dụng."
+  ],
+  "Stacked": [
+    "누적",
+    "Nakasalansan",
+    "Xếp chồng"
+  ],
+  "Sum": [
+    "합계",
+    "Kabuuan",
+    "Tổng"
+  ],
+  "Tab name": [
+    "탭 이름",
+    "Pangalan ng tab",
+    "Tên thẻ"
+  ],
+  "Tab settings": [
+    "탭 설정",
+    "Mga setting ng tab",
+    "Cài đặt thẻ"
+  ],
+  "The commercial register is scanning project files.": [
+    "상업 문서 대장에서 프로젝트 파일을 검색하고 있습니다.",
+    "Ini-scan ng komersiyal na rehistro ang mga file ng proyekto.",
+    "Sổ thương mại đang quét các tệp dự án."
+  ],
+  "The dashboard request failed.": [
+    "대시보드 요청에 실패했습니다.",
+    "Hindi nagtagumpay ang kahilingan sa dashboard.",
+    "Yêu cầu bảng điều khiển thất bại."
+  ],
+  "The register could not be read. Refresh to try again.": [
+    "대장을 읽지 못했습니다. 새로 고쳐 다시 시도하세요.",
+    "Hindi mabasa ang rehistro. I-refresh upang subukang muli.",
+    "Không thể đọc sổ. Hãy làm mới để thử lại."
+  ],
+  "The signed-in account changed. Reopen Dashboards.": [
+    "로그인 계정이 변경되었습니다. 대시보드를 다시 여세요.",
+    "Nagbago ang naka-sign in na account. Muling buksan ang mga dashboard.",
+    "Tài khoản đăng nhập đã thay đổi. Hãy mở lại bảng điều khiển."
+  ],
+  "The source is unavailable to this account.": [
+    "이 계정에서는 이 원본을 사용할 수 없습니다.",
+    "Hindi available sa account na ito ang pinagmulan.",
+    "Nguồn này không khả dụng với tài khoản này."
+  ],
+  "This dashboard has changed. Reload it before saving your changes.": [
+    "대시보드가 변경되었습니다. 수정 내용을 저장하기 전에 다시 불러오세요.",
+    "Nagbago ang dashboard na ito. I-load muli bago i-save ang mga pagbabago mo.",
+    "Bảng điều khiển này đã thay đổi. Hãy tải lại trước khi lưu các thay đổi của bạn."
+  ],
+  "This dashboard is no longer available.": [
+    "이 대시보드는 더 이상 사용할 수 없습니다.",
+    "Hindi na available ang dashboard na ito.",
+    "Bảng điều khiển này không còn khả dụng."
+  ],
+  "This data source is unavailable.": [
+    "이 데이터 원본을 사용할 수 없습니다.",
+    "Hindi available ang mapagkukunang ito ng datos.",
+    "Nguồn dữ liệu này không khả dụng."
+  ],
+  "This tab has no widgets.": [
+    "이 탭에 위젯이 없습니다.",
+    "Walang widget ang tab na ito.",
+    "Thẻ này chưa có tiện ích."
+  ],
+  "Total leads": [
+    "전체 잠재 고객",
+    "Kabuuang lead",
+    "Tổng số khách hàng tiềm năng"
+  ],
+  "Two columns": [
+    "두 열",
+    "Dalawang column",
+    "Hai cột"
+  ],
+  "Updating source…": [
+    "원본 업데이트 중…",
+    "Ina-update ang pinagmulan…",
+    "Đang cập nhật nguồn…"
+  ],
+  "Widget name": [
+    "위젯 이름",
+    "Pangalan ng widget",
+    "Tên tiện ích"
+  ],
+  "Widget settings": [
+    "위젯 설정",
+    "Mga setting ng widget",
+    "Cài đặt tiện ích"
+  ],
+  "Widget type": [
+    "위젯 유형",
+    "Uri ng widget",
+    "Loại tiện ích"
+  ],
+  "X axis": [
+    "X축",
+    "Aksis X",
+    "Trục X"
+  ],
+  "Year": [
+    "년",
+    "Taon",
+    "Năm"
+  ],
+  "You do not have access to this data source.": [
+    "이 데이터 원본에 접근할 권한이 없습니다.",
+    "Wala kang access sa mapagkukunang ito ng datos.",
+    "Bạn không có quyền truy cập nguồn dữ liệu này."
+  ],
+  "Your account cannot read this source.": [
+    "이 계정에는 이 원본을 읽을 권한이 없습니다.",
+    "Hindi mabasa ng account mo ang pinagmulang ito.",
+    "Tài khoản của bạn không có quyền đọc nguồn này."
+  ],
+  "This project changed. Refresh the dashboard and open it again.": [
+    "프로젝트가 변경되었습니다. 대시보드를 새로 고친 후 프로젝트를 다시 여세요.",
+    "Nagbago ang proyektong ito. I-refresh ang dashboard at buksan itong muli.",
+    "Dự án này đã thay đổi. Hãy làm mới bảng điều khiển rồi mở lại dự án."
+  ],
+  "{0} (copy)": [
+    "{0} (사본)",
+    "{0} (kopya)",
+    "{0} (bản sao)"
+  ]
+}

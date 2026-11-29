@@ -50,8 +50,8 @@ class WorkOrderSigningTests(unittest.TestCase):
         fields.pop('signatures')
         document = self.store.save(self.workspace,self.payload(fields))
         self.assertEqual(document['status'],'Draft')
-        for key, expected in [('details_by','Review'),('reviewed_by','OHS Docs'),('prepared_by','Client Approval'),
-                              ('client_approved_by','In progress'),('progress_by','Claim'),('claimed_by','Certify'),('closed_by','Completed')]:
+        for key, expected in [('details_by','Review'),('reviewed_by','OHS Docs'),('prepared_by','In progress'),
+                              ('progress_by','Claim'),('claimed_by','Certify'),('closed_by','Completed')]:
             with self.subTest(key=key):
                 fields = deepcopy(document['fields'])
                 fields.setdefault('signatures', {})[key] = deepcopy(INK)
@@ -61,7 +61,7 @@ class WorkOrderSigningTests(unittest.TestCase):
                 event = self.audit(document['id'])[-1]
                 self.assertEqual(event['action'],'signatures')
                 self.assertEqual(json.loads(event['after_data'])['actions'][0]['key'],key)
-        self.assertEqual(len([row for row in self.audit(document['id']) if row['action']=='signatures']),7)
+        self.assertEqual(len([row for row in self.audit(document['id']) if row['action']=='signatures']),6)
 
     def test_loading_and_saving_old_ink_does_not_sign_again_and_evidence_is_bound(self):
         document = self.store.save(self.workspace,self.payload())
@@ -127,7 +127,7 @@ class WorkOrderSigningTests(unittest.TestCase):
             self.assertEqual(document['fields']['order'][key],'',key)
         for key in ('closed_by','progress_by','claimed_by'):
             self.assertNotIn(key,document['fields']['signatures'])
-        for key in ('details_by','reviewed_by','prepared_by','client_approved_by'):
+        for key in ('details_by','reviewed_by','prepared_by'):
             self.assertEqual(document['fields']['signatures'][key],INK)
             self.assertEqual(document['fields']['order'][key],before_order[key])
         self.assertEqual(document['fields']['work_tracking'],before_tracking)
@@ -225,7 +225,7 @@ class WorkOrderSigningTests(unittest.TestCase):
         fields['work_tracking']['rows'][0]['notes'] = 'Retain this note'
         fields['billing'] = {'address':'17 Retain Street','abn_acn':'123456','name':'A. Example',
                              'email':'a@example.com','phone':'5550123','account_id':str(uuid4()),'contact_id':str(uuid4())}
-        targets = ['Draft', 'Review', 'OHS Docs', 'Client Approval', 'In progress', 'Claim', 'Certify']
+        targets = ['Draft', 'Review', 'OHS Docs', 'In progress', 'Claim', 'Certify']
         for index, (key, target) in enumerate(zip(STEPS, targets)):
             with self.subTest(key=key):
                 doc = self.store.save(self.workspace, {**self.payload(fields), 'status':'Completed'})
@@ -244,7 +244,7 @@ class WorkOrderSigningTests(unittest.TestCase):
                 self.assertEqual(result['order']['progress'], 'Existing progress note')
                 self.assertEqual(result['order']['certification'], '')
                 self.assertEqual(result['order']['completion'], '')
-                self.assertEqual(result['order']['justification'], '' if index <= 1 else 'Ready')
+                self.assertEqual(result['order']['justification'], 'Ready')
                 self.assertEqual(result['order']['sds'], '' if index <= 2 else 'SDS-3')
                 if index == 0:
                     self.assertEqual(result['order']['attachments'], '')
@@ -328,6 +328,29 @@ class WorkOrderSigningTests(unittest.TestCase):
         self.assertEqual(saved['fields']['order']['completion'], 'Legacy completion text')
         self.assertEqual(saved['fields']['signatures'], historical['fields']['signatures'])
 
+    def test_saved_client_approval_status_resumes_in_progress(self):
+        fields = complete_work_order(self.fixture.fields(), 'In progress')
+        saved = self.store.save(self.workspace, {**self.payload(fields), 'status':'In progress'})
+        snapshot = self.store.capture(self.workspace)
+        historical = next(row for row in snapshot['documents'] if row['id'] == saved['id'])
+        historical['status'] = 'Client Approval'
+        target = self.fixture.projects.add(snapshot['project_id'])
+        self.assertEqual(next(card for card in commercial_cards(snapshot) if card['id'] == saved['id'])['status'], 'In progress')
+        self.store.restore(target, snapshot)
+        model = self.store.view(target)
+        self.assertNotIn('Client Approval', model['statuses']['work_order'])
+        reopened = next(row for row in model['documents'] if row['id'] == saved['id'])
+        self.assertEqual(reopened['status'], 'In progress')
+        with self.assertRaises(ValidationError):
+            self.store.status(target, reopened['id'], reopened['version'], 'Client Approval')
+        fields = deepcopy(reopened['fields'])
+        fields['work_tracking']['rows'][0]['completed_percent'] = '10'
+        fields['signatures']['progress_by'] = deepcopy(INK)
+        fields['order'].update(progress_by='Progress signer', progress_date='2026-11-15')
+        signed = self.store.save(target, self.payload(fields, reopened, [self.action(fields,'progress_by')]))
+        self.assertEqual(signed['status'], 'Claim')
+        self.assertNotIn('client_approved_by', signed['fields']['signatures'])
+
     def test_save_and_pdf_repair_claim_with_missing_progress_signature(self):
         fields = complete_work_order(self.fixture.fields(), 'In progress')
         fields['work_tracking']['rows'][0].update(notes='Inspection in progress', completed_percent='35')
@@ -351,26 +374,26 @@ class WorkOrderSigningTests(unittest.TestCase):
                 card = next(row for row in commercial_cards(self.store.capture(target)) if row['id'] == existing['id'])
                 self.assertEqual(card['status'], 'In progress')
 
-    def test_cleared_client_approval_persists_when_incomplete_order_is_saved_and_printed(self):
+    def test_cleared_safety_signoff_persists_when_incomplete_order_is_saved_and_printed(self):
         fields = complete_work_order(self.fixture.fields(), 'Claim')
         existing = self.store.save(self.workspace, {**self.payload(fields), 'status': 'Claim'})
         first = self.store.issue(self.workspace, existing['id'], existing['version'], str(uuid4()))
         order = first['document']
-        cleared = self.store.save(self.workspace, self.payload(order['fields'], order, [{'key':'client_approved_by', 'clear':True}]))
+        cleared = self.store.save(self.workspace, self.payload(order['fields'], order, [{'key':'prepared_by', 'clear':True}]))
         incomplete = deepcopy(cleared['fields'])
         incomplete['details']['phone'] = ''
         incomplete['order']['start_date'] = ''
         updated = self.store.save(self.workspace, self.payload(incomplete, cleared))
-        self.assertEqual(updated['status'], 'Client Approval')
+        self.assertEqual(updated['status'], 'OHS Docs')
         issued = self.store.issue(self.workspace, updated['id'], updated['version'], str(uuid4()))
-        self.assertEqual(issued['document']['status'], 'Client Approval')
+        self.assertEqual(issued['document']['status'], 'OHS Docs')
         snapshot = self.store.capture(self.workspace)
         target = self.fixture.projects.add(snapshot['project_id'])
         self.store.restore(target, snapshot)
         reopened = next(row for row in self.store.view(target)['documents'] if row['id'] == order['id'])
-        self.assertEqual(reopened['status'], 'Client Approval')
+        self.assertEqual(reopened['status'], 'OHS Docs')
         self.assertEqual(reopened['fields']['details']['phone'], '')
-        self.assertNotIn('client_approved_by', reopened['fields']['signatures'])
+        self.assertNotIn('prepared_by', reopened['fields']['signatures'])
         self.assertEqual(self.store.read_pdf(target, first['id'])[1], first['pdf'])
 
     def test_old_completed_record_can_edit_and_issue_without_retroactive_details_signoff(self):

@@ -84,6 +84,17 @@ class TechnicalVariantTests(unittest.TestCase):
         self.assertEqual(set(self.project().records), expected)
         self.assertNotEqual(variant_id('source-a', 'configuration-1'), variant_id('source-b', 'configuration-1'))
 
+    def test_reviewed_profile_can_narrow_card_summary_and_inherit_parent_references(self):
+        family = self.plan['families'][0]
+        family['inherit_related'] = True
+        family['variants'][1]['summary'] = 'Copper pipe through a 150 mm AAC wall.'
+        projected = self.project()
+        child = variant_id('source-a', 'configuration-1')
+        self.assertTrue(projected.lineage[child]['inherit_related'])
+        self.assertNotIn('inherit_related', projected.lineage['source-a'])
+        self.assertEqual(projected.records[child]['summary'], family['variants'][1]['summary'])
+        self.assertEqual(projected.records['source-a'].get('summary'), self.record.get('summary'))
+
     def approved_walls(self):
         table = {'columns': ['Approved Walls', 'FRL', 'FRL Without Servowrap', 'Max Opening size'],
                  'rows': [['Concrete wall 100 mm', '-/90/90', '-/90/-', '587 x 990'],

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.import_boss_matrix import (make_entry, map_services, held_reason, read_matrix,
+from scripts.import_boss_matrix import (make_entry, map_services, read_matrix,
     report_catalog, report_key, prepare, SUBSTRATES, SOURCE_URL, EXPECTED_HEADERS)
 from estimator.reference_library import ReferenceLibrary
 from estimator.technical_fields import normalize_technical_item
@@ -48,9 +48,9 @@ class BossMatrixTests(unittest.TestCase):
                                  ('Insulated Iron Pipes','Lagged Pipes'),('Copper Pipes','Copper Pipes')]:
             self.assertEqual(map_services(sample(C=subtype)['cells']),[expected])
         self.assertEqual(map_services(sample(B='Conduit',C='UPVC')['cells']),['Conduits'])
-        self.assertIn('Valve/tap',held_reason(sample(B='Water_Valves_and_Tap Sets')['cells']))
-        self.assertIn('floorbox',held_reason(sample(B='Other',C='GPO',BJ='Recessed electrical floorbox.')['cells']))
-        self.assertIsNone(held_reason(sample(B='Other',C='GPO',BJ='Wall socket outlet.')['cells']))
+        self.assertEqual(map_services(sample(B='Water_Valves_and_Tap Sets')['cells']), ['Water Valves and Tap Sets'])
+        self.assertEqual(map_services(sample(B='Other',C='GPO',BJ='Recessed electrical floorbox.')['cells']), ['Electrical Floorboxes'])
+        self.assertEqual(map_services(sample(B='Other',C='GPO',BJ='Wall socket outlet.')['cells']), ['Wall Sockets'])
         self.assertEqual((SERVICES,CATEGORIES),before)
         with self.assertRaisesRegex(ValueError,'Unmapped service'):map_services(sample(B='Unknown',C='Unknown')['cells'])
 
@@ -137,12 +137,12 @@ class BossMatrixTests(unittest.TestCase):
             matrix=root/'Synthetic.xlsx';self.write_matrix(matrix,[sample(),sample(A='BF-9002',B='Water_Valves_and_Tap Sets')])
             links=root/'links.json';links.write_text(json.dumps({'source_url':SOURCE_URL,'pdf_links':[{'label':'Synthetic FAS 990001','url':REPORT}]}))
             output=root/'candidate';result=prepare(matrix,base,links,output)
-            self.assertEqual(result['imported'],1);self.assertEqual(len(result['held']),1)
+            self.assertEqual(result['imported'],2);self.assertEqual(result['held'],[])
             data=json.loads((output/'library.json').read_bytes())
             self.assertEqual(data['libraries']['technical']['items'][0],original['libraries']['technical']['items'][0])
             self.assertEqual(data['libraries']['penetration'],original['libraries']['penetration'])
             self.assertEqual(json.loads((base/'library.json').read_bytes()),original)
-            self.assertEqual(ReferenceLibrary(output).listing('technical')['total'],2)
+            self.assertEqual(ReferenceLibrary(output).listing('technical')['total'],3)
             with self.assertRaisesRegex(ValueError,'already imported'):prepare(matrix,output,links,root/'again')
 
     def test_pdf_and_workbook_exports_keep_conditions_and_report_link(self):
@@ -166,11 +166,14 @@ class BossMatrixTests(unittest.TestCase):
             self.assertTrue(any('Exposed 300 Unexposed 600' in str(cell.value) for cell in cells))
             reader=PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
             pdf_text=' '.join(' '.join(page.extract_text() for page in reader.pages).split())
-            for value in ['-/90/60 - RISF 24 min','exposed-side condition','Sealant depth (mm): 0',
+            for value in ['FRL -/90/60','RISF 24 minutes','exposed-side condition','Sealant depth (mm): 0',
                           'FAS990001 R2.0','32 mm PPR pipe.']:
                 self.assertIn(value,pdf_text)
             self.assertNotIn('Revision equivalence', pdf_text)
             self.assertFalse(any('Revision equivalence' in str(cell.value) for cell in cells))
+            for retired in ('Source Issues','Assessment Scope'):
+                self.assertNotIn(retired,pdf_text)
+                self.assertFalse(any(str(cell.value)==retired for cell in cells))
             links=[annotation.get_object()['/A']['/URI'] for page in reader.pages for annotation in page.get('/Annots',[])
                    if '/A' in annotation.get_object() and '/URI' in annotation.get_object()['/A']]
             self.assertEqual(links,[REPORT])

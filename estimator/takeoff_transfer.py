@@ -5,6 +5,8 @@ from functools import lru_cache
 from uuid import uuid4
 
 from .catalog import ValidationError
+from . import pyrocrete60
+from .workbook_runtime import DUCT_LOCATION_COLUMN
 from .schedule_rows import blank_schedule_defaults, normalize_schedule_rows, populated_schedule_rows
 from .takeoff_model import digest, item_digest, measured_length, object_fields, is_standalone_item
 from .workbook_calculators import (source_model, calculator_session,
@@ -34,6 +36,8 @@ def calculator_options(calculator_id, fields=None):
                    for f in schedule['columns'] if f.get('editable') and not f.get('generated')]
         if calculator_id == 'steel_intumescent':
             next(field for field in columns if field['column'] == 'D')['options'] = list(engine.temperature_options(row))
+    if calculator_id == 'steel_vermiculite' and fields and pyrocrete60.is_product(fields.get('product')):
+        next(field for field in columns if field['column'] == 'C')['aliases'] = dict(pyrocrete60.LEGACY_EXPOSURES)
     return {'calculator_id': calculator_id, 'source_sha256': model['source']['sha256'], 'columns': columns}
 
 
@@ -61,6 +65,18 @@ def _required(fields, keys):
             raise ValidationError(f'Complete {name.replace("_", " ")} before schedule transfer.')
 
 
+def validate_pyrocrete_member(fields):
+    case = pyrocrete60.EXPOSURES.get(pyrocrete60.canonical_exposure(fields.get('exposure')))
+    member = str(fields.get('member_type', '')).casefold()
+    if not case:
+        raise ValidationError('Choose a supported PYROCRETE 60 exposure.')
+    if (member not in ('beam', 'column') or (case.endswith('3') and member != 'beam')
+            or fields.get('sides') not in (None, int(case[1]))):
+        raise ValidationError('The member type and exposed sides must match the selected PYROCRETE 60 exposure.')
+    if member == 'beam' and str(fields.get('section', '')).upper().endswith('CHS'):
+        raise ValidationError('PYROCRETE 60 covers CHS columns only. Check the member type and steel section.')
+
+
 def mapped_values(item, snapshot, calculator_id, row):
     if is_standalone_item(item):
         raise ValidationError('Count-only and length-only measurements cannot be transferred to any calculator.')
@@ -83,6 +99,16 @@ def mapped_values(item, snapshot, calculator_id, row):
                   'C': fields['exposure'], 'D': fields['critical_temperature'],
                   'E': 'Section', 'F': fields['section'], 'H': fields['fire_period_min'],
                   'I': quantity, 'J': length}
+        if calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(fields['product']):
+            validate_pyrocrete_member(fields)
+            values['C'] = pyrocrete60.canonical_exposure(fields['exposure'])
+            method = fields.get('input_method') or 'Section'
+            if method not in pyrocrete60.METHODS:
+                raise ValidationError('Choose Section, Hp/A or ESA/M for PYROCRETE 60.')
+            if method != 'Section' and fields.get('factor') not in (None, ''):
+                if not pyrocrete60.number(fields.get('factor')) or fields['factor'] <= 0:
+                    raise ValidationError(f'Enter a positive {method} factor for PYROCRETE 60.')
+                values.update(E=method, G=fields['factor'])
         # Manual overrides are transferred only when the operator explicitly supplied them.
         values.update({c: fields[k] for c, k in (('K', 'girth_override_m'), ('L', 'area_override_m2')) if fields.get(k) is not None})
     elif calculator_id == 'steel_board':
@@ -130,13 +156,18 @@ def mapped_values(item, snapshot, calculator_id, row):
 
 
 def row_values(inputs, schedule, row):
-    """Hash editable cells without expanding a pre-Quantity saved identity."""
+    """Retain the exact editable-cell identity of old and new schedule rows."""
     cells = inputs.get(schedule['sheet'], {})
-    # Old links never contained the added Quantity address. Keep their exact
-    # original hash; a present blank or unit value remains part of a new hash.
-    return {f['column']+str(row): cells.get(f['column']+str(row)) for f in schedule['columns']
-            if f.get('editable') and (f['column'] != schedule.get('quantity_column')
-                                      or f['column']+str(row) in cells)}
+    optional = {schedule.get('quantity_column')}
+    if schedule.get('location_column') == DUCT_LOCATION_COLUMN:
+        optional.add(DUCT_LOCATION_COLUMN)
+    values = {}
+    for field in schedule['columns']:
+        column = field['column']
+        address = column + str(row)
+        if field.get('editable') and (column not in optional or address in cells):
+            values[address] = cells.get(address)
+    return values
 
 
 def _board_review(inputs, bindings, items):

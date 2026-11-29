@@ -1,4 +1,4 @@
-"""Disposable Technical editor source/overlay server; never uses live stores."""
+"""Disposable source library for the read-only Technical Library browser check."""
 import argparse
 import hashlib
 import json
@@ -19,31 +19,25 @@ def main():
     from technical_item_fixture_data import technical_library
     from feature_server import create_server
     from estimator.storage import Store
-    from estimator.technical_library_edits import ManualTechnicalLibrary, FACETS
+    from estimator.technical_library_edits import FACETS
 
     library = folder / 'reference-library'
     data = technical_library(library)
     technical = data['libraries']['technical']
     technical['filters'] = [{'key': key, 'label': label} for key, label in FACETS]
     record = technical['items'][0]
-    record['title'] = 'Technical editor retained multivalue fixture'
+    record['title'] = 'Technical Library sample record'
     record['filter_values'].update(manufacturer=['QA Manufacturer'],
         substrate=['Concrete/masonry wall', 'Plasterboard wall'],
-        orientation=['Vertical', 'Horizontal'], type=['Core Hole', 'Blank Seal'],
+        orientation=['Vertical', 'Horizontal'], type=['Core hole'],
         category=['Plumbing & Hydraulic', 'Electrical'],
         services=['Copper Pipes', 'Retained legacy QA value'], frl=['-/120/120', '-/90/90'])
-    record['fields'].extend([
-        {'label': 'Additional description', 'value': ''},
-        {'label': 'Loaded long description', 'value': 'Existing retained source text. ' * 100},
-    ])
     source = library / 'library.json'
     source.write_text(json.dumps(data), encoding='utf-8')
     store = Store(folder / 'qa.sqlite3')
-    context = ManualTechnicalLibrary(library, store).technical_edit(record['id'])
     server = create_server(0, store.path, library_directory=library)
     print(json.dumps({'port': server.server_port, 'directory': str(folder),
         'database': str(store.path), 'library': str(library), 'id': record['id'],
-        'initial_facets': context['record']['filter_values'],
         'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest()}), flush=True)
     try:
         server.serve_forever()

@@ -1,14 +1,15 @@
 /* Browsers may report touch hardware even with an active desktop mouse.
    Native cursors already render only when a pointing device uses them. */
 @media screen {
-  html:not(.app-busy) :is(.app-header nav button, #view-home .home-card):enabled:not([aria-disabled="true"]):not([aria-busy="true"]) {
+  .app-header nav { --app-cursor-link:var(--app-cursor,default); }
+  html:not(.app-busy) #view-home .home-card:enabled:not([aria-disabled="true"]):not([aria-busy="true"]) {
     cursor:url('/laser-reticle.svg') 16 16,pointer;
   }
   /* Activity owns loading state; this also covers dialogs outside the view. */
   :root.app-busy,:root.app-busy *,
   :root [aria-busy="true"],:root [aria-busy="true"] *,
   :root [data-cursor-role="busy"],:root [data-cursor-role="busy"] * {
-    cursor:var(--app-cursor-busy,url('/cursors/busy.png') 7 2,progress)!important;
+    cursor:var(--app-cursor-busy,progress)!important;
   }
 }
 

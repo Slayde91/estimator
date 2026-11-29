@@ -17,7 +17,8 @@ class TechnicalManufacturerTests(unittest.TestCase):
                  ('Ryan', 'Ryan'), ('Ryanfire502Board', 'Ryan'), ('Ryan502Batts', 'Ryan'),
                  ('RyanBATT', 'Ryan'), ('RyanSPAN', 'Ryan'), ('FyreMASTICA–R', 'FyreMASTIC A-R'),
                  ('HP‑X', 'HP-X'), ('RyanfireHP-X', 'HP-X'), ('Servowrap', 'Servowrap'),
-                 ('RyanfireServowrap', 'Servowrap'), ('servo wrap', 'Servowrap')]
+                 ('RyanfireServowrap', 'Servowrap'), ('servo wrap', 'Servowrap'),
+                 ('ſervo wrap', 'Servowrap'), ('Fyre mastıc A−R', 'FyreMASTIC A-R')]
         for value, expected in cases:
             with self.subTest(value=value):
                 record = {'fields': [{'label': 'System Products', 'value': value}]}

@@ -1,5 +1,5 @@
 const { referenceExport } = require('./reference_export.cjs');
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { cycleTheme, modernThemes } = require('./theme_navigation.cjs');
 // Document controls exercise real handlers against fixture-owned project/storage.
 const { chromium, expect } = require('@playwright/test');
 const { chooseLibrary } = require('./section_navigation.cjs');
@@ -37,7 +37,7 @@ async function snapshot() { await idle(); return page.evaluate(() => ({ calculat
   await page.keyboard.press('End'); await expect(page.locator('#import-pricing')).toBeFocused();
   await page.keyboard.press('Home'); await expect(page.locator('#export-pricing')).toBeFocused();
   await page.keyboard.press('Escape'); await expect(toggle).toBeFocused(); await expect(menu).toBeHidden();
-  for (const theme of ['ceasefire', 'midnight', 'ocean', 'forest', 'slate']) {
+  for (const theme of ['ceasefire', 'midnight', 'ocean', ...modernThemes]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const width of [1146, 752, 390]) {
       await page.setViewportSize({ width, height: 900 }); await toggle.click();
@@ -75,13 +75,15 @@ async function snapshot() { await idle(); return page.evaluate(() => ({ calculat
   await expect(page.locator('#project-estimate-create,#project-estimate-quote,#project-estimate-swms')).toHaveCount(0);
   assert.equal(await scheduleToggle.evaluate(e=>document.querySelector('#download-quote-pdf').parentElement===document.getElementById(e.getAttribute('aria-controls'))),true,'Estimate Summary belongs to the existing Document list');
   await scheduleToggle.click();
+  await expect(scheduleMenu.getByRole('button',{name:'Firestopping Schedule',exact:true})).toHaveCount(0);
   await expect(scheduleMenu.getByRole('button',{name:'Download Firestopping Schedule',exact:true})).toHaveCount(0);
   for(const name of ['Breakdown','Quote','Full Schedule','Full Product Summary'])
     await expect(scheduleMenu.getByRole('button',{name,exact:true})).toBeVisible();
   await expect(scheduleMenu.locator('.download-format')).toHaveText(['PDF','PDF','PDF','PDF']);
   await page.keyboard.press('Escape'); await expect(scheduleMenu).toBeHidden();
   assert.equal(await page.locator('.penetration-schedule-recalculate-tools .calculator-document-menu').count(),0);
-  assert.deepEqual(fs.readFileSync(info.project),projectBytes,'Document access never rewrites the saved project'); assert.deepEqual(errors,[]);
+  // Live reference downloads use temporary output and must retain exact project bytes.
+  assert.equal(fs.readFileSync(info.project).equals(projectBytes),true,'Temporary reference export preserves the exact saved project bytes'); assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({completed:true,layouts:evidence,exported:path.basename(target),keyboard:true,importChooser:true,draftsPreserved:true,savedProjectPreserved:true,errors},null,2));
   console.log(`PASS pricing Document keyboard, native export/import chooser, adjacent scope and 15 theme/viewport layouts; Firestopping heading menu and saved drafts preserved. Evidence: ${output}`);
 })().catch(async error=>{console.error(error);console.error(logs.slice(-4000));if(page)await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});process.exitCode=1;})

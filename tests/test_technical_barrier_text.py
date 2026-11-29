@@ -5,6 +5,22 @@ from estimator.technical_barrier_text import barrier_construction_text, present_
 
 
 class BarrierTextTests(unittest.TestCase):
+    def test_two_way_ceiling_heading_replaces_matching_frame_description(self):
+        frame = ('Frame: Minimum 150 mm High (0.75 BMT) Steel Purlins & C- Track. '
+                 'Purlins to be spaced at a maximum of 600 mm centres. Fire Grade Plasterboard '
+                 'Minimum 3 × layers of minimum 16 mm thick Fire Grade Plasterboard mechanically fixed '
+                 'to the underside of the frame. Minimum 2 × layers of minimum 16 mm thick Fire Grade '
+                 'Plasterboard mechanically fixed to the topside of the frame. System Minimum 230 mm thick')
+        for period, rating, item in [('1HR', '-/60/60', 79), ('90 Minute', '-/90/90', 78)]:
+            name = f'2-way {period} FR Plasterboard Ceiling (Minimum overall Thickness 230 mm)'
+            value = f'{name}\n{frame}\nCapable of minimum FRL {rating} (Item {item}).'
+            fields = [{'label': 'Barrier Construction', 'value': value,
+                       'table': {'columns': ['Barrier Construction', 'FRL'], 'rows': [[value, rating]]}}]
+            present_barrier_text(fields)
+            self.assertEqual(fields[0]['value'], name)
+            self.assertEqual(fields[0]['table']['rows'], [[name, rating]])
+            self.assertIn('450 mm centres', barrier_construction_text(value.replace('600 mm', '450 mm')))
+
     def test_report_wraps_and_named_examples(self):
         cases = {
             'Minimum 100 mm thick\nconcrete, masonry and Hebel\nwalls capable of achieving\n\n'

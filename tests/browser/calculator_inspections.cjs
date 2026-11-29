@@ -185,6 +185,38 @@ async function downloadRegisterWorkbook(kind){
   const saved=fs.readFileSync(receipt.path);
   assert.equal(saved.subarray(0,2).toString(),'PK');
   assert.deepEqual(await (await page.request.get(new URL(receipt.documentation.item.url,page.url()).href)).body(),saved);
+  if(kind==='steel'){
+    const openRoute='**/api/download-files/*/open';
+    let opened;
+    // Capture the request at the desktop application boundary so browser QA does not launch Excel.
+    await page.route(openRoute,async route=>{
+      opened=route.request().url();
+      await route.fulfill({json:{opened:true}});
+    });
+    try {
+      const notice=page.locator('#documentation-status a.notification-file-link');
+      await expect(notice).toHaveText(receipt.filename);
+      await notice.click();
+      await expect.poll(()=>opened).toBe(new URL(receipt.open_url,page.url()).href);
+      await idle();
+      await editions.click();
+      const pane=page.locator('#documentation-revisions-pane');
+      const revision=pane.getByRole('link',{name:'Revision 1',exact:true});
+      const copyResponse=page.waitForResponse(r=>r.request().method()==='POST' && r.url()===new URL(receipt.documentation.item.url,page.url()).href);
+      await revision.click();
+      const copy=await (await copyResponse).json();
+      await expect.poll(()=>opened).toBe(new URL(copy.open_url,page.url()).href);
+      assert.deepEqual(fs.readFileSync(copy.path),saved);
+      const download=page.waitForEvent('download');
+      await pane.getByRole('link',{name:'Download '+receipt.filename,exact:true}).click();
+      const downloaded=await download;
+      assert.equal(downloaded.suggestedFilename(),receipt.filename);
+      assert.deepEqual(fs.readFileSync(await downloaded.path()),saved);
+      await expect(editions).toHaveText('View Revisions (1)');
+    } finally {
+      await page.unroute(openRoute);
+    }
+  }
   await expect(editions).toHaveText('View Revisions (1)');
   await idle();
   const message=page.locator('#message-dialog');

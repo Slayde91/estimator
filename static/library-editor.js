@@ -20,7 +20,7 @@
   const project = { value: undefined, records: new Map(), saved: undefined, generation: 0, prepared: null };
   let controlSequence = 0;
   const number = new Intl.NumberFormat("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+  const money = window.ClassifireCurrency;
   const numeric = value => typeof value === "number" && Number.isFinite(value);
   const shiftDecimal = (value, places) => { const [coefficient, exponent = "0"] = String(value).split(/e/i); return Number(`${coefficient}e${Number(exponent) + places}`); };
   const keyFor = (global, column) => `${global ? "global" : "row"}:${column}`;
@@ -171,17 +171,19 @@
   function renderDiagram() {
     const preview = $("library-editor-diagram-preview"), image = $("library-editor-diagram-image"), caption = $("library-editor-diagram-caption"), empty = $("library-editor-diagram-empty"), remove = $("library-editor-diagram-remove");
     const pending = state.diagramChange, saved = state.record?.diagram || {};
-    let source = "", text = "";
+    let source = "";
     if (pending && typeof pending === "object") {
       source = `data:${diagramMime(pending.filename)};base64,${pending.content_base64}`;
-      text = `${pending.filename} — ready to compress and save.`;
     } else if (pending === undefined && saved.available && saved.url) {
-      source = saved.url; text = saved.custom ? "Saved source diagram." : "Original source diagram. Choose an image to replace it for this library item.";
+      source = saved.url;
     } else if (pending === null && saved.available && !saved.custom) {
-      source = saved.url; text = "The original source diagram will remain after saving.";
+      source = saved.url;
     }
     preview.hidden = !source; empty.hidden = !!source;
-    if (source) { image.src = source; caption.textContent = text; } else { image.removeAttribute?.("src"); uiText(caption, "", []); }
+    if (source) {
+      image.src = source;
+      window.LibraryDetailText.illustrationCaption(document, saved.caption_url, caption);
+    } else { image.removeAttribute?.("src"); caption.replaceChildren(); }
     remove.hidden = !(pending !== undefined || saved.custom);
     uiText(remove, pending === null ? "Undo image change" : pending && typeof pending === "object" ? "Discard selected image" : "Remove saved image");
   }
@@ -213,19 +215,22 @@
     uiText($("library-editor-save"), state.record?.project_local ? "Keep in project draft" : "Save Library Item");
     uiAttr($("library-editor-save"), "title", state.record?.project_local ? "Keep this project draft; Save the project to store it in its file" : "Save Library Item");
     $("library-editor-refresh-pricing").hidden = !!state.record?.project_local;
-    for (const id of ["library-editor-save", "library-editor-recalculate", "library-editor-refresh-pricing"]) $(id).disabled = !state.record || state.busy || !!state.diagramReading || state.invalid.size > 0;
+    const blocked = !state.record || state.busy || !!state.diagramReading || state.invalid.size > 0;
+    for (const id of ["library-editor-recalculate", "library-editor-refresh-pricing"]) $(id).disabled = blocked;
+    const incomplete = blocked || !!inputProblem();
+    $("library-editor-save").disabled = incomplete;
     $("library-editor-cancel").disabled = state.busy || !!state.diagramReading;
     $("library-editor-diagram-file").disabled = state.busy;
     $("library-editor-diagram-remove").disabled = state.busy || !!state.diagramReading;
     $("library-editor-settings").disabled = !state.record || state.busy;
     for (const [id, kind] of [["library-editor-item-excel", "xlsx"], ["library-editor-item-pdf", "pdf"]]) {
-      $(id).disabled = !state.record || state.busy || !!state.diagramReading || state.invalid.size > 0;
+      $(id).disabled = incomplete;
       $(id).setAttribute("aria-busy", String(state.busy && state.downloadKind === kind));
     }
   }
   function changed() {
     state.version++; state.result = null; renderOutputs(); status(); actions.changed?.(); projectChanged();
-    for (const parent of [$("library-editor-item-quantity"), $("library-editor-fields")]) for (const control of parent.querySelectorAll("[data-library-editor-field]")) { control.refreshAutomatic?.(); control.refreshDimension?.(); }
+    for (const parent of [$("library-editor-item-quantity"), $("library-editor-fields")]) for (const control of parent.querySelectorAll("[data-library-editor-field]")) { control.refreshAutomatic?.(); control.refreshDimension?.(); control.refreshMaterialQuantity?.(); }
   }
   function displayedInput(field, global) {
     const raw = values(global)[field.column] ?? null;
@@ -272,8 +277,10 @@
   function makeControl(field, global) {
     const session = state.session, key = keyFor(global, field.column), raw = values(global)[field.column] ?? null;
     const manufacturer = !global && manufacturerLabel(field, raw);
+    const presentation = window.CeasefirePenetrationPresentation, rowManufacturer = !global && values(false).V;
     // Match known casing variants without changing the stored manufacturer's value.
-    const options = [...new Set((field.options || []).map(value => manufacturer && manufacturerLabel(field, value) === manufacturer ? raw : value))];
+    const choices = (field.options || []).filter(value => !rowManufacturer || presentation.matchesManufacturer(field, value, rowManufacturer, state.definition));
+    const options = [...new Set(choices.map(value => manufacturer && manufacturerLabel(field, value) === manufacturer ? raw : value))];
     const long = field.type === "text" && ["T", "U"].includes(field.column);
     const wrapper = node(field.automatic_default ? "div" : "label", `field${long ? " library-editor-long-text" : ""}`), label = fieldLabel(field) + (field.units ? ` (${field.units})` : field.format === "percent" ? " (%)" : "");
     const control = node(field.type === "select" ? "select" : long ? "textarea" : "input"), problem = node("small", "penetration-field-error");
@@ -284,7 +291,11 @@
       if (field.library_option_groups && window.CeasefireLibraries?.appendFilterOptions) window.CeasefireLibraries.appendFilterOptions(control,
         field.library_option_groups.map(option => manufacturer && manufacturerLabel(field, option.value) === manufacturer ? { ...option, value: raw } : option), field.library_filter_key);
       else for (const value of options) { const option = node("option", "", manufacturerLabel(field, value) || window.CeasefirePenetrationPresentation?.optionLabel(field, value) || value); option.value = String(value); control.append(option); }
-      if (raw !== null && raw !== "" && !options.some(value => String(value) === String(raw))) { const saved = node("option", "", manufacturer || `Saved value: ${raw} (choose a listed value)`); saved.value = String(raw); saved.disabled = true; control.append(saved); }
+      if (raw !== null && raw !== "" && !options.some(value => String(value) === String(raw))) {
+        const outsideBrand = rowManufacturer && !presentation.matchesManufacturer(field, raw, rowManufacturer, state.definition);
+        const label = outsideBrand ? `${presentation.optionLabel(field, raw)} (outside selected manufacturer)` : manufacturer || `Saved value: ${raw} (choose a listed value)`;
+        const saved = node("option", "", label); saved.value = String(raw); saved.disabled = true; saved.hidden = !!outsideBrand; control.append(saved);
+      }
     } else {
       if (long) { control.rows = 3; control.maxLength = 2000; }
       else if (field.type === "number") {
@@ -296,7 +307,17 @@
     if (long) window.CeasefirePenetrationPresentation?.growTextarea(control);
     if (field.enabled_when) control.disabled = field.enabled_when.nonblank && [null, undefined, ""].includes(state.draft.rows[0].inputs[field.enabled_when.column]);
     const showProblem = text => { control.setAttribute("aria-invalid", String(!!text)); uiText(problem, text || ""); problem.hidden = !text; };
-    showProblem(pending?.error);
+    if (!global && field.column === "AF") {
+      problem.id = `library-editor-material-quantity-${++controlSequence}`;
+      control.setAttribute("aria-describedby", problem.id);
+      control.refreshMaterialQuantity = () => {
+        const inputs = values(false);
+        control.required = !!inputs.AE;
+        control.setAttribute("aria-required", String(control.required));
+        showProblem(state.invalid.get(key)?.error || presentation.materialQuantityProblem(inputs));
+      };
+      control.refreshMaterialQuantity();
+    } else showProblem(pending?.error);
     control.addEventListener("focus", () => { if (session === state.session && field.type === "number" && !state.invalid.has(key)) { control.value = controlText(field, displayedInput(field, global), true); control.select?.(); } });
     control.addEventListener(field.type === "select" ? "change" : "input", () => {
       if (session !== state.session || !state.open) return;
@@ -310,7 +331,14 @@
         value = value === "" ? null : options.find(option => String(option) === value);
         if (value === undefined) error = "Choose a listed value.";
       }
-      if (error) state.invalid.set(key, { value: control.value, error }); else { state.invalid.delete(key); values(global)[field.column] = value; }
+      if (error) state.invalid.set(key, { value: control.value, error }); else {
+        state.invalid.delete(key);
+        const target = values(global), previous = target[field.column];
+        target[field.column] = value;
+        if (!global && field.column === "V" && value !== previous) {
+          for (const column of presentation.clearIncompatibleProducts(target, state.definition)) state.invalid.delete(keyFor(false, column));
+        }
+      }
       if (!error && !global && field.column === "P") {
         const orientation = window.CeasefirePenetrationPresentation?.orientation(value);
         if (orientation) values(false).M = orientation;
@@ -549,6 +577,7 @@
       })); $("library-editor-fields").replaceChildren(fields);
     }
   }
+  window.addEventListener("classifire:currency-changed", () => { if (state.open && state.record) renderOutputs(); });
   function renderOutputs() {
     const price = state.result ? state.result.rows?.[0]?.outputs?.H : (!hasUnsavedChanges() ? state.record.price?.amount : null);
     $("library-editor-price").textContent = display(price, "currency");
@@ -581,7 +610,7 @@
     $("firestopping-library-editor").hidden = true; $("firestopping-project-workspace").hidden = false;
     projectChanged();
   }
-  function inputProblem() { return state.invalid.size ? "Correct the library item input marked invalid before continuing." : ""; }
+  function inputProblem() { return state.invalid.size ? "Correct the library item input marked invalid before continuing." : window.CeasefirePenetrationPresentation.materialQuantityProblem(state.draft?.rows[0]?.inputs || {}); }
   function snapshot(includeDiagram = false) {
     const payload = { draft: clone(state.draft), revision: state.record.revision, pricing_token: state.record.pricing_token };
     if (includeDiagram && state.diagramChange !== undefined) payload.diagram = clone(state.diagramChange);
@@ -659,7 +688,7 @@
   async function save() {
     if (state.record?.project_local) return calculateProjectDraft(true);
     document.activeElement?.blur?.(); clearTimeout(state.timer);
-    if (!state.open || state.busy || state.diagramReading || state.invalid.size) return;
+    if (!state.open || state.busy || state.diagramReading || inputProblem()) return;
     const captured = snapshot(true), revision = ++state.requestRevision;
     let reschedule = false; state.busy = true; status("Saving library item…");
     try {
@@ -678,6 +707,8 @@
   async function downloadItem(kind, button, strict = false) {
     document.activeElement?.blur?.();
     if (!state.open || !state.record || state.busy || state.diagramReading || state.invalid.size) { if (strict) throw new Error("Choose a Firestopping Library item and finish its current edits or operation before downloading."); return; }
+    const issue = inputProblem();
+    if (issue) { if (strict) throw new Error(issue); message(issue, true); return; }
     if (!state.record.configuration || !state.draft?.rows || state.draft.rows.length !== 1) {
       const error = new Error("This library item has no captured pricing configuration to export."); message(error.message, true); if (strict) throw error; return;
     }

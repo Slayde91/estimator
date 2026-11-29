@@ -301,6 +301,8 @@ class PerlifocAssessmentTests(unittest.TestCase):
                 self.assertEqual(evidence[policy.DATASET_ID]['available'], available)
                 self.assertTrue(evidence[monokote.DATASET_ID]['available'])
                 self.assertEqual(data['rows'][0]['complete'], available)
+                self.assertEqual(data['rows'][0]['report_references'],
+                                 [{'label': 'FC21278-01-1', 'url': None}] if available else [])
                 self.assertTrue(data['rows'][1]['complete'])
                 self.assertEqual(data['rows'][1]['values']['P'], 41.94)
                 workbook = load_workbook(BytesIO(build_calculator_register('steel_vermiculite', inputs)))

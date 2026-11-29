@@ -29,8 +29,8 @@ async function reopen(){await host.locator('.commercial-editor-actions').getByRo
   await openProjectSection(page,'purchase-orders');host=page.locator('#commercial-purchase-order-root');await host.getByRole('button',{name:'New Purchase Order',exact:true}).click();await idle();
   await expect(host.getByLabel('Document title',{exact:true})).toHaveCount(0);
   await expect(host.locator('.commercial-work-layout>.commercial-sidebar')).toHaveCount(2);
-  await expect(host.locator('.commercial-side-panel summary')).toHaveText(['Linked Companies','Linked Contacts',/^Linked Projects(?: \(\d+\))?$/,'Linked Work Orders (0)','Linked Quotes (0)','Notes (0)','Files (0)','Activity history']);
-  await expect(host.locator('.commercial-details [data-project-detail=site_address]')).toHaveCount(0);
+  await expect(host.locator('.commercial-side-panel summary')).toHaveText(['Linked Companies (0)','Linked Contacts (0)',/^Linked Projects(?: \(\d+\))?$/,'Linked Quotes (0)','Linked Work Orders (0)','Linked Purchase Orders (0)','Linked Invoices (0)','Notes (0)','Files (0)','Activity history','Revisions']);
+  await expect(host.locator('.commercial-details [data-project-detail=site_address]')).toHaveAttribute('readonly','');
   await expect(host.getByLabel('Ship to address',{exact:true})).toHaveValue('Current Project site\nSynthetic address');
   const information=host.locator('.commercial-purchase-information'),supplier=information.getByRole('combobox',{name:'Supplier company',exact:true}),terms=information.getByLabel('Payment terms',{exact:true}),contact=information.getByRole('combobox',{name:'Supplier contact',exact:true}),email=information.getByLabel('Supplier email',{exact:true});
   const boxes=await Promise.all([supplier,terms,contact,email].map(control=>control.boundingBox()));
@@ -39,6 +39,17 @@ async function reopen(){await host.locator('.commercial-editor-actions').getByRo
   await supplier.fill('Signature Supplier');await terms.fill('30 days');await email.fill('supplier@example.test');
   await expect(host.getByRole('group',{name:'Delivery date and time',exact:true})).toBeHidden();await host.getByLabel('Delivery or pickup',{exact:true}).selectOption('Delivery');
   await expect(host.getByRole('group',{name:'Delivery date and time',exact:true})).toBeVisible();await expect(host.getByLabel('Delivery time',{exact:true})).toHaveValue('');
+  for (const width of [1868,1250,390]) {
+    await page.setViewportSize({width,height:1000});
+    const dimensions = await host.locator('.commercial-delivery-datetime').evaluate(group => ({
+      available:group.clientWidth, extent:group.scrollWidth,
+      widths:[...group.children].map(control => control.getBoundingClientRect().width)
+    }));
+    assert.ok(Math.abs(dimensions.widths[0] - dimensions.widths[1]) < 1, JSON.stringify(dimensions));
+    if (width === 1868) assert.equal(dimensions.widths[0], 410);
+    assert.ok(dimensions.extent <= dimensions.available + 1);
+  }
+  await page.setViewportSize({width:1915,height:1000});
   await host.getByLabel('Delivery date',{exact:true}).fill('2026-12-10');await host.getByLabel('Delivery time',{exact:true}).fill('14:35');await host.getByLabel('Ship to address',{exact:true}).fill('Manual delivery destination\nKeep this PO override');
   const approval=host.getByLabel('Approval',{exact:true}),reason=host.getByLabel('Rejection reason',{exact:true});
   await personal('');await host.getByRole('button',{name:'Sign Requested by',exact:true}).click();await expect(host.locator('.commercial-message')).toHaveText('Enter the signer name and date before signing.');await idle();

@@ -23,7 +23,7 @@
   "Quote note": [
     "报价单备注",
     "कोटेशन नोट",
-    "Nota del presupuesto",
+    "Nota de la cotización",
     "ملاحظة عرض السعر",
     "หมายเหตุใบเสนอราคา"
   ],
@@ -72,21 +72,21 @@
   "Only Quotes and Work Orders support file attachments.": [
     "只有报价单和工作订单支持文件附件。",
     "केवल कोटेशन और कार्य आदेश फ़ाइल अटैचमेंट का समर्थन करते हैं।",
-    "Solo los presupuestos y las órdenes de trabajo admiten archivos adjuntos.",
+    "Solo las cotizaciones y las órdenes de trabajo admiten archivos adjuntos.",
     "عروض الأسعار وأوامر العمل فقط تدعم مرفقات الملفات.",
     "เฉพาะใบเสนอราคาและใบสั่งงานเท่านั้นที่รองรับไฟล์แนบ"
   ],
   "A Quote or Work Order supports up to 200 notes.": [
     "每份报价单或工作订单最多可添加200条备注。",
     "एक कोटेशन या कार्य आदेश में अधिकतम 200 नोट हो सकते हैं।",
-    "Un presupuesto o una orden de trabajo admite hasta 200 notas.",
+    "Una cotización o una orden de trabajo admite hasta 200 notas.",
     "يدعم عرض السعر أو أمر العمل حتى 200 ملاحظة.",
     "ใบเสนอราคาหรือใบสั่งงานรองรับหมายเหตุได้สูงสุด 200 รายการ"
   ],
   "Choose a Quote or Work Order attachment.": [
     "请选择报价单或工作订单的附件。",
     "कोटेशन या कार्य आदेश का अटैचमेंट चुनें।",
-    "Seleccione un archivo adjunto de un presupuesto o una orden de trabajo.",
+    "Seleccione un archivo adjunto de una cotización o una orden de trabajo.",
     "اختر مرفق عرض سعر أو أمر عمل.",
     "เลือกไฟล์แนบของใบเสนอราคาหรือใบสั่งงาน"
   ],
@@ -100,7 +100,7 @@
   "Open the Quote or Work Order before adding a note.": [
     "请先打开报价单或工作订单，再添加备注。",
     "नोट जोड़ने से पहले कोटेशन या कार्य आदेश खोलें।",
-    "Abra el presupuesto o la orden de trabajo antes de añadir una nota.",
+    "Abra la cotización o la orden de trabajo antes de añadir una nota.",
     "افتح عرض السعر أو أمر العمل قبل إضافة ملاحظة.",
     "เปิดใบเสนอราคาหรือใบสั่งงานก่อนเพิ่มหมายเหตุ"
   ],

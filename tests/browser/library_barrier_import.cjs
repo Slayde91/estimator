@@ -1,4 +1,4 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 "use strict";
 const { assertParentControls, clickInspectorAdd } = require('./parent_controls_helpers.cjs');
 // Native explicit append under one retained Defect. All storage is disposable.
@@ -22,6 +22,14 @@ async function modal(title,values,submit){await expect(dialog().getByRole('headi
 async function selectLibrary(command=null){
   await expect(dialog().getByRole('heading',{name:'Search Firestopping Library',exact:true})).toBeVisible();
   const select=dialog().getByLabel('Library item',{exact:true});await expect(select).toBeEnabled();
+  if (!evidence.technicalSubstrateChoices) {
+    const catalogue = await page.request.get(new URL('/api/libraries', page.url()).href);
+    const technical = (await catalogue.json()).libraries.find(library => library.id === 'technical');
+    const substrate = technical.filters.find(facet => facet.key === 'substrate');
+    const actual = await dialog().getByLabel('Substrate', {exact:true}).locator('option').evaluateAll(options => options.filter(option => option.value).map(option => [option.value, option.label, option.closest('optgroup')?.label || '']));
+    assert.deepEqual(actual, substrate.options.map(option => [option.value, option.label, option.group || '']));
+    evidence.technicalSubstrateChoices = true;
+  }
   // The picker shows the current Type alias; import assertions below retain raw Core Hole.
   await expect(select.locator(`option[value="${info.item_id}"]`)).toHaveText('FL-ID-001; Core hole; Concrete; Vertical; Copper service; -/90/90');evidence.sixLiteralPickerFields=true;
   const response=command?page.waitForResponse(reply=>reply.url().endsWith('/commands')&&reply.request().postDataJSON()?.op===command):null;
@@ -55,14 +63,14 @@ async function facets(locator){return locator.locator('select[data-library-filte
 (async()=>{
   info=await ready;assert.notEqual(info.port,8765);const source=path.join(output,'reference-library/library.json'),sourceHash=hash(source),pdfHash=hash(info.fixture);
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1360,height:1000}});page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready&&!window.CeasefireDesktop.status().busy);
+  await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready&&!window.CeasefireDesktop.status().busy);
   await chooseLibrary(page,'penetration');
   // The Library browser is a section, not a landmark on older installations.
   const nativeFilters=page.locator('.library-browser').filter({has:page.locator('[data-library-results="penetration"]')});await expect(nativeFilters.locator('select[data-library-filter="substrate"]')).toBeVisible();const expectedFacets=(await facets(nativeFilters)).filter(value=>value.key!=='technical_reference');
   await page.getByRole('button',{name:'Takeoffs',exact:true}).click();await renderDrawing(page,()=>page.locator('#takeoff-upload').setInputFiles(info.fixture),1);await chooseTakeoff(page,'Defect Reports');await idle();
   const originalPen=await page.evaluate(async()=>{await window.CeasefirePenetrations.completeProjectSnapshot();return window.CeasefirePenetrations.projectSnapshot();}),calculators=await page.evaluate(()=>window.CeasefireCalculators.completeProjectSnapshot());
   await page.getByRole('button',{name:'Call-out',exact:true}).click();const box=await page.locator('.takeoff-overlay').boundingBox();await page.mouse.click(box.x+box.width*.55,box.y+box.height*.4);await modal('Add Defect',{'Choose item':'search'},'Continue');
-  await expect(dialog().locator('select[data-library-filter="substrate"]')).toBeVisible();assert.deepEqual(await facets(dialog()),expectedFacets);evidence.sameActualLibraryFacets=true;
+  await expect(dialog().locator('select[data-library-filter="substrate"]')).toBeVisible();assert.deepEqual((await facets(dialog())).filter(facet=>facet.key!=='substrate'),expectedFacets.filter(facet=>facet.key!=='substrate'));evidence.sameActualLibraryFacets=true;
   await expect(dialog().getByLabel('Technical Reference',{exact:true})).toHaveCount(0);evidence.pickerTechnicalReferenceRemoved=true;
   await selectLibrary('draft_library_assignment');await snapshot();const defect=structuredClone(current.physical.defects[0]),initialBarrier=structuredClone(current.physical.barriers[0]);assertCount(0);assert.equal(defect.fields.location,'L02 fixture north');assert.equal(current.library_assignments.records[0].draft_location,'L02 fixture north');assert.deepEqual(await page.evaluate(()=>window.CeasefirePenetrations.projectSnapshot()),originalPen);evidence.explicitPhysicalCountWithoutScheduleChange=true;
   const beforeResponsive=structuredClone(current);evidence.defectThreeEntryResponsive=[];
@@ -92,7 +100,7 @@ async function facets(locator){return locator.locator('select[data-library-filte
   await page.screenshot({path:path.join(output,'appended-library-barriers.png')});
   // One atomic Undo preserves identities and provenance, without orphan schedule rows.
   await chooseTakeoff(page,'Steel');const undoReply=page.waitForResponse(reply=>reply.url().endsWith('/commands')&&reply.request().postDataJSON()?.op==='undo');undoReply.catch(()=>{});await page.getByRole('button',{name:'Undo last edit',exact:true}).click();assert.equal((await undoReply).status(),200);await chooseTakeoff(page,'Defect Reports');await snapshot();assert.equal(current.physical.services[3].deleted,true);assert.deepEqual(current.physical.barriers[1],retained);assert.equal(current.library_assignments.records[3].state,'needs_recheck');assert.deepEqual(current.items,[]);assert.deepEqual(await page.evaluate(()=>window.CeasefirePenetrations.projectSnapshot()),originalPen);evidence.undoRetainsIdentity=true;
-  if(await page.getByRole('button',{name:'Close Item Details',exact:true}).isVisible())await page.getByRole('button',{name:'Close Item Details',exact:true}).click();const saved=structuredClone(current);const response=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/project/save-as');response.catch(()=>{});await clickProjectControl(page,'Save');assert.equal((await response).status(),200);await expect(page.locator('#project-save-state')).toHaveText('Saved project');const project=JSON.parse(fs.readFileSync(info.project,'utf8'));assert.deepEqual(project.takeoffs.library_assignments,saved.library_assignments);
+  if(await page.getByRole('button',{name:'Close Item Details',exact:true}).isVisible())await page.getByRole('button',{name:'Close Item Details',exact:true}).click();const saved=structuredClone(current);const response=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/project/save');response.catch(()=>{});await clickProjectControl(page,'Save');assert.equal((await response).status(),200);await expect(page.locator('#project-save-state')).toHaveText('Saved project');const project=JSON.parse(fs.readFileSync(info.project,'utf8'));assert.deepEqual(project.takeoffs.library_assignments,saved.library_assignments);
   const oldSession=await page.evaluate(()=>window.CeasefireTakeoffs.sessionId()),reopenedScan=page.waitForResponse(reply=>reply.url().endsWith('/auto-calibrate')&&!reply.url().includes(`/sessions/${oldSession}/`));reopenedScan.catch(()=>{});
   await clickProjectControl(page,'Load');await modal('Load this project?',{},'Load Project');await expect(page.locator('#project-save-state')).toHaveText('Saved project');await page.getByRole('button',{name:'Takeoffs',exact:true}).click();await chooseTakeoff(page,'Defect Reports');const scanned=await reopenedScan;assert.equal(scanned.status(),200,await scanned.text());await snapshot();assert.deepEqual(current.physical,saved.physical);assert.deepEqual(current.library_assignments,saved.library_assignments);evidence.projectRoundtrip=true;
   const pdf=path.join(output,'appended-library-barriers.pdf'),download=waitForTakeoffDownload(page);await page.evaluate(()=>window.CeasefireTakeoffs.downloadDrawing());await(await download).saveAs(pdf);assert.ok(fs.statSync(pdf).size>1000);evidence.markedPdf=true;

@@ -163,8 +163,7 @@ draft is retained. No stored prices or calculations are migrated.
 Project files may contain an optional, source-bound `library_drafts` snapshot
 with up to 100 Firestopping library copies. Each copy retains one calculation row,
 its pricing configuration and its diagram. Copies remain project-local on load;
-they carry no authority to overwrite shared library entries. The existing 16 MB
-project-file limit still applies. Older files remain supported, and saving over
+they carry no authority to overwrite shared library entries. The complete project file can be up to 256 MiB. Older files remain supported, and saving over
 a file with this field from an unaware browser is rejected rather than dropping
 its library copies.
 

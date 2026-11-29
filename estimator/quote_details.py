@@ -12,6 +12,7 @@ import uuid
 
 from .calculator import LINES, material_row_inactive
 from .catalog import ValidationError
+from .currency import business_number_label, dollar_symbol
 from .presentation import ADDITION_NAMES, MATERIAL_NAMES
 
 
@@ -33,14 +34,15 @@ def validate_quote_details(data, previous=None):
     previous = previous or {}
     details = {}
     for key, maximum in QUOTE_DETAIL_LIMITS.items():
+        label = business_number_label("ABN/ACN") if key == "abn_acn" else _DETAIL_LABELS[key]
         value = data[key] if key in data else previous.get(key, "")
         if not isinstance(value, str) or len(value) > maximum:
-            raise ValidationError(f"{_DETAIL_LABELS[key]} must be text of at most {maximum} characters.")
+            raise ValidationError(f"{label} must be text of at most {maximum} characters.")
         multiline = key in {"billing_address", "site_address"}
         if any(unicodedata.category(character) in {"Cc", "Cs"} and not (multiline and character in "\r\n\t") for character in value):
             if multiline:
-                raise ValidationError(f"{_DETAIL_LABELS[key]} contains unsupported control characters.")
-            raise ValidationError(f"{_DETAIL_LABELS[key]} cannot contain control characters or line breaks.")
+                raise ValidationError(f"{label} contains unsupported control characters.")
+            raise ValidationError(f"{label} cannot contain control characters or line breaks.")
         details[key] = value.replace("\r\n", "\n").replace("\r", "\n").strip() if multiline else value.strip()
     if details["contact_email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", details["contact_email"]):
         raise ValidationError("Enter a valid contact email address.")
@@ -78,7 +80,7 @@ def _number(value, *, percent=False, money=False):
     if not rounded:
         rounded = Decimal("0")
     text = format(rounded, ",.2f")
-    return ("$" if money else "") + text + ("%" if percent else "")
+    return (dollar_symbol() if money else "") + text + ("%" if percent else "")
 
 
 def _text(value, fallback="not selected"):

@@ -13,7 +13,10 @@ function setup() {
     return el;
   };
   doc.body = doc.createElement('body'); Object.assign(h.context, { AbortController, URLSearchParams });
+  doc.createElementNS = (_, tag) => doc.createElement(tag);
   Object.assign(h.context.window, { document: doc });
+  vm.runInContext(fs.readFileSync('static/list-pagination.js', 'utf8'), h.context);
+  vm.runInContext(fs.readFileSync('static/form-controls.js', 'utf8'), h.context);
   vm.runInContext(fs.readFileSync('static/library-detail-text.js', 'utf8'), h.context);
   vm.runInContext(fs.readFileSync('static/libraries.js', 'utf8'), h.context);
   vm.runInContext(fs.readFileSync('static/register-references.js', 'utf8'), h.context);
@@ -21,15 +24,16 @@ function setup() {
   h.refs = h.context.window.CeasefirePenetrationReferences;
   h.elements = () => { const all = []; const walk = el => { all.push(el); for (const child of el.children) walk(child); }; walk(doc.body); return all; };
   h.find = predicate => h.elements().find(predicate);
-  h.button = name => h.find(el => el.tagName === 'button' && el.textContent === name);
+  h.button = name => h.find(el => el.tagName === 'button' && (el.getAttribute('aria-label') || el.textContent) === name);
   return h;
 }
 (async () => {
   let checks = 0;
   const check = async (name, fn) => { await fn(); checks++; console.log(`ok - ${name}`); };
-  await check('Report links accept exact registered-document routes and reject malformed same-origin destinations', async () => {
+  await check('Report links reject internal copies and use the directed public Firefly website', async () => {
     const h = setup(), api = h.context.window.CeasefireRegisterReferences;
-    assert.equal(api.publicURL('/api/libraries/documents/fas190235.pdf'), '/api/libraries/documents/fas190235.pdf');
+    assert.equal(api.publicURL('/api/libraries/documents/fas190235.pdf'), null);
+    assert.equal(api.publicURL(null, 'FAS190235 RIR1.29G'), 'https://systems.tbafirefly.com.au/');
     for (const bad of ['/api/libraries/documents/../secrets.pdf', '/api/libraries/documents/abc.pdf?token=x', '//evil.example/a.pdf', 'javascript:alert(1)', '/api/libraries/documents/a.pdf#x', '/api/libraries/documents/a\\b.pdf']) assert.equal(api.publicURL(bad), null);
   });
   await check('Systems use stable plain 1 | 2 links and literal source titles', async () => {
@@ -87,12 +91,11 @@ function setup() {
     await h.button('Next').emit('click'); await flush(); const second = h.find(el => el.dataset.penetrationReferenceChoice === 'second'); second.checked = true; await second.emit('change');
     await h.button('Use selected references').emit('click'); await flush(); assert.deepEqual(copy(applied), [['first', 'second']]); assert.deepEqual(copy(await pending), { applied: true });
   });
-  await check('Empty explicit override and restoring linked inheritance are different operations', async () => {
-    for (const inherited of [false, true]) {
-      const h = setup(), applied = []; const pending = h.refs.open({ reference: { systems: [record('one')] }, selectedIds: [], fetch: async () => reply(page([])), apply: async ids => applied.push(ids) }); await flush();
-      await h.button(inherited ? 'Use linked references' : 'Use selected references').emit('click'); await flush(); await pending;
-      if (inherited) assert.equal(applied[0], undefined); else assert.deepEqual(copy(applied), [[]]);
-    }
+  await check('An explicit empty selection stays empty when the item has linked systems', async () => {
+    const h = setup(), applied = []; const pending = h.refs.open({ reference: { systems: [record('one')] }, selectedIds: [], fetch: async () => reply(page([])), apply: async ids => applied.push(ids) }); await flush();
+    assert.equal(h.button('Use linked references'), undefined);
+    await h.button('Use selected references').emit('click'); await pending;
+    assert.deepEqual(copy(applied), [[]]);
   });
   await check('Inspecting an item keeps its pending selection inside the picker and renders source text literally', async () => {
     const h = setup(), applied = [];
@@ -100,7 +103,7 @@ function setup() {
       { label: 'Seal Depth / Fillet Size', value: 'PEbackingrod,asT00169detailG/instruction3' },
       { label: 'Installation Details', value: '1. Fit the board.\n2. Seal to10mm.' }];
     const pending = h.refs.open({ reference: { systems: [] }, fetch: async url => reply(url.includes('?') ? page([record('first')]) : { id: 'first', title: 'First system', fields }), apply: async ids => applied.push(ids) }); await flush();
-    const checkbox = h.find(el => el.dataset.penetrationReferenceChoice === 'first'); checkbox.checked = true; await checkbox.emit('change'); await h.button('View item').emit('click'); await flush();
+    const checkbox = h.find(el => el.dataset.penetrationReferenceChoice === 'first'); checkbox.checked = true; await checkbox.emit('change'); await h.button('View').emit('click'); await flush();
     assert.ok(h.elements().some(el => el.tagName === 'dd' && el.textContent === '<script>literal</script>')); assert.equal(checkbox.checked, true);
     assert.ok(h.elements().some(el => el.tagName === 'dd' && /PE backing rod, as T00169 detail G/.test(el.textContent)));
     assert.ok(h.elements().some(el => el.tagName === 'li' && el.textContent === 'Seal to 10 mm.'));
@@ -108,7 +111,7 @@ function setup() {
   });
   await check('Unavailable selected IDs remain visible and removable rather than silently discarded', async () => {
     const h = setup(), applied = []; const pending = h.refs.open({ reference: { systems: [] }, selectedIds: ['missing-id'], fetch: async () => reply(page([])), apply: async ids => applied.push(ids) }); await flush();
-    assert.ok(h.elements().some(el => el.textContent === '1. missing-id')); await h.button('Remove').emit('click'); await h.button('Use selected references').emit('click'); await flush(); await pending; assert.deepEqual(copy(applied), [[]]);
+    assert.ok(h.elements().some(el => el.textContent === '1. missing-id')); await h.button('Remove system 1: missing-id').emit('click'); await h.button('Use selected references').emit('click'); await flush(); await pending; assert.deepEqual(copy(applied), [[]]);
   });
   await check('Cancel does not apply any selection and stale result pages cannot replace newer search results', async () => {
     const h = setup(), held = deferred(); let calls = 0, applied = 0;
@@ -142,6 +145,8 @@ function setup() {
       return url.endsWith('/definition') ? definition() : result(payload.draft);
     });
     await h.api.open(); h.audit.state.schedule.draft.rows = [{ id: 'line-1', inputs: { O: 1 } }]; h.audit.renderSchedule(); await flush();
+    assert.equal(reads, 0, 'An unlinked manual row has no reports to fetch');
+    h.audit.state.schedule.draft.rows[0].library_item_id = 'pkb-001'; h.audit.renderSchedule(); await flush();
     const prior = reads; h.audit.renderSchedule(); await flush(); assert.equal(reads, prior);
     revision++; h.audit.renderSchedule(); await flush(); assert.equal(reads, prior + 1);
     assert.equal(h.byId('penetration-schedule-body').children[0].children[9].children[0].children[0].textContent, 'Report 2');

@@ -132,7 +132,8 @@ class LibraryWorkflowIntegrationTests(unittest.TestCase):
         self.assertTrue(created['created'])
         self.assertEqual(created['library_id'], 'FL-ID-100001')
         self.assertEqual(created['draft'], normalize_draft(body['draft']))
-        self.assertEqual(created['configuration'], validate_configuration(body['configuration']))
+        self.assertEqual(created['pricing_basis'], 'shared')
+        self.assertEqual(created['configuration'], validate_configuration(self.store.shared_configuration()))
         self.assertEqual(created['result']['errors'], [])
         self.assertEqual(created['price']['amount'], created['result']['rows'][0]['outputs']['H'])
         endpoint = '/api/libraries/penetration/' + created['id']
@@ -146,7 +147,7 @@ class LibraryWorkflowIntegrationTests(unittest.TestCase):
         # Technical descriptions do not introduce calculator pricing routes.
         self.assertEqual(choices, list(SERVICES))
         self.assertCountEqual([option['value'] for option in technical_choices], TECHNICAL_SERVICES)
-        self.assertEqual((len(choices), len(technical_choices)), (30, 45))
+        self.assertEqual(len(choices), 30)
         self.assertEqual(created['draft']['rows'][0]['inputs']['K'], body['draft']['rows'][0]['inputs']['K'])
         self.assertEqual(self.get('/api/libraries/penetration?manufacturer=FIREFLY')['total'], 1)
         self.assertEqual(self.get('/api/libraries/penetration?manufacturer=Firefly')['total'], 1)
@@ -184,7 +185,7 @@ class LibraryWorkflowIntegrationTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/libraries/penetration', conflict)[0], 409)
         self.assertEqual(self.get('/api/libraries/penetration')['total'], 3)
 
-    def test_frozen_product_price_survives_shared_pricing_changes(self):
+    def test_shared_price_changes_preserve_source_price_and_reject_stale_editor(self):
         body = self.creation()
         worker = next(field for field in definition(self.configuration)['row_fields']
                       if field['column'] == 'W')['options'][0]
@@ -199,9 +200,13 @@ class LibraryWorkflowIntegrationTests(unittest.TestCase):
         self.store.save_configuration(changed)
         after_shared_change = self.protected()
         self.restart_server()
-        reopened = self.get('/api/libraries/penetration/' + created['id'] + '/edit')
-        self.assertEqual(reopened['price'], created['price'])
-        self.assertEqual(reopened['configuration'], created['configuration'])
+        endpoint = '/api/libraries/penetration/' + created['id']
+        reopened = self.get(endpoint + '/edit')
+        self.assertEqual(reopened['source_price'], created['source_price'])
+        self.assertEqual(reopened['price']['amount'], created['price']['amount'] * 3)
+        self.assertEqual(reopened['configuration'], validate_configuration(self.store.shared_configuration()))
+        stale = {key: created[key] for key in ('draft', 'revision', 'pricing_token')}
+        self.assertEqual(self.request('POST', endpoint + '/save', stale)[0], 409)
         self.assertEqual(self.protected(), after_shared_change)
         self.assert_source_unchanged()
 

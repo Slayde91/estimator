@@ -13,13 +13,16 @@ import math
 from pathlib import Path
 import re
 
-from .catalog import FIRESTOPPING_GROUPS, ValidationError, canonical_firestopping_group, effective_catalog
+from .catalog import FIRESTOPPING_GROUPS, ValidationError, canonical_firestopping_group, effective_catalog, pricing_labels
 from .penetration_entry import required_item_fields
+from .illustration_contacts import MANUFACTURER_ALIASES, manufacturer_contacts
 from .library_facets import (CATEGORIES, LAGGED_PIPE_TYPES, PLASTIC_PIPE_TYPES, SERVICES,
                              UNLAGGED_PIPE_TYPES, facet_options)
 from .library_opening_types import OPENING_TYPES
+from .library_filter_groups import SERVICE_GROUPS
 from .excel_engine import (WorkbookEngine, CellRange, FormulaError, column_name,
-                           column_number, coordinates, comparison, numeric, scalar)
+                           column_number, coordinates, comparison, numeric, parse_formula,
+                           relative_formula, scalar)
 from .penetration_labour import (APP_INPUT_FIELDS, LEGACY_APP_INPUT_FIELDS,
                                  PIPE_BANDS, PIPE_BAND_SETTINGS, REGISTER_HOURS,
                                  resolve_labour, validate_hours)
@@ -53,7 +56,7 @@ SCALAR_SETTING_DEFAULTS = {
 # available for provenance. Removed allowances never affect effective estimates.
 EFFECTIVE_GLOBALS = {'J': 'No', 'K': 0, 'L': 0, 'M': 0}
 CALCULATION_POLICY_VERSION = 'service-tab-waste-settings-v8'
-ROW_DEFAULTS = {}
+ROW_DEFAULTS: dict[str, object] = {}
 # Descriptive choices only: these do not select products or alter workbook rules.
 SERVICE_TYPES = SERVICES
 MANUFACTURERS = ('Promat', 'Trafalgar', 'Boss', 'Firefly', 'Hilti', 'Snap', 'Fendix')
@@ -201,13 +204,19 @@ def _sheet(name):
 
 
 def default_service_routes():
-    """Return the exact-match service lists that reveal conditional input tabs."""
+    """Return the workbook routes and pipe tabs for published pipe classifications."""
     routes = {}
     for group in SERVICE_ROUTE_GROUPS:
         rule = GROUP_VISIBILITY[group]
         condition = (next(item for item in rule['any'] if item.get('column') == 'K')
                      if 'any' in rule else rule)
         routes[group] = list(condition['values'])
+    pipe_tabs = {'Plastic pipes': 'Plastic Pipes', 'Lagged metal pipes': 'Lagged Pipes',
+                 'Unlagged metal pipes': 'Unlagged Pipes'}
+    for group, services in SERVICE_GROUPS:
+        if group in pipe_tabs:
+            current = routes[pipe_tabs[group]]
+            current.extend(sorted(services.difference(current), key=str.casefold))
     return routes
 
 
@@ -271,12 +280,15 @@ def firestopping_group_keys(item):
 
 
 def inventory_lists(configuration=None):
+    return _inventory_lists(effective_catalog(configuration)['inventory'])
+
+
+def _inventory_lists(inventory):
     """Materialize source FILTER/XLOOKUP semantics, preserving order/first match.
 
     All 1,000 lookup spill rows are overlaid, including empty strings. Otherwise
     a deleted product could resurrect a cached source price or dimension.
     """
-    inventory = effective_catalog(configuration)['inventory']
     if len(inventory) > 2098:
         raise ValidationError('The penetration workbook supports at most 2,098 inventory entries.')
     first = {}
@@ -317,7 +329,7 @@ def pricing_usage_metadata():
                 seen.add(folded)
     return {
         'firestopping': {
-            'label': 'Firestopping Estimator',
+            'label': 'Firestopping Calculator',
             'source_field': 'sales_description',
             'keywords': keywords,
             'groups': _firestopping_rules(),
@@ -372,10 +384,16 @@ def visibility_definition(group, rule):
 
 
 def definition(configuration=None, service_types=None):
-    return _definition(inventory_lists(configuration), service_types)
+    catalog = effective_catalog(configuration)
+    return _definition(_inventory_lists(catalog['inventory']), catalog, service_types)
 
 
-def _definition(inventory, service_types=None):
+def _definition(inventory, catalog, service_types=None):
+    labels = pricing_labels(catalog)
+    products = {}
+    for item in catalog['inventory']:
+        # Match the same first, case-insensitive XLOOKUP as the pricing engine.
+        products.setdefault(item['sales_description'].casefold(), item)
     _, selections = inventory
     calc = _sheet('CALC')['cells']
     fields = []
@@ -405,6 +423,12 @@ def _definition(inventory, service_types=None):
                 'options': options, 'group': group, 'default': ROW_DEFAULTS.get(col),
                 'format': 'percent' if col in PERCENT_COLUMNS else 'currency' if col in ('AI', 'AJ') else 'text' if col in TEXT_COLUMNS else 'number',
                 'units': '%' if col in PERCENT_COLUMNS else 'mm' if col in 'AL AM AQ AR AS AW AX BB BC BD'.split() else 'hrs' if col == 'AH' else ''}
+            if col in PRICE_COLUMNS:
+                choices = {value: products[value.casefold()] for value in options}
+                field['option_ids'] = {value: 'inventory:' + item['id'] for value, item in choices.items()}
+                field['option_labels'] = {value: labels[identity] for value, identity in field['option_ids'].items()}
+                if col in ('X', 'AA', 'AB', 'Y', 'AE'):
+                    field['option_manufacturers'] = {value: item.get('manufacturer', '') for value, item in choices.items()}
             if col in FIELD_STEPS:
                 field['step'] = FIELD_STEPS[col]
             if display_groups:
@@ -466,6 +490,8 @@ def _definition(inventory, service_types=None):
         'capacity': CAPACITY, 'defaults': {'globals': deepcopy(defaults), 'rows': [{'id': 'line-1', 'inputs': {**deepcopy(ROW_DEFAULTS), 'AY': 2, 'BE': 2}}]},
         'schedule_defaults': {'globals': deepcopy(defaults), 'rows': []},
         'global_fields': global_fields, 'row_fields': fields, 'output_fields': output_fields,
+        'manufacturer_contacts': manufacturer_contacts(),
+        'manufacturer_aliases': dict(MANUFACTURER_ALIASES),
         'required_item_fields': required_item_fields(),
         'groups': [group for source in GROUP_COLUMNS
                    for group in (PIPE_DISPLAY_GROUPS if source == 'Pipes' else (source,))] + ['SETTINGS'],
@@ -785,12 +811,17 @@ class PenetrationEngine(WorkbookEngine):
         return super().function(name, nodes, sheet, row, column)
 
 
-def _copy_row_formula(formula, destination):
-    # All source schedule expressions are ordinary A1 refs; quoted literals and
-    # absolute rows remain intact. Independent openpyxl/native tests guard this.
-    return ''.join(part if i % 2 else re.sub(r'(?<![A-Za-z0-9_])([$]?[A-Z]{1,3})([$]?)([1-9]\d*)(?![A-Za-z0-9_])',
-        lambda m: m[1] + m[2] + (m[3] if m[2] else str(int(m[3]) + destination - 4)), part)
-        for i, part in enumerate(re.split(r'("(?:[^"]|"")*")', formula)))
+def _template_row_formulas(engine, cells):
+    # Relative references resolve at the destination cell during evaluation.
+    # All copies can share the parsed tree, including absolute LISTS lookups.
+    result = {}
+    for address, cell in cells.items():
+        row, column = coordinates(address)
+        if row == 4 and 'formula' in cell:
+            expanded = engine.expand_tables(cell['formula'])
+            tree = parse_formula(relative_formula(expanded, row, column))
+            result[address[:-1]] = dict(cell, relative_tree=tree)
+    return result
 
 
 def _band_hours(value, bands):
@@ -837,7 +868,6 @@ def _engine_for_draft(draft, inventory, *, effective=True, labour_results=None):
     model = dict(source_model())
     model['sheets'] = [dict(s, cells=dict(s['cells'])) if s['name'] == 'CALC' else s for s in model['sheets']]
     calc = next(s for s in model['sheets'] if s['name'] == 'CALC')['cells']
-    formulas = {a: c for a, c in calc.items() if a.endswith('4') and 'formula' in c}
     overlays, _ = inventory
     globals_ = EFFECTIVE_GLOBALS if effective else {
         key: draft['globals'][key] for key in GLOBAL_DEFAULTS}
@@ -852,6 +882,8 @@ def _engine_for_draft(draft, inventory, *, effective=True, labour_results=None):
         inputs['BREAKDOWN'] = {address: 0 for address, cell in _sheet('BREAKDOWN')['cells'].items()
                                if 'formula' in cell}
         return PenetrationEngine(model, inputs), draft
+    engine = PenetrationEngine(model, inputs, overrides)
+    formulas = _template_row_formulas(engine, calc) if len(draft['rows']) > 1 else {}
     for index, row in enumerate(draft['rows'], 4):
         for col in ROW_COLUMNS:
             value = row['inputs'].get(col)
@@ -871,9 +903,8 @@ def _engine_for_draft(draft, inventory, *, effective=True, labour_results=None):
             # These are additive source surcharges, so zero removes the effect
             # regardless of historical P/Q/R values or changed lookup prices.
             inputs['CALC'].update({col + str(index): 0 for col in ('BI', 'BJ', 'BK')})
-        for address, cell in formulas.items():
-            if index != 4:
-                calc[address[:-1] + str(index)] = dict(cell, formula=_copy_row_formula(cell['formula'], index))
+        for column, template in formulas.items():
+            calc[column + str(index)] = template
         if effective:
             labour = resolve_labour(row['inputs'], draft['globals'])
             if labour_results is not None:
@@ -892,30 +923,29 @@ def _engine_for_draft(draft, inventory, *, effective=True, labour_results=None):
     last = len(draft['rows']) + 3
     for address in SUMMARY_COLUMNS:
         calc[address] = dict(calc[address], formula=re.sub(r'(:[A-Z]+)4\b', lambda m: m[1] + str(last), calc[address]['formula']))
-    engine = PenetrationEngine(model, inputs, overrides)
     if effective:
         _apply_custom_task_bands(engine, draft)
     return engine, draft
 
 
-def calculate(draft, configuration=None, *, service_types=None):
+def calculate(draft, configuration=None, *, service_types=None, library_choices=None):
     from .calculation_work import calculation_work
     with calculation_work():
-        return _calculate(draft, configuration, service_types=service_types)
+        return _calculate(draft, configuration, service_types=service_types, library_choices=library_choices)
 
 
-def _calculate(draft, configuration, *, service_types=None):
+def _calculate(draft, configuration, *, service_types=None, library_choices=None):
     draft = normalize_draft(draft)
-    inventory = inventory_lists(configuration)
+    catalog = effective_catalog(configuration)
+    inventory = _inventory_lists(catalog['inventory'])
     labour_results = []
     engine, draft = _engine_for_draft(draft, inventory, labour_results=labour_results)
-    spec = _definition(inventory, service_types)
-    option_sets = {field['column']: frozenset(value.casefold() for value in field['options'])
+    spec = _definition(inventory, catalog, service_types)
+    option_sets = {field['column']: {value.casefold() for value in field['options']}
                    for field in spec['row_fields']}
-    # Historical inputs remain valid calculation descriptions even though new
-    # selections use the reviewed display vocabulary. Do not add warnings to
-    # saved Oversized rows merely because its visible label was expanded.
-    option_sets['L'] |= frozenset(value.casefold() for value in _named_options('pentype'))
+    option_sets['L'].update(value.casefold() for value in _named_options('pentype'))
+    classification_columns = {'J': 'category', 'L': 'type', 'M': 'orientation', 'N': 'frl', 'P': 'substrate'}
+    published = None
     rows, errors = [], []
     for index, row in enumerate(draft['rows'], 4):
         output, row_errors = {}, []
@@ -928,12 +958,20 @@ def _calculate(draft, configuration, *, service_types=None):
             except FormulaError as error:
                 output[field['column']] = error.code
                 row_errors.append({'cell': address, 'message': error.code})
-        for col in (*PRICE_COLUMNS, *(col for col in CHOICE_NAMES if col not in ('Q', 'R'))):
+        for col in (*PRICE_COLUMNS, *classification_columns):
             value = row['inputs'].get(col)
             compared = canonical_substrate(value) if col == 'P' else value
-            if value and compared.casefold() not in option_sets[col]:
-                message = 'Selected product or labour option is absent from this pricing snapshot.' if col in PRICE_COLUMNS else 'Selected option is absent from the workbook choices.'
-                row_errors.append({'cell': col + str(index), 'message': message})
+            if not value or compared.casefold() in option_sets[col]:
+                continue
+            if col in classification_columns:
+                if published is None:
+                    published = library_choices() if library_choices else {}
+                if value.casefold() in published.get(classification_columns[col], ()):
+                    continue
+                message = 'Saved classification is outside the current choices.'
+            else:
+                message = 'Selected product or labour option is absent from this pricing snapshot.'
+            row_errors.append({'cell': col + str(index), 'message': message})
         errors.extend(dict(error, row_id=row['id']) for error in row_errors)
         rows.append({'id': row['id'], 'inputs': deepcopy(row['inputs']), 'outputs': output, 'errors': row_errors,
                      'input_defaults': labour['input_defaults'],

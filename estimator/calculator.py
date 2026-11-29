@@ -9,7 +9,7 @@ from functools import lru_cache
 import json
 import math
 
-from .catalog import ROOT, ValidationError, effective_catalog, finite_number
+from .catalog import ROOT, ValidationError, effective_catalog, finite_number, pricing_labels
 
 GROUPS = {
     "B2": "access_hire", "B3": "freight_rates", "B5": "freight_rates",
@@ -37,8 +37,9 @@ def specification():
     return json.loads((ROOT / "data" / "calculator.json").read_text(encoding="utf-8"))
 
 
-def fields(catalog=None):
+def fields(catalog=None, labels=None):
     catalog = effective_catalog() if catalog is None else catalog
+    labels = pricing_labels(catalog) if labels is None else labels
     output = []
     for field in specification()["fields"]:
         field = dict(field)
@@ -46,7 +47,9 @@ def fields(catalog=None):
         if field["cell"] in GROUPS:
             rates = catalog["rate_groups"][GROUPS[field["cell"]]]
             field["options"] = [r["name"] for r in rates]
-            field["option_labels"] = {r["name"]: r.get("display_name", r["name"]) for r in rates}
+            field["option_ids"] = {r["name"]: ("inventory:" + r["inventory_id"] if r.get("inventory_id") is not None else "rate:" + r["id"])
+                                   for r in rates}
+            field["option_labels"] = {value: labels[identity] for value, identity in field["option_ids"].items()}
         output.append(field)
     return output
 

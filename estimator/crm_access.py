@@ -12,36 +12,39 @@ import re
 import sqlite3
 import uuid
 from .scheduler import SchedulerError
-from .account_types import ACCOUNT_TYPES, TECHNICIAN_TYPES, account_type, allows_local_request
+from .account_types import ACCOUNT_TYPES, PERSONAL_DASHBOARD_ROUTES, TECHNICIAN_TYPES, account_type, allows_local_request
 from .catalog import ValidationError
 from .documentation_catalog import (CALCULATOR_INSPECTION_ROUTES, CALCULATOR_REGISTER_ROUTES,
                                     INSPECTION_REGISTER_XLSX_ROUTES)
 
 ROLES = ('none', 'viewer', 'editor')
 ADMIN_WRITES = frozenset((
+    '/api/dashboards/save', '/api/dashboards/duplicate', '/api/dashboards/delete',
     '/api/contacts/identity/merge', '/api/contacts/identity/undo',
-    '/api/company-settings', '/api/document-numbering/migrate-orders',
+    '/api/company-settings', '/api/currency-settings', '/api/invoice-bank-settings', '/api/document-numbering/migrate-orders',
     '/api/pricing/import', '/api/pricing/reset',
     '/api/configuration', '/api/projects/delete',
 ))
-READ_POSTS = frozenset(('/api/calculate', '/api/calculators/calculate',
+READ_POSTS = frozenset(('/api/calculate', '/api/calculators/calculate', '/api/addresses/search', '/api/contacts/business-numbers',
+    '/api/dashboards/query', '/api/documentation/statements/query', '/api/commercial/saved-open',
     '/api/penetration/calculate', '/api/penetration/definition', '/api/configuration/preview',
     '/api/projects/load', '/api/projects/details', '/api/projects/files',
     '/api/project/open', '/api/project/library-drafts/prepare', '/api/libraries/inspection-labels', '/api/certifications/workspaces',
     '/api/project/inspection-calculator-rows'))
 EDIT_GETS = frozenset(('/api/libraries/technical/new',))
-ADMIN_READS = frozenset(('/api/certifications/defaults/legacy',))
+ADMIN_READS = frozenset(('/api/certifications/defaults/legacy', '/api/invoice-bank-settings'))
 IDENTITY_READS = frozenset(('/api/commercial/work-order-labour','/api/record-resources','/api/record-resources/file','/api/certifications/defaults','/api/certifications/defaults/legacy','/api/scheduler/bootstrap'))
 PERSONAL_NUMBERING = frozenset(('/api/numbering-settings', '/api/document-numbering', '/api/project-details'))
 AUDIT_SEGMENTS = frozenset(('record-resources','upload','remove-file','file','api','contacts','accounts','leads','activity','identity','merge','undo','preview','suggestions','sync-project-details',
     'crm','project-participants','sites','commercial','follow-up','saved-save','saved-status','saved-issue','saved-delete',
     'save','save-as','status','issue','delete','derive','notes','attachment','ignore-source','restore-source',
     'project','projects','details','export','import','load','open','files','open-file','link-folder','estimate','prepare',
-    'configuration','pricing','company-settings','project-details','document-numbering','numbering-settings','migrate-orders',
-    'certifications','defaults','workspaces','discard','revisions','legacy','swms','rate-defaults','purchase-order-defaults',
+    'configuration','pricing','company-settings','invoice-bank-settings','project-details','document-numbering','numbering-settings','migrate-orders',
+    'certifications','defaults','workspaces','discard','revisions','legacy','swms','rate-defaults','purchase-order-defaults','invoice-defaults','saved-invoice-defaults',
     'takeoffs','calculators','penetration','libraries','definition','validate-item','calculate','state','new','cover','pdf-covers',
     'documentation','download-files','template','reset','workflows','calculation',
-    'forms','templates','entries','entry','assign','assignees','approve','reopen','history','staff'))
+    'forms','templates','entries','entry','assign','assignees','approve','reopen','history','staff',
+    'dashboards','favourite','duplicate','resume','saved-lists','tab-period'))
 
 def audit_route(route):
     # Path parameters may be bearer download tokens or private user text.
@@ -53,7 +56,7 @@ def download_route(route):
     frozen_id=r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
     if route in CALCULATOR_INSPECTION_ROUTES or route in CALCULATOR_REGISTER_ROUTES or route in INSPECTION_REGISTER_XLSX_ROUTES or route in {'/api/quote-report','/api/pricing/export','/api/project/export',
             '/api/project/full-schedule.pdf','/api/project/full-product-summary.pdf','/api/project/passive-fire-register.pdf',
-            '/api/project/passive-fire-registers.pdf',
+            '/api/project/passive-fire-registers.pdf', '/api/documentation/statements.pdf',
             '/api/technical/item.pdf','/api/technical/item.xlsx','/api/penetration/item.pdf','/api/penetration/item.xlsx',
             '/api/penetration/report.pdf','/api/penetration/register.xlsx','/api/commercial/issue','/api/commercial/saved-issue','/api/swms/issue'}:
         return True
@@ -339,17 +342,22 @@ class CRMAccess:
 
     def authorize(self,handler,route):
         """Authorize before any API adapter or local download is invoked."""
-        token=cookie_token(handler.headers)
         handler.crm_request_id=None
         handler.crm_request_recorded=False
         handler.crm_request_target=None
-        user=self.user(token)
+        protected=route.startswith(('/api/','/download-files/'))
+        # Only the entry page selects different public HTML by staff identity.
+        user=self.user(cookie_token(handler.headers)) if protected or route in ('/', '/index.html') else None
         handler.crm_actor={'id':user['id'],'name':user['name']} if user else None
         handler.crm_user=user
         expected=handler.headers.get('X-CRM-Member')
         identity=user['id'] if user else 'anonymous'
         read_operation=handler.command == 'POST' and route in READ_POSTS
-        if handler.command in ('GET','HEAD') and (route in IDENTITY_READS or route in PERSONAL_NUMBERING or route.startswith('/api/forms/')) and expected is not None and expected != identity:
+        if route == '/api/commercial/saved-open' and read_operation and user and expected != identity:
+            raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
+        if (route == '/api/dashboards' or route.startswith('/api/dashboards/')) and expected is not None and expected != identity:
+            raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
+        if handler.command in ('GET','HEAD') and (route in IDENTITY_READS or route in ADMIN_READS or route in PERSONAL_NUMBERING or route.startswith('/api/forms/')) and expected is not None and expected != identity:
             raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
         bound_mutation=route.startswith('/api/') and not route.startswith('/api/scheduler/') and (
             handler.command not in ('GET','HEAD') and not read_operation or route in EDIT_GETS)
@@ -357,16 +365,22 @@ class CRMAccess:
             raise AccessError('The signed-in staff account changed. Reload this tab before saving.',409)
         if route in ADMIN_READS:
             if not user:
-                raise AccessError('Sign in to review previous personal details.',401)
+                raise AccessError('Sign in to use CLASSIFIRE.',401)
             if user['role'] != 'admin':
                 raise AccessError('An administrator account is required.')
         if route.startswith('/api/scheduler/'):
             return
-        protected=route.startswith(('/api/','/download-files/'))
         if not protected:
             return
         if not user:
             raise AccessError('Sign in to use CLASSIFIRE.',401)
+        if route == '/api/addresses/search' and read_operation:
+            if expected is not None and expected != identity:
+                raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
+            # Scheduler-only staff may search the map. The handler excludes CRM addresses for them.
+            return
+        if route == '/api/currency-settings' and handler.command in ('GET','HEAD'):
+            return
         role=user['role']
         typed=user['account_type']
         if typed and typed != 'admin':
@@ -386,7 +400,7 @@ class CRMAccess:
         if route in ADMIN_WRITES:
             if role!='admin':
                 raise AccessError('An administrator account is required.')
-        elif role not in ('editor','admin') and not read_operation and route not in PERSONAL_NUMBERING:
+        elif role not in ('editor','admin') and not read_operation and route not in PERSONAL_NUMBERING | PERSONAL_DASHBOARD_ROUTES:
             raise AccessError('This account has view-only access. An editor is required to make changes.')
         if not read_operation:
             handler.crm_request_id=self.begin_request(user,handler.command,route)

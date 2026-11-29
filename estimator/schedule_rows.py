@@ -10,10 +10,10 @@ import re
 
 from .catalog import ValidationError
 from .calculator_defaults import default_calculator_inputs
-from .workbook_runtime import _application_catalog
+from .workbook_runtime import APPLICATION_TITLES, _application_catalog
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=len(APPLICATION_TITLES))
 def _shape(calculator_id):
     model = _application_catalog(calculator_id)
     schedule = model['schedule']

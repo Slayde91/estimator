@@ -46,7 +46,7 @@ async function assertParentControls(page, pane, { hasBarrier = false, keyboard =
   assert.deepEqual(mouseOpen.entries.map(entry => entry.name), names);
   assert.ok(mouseOpen.entries.every(entry => entry.centerReceivesPointer), `Mouse-open exposes all Add entries together: ${JSON.stringify(mouseOpen)}`);
   assert.ok(mouseOpen.popup.x >= mouseOpen.clip.x && mouseOpen.popup.right <= mouseOpen.clip.right, 'Add popup fits the scrolling inspector width');
-  assert.ok(mouseOpen.popup.y >= mouseOpen.clip.y && mouseOpen.popup.bottom <= mouseOpen.clip.bottom, 'Add popup fits the actual scrolling inspector');
+  assert.ok(mouseOpen.popup.y >= mouseOpen.clip.y && mouseOpen.popup.bottom <= mouseOpen.clip.bottom, `Add popup fits the actual scrolling inspector: ${JSON.stringify(mouseOpen)}`);
   assert.ok(mouseOpen.popup.x >= 0 && mouseOpen.popup.right <= mouseOpen.viewport.width, 'Add popup fits the viewport width');
   assert.ok(mouseOpen.popup.y >= 0 && mouseOpen.popup.bottom <= mouseOpen.viewport.height, `Add popup fits the viewport: ${JSON.stringify(mouseOpen)}`);
   await toggle.click(); await expect(list).toBeHidden();

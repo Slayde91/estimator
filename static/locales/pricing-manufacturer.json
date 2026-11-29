@@ -41,19 +41,19 @@
     "أدخل رقمًا غير سالب أو اترك الحقل فارغًا.",
     "ป้อนตัวเลขที่ไม่ติดลบหรือเว้นว่าง"
   ],
-  "Use Main Estimator group names and = to enter individual values.": [
-    "使用主估算器的组名和 = 输入各组的数值。",
-    "अलग-अलग मान दर्ज करने के लिए मुख्य अनुमानक के समूह नाम और = का उपयोग करें।",
-    "Use los nombres de grupo del estimador principal y = para introducir valores individuales.",
-    "استخدم أسماء مجموعات المقدّر الرئيسي وعلامة = لإدخال قيم منفصلة.",
-    "ใช้ชื่อกลุ่มในตัวประมาณราคาหลักและเครื่องหมาย = เพื่อป้อนค่าแต่ละกลุ่ม"
+  "Use Estimates group names and = to enter individual values.": [
+    "使用估算组名和 = 输入各组的数值。",
+    "अलग-अलग मान दर्ज करने के लिए अनुमान समूह के नाम और = का उपयोग करें।",
+    "Use los nombres de los grupos de presupuestos y = para introducir valores individuales.",
+    "استخدم أسماء مجموعات التقديرات وعلامة = لإدخال قيم منفصلة.",
+    "ใช้ชื่อกลุ่มประมาณราคาและเครื่องหมาย = เพื่อป้อนค่าแต่ละกลุ่ม"
   ],
-  "Enter a valid Main Estimator group: {0}.": [
-    "请输入有效的主估算器组名：{0}。",
-    "मुख्य अनुमानक का मान्य समूह दर्ज करें: {0}।",
-    "Introduzca un grupo válido del estimador principal: {0}.",
-    "أدخل مجموعة صالحة للمقدّر الرئيسي: {0}.",
-    "ป้อนกลุ่มที่ถูกต้องของตัวประมาณราคาหลัก: {0}"
+  "Enter a valid Estimates group: {0}.": [
+    "请输入有效的估算组名：{0}。",
+    "एक मान्य अनुमान समूह दर्ज करें: {0}।",
+    "Introduzca un grupo de presupuestos válido: {0}.",
+    "أدخل مجموعة تقديرات صالحة: {0}.",
+    "ป้อนกลุ่มประมาณราคาที่ถูกต้อง: {0}"
   ],
   "Enter each group once: {0}.": [
     "每个组只能输入一次：{0}。",
@@ -89,5 +89,19 @@
     "Introduzca un precio mayor o igual que cero.",
     "أدخل سعرًا غير سالب.",
     "ป้อนราคาที่ไม่ติดลบ"
+  ],
+  "Not used in Estimates": [
+    "未用于估算",
+    "अनुमान में उपयोग नहीं किया जाता",
+    "No se usa en Presupuestos",
+    "غير مستخدم في التقديرات",
+    "ไม่ได้ใช้ในประมาณราคา"
+  ],
+  "Not used in Firestopping Calculator": [
+    "未用于防火封堵计算器",
+    "अग्निरोधी सीलिंग कैलकुलेटर में उपयोग नहीं किया जाता",
+    "No se usa en la calculadora de sellado cortafuego",
+    "غير مستخدم في حاسبة سدّ الفتحات المقاومة للحريق",
+    "ไม่ได้ใช้ในเครื่องคำนวณการอุดช่องกันไฟ"
   ]
 }

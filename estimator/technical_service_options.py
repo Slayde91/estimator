@@ -4,6 +4,7 @@ The calculator's original ordered SERVICES tuple stays unchanged. Additional
 library descriptions are available for reviewed discovery assignments only.
 """
 from .library_facets import SERVICES
+from .library_filter_groups import SERVICE_GROUPS
 
 
 TECHNICAL_SERVICES = (
@@ -23,6 +24,9 @@ TECHNICAL_SERVICES = (
     'PB pipe',
     'Insulated Gas Lines',
     'Kelox / KeKilit pipe',
+    'Water Valves and Tap Sets',
+    'Electrical Floorboxes',
+    'GPO',
 )
 
 
@@ -32,4 +36,5 @@ def options(values):
     As with calculator choices, observing a source token is not permission to
     introduce another dropdown option. Return a fresh list for each caller.
     """
-    return list(TECHNICAL_SERVICES)
+    grouped = {service for _, services in SERVICE_GROUPS for service in services}
+    return [*TECHNICAL_SERVICES, *sorted((set(values) & grouped) - set(TECHNICAL_SERVICES))]

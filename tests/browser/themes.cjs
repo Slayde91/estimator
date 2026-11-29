@@ -1,3 +1,4 @@
+const {themeIds}=require('./theme_navigation.cjs');
 const {showEstimateNotes}=require('./estimate_notes.cjs');
 // Presentation-only acceptance against a disposable server, never port 8765.
 const { chromium, expect } = require('@playwright/test');
@@ -10,12 +11,13 @@ const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtim
 fs.mkdirSync(output, { recursive:true });
 const measureAsset='static/icons/takeoff-measure.png',measureSha256='fc053970adcdb00965ae9aba71063f1b659a2391f57a39f8301ed0573f1d8130';
 // Sentence typing is silent; the CLASSIFIRE brand phrase retains its own clip.
-const soundPaths=new Set(['/sounds/classifire.mp3','/sounds/glitch.mp3','/sounds/page.mp3','/sounds/shutter.mp3','/sounds/radiobleep.mp3','/sounds/flame-whoosh.wav','/sounds/mgs1-menu-move.mp3','/sounds/mgs-confirm2.mp3','/sounds/select.mp3','/sounds/select-2.mp3','/sounds/checkpoint.ogg']);
+const soundPaths=new Set(['/sounds/classifire.mp3','/sounds/glitch.mp3','/sounds/page.mp3','/sounds/shutter.mp3','/sounds/card.mp3','/sounds/radiobleep.mp3','/sounds/flame-whoosh.wav','/sounds/mgs1-menu-move.mp3','/sounds/mgs-confirm2.mp3','/sounds/select.mp3','/sounds/select-2.mp3','/sounds/checkpoint.ogg']);
 const assets = ['tests/browser/themes.cjs','static/theme.js','static/theme.css','static/index.html','static/app.js','static/calculators.js','static/takeoffs.js','static/takeoff-physical.js','static/takeoffs.css','static/header-menu-sounds.js','static/icons/document.png','static/icons/takeoff-transfer.png','static/icons/takeoff-visibility.png','static/icons/takeoff-callout.png','static/icons/takeoff-legend.png','static/icons/takeoff-colour-wheel.png','static/ceasefire-logo.png',measureAsset,...[...soundPaths].map(source=>'static'+source)];
+assets.push('static/laser.css','static/cyberpunk.css','static/icons/cyberpunk-controls.svg');
 const hashes = () => Object.fromEntries(assets.map(name => [name,crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex')]));
 const assetHashes = hashes();
 assert.equal(assetHashes[measureAsset],measureSha256,'Measure retains the exact original user image bytes');
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname,'fixtures.py'),'--directory',output], { cwd:root, windowsHide:true });
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'], { cwd:root, windowsHide:true });
 let logs='', browser, page, serverExit=null;
 server.once('exit',(code,signal) => { serverExit={code,signal}; });
 server.stderr.on('data', value => { logs+=value; });
@@ -89,9 +91,9 @@ async function deliberateReload(label) {
   // between. Late terminal events keep their marker; new requests never get it.
   for(const request of pendingRequests)if(!intentionalReloadRequests.has(request))intentionalReloadRequests.set(request,{label,markedAt:boundary.markedAt,requestId:requestIds.get(request),documentGeneration:requestDocuments.get(request)});
   evidence.reloadBoundaries.push(boundary);
-  try { await page.reload({waitUntil:'networkidle'}); }
+  try { await page.reload({waitUntil:'domcontentloaded'}); }
   finally { boundary.completedAt=Date.now(); }
-  await observeAudioDocument(label);
+  await idle(); await observeAudioDocument(label);
 }
 async function checkAudioErrors() {
   const current=await page.evaluate(()=>window.themeAudioErrors);
@@ -113,12 +115,45 @@ async function estimateView() {
   const toggle=page.locator('#estimate-navigation-toggle');
   await toggle.click();await toggle.press('Escape');await page.mouse.move(0,0);await idle();
 }
+async function statusBoxStyles(selector) {
+  const sample = await page.waitForFunction(selector => {
+    const el = document.querySelector(selector);
+    if (!el?.getClientRects().length) return false;
+    const css = node => {
+      const s = getComputedStyle(node);
+      return {background:s.background, borderRadius:s.borderRadius, shadow:s.boxShadow, padding:s.padding,
+        borderStyle:s.borderStyle, borderWidth:s.borderWidth, font:s.font, color:s.color};
+    };
+    const heading = el.querySelector('.project-column-heading');
+    return {column:css(el), flexBasis:getComputedStyle(el).flexBasis, maxWidth:getComputedStyle(el).maxWidth,
+      heading:css(heading), title:css(heading.querySelector('h2')), count:css(heading.querySelector('span'))};
+  },selector);
+  try { return await sample.jsonValue(); } finally { await sample.dispose(); }
+}
+async function compareStatusBoxes(id) {
+  const original = page.viewportSize();
+  const samples = new Map();
+  for (const [section,selector] of [['quotes','#project-list'],['quote','#commercial-quote-root']]) {
+    await openProjectSection(page,section);
+    for (const width of [1440,390]) {
+      await page.setViewportSize({width,height:original.height});
+      const styles = await statusBoxStyles(selector+' .project-kanban-column');
+      if (section === 'quotes') samples.set(width,styles);
+      else assert.deepEqual(styles,samples.get(width),id+' Project and Quote status boxes at '+width);
+    }
+    if (section === 'quote') {
+      for (const [stage, colour] of Object.entries({Review:'rgb(255, 188, 0)',Presented:'rgb(102, 191, 255)',Accepted:'rgb(65, 255, 0)',Lost:'rgb(255, 0, 0)'})) {
+        await expect(page.locator(selector+' [data-status="'+stage+'"] > .project-column-heading')).toHaveCSS('border-top-color',colour);
+      }
+    }
+    await page.setViewportSize(original);
+  }
+}
 async function theme(id) {
   const view = await page.locator('.view:not([hidden])').getAttribute('id');
   await settings();
-  await page.waitForLoadState('networkidle');
   const beforeThemeRequests = mutationRequests.length;
-  for(let i=0;i<5 && await page.locator('html').getAttribute('data-theme')!==id;i++) await page.locator('#theme-toggle').click();
+  for(let i=0;i<themeIds.length && await page.locator('html').getAttribute('data-theme')!==id;i++) await page.locator('#theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme',id);
   assert.equal(mutationRequests.length, beforeThemeRequests, 'The theme control itself sends no mutation request');
   if(view !== 'view-settings') {
@@ -131,7 +166,12 @@ async function theme(id) {
   }
   await idle();
 }
-function luminance(rgb) { const c=rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v => v/255).map(v => v<=.04045?v/12.92:((v+.055)/1.055)**2.4); return .2126*c[0]+.7152*c[1]+.0722*c[2]; }
+function luminance(rgb) {
+  const channels=rgb.match(/[\d.]+/g).slice(0,3).map(Number);
+  const scale=rgb.startsWith('color(srgb ') ? 1 : 255;
+  const linear=channels.map(value=>value/scale).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+}
 function contrast(a,b) { const x=luminance(a),y=luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
 async function colors(selector) { return page.locator(selector).first().evaluate(el => { const s=getComputedStyle(el); return { color:s.color,background:s.backgroundColor,border:s.borderColor }; }); }
 async function controlAppearance(control) {
@@ -155,8 +195,14 @@ async function readableMidnightIcon(control, transfer = false) {
   for(const appearance of [value,hover]) {
     if(transfer) {
       assert.equal(appearance.image.src,'/icons/takeoff-transfer.png');
-      assert.equal(appearance.background,appearance===hover&&!appearance.disabled?'rgb(151, 0, 32)':'rgb(173, 0, 29)');
-      assert.equal(appearance.color,'rgb(255, 255, 255)');
+      const token=appearance.disabled?'--theme-soft':appearance===hover?'--theme-button-hover':'--theme-button';
+      const expected=await control.evaluate((button,token)=>{
+        const probe=document.createElement('span');button.append(probe);probe.style.color='var('+token+')';
+        const background=getComputedStyle(probe).color;probe.style.color='var('+(button.disabled?'--muted':'--theme-on-button')+')';
+        const color=getComputedStyle(probe).color;probe.remove();return{color,background};
+      },token);
+      assert.equal(appearance.background,expected.background);
+      assert.equal(appearance.color,expected.color);
       // Measure the actual raster ink after applying the displayed filter to its opaque black source.
       const ink=await page.evaluate(filter=>{
         const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
@@ -164,7 +210,7 @@ async function readableMidnightIcon(control, transfer = false) {
         return Array.from(context.getImageData(0,0,1,1).data).slice(0,3);
       },appearance.image.filter);
       assert.ok(ink.every(channel=>channel===255),'Transfer icon is white');
-      assert.ok(contrast(`rgb(${ink.join(',')})`,appearance.background)>=3,'Transfer icon contrasts with red');
+      assert.ok(contrast(`rgb(${ink.join(',')})`,appearance.background)>=3,'Transfer icon contrasts with its themed control');
     } else {
       assert.equal(appearance.image.filter,'brightness(0) invert(1)');
       assert.ok(contrast('rgb(255,255,255)',appearance.background)>=3,'white icon must contrast with its dark control');
@@ -190,28 +236,38 @@ async function readableMidnightIcon(control, transfer = false) {
     };
   },[...soundPaths]);
   page=await context.newPage(); watch(page);
-  await page.goto(`http://127.0.0.1:${fixture.port}`,{waitUntil:'networkidle'}); await idle();await observeAudioDocument('initial');
-  await settings(); await expect(page.locator('#theme-toggle')).toHaveAccessibleName('Theme: CLASSIFIRE. Next theme: Midnight.');
+  await page.goto(`http://127.0.0.1:${fixture.port}`,{waitUntil:'domcontentloaded'}); await idle();await observeAudioDocument('initial');
+  await settings(); await expect(page.locator('#theme-toggle')).toHaveAccessibleName('Theme: Rouge et Noir. Next theme: Midnight.');
+  for (const id of themeIds) {
+    await settings();
+    await theme(id);
+    await compareStatusBoxes(id);
+  }
+  evidence.statusBoxParity = {themes:themeIds,widths:[1440,390]};
+  await settings();await theme('ceasefire');
   await estimateView();
   await openProjectSection(page,'quotes');await openCurrentProjectDetails(page);
   await expect(page.locator('#project-pane-number')).toBeVisible();
   await expect(page.locator('#project-pane-number')).toHaveAttribute('readonly','');
   await estimateView();
   await expect(page.locator('#project-no')).toHaveAttribute('readonly',''); await showEstimateNotes(page);await page.locator('#measurements').fill('Pending notes are preserved across every theme.');
-  await page.locator('#measurements').press('Tab'); await idle(); await page.waitForLoadState('networkidle');
-  const before=await snapshot(), requestCount=mutationRequests.length, buttonColors=new Set(), footerText=await page.locator('footer').innerText();
-  for(const id of ['ceasefire','midnight','ocean','forest','slate']) {
+  await page.locator('#measurements').press('Tab'); await idle();
+  const before=await snapshot(), requestCount=mutationRequests.length, footerText=await page.locator('footer').innerText();
+  for(const id of themeIds) {
     await theme(id);
     await openProjectSection(page,'quotes');await openCurrentProjectDetails(page);
     await expect(page.locator('#project-pane-number')).toBeVisible();
     const button=await colors('#theme-toggle'), card=await colors('#view-estimate .card'), input=await colors('#project-pane-client'), readonlyInput=await colors('#project-pane-number'), text=await colors('#view-estimate .card .helper');
     await estimateView();
-    assert.ok(contrast(button.color,button.background)>=4.5,id+' button contrast'); assert.ok(contrast(card.color,card.background)>=4.5,id+' card contrast'); assert.ok(contrast(input.color,input.background)>=4.5,id+' input contrast'); assert.ok(contrast(text.color,card.background)>=4.5,id+' helper contrast'); buttonColors.add(button.background);
+    assert.ok(contrast(button.color,button.background)>=4.5,id+' button contrast'); assert.ok(contrast(card.color,card.background)>=4.5,id+' card contrast'); assert.ok(contrast(input.color,input.background)>=4.5,id+' input contrast'); assert.ok(contrast(text.color,card.background)>=4.5,id+' helper contrast');
     if(id!=='ceasefire') assert.ok(contrast(input.border,input.background)>=3,id+' input boundary');
     await expect(page.locator('#project-pane-number')).toHaveAttribute('readonly','');
     assert.ok(contrast(readonlyInput.color,readonlyInput.background)>=4.5,id+' readonly project number contrast');
     for(const width of [1146,752,720]) {
       await page.setViewportSize({width,height:1000});
+      if (id.startsWith('modern-')) {
+        await expect(page.locator('#header-project-actions')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      }
       const geometry=await page.evaluate(() => { const box=s => { const r=document.querySelector(s).getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}; }; return {header:box('.app-header'),nav:box('.app-header nav'),actions:box('#header-project-actions'),actionsPosition:getComputedStyle(document.querySelector('#header-project-actions')).position,viewportHeight:innerHeight,theme:box('#theme-toggle'),overflow:document.documentElement.scrollWidth-innerWidth}; });
       assert.ok(geometry.overflow<=1,`${id}/${width} page overflow`); assert.ok(geometry.nav.right<=width,`${id}/${width} navigation fits`);assert.equal(geometry.actionsPosition,'fixed');assert.ok(geometry.actions.right<=width,`${id}/${width} floating actions fit`);assert.ok(geometry.actions.bottom<=geometry.viewportHeight,`${id}/${width} floating actions stay in viewport`); assert.equal(geometry.theme.width,0,"Theme control belongs to the hidden Settings view");
       const screenshot=path.join(output,`${id}-${width}.png`); await page.screenshot({path:screenshot}); evidence.layouts.push({id,width,geometry,screenshot});
@@ -225,18 +281,39 @@ async function readableMidnightIcon(control, transfer = false) {
     evidence.themes.push({id,button,card,input,readonlyInput,helper:text,footer});
     assert.deepEqual(await snapshot(),before,id+' must preserve draft/project/calculator snapshots');
   }
-  assert.equal(buttonColors.size,5);
+  const originalPalettes = evidence.themes.filter(theme => theme.id !== 'cyberpunk-classifire');
+  assert.equal(new Set(originalPalettes.map(theme => theme.button.background)).size, originalPalettes.length);
   assert.ok(mutationRequests.slice(requestCount).every(request => /\/api\/(?:penetration\/)?calculate$/.test(new URL(request.url).pathname)), 'Returning from Settings may only recalculate the retained estimate');
   await theme('midnight'); await page.emulateMedia({media:'print'}); const print=await colors('#view-estimate .card'); assert.equal(print.background,'rgb(255, 255, 255)'); assert.equal(print.color,'rgb(43, 37, 42)'); await expect(page.locator('#theme-toggle')).toBeHidden();await expect(page.locator('footer')).toBeHidden(); await page.emulateMedia({media:'screen'}); evidence.print=print;
-  await theme('slate');
+  await theme('cyberpunk');
+  await chooseCalculator(page, 'Firestopping');
+  const inputTabs = page.locator('#penetration-input-groups [role="tab"]');
+  const scheduleTabs = page.locator('#penetration-schedule-view-tabs [role="tab"]');
+  await expect(inputTabs.first()).toBeVisible();
+  await expect(scheduleTabs.first()).toBeVisible();
+  const tabWhite = 'rgb(255, 255, 255)';
+  for (const tab of [...await inputTabs.all(), ...await scheduleTabs.all()]) {
+    await expect(tab).toHaveCSS('color', tabWhite);
+    await tab.evaluate(el => el.scrollIntoView({block:'center'}));
+    await tab.hover();
+    await expect(tab).toHaveCSS('color', tabWhite);
+  }
+  await expect(page.locator('#penetration-settings svg')).toHaveCSS('color', tabWhite);
+  await theme('cyberpunk-classifire');
   await settings(); await page.locator('#theme-toggle').focus(); await page.keyboard.press('Enter'); await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire'); await expect(page.locator('#theme-toggle')).toBeFocused();
   await page.keyboard.press('Space'); await expect(page.locator('html')).toHaveAttribute('data-theme','midnight'); evidence.keyboard=true;
   await deliberateReload('theme-preference-persistence'); await idle(); await expect(page.locator('html')).toHaveAttribute('data-theme','midnight'); evidence.persistence=true;
   await chooseCalculator(page,'Steel (spray)'); await idle(); await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy','false',{timeout:60000});
-  const calculatorBefore=await snapshot(); await theme('forest'); await theme('midnight'); assert.deepEqual(await snapshot(),calculatorBefore); const grid=await colors('.calculator-grid'); assert.ok(contrast(grid.color,grid.background)>=4.5); evidence.calculator={preserved:true,grid};
+  const calculatorBefore=await snapshot(); await theme('modern-simple'); await theme('midnight'); assert.deepEqual(await snapshot(),calculatorBefore); const grid=await colors('.calculator-grid'); assert.ok(contrast(grid.color,grid.background)>=4.5); evidence.calculator={preserved:true,grid};
   await page.locator('#calculator-pages').getByRole('button',{name:'SCHEDULE',exact:true}).click(); await idle(); await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy','false');
   const calculatorInput=page.locator('.calculator-grid input:not([readonly])').first();
-  await calculatorInput.evaluate(el=>el.setAttribute('aria-invalid','true')); const invalid=await colors('.calculator-grid input[aria-invalid=true]'); assert.ok(contrast(invalid.color,invalid.background)>=4.5); assert.equal(invalid.background,'rgb(255, 242, 242)'); await calculatorInput.evaluate(el=>el.removeAttribute('aria-invalid')); evidence.calculator.invalid=invalid;
+  const validBackground=await calculatorInput.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await calculatorInput.evaluate(el=>el.setAttribute('aria-invalid','true'));
+  const invalid=await colors('.calculator-grid input[aria-invalid=true]');
+  assert.ok(contrast(invalid.color,invalid.background)>=4.5,'Invalid field text contrast');
+  assert.ok(contrast(invalid.border,invalid.background)>=3,'Invalid field border contrast');
+  assert.notEqual(invalid.background,validBackground,'Invalid fields have a distinct surface');
+  await calculatorInput.evaluate(el=>el.removeAttribute('aria-invalid')); evidence.calculator.invalid=invalid;
   evidence.calculator.document=await readableMidnightIcon(page.locator('#calculator-document-toggle'));
   const scheduleUndo=await controlAppearance(page.locator('[data-schedule-undo]').filter({visible:true}).first());
   await chooseTakeoff(page,'Steel'); await idle();
@@ -293,10 +370,25 @@ async function readableMidnightIcon(control, transfer = false) {
   // Only chrome artwork is tinted; the retained drawing canvas and overlay stay unfiltered.
   const pageStyles=await page.locator('.takeoff-viewer').evaluate(el => ({filter:getComputedStyle(el).filter,drawingFilters:[...el.querySelectorAll('canvas,.takeoff-overlay,.takeoff-page img')].map(child=>getComputedStyle(child).filter)})); assert.equal(pageStyles.filter,'none');assert.ok(pageStyles.drawingFilters.every(value=>value==='none')); evidence.drawings=pageStyles;
   await theme('ocean');
-  const lightFilters=await page.locator('.takeoff-tool-rail img,.takeoff-markup-rail img,.takeoff-document-menu .calculator-document-icon').evaluateAll(images=>images.map(image=>getComputedStyle(image).filter));assert.ok(lightFilters.length>0);assert.ok(lightFilters.every(value=>value==='none'),'light themes retain original icon colors');await theme('midnight');evidence.lightIconFilters=lightFilters;
+  const lightControls=page.locator('.takeoff-tool-rail button,.takeoff-markup-rail button,.takeoff-document-menu button:has(.calculator-document-icon)').filter({visible:true});
+  const lightIcons=[];
+  for(const control of await lightControls.all()) {
+    const value=await controlAppearance(control), name=await control.getAttribute('aria-label');
+    if(value.image) {
+      const document=value.image.src==='/icons/document.png', measure=value.image.src==='/icons/takeoff-measure.png';
+      assert.equal(value.image.filter,document?'none':measure?'invert(1)':'brightness(0) invert(1)',name+' raster treatment');
+      assert.ok(contrast(document?'rgb(0,0,0)':'rgb(255,255,255)',value.background)>=3,name+' light-theme image contrast');
+    }
+    if(value.svgStroke) assert.ok(contrast(value.svgStroke,value.background)>=3,name+' light-theme SVG contrast');
+    lightIcons.push({name,...value});
+  }
+  assert.ok(lightIcons.some(value=>value.svgStroke)&&lightIcons.some(value=>value.image));
+  await theme('midnight');evidence.lightIcons=lightIcons;
   // Like retained header-controls acceptance, 320px covers the header rather
   // than forcing a data register's minimum workspace width into that viewport.
   await page.getByRole('button',{name:'Home',exact:true}).click(); await idle();
+  await expect(page.locator('#view-home .dash-kpi').first()).toBeVisible();
+  await expect(page.locator('#view-home').getByText('Loading…',{exact:true})).toHaveCount(0);
   await settings();
   for(const width of [390,320]) { await page.setViewportSize({width,height:1000}); const b=await page.locator('#theme-toggle').boundingBox(); assert.ok(b.width>=40&&b.height>=40&&b.x+b.width<=width); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth+1)); }
   assert.deepEqual(await page.evaluate(() => window.themeCsp),[]);

@@ -1,9 +1,7 @@
 (() => {
   "use strict";
   const i18n = window.CeasefireI18n;
-  const currency = new Intl.NumberFormat("en-AU", {style:"currency", currency:"AUD"});
   const percent = new Intl.NumberFormat("en-AU", {style:"percent", maximumFractionDigits:1});
-  const money = cents => currency.format(cents / 100);
 
   function element(tag, text, className, args = []) {
     const item = document.createElement(tag);
@@ -48,6 +46,7 @@
   }
 
   function attach(parent, options) {
+    const money = cents => window.ClassifireCurrency.format(cents / 100, options.currency?.());
     const card = element("section", null, "card work-order-costs");
     parent.append(card);
     let labour, ticket = 0;

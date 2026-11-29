@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from contextlib import contextmanager
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
@@ -9,7 +10,7 @@ import uuid
 
 from .estimate_composition import calculate, calculate_for_load, normalize_penetration
 from .active_pricing import active_configuration
-from .catalog import catalog_signature, configuration_catalog, effective_catalog, has_yield, validate_catalog, validate_configuration, ValidationError
+from .catalog import effective_catalog, freeze_pricing, validate_configuration, ValidationError
 from .quote_details import QUOTE_DETAIL_LIMITS, compile_work_summary, compose_quote_title, validate_quote_details
 
 WORKFLOWS = (
@@ -17,6 +18,10 @@ WORKFLOWS = (
     "Intumescent spray to slabs", "Intumescent spray to walls",
     "Vermiculite spray", "Fire wrap to ductwork",
 )
+
+
+class PricingConflict(ValidationError):
+    pass
 
 
 class Store:
@@ -42,7 +47,7 @@ class Store:
             row = db.execute("SELECT data FROM settings WHERE id=1").fetchone()
             if row:
                 previous = json.loads(row[0])
-                current = active_configuration(previous)
+                current = active_configuration(previous, legacy=bool(previous.get("inventory") or previous.get("rates")))
                 if current != previous:
                     db.execute("UPDATE settings SET data=? WHERE id=1", (json.dumps(current, allow_nan=False),))
 
@@ -55,11 +60,15 @@ class Store:
         finally:
             db.close()
 
-    def configuration(self, *, require_saved=False):
+    def _stored_pricing(self):
         with self.connect() as db:
             row = db.execute("SELECT data FROM settings WHERE id=1").fetchone()
-        if row:
-            return json.loads(row[0])
+        return row[0] if row else ""
+
+    def configuration(self, *, require_saved=False):
+        data = self._stored_pricing()
+        if data:
+            return json.loads(data)
         return None if require_saved else {"inventory": {}, "rates": {}}
 
     def shared_configuration(self, *, require_saved=False):
@@ -68,25 +77,90 @@ class Store:
         Saved project/quote configurations never pass through this overlay.
         Explicit Save pricing persists the reviewed values in the usual way.
         """
-        from .pricing_manufacturers import with_manufacturer_defaults
         configuration = self.configuration(require_saved=require_saved)
-        return with_manufacturer_defaults(active_configuration(configuration)) if configuration is not None else None
+        return self._shared_pricing(configuration) if configuration is not None else None
+
+    @staticmethod
+    def _shared_pricing(configuration):
+        from .pricing_manufacturers import with_manufacturer_defaults
+        return with_manufacturer_defaults(active_configuration(configuration))
+
+    def shared_pricing_snapshot(self):
+        data = self._stored_pricing()
+        return self._shared_pricing(json.loads(data) if data else {}), sha256(data.encode()).hexdigest()
 
     def company_settings(self):
-        from .company_settings import DEFAULTS
         with self.connect() as db:
-            row = db.execute("SELECT value FROM app_preferences WHERE key='company_settings'").fetchone()
+            return self._company_settings(db)
+
+    def company_registration(self):
+        with self.connect() as db:
+            row = db.execute("""SELECT json_extract(value,'$.name'), json_extract(value,'$.abn'),
+                json_extract(value,'$.business_address'), json_extract(value,'$.postal_address')
+                FROM app_preferences WHERE key='company_settings'""").fetchone()
+        return dict(zip(('name','number','business_address','postal_address'), row)) if row else None
+
+    def company_addresses(self):
+        with self.connect() as db:
+            row = db.execute("""SELECT json_extract(value,'$.business_address'), json_extract(value,'$.postal_address'),
+                                       json_extract(value,'$.address') FROM app_preferences WHERE key='company_settings'""").fetchone()
+        return row or ()
+
+    def currency_settings(self):
+        from .currency import DEFAULT_CURRENCY, validate_currency
+        with self.connect() as db:
+            row = db.execute("SELECT value FROM app_preferences WHERE key='currency'").fetchone()
+        return {'currency': validate_currency(row[0]) if row else DEFAULT_CURRENCY}
+
+    def save_currency_settings(self, value):
+        from .currency import validate_currency
+        if not isinstance(value, dict) or set(value) != {'currency'}:
+            raise ValidationError('Choose AUD or NZD.')
+        code = validate_currency(value['currency'])
+        with self.connect() as db:
+            db.execute("INSERT INTO app_preferences(key,value) VALUES('currency',?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (code,))
+        return {'currency': code}
+
+    def invoice_bank_settings(self):
+        with self.connect() as db:
+            row = db.execute("SELECT value FROM app_preferences WHERE key='invoice_bank'").fetchone()
+        return json.loads(row[0]) if row else {'bsb': '', 'account_number': ''}
+
+    def save_invoice_bank_settings(self, value):
+        import re
+        if not isinstance(value, dict) or set(value) != {'bsb', 'account_number'}:
+            raise ValidationError('Enter the BSB number and account number.')
+        if not all(isinstance(text, str) for text in value.values()):
+            raise ValidationError('Enter bank account details as text.')
+        bsb = value['bsb'].strip()
+        account = value['account_number'].strip()
+        if bsb and not re.fullmatch(r'[0-9]{3}[ -]?[0-9]{3}', bsb):
+            raise ValidationError('Enter a six-digit BSB number.')
+        if account and not re.fullmatch(r'[0-9](?:[0-9 -]{0,32}[0-9])?', account):
+            raise ValidationError('Enter an account number using digits, spaces or hyphens.')
+        bank = {'bsb': bsb, 'account_number': account}
+        with self.connect() as db:
+            db.execute("INSERT INTO app_preferences(key,value) VALUES('invoice_bank',?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(bank),))
+        return bank
+
+    @staticmethod
+    def _company_settings(db):
+        from .company_settings import DEFAULTS
+        row = db.execute("SELECT value FROM app_preferences WHERE key='company_settings'").fetchone()
         return {**DEFAULTS, **json.loads(row[0])} if row else dict(DEFAULTS)
 
     def save_company_settings(self, value):
         from .company_settings import validate_company_settings
-        # Legacy contact-only clients must not silently clear an uploaded cover.
-        # Unknown keys remain visible to the strict shared validator.
-        if isinstance(value, dict):
-            retained = self.company_settings()
-            value = {**{key: retained[key] for key in ('cover_pdf', 'cover_pdf_name')}, **value}
-        value = validate_company_settings(value)
         with self.connect() as db:
+            optional_keys = ('cover_pdf', 'cover_pdf_name', 'business_address', 'postal_address', 'website')
+            if isinstance(value, dict) and not all(key in value for key in optional_keys):
+                # Older clients only send the profile fields they know about.
+                db.execute('BEGIN IMMEDIATE')
+                retained = self._company_settings(db)
+                value = {**{key: retained[key] for key in optional_keys}, **value}
+            value = validate_company_settings(value)
             db.execute("INSERT INTO app_preferences(key,value) VALUES('company_settings',?) "
                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(value),))
         return value
@@ -135,10 +209,23 @@ class Store:
         return state
 
     def save_configuration(self, value):
+        return self.save_pricing_snapshot(value)[0]
+
+    def save_pricing_snapshot(self, value, expected_revision=None):
         value = active_configuration(value)
+        encoded = json.dumps(value, allow_nan=False)
         with self.connect() as db:
-            db.execute("INSERT INTO settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (json.dumps(value, allow_nan=False),))
-        return value
+            if expected_revision is not None:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT data FROM settings WHERE id=1").fetchone()
+                current = row[0] if row else ""
+                revision = sha256(current.encode()).hexdigest()
+                if revision != expected_revision:
+                    if current and json.loads(current) == value:
+                        return value, revision  # The previous write succeeded and its reply was lost.
+                    raise PricingConflict("Shared pricing changed in another session. Your draft is still open. Export it if needed, then reload and reapply your changes to the latest library.")
+            db.execute("INSERT INTO settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (encoded,))
+        return value, sha256(encoded.encode()).hexdigest()
 
     def list_quotes(self):
         with self.connect() as db:
@@ -146,16 +233,25 @@ class Store:
 
     def quote(self, quote_id):
         with self.connect() as db:
-            row = db.execute("SELECT data FROM quotes WHERE id=?", (quote_id,)).fetchone()
+            return self._quote(db, quote_id)
+
+    @staticmethod
+    def _quote(db, quote_id):
+        row = db.execute("SELECT data FROM quotes WHERE id=?", (quote_id,)).fetchone()
         if row is None:
             raise KeyError(quote_id)
         return json.loads(row[0])
 
     def prepare_quote(self, data, quote_id=None, *, read_only=False):
         """Validate and calculate a pricing snapshot without writing a quote."""
+        return self._prepare_quote(data, quote_id, read_only=read_only)
+
+    def _prepare_quote(self, data, quote_id, *, read_only=False, db=None):
         if not isinstance(data, dict) or set(data) - {"title", "inputs", "configuration", "workflow", "measurements", "penetration", "work_items", *QUOTE_DETAIL_LIMITS}:
             raise ValidationError("Quote contains unknown fields.")
-        previous = self.quote(quote_id) if quote_id else None
+        previous = None
+        if quote_id:
+            previous = self._quote(db, quote_id) if db is not None else self.quote(quote_id)
         details = validate_quote_details(data, previous)
         prior = previous or {}
         legacy_title = prior.get("title", "Untitled quote") if not any(prior.get(key) for key in ("project_no", "client", "site_address")) else "Untitled quote"
@@ -173,25 +269,8 @@ class Store:
                                   previous['configuration'] if previous else self.shared_configuration())
         configuration = validate_configuration(selected_configuration)
         pricing_changed = previous is None or configuration != previous["configuration"]
-        # Freeze all effective lookup prices/yields, including unchanged defaults.
-        # Storing only user overrides would let a future baseline price refresh
-        # silently change an old quote when it is reopened and recalculated.
         catalog = effective_catalog(configuration)
-        # A quote owns its product identities as well as its prices. Replacing
-        # the live library may remove or rename products without rewriting it.
-        if "catalog" not in configuration:
-            configuration["catalog"] = validate_catalog(configuration_catalog(configuration))
-        # Standalone services keep their edited display label alongside frozen
-        # rates; rebuilding this mapping must not discard presentation edits.
-        configuration["rates"] = {
-            rate["id"]: {"price": rate["price"],
-                         **({"yield": rate["yield"]} if has_yield(rate) else {}),
-                         **({"product_service": rate["product_service"]} if "product_service" in rate else {}),
-                         **({"manufacturer": rate["manufacturer"]} if "manufacturer" in rate and
-                            (rate.get("inventory_id") is None or "manufacturer" in configuration["rates"].get(rate["id"], {})) else {})}
-            for rates in catalog["rate_groups"].values() for rate in rates
-        }
-        configuration["catalog_signature"] = catalog_signature(catalog)
+        configuration = freeze_pricing(configuration, catalog)
         # Omission on a quote update preserves the saved schedule. Clearing it
         # requires an explicit empty draft, so an older client cannot drop it.
         penetration = normalize_penetration(data.get('penetration', prior.get('penetration'))) if 'penetration' in data or 'penetration' in prior else None
@@ -210,8 +289,11 @@ class Store:
         return quote
 
     def save_quote(self, data, quote_id=None):
-        quote = self.prepare_quote(data, quote_id)
         with self.connect() as db:
+            if quote_id:
+                # Partial updates retain omitted fields from the same write transaction.
+                db.execute('BEGIN IMMEDIATE')
+            quote = self._prepare_quote(data, quote_id, db=db)
             db.execute("INSERT INTO quotes VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, updated_at=excluded.updated_at, data=excluded.data",
                        (quote["id"], quote["title"], quote["updated_at"], json.dumps(quote, ensure_ascii=False, allow_nan=False)))
         return quote

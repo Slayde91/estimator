@@ -95,6 +95,29 @@ class ProjectEstimatesTests(unittest.TestCase):
         legacy = json.dumps(self.snapshot).encode()
         self.assertNotIn('estimates', load_project_bytes(self.store, legacy))
 
+    def test_saved_address_index_includes_billing_and_named_estimates_and_refreshes(self):
+        site = '1 Test Street, Hamilton NSW 2303'
+        billing = '2 Test Street, Hamilton 3204'
+        alternative = '3 Test Street, Auckland 1010'
+        self.first['estimate'].update(site_address=site, billing_address=billing)
+        self.second['estimate'].update(site_address=site, billing_address=alternative)
+        self.path.write_bytes(export_project(self.store, self.request))
+        self.store.set_project_folder(self.root)
+        listed = self.library.listing()['files'][0]
+        indexed, pending = self.library.saved_addresses()
+        self.assertFalse(pending)
+        self.assertCountEqual(indexed, [site, billing, alternative])
+        with patch('estimator.project_library._read_file', side_effect=AssertionError('Unexpected project reread')):
+            self.assertIs(self.library.saved_addresses()[0], indexed)
+        opened = self.library.load(listed['id'])
+        updated = '4 Test Street, Wellington 6011'
+        self.first['estimate']['billing_address'] = updated
+        self.library.save(complete_save_metadata({**self.request, 'save_token':opened['file']['save_token']}))
+        self.assertCountEqual(self.library.saved_addresses()[0], [site, updated, alternative])
+        self.path.unlink()
+        self.library.listing(refresh=True)
+        self.assertEqual(self.library.saved_addresses(), ((), False))
+
     def test_switching_estimates_preserves_project_follow_up_on_older_client_save(self):
         follow_up = {'next_action': 'Confirm access with the client', 'follow_up_date': '2026-11-18'}
         old = json.loads(export_project(self.store, self.request))

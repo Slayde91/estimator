@@ -1,6 +1,7 @@
 """Immutable defaults, replaceable pricing libraries, and validated overrides."""
 
 from copy import deepcopy
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import hashlib
 import math
@@ -83,6 +84,33 @@ def product_service_name(product=None, records=()):
         candidates.extend((rate.get("display_name"), rate.get("name")))
     candidates = [value for value in candidates if isinstance(value, str) and value.strip()]
     return max(candidates, key=lambda value: len(value.strip()), default="")
+
+
+def pricing_labels(catalog):
+    """Pricing Library row labels by persistent owner, independent of lookup text."""
+    uses = {}
+    labels = {}
+    for rows in catalog["rate_groups"].values():
+        for rate in rows:
+            if rate.get("inventory_id") is None:
+                labels["rate:" + rate["id"]] = product_service_name(None, [rate])
+            else:
+                uses.setdefault(rate["inventory_id"], []).append(rate)
+    for product in catalog["inventory"]:
+        labels["inventory:" + product["id"]] = product_service_name(product, uses.get(product["id"], ()))
+    return labels
+
+
+def retain_project_import_labels(imported, previous, shared):
+    """Keep deliberate workbook renames local when importing project prices."""
+    before = pricing_labels(effective_catalog(previous))
+    current = pricing_labels(effective_catalog(shared))
+    for owner, label in pricing_labels(effective_catalog(imported)).items():
+        prefix, key = owner.split(":", 1)
+        kind = "inventory" if prefix == "inventory" else "rates"
+        was_local = "project_product_service" in previous.get(kind, {}).get(key, {})
+        if label != current.get(owner) and (was_local or label != before.get(owner)):
+            imported[kind].setdefault(key, {})["project_product_service"] = label
 
 
 def _text(value, label, maximum=1000, empty=False):
@@ -286,6 +314,11 @@ def configuration_catalog(configuration=None, data=None):
 
 
 def validate_configuration(value, data=None):
+    edits, _ = _configuration_and_catalog(value, data)
+    return edits
+
+
+def _configuration_and_catalog(value, data):
     if not isinstance(value, dict) or set(value) - {"inventory", "rates", "catalog_signature", "catalog"}:
         raise ValidationError("Configuration must contain inventory and rates overrides and an optional pricing library only.")
     data = configuration_catalog(value, data)
@@ -304,8 +337,9 @@ def validate_configuration(value, data=None):
         edits = value.get(category, {})
         if not isinstance(edits, dict):
             raise ValidationError(f"{category} overrides must be an object.")
-        allowed = ({"supplier_price", "markup", "sales_price", "name", "sales_description", "product_service", "pricing_yield", "manufacturer"}
-                   if category == "inventory" else {"price", "yield", "product_service", "supplier_price", "markup", "pricing_yield", "manufacturer"})
+        allowed = ({"supplier_price", "markup", "round_sell_price", "sales_price", "name", "sales_description", "product_service", "pricing_yield", "manufacturer"}
+                   if category == "inventory" else {"price", "yield", "product_service", "supplier_price", "markup", "round_sell_price", "pricing_yield", "manufacturer"})
+        allowed.add("project_product_service")
         for key, changes in edits.items():
             if key not in records[category] or not isinstance(changes, dict) or set(changes) - allowed:
                 raise ValidationError(f"Unknown {category} item or field: {key}.")
@@ -314,11 +348,15 @@ def validate_configuration(value, data=None):
             if direct_price in changes and {"supplier_price", "markup"} & changes.keys():
                 raise ValidationError(f"{key}: Use supplier price and markup, or a legacy direct price, not both.")
             for field, field_value in changes.items():
+                if field == "round_sell_price":
+                    if field_value is not True or not {"supplier_price", "markup"} & changes.keys():
+                        raise ValidationError(f"{key}: Rounded sell pricing requires supplier price or markup.")
+                    continue
                 if field == "yield" and not has_yield(record):
                     raise ValidationError(f"{key} does not use a material yield.")
                 if field == "manufacturer":
                     manufacturer_text(field_value, f"{key}.{field}")
-                elif field in {"name", "sales_description", "product_service"}:
+                elif field in {"name", "sales_description", "product_service", "project_product_service"}:
                     _text(field_value, f"{key}.{field}")
                 else:
                     if field in {"yield", "pricing_yield"} and (field_value is None or field_value == ""):
@@ -333,23 +371,49 @@ def validate_configuration(value, data=None):
                     if category == "inventory" and field == "sales_price" and record["pricing_mode"] == "supplier_markup":
                         raise ValidationError(f"{key} selling price is calculated from supplier price and markup.")
             result[category][key] = deepcopy(changes)
-    return result
+    return result, data
+
+
+def freeze_pricing(configuration, catalog):
+    """Keep product identities and effective lookup values with the saved estimate."""
+    frozen = dict(configuration)
+    if "catalog" not in frozen:
+        frozen["catalog"] = validate_catalog(configuration_catalog(configuration))
+    frozen["rates"] = {
+        rate["id"]: {"price": rate["price"],
+                     **({"yield": rate["yield"]} if has_yield(rate) else {}),
+                     **({"product_service": rate["product_service"]} if "product_service" in rate else {}),
+                     **{k: v for k, v in configuration["rates"].get(rate["id"], {}).items() if k == "project_product_service"},
+                     **({"manufacturer": rate["manufacturer"]} if "manufacturer" in rate and
+                        (rate.get("inventory_id") is None or "manufacturer" in configuration["rates"].get(rate["id"], {})) else {})}
+        for rates in catalog["rate_groups"].values() for rate in rates
+    }
+    frozen["catalog_signature"] = catalog_signature(catalog)
+    return frozen
+
+
+def currency_sell_price(supplier, markup):
+    cents = Decimal("0.01")
+    cost = Decimal(str(supplier)).quantize(cents, rounding=ROUND_HALF_UP)
+    return float((cost * (1 + Decimal(str(markup)))).quantize(cents, rounding=ROUND_HALF_UP))
 
 
 def effective_catalog(configuration=None, data=None):
     configuration = {} if configuration is None else configuration
-    edits = validate_configuration(configuration, data)
-    data = edits["catalog"] if "catalog" in edits else configuration_catalog(data=data)
+    edits, data = _configuration_and_catalog(configuration, data)
     inventory = {}
     for item in data["inventory"]:
         patch = edits["inventory"].get(item["id"], {})
         if item["pricing_mode"] == "manual" and {"supplier_price", "markup"} & patch.keys():
             item.update(supplier_price=item["sales_price"], markup=0, pricing_mode="supplier_markup")
         item.update(patch)
+        if "project_product_service" in item:
+            item["product_service"] = item.pop("project_product_service")
         # Keep the imported H value until a pricing input changes. The workbook's
         # inventory H is a stored sales price, not a live reference to O/P.
         if "supplier_price" in patch or "markup" in patch:
-            item["sales_price"] = item["supplier_price"] * (1 + item["markup"])
+            item["sales_price"] = (currency_sell_price(item["supplier_price"], item["markup"])
+                                   if item.pop("round_sell_price", False) else item["supplier_price"] * (1 + item["markup"]))
             item["calculated_sell_price"] = item["sales_price"]
         inventory[item["id"]] = item
     for group, rows in data["rate_groups"].items():
@@ -369,7 +433,8 @@ def effective_catalog(configuration=None, data=None):
                 rate.setdefault("supplier_price", rate["price"])
                 rate.setdefault("markup", 0)
                 rate.update(rate_patch)
-                rate["price"] = rate["supplier_price"] * (1 + rate["markup"])
+                rate["price"] = (currency_sell_price(rate["supplier_price"], rate["markup"])
+                                 if rate.pop("round_sell_price", False) else rate["supplier_price"] * (1 + rate["markup"]))
                 rate["price_mode"] = "override"
             else:
                 rate.update(rate_patch)
@@ -378,6 +443,8 @@ def effective_catalog(configuration=None, data=None):
                     rate.pop("markup", None)
             # A single product label is presentation metadata. Raw rate names,
             # IDs, prices and yields remain the calculator's stable inputs.
+            if "project_product_service" in rate:
+                rate["product_service"] = rate.pop("project_product_service")
             label = (linked or {}).get("product_service") or rate.get("product_service")
             if label:
                 rate["display_name"] = label

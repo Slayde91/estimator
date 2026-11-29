@@ -73,7 +73,7 @@ const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()
     await page.locator(`.project-kanban-card[data-project-id="${file.id}"] .project-title-button`).click();
     await expect(page.locator('#project-details-pane')).toHaveAttribute('aria-busy','false');
     await expect(left.locator('details[open]')).toHaveCount(0); await expect(right.locator('details[open]')).toHaveCount(0);
-    await expect(left.locator('details > summary')).toHaveText(['Companies','Contacts','Linked Projects',/^Linked Quotes/,/^Linked Work Orders/,/^Linked Purchase Orders/]);
+    await expect(left.locator('details > summary')).toHaveText([/^Linked Companies \(\d+\)$/, /^Linked Contacts \(\d+\)$/, /^Linked Projects \(\d+\)$/,/^Linked Quotes/,/^Linked Work Orders/,/^Linked Purchase Orders/,/^Linked Invoices/]);
     await expect(right.locator('details > summary')).toHaveText([/^Notes/,/^Files/,'Activity history']);
     await expandPanels(resources,'Notes','Files');
     await expect(resources.getByRole('button',{name:'New note',exact:true})).toBeEnabled();
@@ -110,7 +110,7 @@ const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()
   await expect(docs.locator('[data-document-kind="quote"] summary')).toHaveText('Linked Quotes (1)');
   await expect(docs.locator('[data-document-kind="work_order"] summary')).toHaveText('Linked Work Orders (0)');
   await expect(docs.locator('[data-document-kind="purchase_order"] summary')).toHaveText('Linked Purchase Orders (0)');
-  await expandPanels(left,'Companies','Contacts');
+  await expandPanels(left,'Linked Companies','Linked Contacts');
   await expect(page.locator('#project-company-participants').getByLabel('Role',{exact:true})).toBeVisible();
   const company=page.locator('#project-company-participants .commercial-linked-company');
   await expect(company.getByRole('button',{name:'Panel owner A',exact:true})).toBeVisible();

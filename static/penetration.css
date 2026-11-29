@@ -17,6 +17,7 @@
 .penetration-group[aria-pressed=true],.penetration-group[aria-selected=true]{background:#fff5ee;color:var(--accent-dark);border-bottom-color:#ef3028}
 .penetration-schedule-view-tabs,#penetration-input-groups{height:var(--calculator-control-height);border-block:0;box-shadow:inset 0 1px var(--line),inset 0 -1px var(--line)}
 #penetration-input-groups{scrollbar-width:none;overflow-y:hidden}
+#main #view-calculators :is(#calculator-kind-pages,#penetration-input-groups,#penetration-schedule-view-tabs)>button{text-transform:uppercase}
 .penetration-schedule-view-tabs .penetration-group,#penetration-input-groups .penetration-group{height:var(--calculator-control-height);padding-block:0}
 .penetration-schedule-view-tabs .penetration-group:focus-visible,#penetration-input-groups .penetration-group:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 .penetration-schedule-view-tabs{margin-block:0 18px}
@@ -32,10 +33,11 @@
 #penetration-settings .gear-symbol svg{display:block;width:100%;height:100%}
 .penetration-field-error{color:var(--error);font-size:11px;overflow-wrap:anywhere}
 .penetration-field-error[hidden]{display:none}
-.penetration-required-fields{margin:0 0 16px;color:var(--accent-dark)}
+.penetration-custom-manufacturer[hidden]{display:none}
+.penetration-required-fields{margin:0 0 16px;color:var(--accent-dark);white-space:pre-line}
 .penetration-item-heading #penetration-add-to-library{align-self:flex-end}
 .penetration-schedule table{width:100%;min-width:960px;table-layout:fixed}
-.penetration-schedule :is(th,td){padding:8px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.penetration-schedule :is(th,td){padding:8px;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .penetration-schedule th{overflow-wrap:normal}
 .penetration-schedule :is(th,td):first-child{width:60px}
 .penetration-schedule :is(th,td):nth-child(2){width:132px}
@@ -51,12 +53,11 @@
 .penetration-schedule :is(th,td):nth-child(13){width:56px}
 .penetration-schedule :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px}
 .penetration-schedule td{vertical-align:middle;max-width:300px;overflow-wrap:anywhere}
-.penetration-schedule td:nth-child(7),.penetration-schedule td:nth-child(8){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.penetration-schedule td:nth-child(7),.penetration-schedule td:nth-child(8){font-variant-numeric:tabular-nums;white-space:nowrap}
 .penetration-schedule-diagram{width:92px;min-width:92px;text-align:center}
 .penetration-schedule-diagram img{display:block;width:80px;height:58px;margin:auto;border:1px solid var(--line);border-radius:7px;background:#fff;object-fit:contain}
-.penetration-schedule-diagram .helper{font-size:10px;white-space:normal}
 .penetration-schedule-quantity{position:relative;min-width:0;max-width:150px;gap:4px}
-.penetration-schedule-quantity input{text-align:right;font-variant-numeric:tabular-nums}
+.penetration-schedule-quantity input{text-align:left;font-variant-numeric:tabular-nums}
 .penetration-schedule-quantity .penetration-field-error{white-space:normal;text-align:left}
 .penetration-project-allowances{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
 .penetration-project-allowances h4{margin-bottom:5px}
@@ -66,6 +67,13 @@
 .penetration-breakdown-table th,.penetration-breakdown-table td{vertical-align:middle;text-align:center}
 .penetration-breakdown-table tbody th{font-weight:650;white-space:nowrap}
 .penetration-breakdown-table tfoot th,.penetration-breakdown-table tfoot td{border-top:2px solid var(--line);font-weight:750}
+@media screen {
+  #main :is(.penetration-breakdown-table, .penetration-schedule table) thead th,
+  #main .penetration-breakdown-table tfoot th { background:#b90a15; color:#fff; }
+  #main .penetration-breakdown-table tbody th[scope="row"],
+  #main .penetration-schedule tbody td[data-schedule-column="item"] { background:#fff; color:#171b22; }
+  #main .penetration-breakdown-table tfoot td:not([colspan]) { background:#232830; color:#ffe16a; }
+}
 .penetration-breakdown-value+.penetration-breakdown-value{margin-top:8px}
 .penetration-breakdown-context{display:block;color:var(--muted);font-size:11px}
 .penetration-breakdown-note{margin-top:12px;white-space:pre-line}
@@ -137,10 +145,10 @@
 .penetration-automatic-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .penetration-automatic-tools .helper{flex:1 1 130px}
 .penetration-automatic-tools .button{padding:8px 10px;font-size:12px;min-height:36px}
-.penetration-settings-table{width:100%;margin-top:20px;min-width:0;table-layout:fixed;border-radius:8px 8px 0 0}
-.penetration-settings-table thead th:first-child{border-start-start-radius:8px}
-.penetration-settings-table thead th:last-child{border-start-end-radius:8px}
-.penetration-settings-table .settings-group-heading th{border-radius:8px 8px 0 0;padding-top:18px;background:#fff0e7;color:#752a22;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.penetration-settings-table{width:100%;margin-top:20px;min-width:0;table-layout:fixed;border-radius:var(--table-header-radius,8px) var(--table-header-radius,8px) 0 0}
+.penetration-settings-table thead th:first-child{border-start-start-radius:var(--table-header-radius,8px)}
+.penetration-settings-table thead th:last-child{border-start-end-radius:var(--table-header-radius,8px)}
+.penetration-settings-table .settings-group-heading th{border-radius:var(--table-header-radius,8px) var(--table-header-radius,8px) 0 0;padding-top:18px;background:#fff0e7;color:#752a22;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .penetration-settings-table tbody:first-of-type .settings-group-heading th{padding-top:12px}
 .penetration-settings-table th[scope=row]{width:34%;white-space:normal;color:var(--ink);font-size:12px;background:#fff;text-transform:none;border-radius:0}
 .penetration-settings-table td{vertical-align:middle}
@@ -183,6 +191,7 @@
 .penetration-diagram img{display:block;width:66.666667%;max-width:413.333333px;max-height:253.333333px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
 .penetration-diagram figcaption{margin-top:8px}
 .penetration-diagram .actions{margin-top:10px}
+#penetration-diagram-remove{width:42px;height:42px;min-width:42px;min-height:42px;padding:0;box-sizing:border-box}
 @media(max-width:580px){.penetration-settings{gap:18px}.penetration-band-settings{--band-inset:12px}}
 #penetration-add-to-schedule{width:var(--calculator-control-height);min-width:var(--calculator-control-height);height:var(--calculator-control-height);min-height:var(--calculator-control-height);padding:0;border:1px solid #fff;border-radius:9px;background:#c60020;color:white;box-sizing:border-box}
 #penetration-add-to-schedule:hover:not(:disabled){background:#990018}
@@ -198,6 +207,10 @@
 .penetration-schedule [data-schedule-column][hidden],.penetration-schedule table[data-column-choices][hidden]{display:none!important}
 .penetration-schedule-reports,.penetration-schedule-systems{overflow-wrap:anywhere;white-space:normal}
 .penetration-schedule-reports .penetration-choose-references{display:inline-block;margin-top:6px}
+#penetration-schedule-body .penetration-choose-references,
+#penetration-estimator-schedule-body .penetration-choose-references{color:inherit;background:transparent;border:0;text-decoration:none}
+#penetration-schedule-body .penetration-choose-references:hover:enabled,
+#penetration-estimator-schedule-body .penetration-choose-references:hover:enabled{text-decoration:underline}
 .penetration-reference-picker{width:min(960px,calc(100vw - 36px));max-width:960px;max-height:90vh;overflow:auto;background:var(--surface,var(--paper,#fff))}
 .penetration-reference-picker .penetration-reference-search{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
 .penetration-reference-search>.field{flex:1;min-width:200px}
@@ -210,3 +223,4 @@
 .penetration-reference-selection{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
 .penetration-reference-selection-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;overflow-wrap:anywhere}
 .penetration-reference-picker>.actions{flex-wrap:wrap;margin-top:16px}
+.penetration-reference-picker [data-penetration-reference-apply]{--theme-button:#d0001b;--theme-button-hover:#b90018}

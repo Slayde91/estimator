@@ -32,7 +32,7 @@ a{color:inherit}
 .brand-logo{display:block;width:190px;max-width:100%;height:auto}
 .header-navigation{min-width:0;max-width:100%;width:fit-content;justify-self:center}
 .header-tagline{min-width:0;margin:0;font-family:inherit;font-style:normal;font-size:12px;line-height:1.5;color:var(--muted);text-align:start;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
-#header-tagline-typed.tagline-brand{font-style:normal;font-weight:700}
+#header-tagline-typed.tagline-brand{font-weight:700}
 #header-tagline-prefix{font-weight:inherit}
 #header-tagline-typed.tagline-complete{
   background:linear-gradient(currentColor,currentColor) left bottom / 100% 1px no-repeat;
@@ -111,10 +111,11 @@ main{max-width:1660px;margin:auto;padding:38px 30px 65px;min-height:calc(100vh -
 /* Keep the header geometry stable while bootstrap makes these actions ready. */
 .header-project-actions[hidden]{display:flex!important;visibility:hidden}
 .header-project-actions .button{height:48px;min-height:48px}
-.project-workspace-actions .button{height:calc(1.5em + 24px);min-height:0;padding-block:0}
+.project-workspace-actions{--toolbar-action-height:calc(1.5em + 24px)}
+.project-workspace-actions .button{height:var(--toolbar-action-height);min-height:0;padding-block:0}
 .header-project-actions .project-save-actions{gap:9px}
 .project-tools{grid-template-columns:minmax(0,1fr)}
-@media(max-width:570px){.section-navigation-menu{left:0;right:auto}#library-navigation-menu{left:50%;right:auto;transform:translateX(-50%)}.section-navigation-choice{font-size:12px}.header-project-actions{gap:7px}.header-project-actions .project-save-actions{gap:7px}.header-project-actions .button{height:44px;min-height:44px}.header-project-actions .icon-only{width:44px;min-width:44px;padding:9px}.header-project-actions #save-project{padding:10px}.project-workspace-actions .button{height:calc(1.5em + 22px)}}
+@media(max-width:570px){.section-navigation-menu{left:0;right:auto}#library-navigation-menu{left:50%;right:auto;transform:translateX(-50%)}.section-navigation-choice{font-size:12px}.header-project-actions{gap:7px}.header-project-actions .project-save-actions{gap:7px}.header-project-actions .button{height:44px;min-height:44px}.header-project-actions .icon-only{width:44px;min-width:44px;padding:9px}.header-project-actions #save-project{padding:10px}.project-workspace-actions{--toolbar-action-height:calc(1.5em + 22px)}}
 @media(max-width:570px){.app-header nav{position:relative}.section-navigation,.calculator-navigation{position:static}.section-navigation-menu,.calculator-navigation-menu{top:100%}}
 @media(max-width:1180px){.project-tools{grid-template-columns:minmax(220px,1fr) auto}.project-tools .actions{grid-column:1/-1;width:100%}}
 @media(max-width:760px){.project-tools{grid-template-columns:1fr;align-items:flex-start}.project-tools .actions{grid-column:auto}}
@@ -122,6 +123,13 @@ main{max-width:1660px;margin:auto;padding:38px 30px 65px;min-height:calc(100vh -
 .button:active:not(:disabled){transform:translateY(1px)}
 /* Center fixed artwork against the button, including when icon-only padding is wider than the available space. */
 .button.trash-button{display:inline-grid;place-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:0}
+.button.secondary:is(.app-back-button,.app-refresh-button){
+  display:inline-grid;place-items:center;box-sizing:border-box;flex:none;
+  width:42px;min-width:42px;height:var(--toolbar-action-height,42px);min-height:var(--toolbar-action-height,42px);padding:0;
+}
+.button.secondary.app-back-button{font-size:20px;line-height:1}
+.button.secondary.app-back-button .button-symbol{font:inherit}
+.button.secondary.app-refresh-button{width:44px;min-width:44px}
 .trash-button .trash-artwork{display:block;width:20px;height:20px;background:currentColor;mask:url('/icons/trash.svg') center / contain no-repeat}
 .pricing-row-actions .trash-artwork{width:16px;height:16px}
 .primary{color:white;background:var(--accent);border:1px solid var(--accent);box-shadow:0 3px 8px #b90a151a}
@@ -146,7 +154,7 @@ main{max-width:1660px;margin:auto;padding:38px 30px 65px;min-height:calc(100vh -
 .button.library-edit-button,.button.library-delete-button{color:#51414a;background:#fff;border:1px solid #dcd3d7;box-shadow:none}
 .button.library-edit-button:hover:not(:disabled),.button.library-delete-button:hover:not(:disabled){color:var(--accent);background:#fff7f5;border-color:#ddabad;box-shadow:none}
 .button:is(.recalculate-button,.link-action-button,.library-edit-button,.library-delete-button):focus-visible{outline:3px solid #222;outline-offset:3px}
-.button[aria-busy=true]::after{content:"";display:inline-block;width:.85em;height:.85em;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.1em;animation:button-spin .7s linear infinite}
+.button[aria-busy=true]:not(:where(#penetration-add-to-schedule, [data-lead-convert]))::after{content:"";display:inline-block;width:.85em;height:.85em;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.1em;animation:button-spin .7s linear infinite}
 .button[aria-busy=true]:disabled{cursor:progress}
 @keyframes button-spin{to{transform:rotate(360deg)}}
 .text-button{background:none;color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-weight:600;padding:2px}
@@ -193,9 +201,32 @@ main{max-width:1660px;margin:auto;padding:38px 30px 65px;min-height:calc(100vh -
 .summary-card>.helper{padding-top:17px;border-top:1px solid var(--line);margin-top:22px;font-size:10px}
 .table-scroll{overflow-x:auto;margin:0 -4px;padding:0 4px 4px;scrollbar-color:#d5c2c8 #f8f5f6;scrollbar-width:thin}
 table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;font-size:12px}
+@media screen {
+  table { --table-header-radius:7px; }
+  table:has(> thead, > tbody > tr:first-child > :is(th[scope=col], th[scope=colgroup],
+      th[scope=rowgroup]:only-child, .calculator-source-heading, .calculator-role-column_header, .calculator-overview-column_header)) {
+    /* Collapsed borders paint square corners even when the header cells have a radius. */
+    border-collapse:separate !important;
+    border-start-start-radius:var(--table-header-radius);
+    border-start-end-radius:var(--table-header-radius);
+  }
+  /* Keep the adjoining cells of fully bordered data grids on a single shared line. */
+  :is(.commercial-lines table,.commercial-scope table,.commercial-work-tracking table,
+      .library-field-table,.takeoff-physical-navigation):has(> thead) > tbody > tr > :is(td,th) {
+    border-block-start-width:0;
+    &:not(:first-child) { border-inline-start-width:0; }
+  }
+  /* Native table rows use height as a minimum. Reflowed calculator grids use min-height. */
+  thead > tr,
+  tr:where(:has(> th[scope=col], > th[scope=colgroup], > th[scope=rowgroup]:only-child, > .calculator-source-heading, > .calculator-role-column_header, > .calculator-overview-column_header)) {
+    height:42px;min-height:42px;
+    & > :nth-child(1 of :not([hidden])) { border-start-start-radius:var(--table-header-radius); }
+    & > :nth-last-child(1 of :not([hidden])) { border-start-end-radius:var(--table-header-radius); }
+  }
+}
 th{font-size:10px;color:#725a65;font-weight:700;padding:12px 10px;background:#f8f4f5;border-bottom:1px solid #e5dadd;white-space:nowrap}
-th:first-child{border-top-left-radius:7px}
-th:last-child{border-top-right-radius:7px}
+th:first-child{border-start-start-radius:7px}
+th:last-child{border-start-end-radius:7px}
 td{padding:12px 10px;border-bottom:1px solid #f0e9ec;vertical-align:middle}
 tr:last-child>td{border-bottom:0}
 tbody tr:hover{background:#fffcf8}
@@ -209,9 +240,10 @@ td.numeric,.numeric{text-align:right;font-variant-numeric:tabular-nums}
 .materials-table td{padding:11px 7px}
 .materials-table input{padding:9px 8px;width:90px;text-align:right;font-size:12px}
 .materials-table select{min-width:220px;font-size:12px;padding-left:8px}
-.materials-table .work-item-actions{display:flex;gap:6px;align-items:center;justify-content:center}
+.materials-table .work-item-actions{text-align:center;white-space:nowrap}
 .materials-table :is(input,select,.work-item-action){height:42px}
-.materials-table .work-item-action{width:42px;min-width:42px;padding:0;border-radius:8px}
+.materials-table .work-item-action{width:42px;min-width:42px;padding:0;border-radius:8px;vertical-align:middle}
+.materials-table .work-item-action+.work-item-action{margin-inline-start:6px}
 .materials-table .work-item-action .button-symbol{font-size:17px}
 .pricing-action-symbol,.pricing-action-symbol svg,.calculator-symbol-button .button-symbol,.calculator-symbol-button svg,.book-symbol,.book-symbol svg,.gear-symbol,.gear-symbol svg,.save-symbol,.save-symbol svg{display:block;width:24px;height:24px}
 .pricing-discard-button,.pricing-reset-button{color:#51414a;background:#fff;border:1px solid #dcd3d7}
@@ -256,7 +288,7 @@ td.numeric,.numeric{text-align:right;font-variant-numeric:tabular-nums}
 .pricing-table th:first-child{width:13%;min-width:0}
 .pricing-table th:nth-child(2){width:8%;min-width:0}
 .pricing-table input{width:100%;min-width:0;max-width:100%;font-size:12px;padding:7px}
-.pricing-table input[type=number]{min-width:0;max-width:100%;text-align:right}
+.pricing-table input:is([type=number],[inputmode=decimal]){min-width:0;max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
 .pricing-table select{width:100%;min-width:0;max-width:100%;font-size:12px;padding:7px}
 .pricing-table .item-name{min-width:0}
 .pricing-table .subtext{font-size:10px;color:var(--muted);display:block;margin-top:6px}
@@ -266,7 +298,6 @@ td.numeric,.numeric{text-align:right;font-variant-numeric:tabular-nums}
 .pricing-table .pricing-availability input{border-color:#cdbfc2;background:#fff}
 .pricing-table .pricing-availability input:focus{border-color:var(--red);box-shadow:0 0 0 3px #c8102e17}
 .pricing-table .pricing-availability input:disabled{background:#f3eff0;color:#84767b}
-.pricing-table .edited{background:#fff7e7}
 .schedule-download-button{width:58px;min-width:58px;height:48px;padding:5px}
 .download-format-icon{display:grid;grid-template-columns:18px auto;align-items:center;gap:2px;line-height:1}
 .download-arrow{font:800 21px/1 "Segoe UI Symbol",sans-serif;transform:translateY(-1px)}
@@ -293,6 +324,12 @@ td.numeric,.numeric{text-align:right;font-variant-numeric:tabular-nums}
 .quote-item h3{overflow-wrap:anywhere;font-size:15px}
 .quote-item p{color:var(--muted);font-size:11px;margin-top:5px}
 .empty-state{padding:60px 24px;text-align:center;color:var(--muted)}
+.list-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.list-pagination-page,.list-pagination label{display:inline-flex;align-items:center;gap:8px}
+.list-pagination label{color:var(--ink);font-size:inherit;font-weight:600}
+.list-pagination select{width:auto;min-width:3.75rem;min-height:34px;margin:0;padding:4px 8px;border-radius:6px;font:inherit}
+.button.pagination-arrow{display:inline-grid;place-items:center;padding:0;width:46px;height:40px}
+.pagination-arrow svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 footer{max-width:1600px;margin:auto;padding:21px 30px;border-top:1px solid var(--line);font-size:9px;font-weight:750;letter-spacing:1px;display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;color:#7b6772}
 footer span{font-weight:400;letter-spacing:0}
 footer .estimating-notice{flex-basis:100%;margin:0;font-size:10px;font-weight:400;line-height:1.5;letter-spacing:0;overflow-wrap:anywhere}
@@ -375,11 +412,9 @@ dialog .actions{justify-content:flex-end}
 .project-list-controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin-bottom: 1rem; }
 .project-search-field { flex: 1; min-width: 14rem; }
 .project-relative-path { overflow-wrap: anywhere; }
-.project-pagination { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 .project-browser{min-width:0}
 .project-browser>.section-heading{margin-bottom:12px}
-.project-browser-back{display:inline-grid;place-items:center;width:42px;height:42px;padding:0;margin:0 0 16px}
-.project-browser-back .button-symbol{font-size:24px;line-height:1}
+.project-browser-back{margin:0 0 16px}
 .project-browser-breadcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:4px 0 18px}
 .project-browser-breadcrumbs button{padding:5px 7px;border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 .project-browser-breadcrumbs button[aria-current="page"]{color:var(--ink);text-decoration:none;cursor:default}
@@ -503,13 +538,37 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 .project-menu-options .text-button{text-align:left}
 .project-kanban{display:flex;gap:14px;overflow-x:auto;align-items:stretch;padding:4px 0 20px;min-height:290px}
 .project-kanban-column{flex:1 0 215px;min-width:0;max-width:420px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--theme-input,var(--canvas))}
-.project-column-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;border-top:3px solid var(--muted);padding-top:10px}
+.project-column-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;border-top:3px solid var(--kanban-status-color);padding-top:10px}
 .project-column-heading h2{font-size:14px;margin:0}
-.project-kanban-column[data-status="Review"] .project-column-heading{border-color:#e9b541}
-.project-kanban-column[data-status="Presented"] .project-column-heading{border-color:#5a9ce8}
-.project-kanban-column[data-status="Accepted"] .project-column-heading{border-color:#36ad7d}
-.project-kanban-column[data-status="Lost"] .project-column-heading{border-color:#d96373}
-.project-kanban-card{padding:13px;margin:0 0 12px;border:1px solid var(--line);border-radius:9px;background:var(--theme-surface,var(--paper));cursor:grab}
+/* Move to choices and column stripes share the stored stage key, including OHS Docs (Safety). */
+.project-kanban-column,option[data-status] { --kanban-status-color:var(--muted); }
+@supports (appearance:base-select) and selector(::picker(select)) {
+  select:has(> option[data-status]),
+  select:has(> option[data-status])::picker(select) { appearance:base-select; }
+}
+option[data-status] {
+  background-color:var(--kanban-status-color);
+  color:#000;
+  color:contrast-color(var(--kanban-status-color));
+}
+option[data-status]:enabled:hover { background-color:#000; color:#fff; }
+:is(.project-kanban-column,option):is([data-status="Qualified"],[data-status="Quote"],[data-status="Review"],[data-status="Requested"],
+  [data-status="Awaiting Approval"],[data-status="OHS Docs"],[data-status="In progress"]) {
+  --kanban-status-color:rgb(255,188,0);
+}
+:is(.project-kanban-column,option):is([data-status="Engage"],[data-status="Presented"],[data-status="Reviewed"],[data-status="Approved"],
+  [data-status="Claim"],[data-status="Certify"]) {
+  --kanban-status-color:rgb(102,191,255);
+}
+:is(.project-kanban-column,option):is([data-status="Converted"],[data-status="Won"],[data-status="Accepted"],[data-status="Completed"],[data-status="Sent"],
+  [data-status="Paid"],[data-status="Retention"]) {
+  --kanban-status-color:rgb(65,255,0);
+}
+:is(.project-kanban-column,option):is([data-status="Disqualified"],[data-status="Lost"],[data-status="On Hold"],[data-status="Cancelled"],
+  [data-status="Canceled"],[data-status="Void"],[data-status="Overdue"]) {
+  --kanban-status-color:rgb(255,0,0);
+}
+.project-kanban-card{padding:13px;margin:0 0 12px;border:1px solid var(--line);border-radius:9px;background:var(--theme-surface,var(--paper));box-shadow:inset 2px 0 0 var(--kanban-status-color);cursor:grab}
 .project-kanban-card:active{cursor:grabbing}
 .project-card-heading{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}
 .project-card-heading .project-title-button{font-size:13px;line-height:1.5;text-align:left;overflow-wrap:anywhere}
@@ -517,7 +576,6 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 .project-card-menu summary{padding:0 5px;font-size:20px}
 .project-kanban-card p{margin:8px 0 0;overflow-wrap:anywhere;font-size:11px;line-height:1.5}
 #project-list.project-list{display:block}
-#project-list .project-kanban-column{max-width:none}
 #project-list .project-list-row{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:13px;margin:0 0 12px;border:1px solid var(--line);border-radius:9px}
 #project-list .project-row-details{grid-column:auto}
 #project-list .project-row-heading .project-title-button{font-size:13px;line-height:1.5;text-align:start}
@@ -525,7 +583,6 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 #project-list .project-row-heading .project-card-menu{margin-inline-start:auto}
 #project-list .project-card-menu-toggle{display:grid;place-items:center;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border:0;border-radius:3px;color:var(--ink);background:transparent}
 #project-list .project-card-menu-toggle:focus-visible{outline:2px solid var(--theme-focus,var(--accent));outline-offset:2px}
-#project-list .project-card-menu-toggle .calculator-document-chevron{width:14px;height:14px;margin:0}
 #project-list .project-card-estimate{width:100%;margin:0}
 #project-list .project-row-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #project-list .project-row-actions .project-card-estimate{flex:1;min-width:0}
@@ -534,9 +591,6 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 #project-list .project-menu-options{position:fixed;inset-inline-start:auto;inset-inline-end:auto;z-index:40;max-height:calc(100dvh - 16px);overflow:auto}
 #project-list .project-row-status{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;white-space:normal;margin:2px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
 #project-list .project-row-status select{width:100%;min-width:0;margin-top:0}
-#project-list .project-kanban-column[data-status="Quote"]>.project-column-heading{border-color:#e9b541}
-#project-list .project-kanban-column[data-status="Engage"]>.project-column-heading{border-color:#5a9ce8}
-#project-list .project-kanban-column[data-status="Won"]>.project-column-heading{border-color:#36ad7d}
 
 .project-column-empty{color:var(--muted);font-size:12px;padding:18px 0;text-align:center}
 .estimate-banner-heading>.actions{justify-content:flex-end;align-items:center;flex-wrap:wrap}
@@ -570,6 +624,24 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 /* Section headings precede the main tabs; moving the real nodes retains their
    controls, artwork, status and accessibility anchors. */
 .workspace-section-heading{min-width:0}
+/* Shared section selectors inside workspaces. */
+:is(#home-dashboards-root,#forms-root,#calculator-grid,#scheduler-root) .workspace-section-tabs {
+  display:flex;align-items:center;flex-wrap:wrap;gap:5px;
+  border:0;border-bottom:1px solid var(--line);
+}
+:is(#home-dashboards-root,#forms-root,#calculator-grid,#scheduler-root) .workspace-section-tab {
+  font:inherit;font-size:11px;font-weight:650;line-height:1.3;letter-spacing:normal;
+  min-height:42px;min-width:72px;max-width:100%;padding:.5rem .9rem;overflow-wrap:anywhere;
+  border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;
+  background:transparent;color:var(--muted);box-shadow:none;
+}
+:is(#home-dashboards-root,#forms-root,#calculator-grid,#scheduler-root) .workspace-section-tab:is(:hover,[aria-pressed="true"],[aria-expanded="true"]) {
+  background:var(--theme-raised,var(--paper));color:var(--ink);
+}
+:is(#home-dashboards-root,#forms-root,#calculator-grid,#scheduler-root) .workspace-section-tab:is([aria-pressed="true"],[aria-expanded="true"]) {
+  border-bottom-color:var(--theme-edge,var(--red));
+}
+#calculator-grid .workspace-section-tabs { background:var(--canvas);overflow:visible; }
 .estimate-banner-heading h1,.workspace-view :is(.page-heading,.takeoff-workspace-heading,.calculator-workspace-heading) :is(h1,h2){font-size:18px}
 #view-calculators{--calculator-control-height:42px}
 #penetration-library-heading,#technical-library-heading{line-height:22px}
@@ -612,6 +684,12 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 }
 #view-quotes #snapshot-message{margin:0 0 18px;flex-wrap:wrap}
 #project-pricing-context{flex-basis:100%;overflow-wrap:anywhere}
+.pricing-source-switch{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:2px;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
+.pricing-source-switch:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
+.pricing-switch-track{box-sizing:border-box;display:inline-flex;align-items:center;width:34px;height:20px;padding:2px;border:1px solid currentColor;border-radius:12px;background:#575c64}
+.pricing-switch-track::after{content:"";width:14px;height:14px;background:white;border-radius:50%}
+.pricing-source-switch[aria-checked="true"] .pricing-switch-track{background:#bd0030}
+.pricing-source-switch[aria-checked="true"] .pricing-switch-track::after{margin-inline-start:auto}
 .project-estimate-controls .field>label{display:block;font-size:12px;font-weight:650;margin-bottom:7px}
 .project-estimate-controls>.calculator-document-menu>.calculator-document-toggle{height:calc(1.5em + 24px);min-height:0;padding-block:0}
 @media(max-width:570px){.project-estimate-controls>.calculator-document-menu>.calculator-document-toggle{height:calc(1.5em + 22px)}}
@@ -678,7 +756,7 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 .project-details-actions,.commercial-editor-actions,.commercial-editor-footer,.certification-editor-toolbar,.swms-editor-toolbar{background:var(--paper);padding:12px;border:1px solid var(--red);border-radius:10px}
 .project-details-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .project-details-actions>.button{height:42px;min-height:42px}
-:root :is(#project-details-load,[data-project-action-copy="project-details-load"]){background:#d0001b;color:#fff;border-color:#a80016}
+:root :is(#project-details-load,#project-details-create-quote,[data-project-action-copy="project-details-load"],[data-project-action-copy="project-details-create-quote"]){background:#d0001b;color:#fff;border-color:#a80016}
 .project-details-actions>.icon-only{width:42px;min-width:42px;padding:0}
 #view-quotes .project-workspace-links #snapshot-message{margin:0;align-items:flex-start;flex-direction:column}
 .project-details-pane{margin:0}
@@ -734,7 +812,7 @@ html.app-busy,html.app-busy *{cursor:progress!important}
 .project-row-actions .project-card-menu summary{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:42px;min-height:42px;padding:0 16px;font-size:12px}
 .project-row-actions .project-menu-options{left:0;right:auto}
 .project-row-actions .text-button:disabled{opacity:.5;cursor:not-allowed}
-.project-list-row .project-card-estimate select{height:42px;margin:0}
+#project-list .project-card-estimate select{height:42px;margin:0}
 .project-list-row .project-card-estimate{margin:0;min-width:0}
 .project-status-menu [role="menuitemradio"]{display:flex;justify-content:space-between;gap:24px}
 .project-status-menu [aria-checked="true"]::after{content:"✓";font-weight:700}

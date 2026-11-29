@@ -8,6 +8,11 @@ from estimator.technical_display import compact_technical_text, readable_technic
 
 
 class TechnicalDisplayTests(unittest.TestCase):
+    def test_exported_rating_keeps_table_citation_and_qualifications(self):
+        text = '-/60/60 — Selected barrier (Barrier Construction table 1; Minimum thickness: 130mm).'
+        for label in ('FRL', 'Source FRL', 'FRL - Wrap Free'):
+            self.assertEqual(technical_field_text(label, text), text)
+
     def test_reading_prose_repairs_joined_source_text_and_preserves_identifiers(self):
         entries = json.loads((Path(__file__).parent / 'fixtures/technical-reading-display.json').read_text(encoding='utf-8'))
         for entry in entries:

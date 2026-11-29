@@ -13,7 +13,16 @@
   const openingTypes = ["Core hole", "Oversized core hole"];
   const openingType = value => ({ "core hole": openingTypes[0], oversized: openingTypes[1], "oversized core hole": openingTypes[1] })[String(value ?? "").trim().toLowerCase()] || value;
   const serviceLabel = value => serviceLabels.get(value) || value;
-  const optionLabel = (field, value) => field.column === "K" ? serviceLabel(value) : field.column === "L" ? openingType(value) : value;
+  const materialQuantityProblem = inputs => inputs.AE && !(Number.isFinite(inputs.AF) && inputs.AF > 0)
+    ? "Enter a Material QTY greater than zero for the selected material." : "";
+  function optionLabel(field, value) {
+    if (field.column === "K") return serviceLabel(value);
+    if (field.column === "L") return openingType(value);
+    if (field.option_ids && Object.hasOwn(field.option_ids, value)) {
+      return root?.CeasefireProject?.pricingOptionLabel?.(field, value) || field.option_labels[value];
+    }
+    return value;
+  }
   function details(inputs) {
     const result = { ...inputs };
     result.J = categories.get(key(inputs.J)) || String(inputs.J ?? "").trim();
@@ -29,6 +38,40 @@
     if (field.column === "J") return [...new Set([...(field.options || []), ...values])];
     if (field.column === "K") return [...new Set(["N/A", ...values.filter(value => !moved.has(key(value))).map(value => ["junction box", "conduit", "conduits"].includes(key(value)) ? "Conduits" : key(value) === "n/a" ? "N/A" : value)])];
     return values;
+  }
+  function manufacturerKey(name, definition) {
+    const value = key(name), aliases = definition.manufacturer_aliases || {};
+    return Object.hasOwn(aliases, value) ? aliases[value] : value;
+  }
+  function manufacturerNames(choices, definition) {
+    const names = new Map();
+    const assigned = definition.row_fields.flatMap(field => Object.values(field.option_manufacturers || {}));
+    for (const name of [...choices, ...assigned]) {
+      const owner = manufacturerKey(name, definition);
+      if (owner && owner !== "n/a" && !names.has(owner)) names.set(owner, name.trim());
+    }
+    return [...names.values()];
+  }
+  function matchesManufacturer(field, product, manufacturer, definition) {
+    if (!key(manufacturer) || !field.option_manufacturers) return true;
+    const owners = field.option_manufacturers;
+    // Older workbooks can carry a different casing of the same lookup value.
+    const lookup = Object.hasOwn(owners, product) ? product
+      : Object.keys(owners).find(value => value.toLowerCase() === String(product).toLowerCase());
+    return lookup !== undefined && manufacturerKey(owners[lookup], definition) === manufacturerKey(manufacturer, definition);
+  }
+  function clearIncompatibleProducts(inputs, definition) {
+    const cleared = [];
+    for (const field of definition.row_fields) {
+      const product = inputs[field.column];
+      if (product && !matchesManufacturer(field, product, inputs.V, definition)) {
+        cleared.push(field.column);
+        if (field.column === "AE") cleared.push("AF");
+        if (field.column === "AB") cleared.push("AC");
+      }
+    }
+    for (const column of cleared) delete inputs[column];
+    return cleared;
   }
   const vertical = new Set(["Plasterboard wall", "Concrete/masonry wall", "Hebel wall", "Speedpanel wall", "Dincel wall", "AFS wall", "CLT wall", "Insulated panel wall"]);
   const horizontal = new Set(["Plasterboard ceiling", "Concrete/masonry floor", "Bondek floor", "Hebel floor", "CLT floor"]);
@@ -88,7 +131,7 @@
     details.append(summary);
     return rememberDisclosure(details, heading, expanded);
   }
-  const api = Object.freeze({ labels, trashIcon, serviceLabel, optionLabel, openingType, details, choiceOptions, orientation, serviceSize, fieldGroups, growTextarea, rememberDisclosure, settingsSection });
+  const api = Object.freeze({ labels, trashIcon, serviceLabel, materialQuantityProblem, optionLabel, openingType, details, choiceOptions, manufacturerNames, matchesManufacturer, clearIncompatibleProducts, orientation, serviceSize, fieldGroups, growTextarea, rememberDisclosure, settingsSection });
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.CeasefirePenetrationPresentation = api;
 })(typeof window === "object" ? window : null);

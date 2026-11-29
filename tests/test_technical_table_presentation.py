@@ -2,7 +2,7 @@ from copy import deepcopy
 import unittest
 
 from estimator.technical_table_navigation import field_tables, validate_table_navigation
-from estimator.technical_table_presentation import present_redundant_tables
+from estimator.technical_table_presentation import compact_barrier_rows, present_redundant_tables
 
 
 def single_row(construction, rating):
@@ -16,6 +16,55 @@ def single_row(construction, rating):
 
 
 class TechnicalTablePresentationTests(unittest.TestCase):
+    def test_selected_firefly_barrier_keeps_source_qualification_as_text(self):
+        construction = 'Min. 150 mm thick K-Roc panel wall. Capable of min. FRL of -/90/90'
+        fields = single_row(construction, '-/90/90')
+        owner = fields[0]
+        owner['table']['columns'].append('Source qualification')
+        owner['table']['rows'][0].append('-/90/90 (NOTE: The actual FRL is -/180/90)')
+        compact_barrier_rows(fields)
+        self.assertEqual(field_tables(owner), [])
+        self.assertIn('The actual FRL is -/180/90', owner['value'])
+        self.assertEqual(fields[1], {'label': 'FRL', 'value': '-/90/90'})
+        validate_table_navigation(fields)
+
+    def test_fire_direction_survives_without_a_duplicate_barrier_table(self):
+        construction = 'Table 7 ID 1. Separating element must achieve 120/120/120 for the stated fire direction.'
+        fields = single_row(construction, '-/120/120')
+        fields[0]['table'] = {'columns': ['Construction ID', 'Barrier Construction', 'Separating element rating',
+                                         'Permitted fire direction', 'FRL'],
+                              'rows': [['1', construction, '120/120/120', 'Fire from above only', '-/120/120']]}
+        mismatch = deepcopy(fields)
+        mismatch[0]['table']['rows'][0][2] = '180/180/180'
+        compact_barrier_rows(mismatch)
+        self.assertTrue(field_tables(mismatch[0]))
+        compact_barrier_rows(fields)
+        self.assertEqual(fields[0], {'label': 'Barrier Construction', 'value': construction + ' Fire from above only.'})
+        validate_table_navigation(fields)
+
+    def test_compacting_a_wall_rating_preserves_adjacent_fixings_and_links(self):
+        fields = single_row('Concrete wall', '-/120/120')
+        barrier, rating = fields
+        barrier['table']['columns'][0] = 'Type of Wall'
+        fixing = {'columns': ['Substrate to Substrate', 'Fixings & Centres'],
+                  'rows': [['Board to concrete', 'M6 × 50 mm masonry anchors at 200 mm centres']]}
+        barrier['tables'] = [fixing]
+        barrier['table_row_ids'].append(['fasteners'])
+        barrier['table_captions'] = [
+            'Selected reviewed substrate configuration; the stated rating and limits apply to this row and its '
+            'installation conditions. Source: example.pdf, pages 1, 2. Source substrate and rating alternatives. '
+            'Speedpanel appears in the fixing alternatives but has no row in this wall-rating table.',
+            'Fixing requirements for selected construction.']
+        fields.append({'label': 'Installation Details', 'value': 'Fit the fixings.',
+                       'table_links': [{'field': 'Barrier Construction', 'table_index': 1}]})
+        compact_barrier_rows(fields)
+        self.assertEqual(field_tables(barrier), [fixing])
+        self.assertEqual(barrier['table_row_ids'], [['fasteners']])
+        self.assertIn('Speedpanel is listed for fixing details only', barrier['value'])
+        self.assertNotIn('table_links', rating)
+        self.assertEqual(fields[-1]['table_links'], [{'field': 'Barrier Construction', 'table_index': 0}])
+        validate_table_navigation(fields)
+
     def test_selected_ceiling_promotes_risf_and_keeps_adjacent_wall_fixing_table(self):
         ceiling = {'columns': ['Substrate', 'FRL'], 'rows': [['FR Plasterboard 3x16mm', '-/120/120 + 60 RISF']]}
         fixing = {'columns': ['Substrate', 'Fixings at Max. 200mm centres'],
@@ -227,3 +276,45 @@ class TechnicalTablePresentationTests(unittest.TestCase):
         present_redundant_tables(fields)
         self.assertEqual(fields[0], {'label': 'Service Size / Configuration', 'value': '40 mm'})
         self.assertEqual(fields[2]['value'], 'Fit the collar.\n\n' + cell)
+
+    def test_selected_aircon_insulation_row_must_match_its_complete_paragraph_and_each_field(self):
+        insulation = 'Existing insulation: Armaflex (AF, SH, HT), K-Flex H'
+        owner = {'label': 'Service Size / Configuration', 'value': 'Aircon bundle\n\n' + insulation,
+                 'table': {'columns': ['ID', 'Service Size / Configuration', 'FRL', 'Maximum Opening Size'],
+                           'rows': [['S3', insulation, '-/90/90', 'ø 121mm']]}, 'table_row_ids': [['S3']]}
+        fields = [owner, {'label': 'ID', 'value': 'S3'}, {'label': 'FRL', 'value': '-/90/90'},
+                  {'label': 'Maximum Opening Size', 'value': 'ø 121mm',
+                   'table_links': [{'field': 'Service Size / Configuration', 'table_index': 0}]}]
+        for i, value in enumerate(('S2', insulation + ' only', '-/90/60', 'ø 114mm')):
+            different = deepcopy(fields)
+            different[0]['table']['rows'][0][i] = value
+            before = deepcopy(different)
+            present_redundant_tables(different)
+            self.assertEqual(different, before)
+        present_redundant_tables(fields)
+        self.assertNotIn('table', owner)
+        self.assertEqual(owner['value'], 'Aircon bundle\n\n' + insulation)
+        self.assertNotIn('table_links', fields[-1])
+
+    def test_repeat_service_row_remaps_an_adjacent_distinct_fixing_table(self):
+        row = {'columns': ['Service Type', 'Service Detail', 'TWrap Length', 'FRL'],
+               'rows': [['Fibre cables', 'Up to five cables', 'N/A', '-/120/120']]}
+        fixing = {'columns': ['Collar diameter', 'Tabs'], 'rows': [['40 mm', 'Two'], ['100 mm', 'Three']]}
+        owner = {'label': 'Service Size / Configuration',
+                 'value': 'Service Type: Fibre cables; Service Detail: Up to five cables',
+                 'table': row, 'tables': [fixing], 'table_row_ids': [['r1'], ['f1', 'f2']],
+                 'table_captions': ['Source table: test.pdf, page 1. Service configurations and ratings.', 'Fix only as shown.']}
+        fields = [owner, {'label': 'Service', 'value': 'Fibre cables'}, {'label': 'Service Wrap', 'value': 'N/A'},
+                  {'label': 'FRL', 'value': '-/120/120'}, {'label': 'Collar', 'value': '',
+                   'table_links': [{'field': 'Service Size / Configuration', 'table_index': 1}]}]
+        different = deepcopy(fields)
+        different[2]['value'] = 'Wrap required'
+        before = deepcopy(different)
+        present_redundant_tables(different)
+        self.assertEqual(different, before)
+        present_redundant_tables(fields)
+        self.assertEqual(owner['table'], fixing)
+        self.assertEqual(owner['table_captions'], ['Fix only as shown.'])
+        self.assertEqual(owner['table_row_ids'], [['f1', 'f2']])
+        self.assertEqual(fields[-1]['table_links'][0]['table_index'], 0)
+        validate_table_navigation(fields)

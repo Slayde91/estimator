@@ -78,6 +78,181 @@ class SavedQuoteTests(unittest.TestCase):
     def perform(self, action, **body):
         return self.saved.perform(action, {'source': self.source, **body}, self.http.execute)
 
+    def test_revision_links_match_the_saved_file_and_keep_the_original_pdf(self):
+        from estimator.commercial_revisions import revisions
+        def read(**query):
+            return revisions(self.library.commercial, self.library, {key:[value] for key,value in query.items()})
+        def selector():
+            return {'file':self.source['file_id'], 'revision':self.source['revision'], 'document':self.document['id']}
+        stale = selector()
+        self.assertEqual(read(**stale), {'items': []})
+        version = self.document['version']
+        files = []
+        for _ in range(6):
+            reply = self.perform('issue', id=self.document['id'], version=version, kind='quote', request_id=str(uuid.uuid4()))
+            version = reply['result']['document']['version']
+            self.source['revision'] = reply['revision']
+            files.append(Path(reply['result']['path']))
+        with self.assertRaises(CommercialConflict):
+            read(**stale)
+        items = read(**selector())['items']
+        self.assertEqual([item['filename'] for item in items], [path.name for path in reversed(files)])
+        restored = self.library.load(self.source['file_id'])['certification_workspace_id']
+        active = {'workspace':restored, 'document':self.document['id']}
+        self.assertEqual(read(**active)['items'], items)
+        for source in (active, selector()):
+            name, data = read(**source, pdf=items[-1]['id'])
+            self.assertEqual((name,data), (files[0].name,files[0].read_bytes()))
+            with self.assertRaises(ValidationError):
+                read(**{**source, 'document':str(uuid.uuid4())}, pdf=items[0]['id'])
+        # A portable archive still opens on a machine without issue receipts.
+        with self.library.commercial._connect() as db:
+            db.execute('DELETE FROM commercial_issued')
+        self.assertEqual(read(**selector(), pdf=items[2]['id'])[1], files[-3].read_bytes())
+    def test_standalone_invoice_updates_only_its_saved_file_and_rejects_stale_revisions(self):
+        fields = self.perform('defaults',kind='invoice')['result']['fields']
+        fields['invoice']['rows'] = [{'line_id':str(uuid.uuid4()),'description':'Item','quantity':'2','unit_price':'50',
+            'completed_percent':'100','previous_percent':'0','claimed_percent':'25'}]
+        ident = str(uuid.uuid4())
+        saved = self.perform('save',kind='invoice',id=ident,version=0,status='Draft',fields=fields)
+        with self.assertRaises(CommercialConflict):
+            self.perform('save',kind='invoice',id=str(uuid.uuid4()),version=0,status='Draft',fields=fields)
+        self.source['revision'] = saved['revision']
+        doc = self.perform('open',id=ident)['document']
+        self.assertEqual(doc['fields']['invoice']['rows'], [{key: fields['invoice']['rows'][0][key]
+                         for key in ('line_id','description','quantity','unit_price')}])
+        self.assertEqual(doc['reference'],'INV-01')
+        data = json.loads(self.path.read_text(encoding='utf-8'))['commercial_documents']['documents']
+        self.assertEqual({d['kind'] for d in data},{'quote','invoice'})
+        self.assertEqual(next(card['grand_total'] for card in self.register()['documents'] if card['id']==ident),'110.00')
+
+    def test_saved_invoice_payment_retry_and_stale_editor_preserve_the_ledger(self):
+        fields = self.perform('defaults', kind='invoice')['result']['fields']
+        fields['invoice']['due_date'] = '2020-01-01'
+        fields['invoice']['rows'] = [{
+            'line_id': str(uuid.uuid4()), 'description': 'Install', 'quantity': '1', 'unit_price': '100',
+            'completed_percent': '100', 'previous_percent': '0', 'claimed_percent': '100',
+        }]
+        identity = str(uuid.uuid4())
+        created = self.perform('save', kind='invoice', id=identity, version=0, status='Draft', fields=fields)
+        self.source['revision'] = created['revision']
+        stale_source = dict(self.source)
+        document = self.perform('open', id=identity)['document']
+        fields = document['fields']
+        receipts = [
+            {'id': str(uuid.uuid4()), 'date': fields['details']['date'], 'amount': amount, 'reference': reference}
+            for amount, reference in [('30.25', 'EFT-A'), ('79.75', 'EFT-B')]
+        ]
+        fields['invoice']['payments'] = [receipts[0]]
+        change = dict(id=identity, version=document['version'], kind='invoice', status='Draft', fields=fields)
+        before = self.path.read_bytes()
+        with patch('estimator.project_library._atomic_write', side_effect=OSError('Disk unavailable')), self.assertRaises(OSError):
+            self.perform('save', **change)
+        self.assertEqual(self.path.read_bytes(), before)
+
+        partial = self.perform('save', **change)
+        self.source['revision'] = partial['revision']
+        reopened = self.perform('open', id=identity)['document']
+        self.assertEqual(reopened['status'], 'Draft')
+        self.assertEqual(reopened['fields']['invoice']['payments'], [receipts[0]])
+        with self.assertRaises(CommercialConflict):
+            self.saved.perform('save', {'source': stale_source, **change}, self.http.execute)
+        reopened['fields']['invoice']['payments'].append(receipts[1])
+        settled = self.perform('save', **{**change, 'fields': reopened['fields'], 'version': reopened['version']})
+        self.source['revision'] = settled['revision']
+        self.assertEqual(self.perform('open', id=identity)['document']['status'], 'Paid')
+        stored = json.loads(self.path.read_bytes())['commercial_documents']['documents']
+        invoice = next(item for item in stored if item['id'] == identity)
+        self.assertEqual(invoice['fields']['invoice']['payments'], receipts)
+        corrected = self.perform('save', **{**change, 'fields':invoice['fields'], 'version':invoice['version'],
+            'status':'Paid', 'remove_payment_id':receipts[0]['id']})
+        self.source['revision'] = corrected['revision']
+        card = next(card for card in self.register()['documents'] if card['id'] == identity)
+        self.assertEqual((card['status'], card['workflow_status']), ('Overdue', 'Draft'))
+        self.assertEqual(card['statement']['payments'], receipts[1:])
+        self.assertEqual(self.perform('open', id=identity)['document']['status'], 'Draft')
+
+    def test_invoice_settlement_retained_by_saved_file_receipts_and_register(self):
+        from estimator import invoices
+        from estimator.statements import _ledger
+        from zoneinfo import ZoneInfo
+        self.library.documentation.kinds['commercial.invoice']='Invoice'
+        for state in ('Paid','Canceled','Void'):
+            with self.subTest(state=state):
+                ident=str(uuid.uuid4())
+                def change(action, **body):
+                    result=self.perform(action,id=ident,**body)
+                    self.source['revision']=result['revision']
+                    return self.perform('open',id=ident)['document']
+                fields=self.perform('defaults',kind='invoice')['result']['fields']
+                fields['invoice']['rows']=[{'line_id':str(uuid.uuid4()),'description':'Service','quantity':'1','unit_price':'10',
+                    'completed_percent':'100','previous_percent':'0','claimed_percent':'100'}]
+                doc=change('save',kind='invoice',version=0,status='Draft',fields=fields)
+                for key,(day,status) in invoices.STEPS.items():
+                    if key=='sent_by' and state!='Paid':
+                        break
+                    fields=doc['fields']
+                    fields.setdefault('signatures',{})[key]=INK
+                    fields['order'].update({key:'Signer',day:'2026-01-01'})
+                    doc=change('save',kind='invoice',version=doc['version'],status=doc['status'],fields=fields,
+                               signature_actions=[{'key':key,'name':'Signer','date':'2026-01-01','signature':INK}])
+                doc=change('status',version=doc['version'],status=state)
+                stamp='paid_at' if state=='Paid' else 'released_at'
+                instant=doc[stamp]
+                issue_args={'id':ident,'kind':'invoice','version':doc['version'],'request_id':str(uuid.uuid4())}
+                original_source=dict(self.source)
+                receipt=self.perform('issue',**issue_args)
+                self.assertEqual(receipt['result']['document'][stamp],instant)
+                self.source['revision']=receipt['revision']
+                doc=self.perform('open',id=ident)['document']
+                doc=change('save',kind='invoice',status=state,fields=doc['fields'],version=doc['version'])
+                self.assertEqual(doc[stamp],instant)
+                repeated=self.saved.perform('issue',{'source':original_source,**issue_args},self.http.execute)
+                self.assertEqual(repeated['result']['document'][stamp],instant)
+                self.assertEqual(Path(repeated['result']['path']).read_bytes(),Path(receipt['result']['path']).read_bytes())
+                card=next(c for c in self.register()['documents'] if c['id']==ident)
+                self.assertEqual(card[stamp],instant)
+                self.assertEqual(card['fields']['order']['approval_date'],'2026-01-01')
+                activity=_ledger([card],'2000-01-01','2200-01-01','activity',ZoneInfo('Australia/Sydney'),self.library.commercial.invoice_settled_at)
+                self.assertEqual([row['activity'] for row in activity['rows']],['Invoice','Payment' if state=='Paid' else state])
+                self.assertEqual(activity['balance'],'0.00')
+
+    def test_quote_wording_survives_restart_and_failed_file_edits_are_rolled_back(self):
+        certs = self.library.certifications
+        workspace = certs.new()['workspace_id']
+        certs.activate_created_project(workspace, 'PN-02')
+        new_quote = {'workspace_id': workspace, 'kind': 'quote'}
+        factory = self.http.execute('defaults', new_quote)['fields']
+        fields = self.document['fields']
+        fields['introduction'] = 'Custom quotation.'
+        fields['rate_schedule']['introduction'] = 'Custom rates.'
+        fields['terms'] = '<p>Custom <b>terms</b>.</p>'
+        body = {'id': self.document['id'], 'version': 1, 'kind':'quote', 'status':'Draft', 'fields':fields,
+                'quote_wording':['introduction', 'rate_introduction', 'terms']}
+        with patch('estimator.project_library._atomic_write', side_effect=OSError('Unavailable target')), self.assertRaises(OSError):
+            self.perform('save', **body)
+        self.assertEqual(self.http.execute('defaults', new_quote)['fields'], factory)
+        saved = self.perform('save', **body)
+        self.source['revision'] = saved['revision']
+
+        restarted = CommercialHTTP(CommercialDocuments(certs))
+        remembered = restarted.execute('defaults', new_quote)['fields']
+        self.assertEqual(remembered['terms'], fields['terms'])
+        self.assertEqual(remembered['introduction'], fields['introduction'])
+        self.assertEqual(remembered['rate_schedule']['introduction'], fields['rate_schedule']['introduction'])
+
+        self.http.company = {'name': 'Factory reset company', 'abn': '12345678901'}
+        body['version'] = saved['result']['version']
+        fields['introduction'] = 'Old document text.'
+        result = self.perform('save', **{**body, 'quote_wording':['reset_terms']})['result']
+        self.assertIn('Factory reset company', result['fields']['terms'])
+        self.assertEqual(result['fields']['introduction'], 'Old document text.')
+        self.http.company['name'] = 'Company after reset'
+        new = self.http.execute('defaults', new_quote)['fields']
+        self.assertIn('Company after reset', new['terms'])
+        self.assertEqual(new['introduction'], 'Custom quotation.')
+        self.assertEqual(new['rate_schedule']['introduction'], 'Custom rates.')
+
     def test_manual_activity_for_saved_docs_checks_file_and_document_without_modifying_either(self):
         entry = {'request_id':str(uuid.uuid4()),'type':'Note','text':'Inspect anchors'}
         body = {'id':self.document['id'],'version':self.document['version'],'activity':entry}
@@ -103,6 +278,8 @@ class SavedQuoteTests(unittest.TestCase):
         self.assertNotIn('Note',[row['label'] for row in saved.activity(other['source_file'],other['source_revision'],body['id'])['events']])
 
         self.library._commercial_sources.ignore_owner(self.card['project_id'])
+        with self.assertRaises(ValidationError):
+            saved.perform('open', {'source':self.source,'id':body['id']}, execute)
         with self.assertRaises(ValidationError):
             saved.perform('activity', {'source':self.source, **body}, execute)
         with self.assertRaises(ValidationError):
@@ -474,7 +651,7 @@ class SavedQuoteTests(unittest.TestCase):
         while status == 200 and register['scan_pending']:
             status, register = get('register')
         self.assertEqual(status, 200)
-        self.assertEqual(set(register['statuses']), {'quote', 'work_order', 'purchase_order'})
+        self.assertEqual(set(register['statuses']), {'quote', 'work_order', 'purchase_order', 'invoice'})
         card, = register['documents']
         self.assertEqual((card['id'], card['source_file'], card['source_revision']),
                          (self.document['id'], self.source['file_id'], self.source['revision']))
@@ -569,6 +746,11 @@ class SavedQuoteTests(unittest.TestCase):
         self.assertEqual(cards[purchase['id']]['status'], 'Completed')
         self.assertEqual(act('open', id=purchase['id'])['document']['status'], 'Completed')
         opened = act('open', id=quote['id'])
+        for item in (quote, purchase):
+            uploaded = act('attachment', context_id=item['id'], name='site.txt', content='c2l0ZQ==')
+            self.assertEqual((uploaded['name'], uploaded['size']), ('site.txt', 4))
+        with self.assertRaises(CommercialConflict):
+            act('attachment',context_id=transient['id'],name='site.txt',content='c2l0ZQ==')
         self.assertEqual(opened['estimates'], [{'id':'steel','name':'Steel allowance'}])
         self.assertEqual(opened['details']['client'], 'Held client')
         with self.assertRaises(CommercialConflict):
@@ -576,6 +758,7 @@ class SavedQuoteTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             act('issue', id=quote['id'])
         fields = opened['document']['fields']
+        fields['files'] = [uploaded]
         fields.update(title='Edited elsewhere')
         fields['details']['client'] = 'Other active project'
         updated = act('save', kind='quote', version=1, id=quote['id'], status='Review', fields=fields)
@@ -584,6 +767,8 @@ class SavedQuoteTests(unittest.TestCase):
         with self.assertRaises(CommercialConflict):
             act('status', id=quote['id'], version=1, status='Lost')
         source['revision'] = updated['revision']
+        self.assertEqual(act('open', id=quote['id'])['document']['fields']['files'], [uploaded])
+        self.assertEqual(act('read-attachment', id=quote['id'], file_id=uploaded['id'])['content'], 'c2l0ZQ==')
         moved = act('status', id=purchase['id'], version=1, status='Requested')
         source['revision'] = moved['revision']
         act('delete', id=purchase['id'], version=2)
@@ -646,7 +831,7 @@ class SavedQuoteTests(unittest.TestCase):
         result = self.perform('issue', **args)
         self.assertEqual(result['result']['document']['last_number'], 'Q-01')
         self.assertEqual(result['result']['document']['version'], 2)
-        self.assertEqual(result['result']['filename'], 'Q-01-1.pdf')
+        self.assertEqual(result['result']['filename'], 'Q-01.pdf')
         self.assertTrue(Path(result['result']['path']).read_bytes().startswith(b'%PDF-'))
         self.assertEqual(json.loads(self.path.read_bytes()), committed)
         opened = self.library.load(self.source['file_id'])

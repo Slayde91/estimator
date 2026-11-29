@@ -46,7 +46,7 @@ class CalculatorDisplayTabsTests(unittest.TestCase):
         self.assertEqual(pages[0]['section_ids'], ['A270'])
         self.assertEqual(pages[0]['section_mode'], 'content')
         self.assertFalse(pages[0]['include_common'])
-        self.assertEqual(pages[4]['section_ids'], ['A9', 'A17', 'A31', 'A64', 'A96', 'A173', 'A229', 'A559'])
+        self.assertEqual(pages[4]['section_ids'], ['A9', 'A17', 'A31', 'A64', 'A96', 'A173', 'A229', 'A559', 'A571'])
         self.assertTrue(pages[4]['include_common'])
         self.assertEqual(pages[5]['section_ids'], ['A341', 'A356', 'A370'])
         self.assertFalse(pages[5]['include_common'])
@@ -61,7 +61,7 @@ class CalculatorDisplayTabsTests(unittest.TestCase):
         pages = [page for page in self.definitions['steel_vermiculite']['display_pages']
                  if page['sheet'] == 'SETTINGS']
         assigned = [section for page in pages for section in page['section_ids']]
-        self.assertEqual(len(assigned), 12)
+        self.assertEqual(len(assigned), 13)
         self.assertEqual(set(assigned), set(sections))
         self.assertEqual(len(set(assigned)), len(assigned))
         source = next(sheet for sheet in source_model('steel_vermiculite')['sheets'] if sheet['name'] == 'SETTINGS')
@@ -98,6 +98,23 @@ class CalculatorDisplayTabsTests(unittest.TestCase):
                                  f'G{row}:L{row}'}.issubset(merges))
         self.assertTrue({'A567:C567', 'D567:L567',
                          'A568:C568', 'D568:L568'}.issubset(merges))
+
+    def test_pyrocrete_settings_match_perlifoc_material_controls(self):
+        metadata = self.metadata('steel_vermiculite', 'SETTINGS')
+        section = next(item for item in metadata['settings_sections'] if item['id'] == 'A571')
+        self.assertEqual(section['label'], 'PYROCRETE 60')
+        settings = calculate_page('steel_vermiculite', {}, 'SETTINGS', 571, 8)
+        cells = {c['address']: c for row in settings['rows'] for c in row['cells']}
+        expected = (('Bag mass', 15), ('Direct estimating yield', 0.046875),
+                    ('Estimating density', 320), ('Waste allowance', 0),
+                    ('Yield used', 0.046875), ('Material status', 'ESTIMATING YIELD SET'))
+        for row, (label, value) in enumerate(expected, 573):
+            self.assertEqual(cells[f'A{row}']['value'], label)
+            self.assertEqual(cells[f'D{row}']['value'], value)
+            self.assertEqual(cells[f'D{row}']['editable'], row <= 576)
+        self.assertIn('%', cells['D576']['number_format'])
+        with self.assertRaises(ValidationError):
+            normalize_calculator_inputs('steel_vermiculite', {'SETTINGS': {'D577': 1}})
 
     def test_display_page_metadata_is_detached_and_source_identity_is_unchanged(self):
         for identity in self.definitions:

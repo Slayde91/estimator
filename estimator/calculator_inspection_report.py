@@ -16,7 +16,7 @@ from .date_display import display_date, pdf_download_date
 from .documentation_catalog import CALCULATORS, CALCULATOR_INSPECTIONS, CALCULATOR_REGISTERS
 from .inspection_photo_layout import inspection_detail_width, inspection_photo_layout
 from .inspection_register_report import register_photo_cells, render_register_table
-from .passive_fire_register import _INSPECTION_RED
+from .document_theme import brand_accent
 from .pdf_fonts import FONT_REGULAR
 from .register_plans import append_plan_pages
 from .report import _Report, _company_header, _register_fonts, _LINE, _MUTED
@@ -149,6 +149,7 @@ def render_calculator_inspections(register, details, kind, *, company, plan_sess
         _ready(entry, kind)
     title, _ = CALCULATOR_INSPECTIONS[kind]
     _register_fonts()
+    accent = brand_accent()
     report = _Report({})
     report.styles['photo_caption'] = report.styles['subheading'].clone(
         'CalculatorInspectionPhotoCaption', alignment=TA_CENTER, fontSize=9, leading=11, spaceBefore=0, spaceAfter=4)
@@ -167,7 +168,7 @@ def render_calculator_inspections(register, details, kind, *, company, plan_sess
                   else _field_cell(report, label, value, calculator_id)]
                  for label, value in rows]
         return report.table(None, cells, widths, compact=True,
-                            row_header_color=_INSPECTION_RED, grid_color=_INSPECTION_RED)
+                            row_header_color=accent, grid_color=accent)
 
     project_rows = [(label, details[key]) for key, label in
                     (('project_no', 'Project number'), ('client', 'Client'), ('site_address', 'Site address'))
@@ -188,13 +189,13 @@ def render_calculator_inspections(register, details, kind, *, company, plan_sess
                           ('Signature', Signature(signature, 144, 36))))
         table = field_table(facts, [label_width, facts_width - label_width], inspection_row(entry).get('calculator_id'))
         promoted, remaining = _inspection_photos(entry)
-        report.story.extend(inspection_photo_layout(report, table, promoted, remaining, content, _INSPECTION_RED))
+        report.story.extend(inspection_photo_layout(report, table, promoted, remaining, content, accent))
 
     def decorate(canvas, doc):
         canvas.saveState()
         first_page = doc.page == 1
         _company_header(canvas, logo, width, height, margin, title.upper() if first_page else '',
-                        company=company, centered_title_color=_INSPECTION_RED if first_page else None)
+                        company=company, centered_title_color=accent if first_page else None)
         canvas.setStrokeColor(_LINE)
         canvas.line(margin, 32, width - margin, 32)
         canvas.setFillColor(_MUTED)

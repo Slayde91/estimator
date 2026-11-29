@@ -58,8 +58,12 @@ async function showScope(quote) {
   // first shows a lightweight descriptor, then loads canonical rows on expand.
   await page.waitForFunction(()=>[...document.querySelectorAll('.commercial-scope details summary')].some(item=>item.textContent!=='Old workbook columns'));
   const details=quote.locator('.commercial-scope details').first();
-  if(!await details.evaluate(item=>item.open))await details.locator('summary').click();
+  if(!await details.evaluate(item=>item.open)){
+    assert.equal((await details.boundingBox()).height,54);
+    await details.locator('summary').click();
+  }
   await expect(quote.locator('.commercial-scope th')).toHaveText(headers);
+  assert.ok((await details.boundingBox()).height>54);
 }
 (async () => {
   const info = await ready;

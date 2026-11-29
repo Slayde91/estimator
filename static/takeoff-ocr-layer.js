@@ -6,7 +6,9 @@
   const LIMITS=Object.freeze({pages:512,bytes:32*1024*1024,recordBytes:2*1024*1024,words:20000});
   const DB_NAME="ceasefire-pdf-ocr-layers-v1", STORE="pages";
   const S=()=>typeof module==="object"&&module.exports?require("./takeoff-search.js"):root.CeasefireTakeoffSearch;
-  function uiText(element,source){if(root?.CeasefireI18n)root.CeasefireI18n.text(element,source);else element.textContent=source;return element;}
+  function plain(source,args){return source.replace(/\{(\d+)\}/g,(token,index)=>args[index]??token);}
+  function term(source,args=[]){return root?.CeasefireI18n?root.CeasefireI18n.term(source,args):plain(source,args);}
+  function uiText(element,source,args=[]){if(root?.CeasefireI18n)root.CeasefireI18n.text(element,source,args);else element.textContent=plain(source,args);return element;}
   function uiAttr(element,name,source){if(root?.CeasefireI18n)root.CeasefireI18n.attr(element,name,source);else element.setAttribute(name,source);}
   const validSha=value=>typeof value==="string"&&/^[a-f0-9]{64}$/u.test(value);
   const finite=value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=10000000;
@@ -118,7 +120,7 @@
     function node(tag,text){const value=root.document.createElement(tag);if(text)uiText(value,text);return value;}
     function choice(label,items,value){const wrapper=node("label"),title=node("span",label),select=node("select");uiAttr(select,"aria-label",label);for(const[key,text]of items){const option=node("option",text);option.value=key;select.append(option);}select.value=value;wrapper.append(title,select);controls[label]=select;return wrapper;}
     function check(label,key){const wrapper=node("label"),input=node("input");input.type="checkbox";input.checked=options[key];controls[key]=input;wrapper.className="takeoff-ocr-check";wrapper.append(input,node("span",label));return wrapper;}
-    function announce(text){if(controls.status)uiText(controls.status,text);progress(text);}
+    function announce(source,args=[]){if(controls.status)uiText(controls.status,source,args);if(root?.CeasefireI18n)progress(source,args);else progress(plain(source,args));}
     async function run(){
       cancel();const start=current();if(!start?.sha256)throw new Error("Open an original PDF before recognizing text.");
       options=S().ocrOptions({language:controls.Language.value,documentType:controls["Document type"].value,quality:controls["Optimize for"].value,correctSkew:controls.correctSkew.checked,detectOrientation:controls.detectOrientation.checked,detectVertical:controls.detectVertical.checked,detectGraphics:controls.detectGraphics.checked});
@@ -136,22 +138,28 @@
           if(cached&&!cached.partial){skipped++;continue;}
           if(jobs.length>=S().OCR_LIMITS.pages){more=true;break;}jobs.push(job);
         }
-        if(!jobs.length){await render();announce(all.length?`This range already has retained text (${skipped} pages). Choose Reprocess to recognize it again.`:"No pages are in that range.");return;}
+        if(!jobs.length){await render();announce(all.length?"This range already has retained text ({0} pages). Choose Reprocess to recognize it again.":"No pages are in that range.",[skipped]);return;}
         const budget=S().createOcrBudget();manager||=S().createOcrSearch();
         for(const job of jobs){
           if(id!==generation||controller.signal.aborted||current()?.sessionId!==start.sessionId)throw new Error("OCR stopped.");
           if(!validSha(job.sha256)||!validPage(job.pageNumber))throw new Error("The original PDF page identity changed.");
-          announce(`Recognizing text: page ${job.pageNumber} · ${complete+partial+failed}/${jobs.length} finished…`);
+          announce("Recognizing text: page {0} · {1}/{2} finished…",[job.pageNumber,complete+partial+failed,jobs.length]);
           try{const page=job.sourcePage||await job.load();if(page.pageNumber!==job.pageNumber)throw new Error("The original PDF page changed.");const content=await page.getTextContent();
-            const result=await manager.recognizePage(page,{sha256:job.sha256,items:content.items,options,refresh:controls.reprocess.checked,signal:controller.signal,budget,onProgress:value=>{if(id===generation&&value?.status)announce(`Recognizing page ${job.pageNumber}: ${value.status}${Number.isFinite(value.progress)?" "+Math.round(value.progress*100)+"%":""}`);}});
+            const result=await manager.recognizePage(page,{sha256:job.sha256,items:content.items,options,refresh:controls.reprocess.checked,signal:controller.signal,budget,onProgress:value=>{
+              if(id!==generation||!value?.status)return;
+              if(Number.isFinite(value.progress))announce("Recognizing page {0}: {1} {2}%",[job.pageNumber,term(value.status),Math.round(value.progress*100)]);
+              else announce("Recognizing page {0}: {1}",[job.pageNumber,term(value.status)]);
+            }});
             if(id!==generation||controller.signal.aborted||current()?.sessionId!==start.sessionId)throw new Error("OCR stopped.");
             const saved=await retain(result);if(id!==generation||controller.signal.aborted)throw new Error("OCR stopped.");persistent&&=saved.persistent;result.partial?partial++:complete++;await dependencies.onResult?.(result,job);
-          }catch(error){if(controller.signal.aborted||id!==generation)throw error;failed++;announce(`Page ${job.pageNumber}: ${error.message||"Recognition failed."}`);if(["OcrLimitError","OcrTimeoutError"].includes(error.name))break;}
+          }catch(error){if(controller.signal.aborted||id!==generation)throw error;failed++;announce("Page {0}: {1}",[job.pageNumber,term(error.message||"Recognition failed.")]);if(["OcrLimitError","OcrTimeoutError"].includes(error.name))break;}
         }
         if(id===generation){
           const unfinished=more||partial>0||failed>0||complete+partial+failed<jobs.length;
           if(controls.Pages.value==="document"&&complete===jobs.length&&more)controls.first.value=String(jobs.at(-1).pageNumber+1);
-          announce(`OCR finished: ${complete} complete, ${partial} partial, ${failed} failed; ${skipped} already recognized. ${unfinished?"More pages remain. Recognize text again to continue the next bounded batch, or choose a page range. ":""}${persistent?"Text retained locally in this browser.":"Browser storage unavailable; text remains available for this session."} Use Select text to copy or Ctrl+F to search. Original PDF unchanged.`);
+          const persistence=term(persistent?"Text retained locally in this browser.":"Browser storage unavailable; text remains available for this session.");
+          const details=unfinished?term("More pages remain. Recognize text again to continue the next batch, or choose a page range. {0}",[persistence]):persistence;
+          announce("OCR finished: {0} complete, {1} partial, {2} failed; {3} already recognized. {4} Use Select text to copy or Ctrl+F to search. Original PDF unchanged.",[complete,partial,failed,skipped,details]);
         }
       }catch(error){if(id===generation)announce(error.message||"OCR could not finish.");}
       finally{if(id===generation){active=null;controls.run.disabled=false;controls.stop.disabled=true;}}

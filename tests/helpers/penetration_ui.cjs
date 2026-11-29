@@ -31,6 +31,7 @@ function allowanceResult(draft,metadata=allowanceDefinition(),defaults={register
 }
 function install(context) {
   vm.runInContext(fs.readFileSync('static/calculation-queue.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('static/library-detail-text.js','utf8'),context);
   vm.runInContext(fs.readFileSync("static/penetration-presentation.js","utf8"),context);
   vm.runInContext(fs.readFileSync('static/penetration-breakdown.js','utf8'),context);
   const source=fs.readFileSync('static/penetration.js','utf8').replace(/\}\)\(\);\s*$/,`globalThis.penAudit={state,calculate,calculateSchedule,addToLibrary,addToSchedule,requestAddToSchedule,updateSchedule,cancelEdit,addRow,removeRow,undoRemove,selectRow,selectGroup,makeControl,renderFields,renderSchedule,renderBreakdown,render,download,downloadItem,changed,definitionFor,queueDiagram,chooseDiagram,setRequest(fn){request=fn;}};})();`);
@@ -60,16 +61,19 @@ function harness() {
     };
   }
   const byId=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
-  Object.assign(document,{body:element('body'),getElementById:byId,createElement:element,querySelectorAll(selector){return [...elements.values()].flatMap(root=>[...(matches(root,selector)?[root]:[]),...root.querySelectorAll(selector)]);}});
+  Object.assign(document,{body:element('body'),documentElement:element('html'),getElementById:id=>id==='currency-form'?null:byId(id),createElement:element,querySelectorAll(selector){return [...elements.values()].flatMap(root=>[...(matches(root,selector)?[root]:[]),...root.querySelectorAll(selector)]);}});
   const pricing={inventory:{},rates:{original:{price:1}}},details={client:'Original client'},target={project_token:'original-token'};
   const context={document,window:{CeasefireProject:{configuration:()=>copy(pricing),details:()=>copy(details),downloadTarget:()=>copy(target),changed(){}},CeasefirePenetrationNavigation:{confirm:async()=>true,confirmDelete:async()=>true,notify:async()=>{},show(){},showSchedule(){}}},Intl,Number,String,JSON,Object,Set,Map,Array,Promise,Error,console,
     URL:{createObjectURL(blob){temporary.urls.push(blob);return 'blob:current-item';},revokeObjectURL(url){temporary.revoked.push(url);}},
     setInterval(fn){intervals.set(++timerId,fn);return timerId;},clearInterval(id){intervals.delete(id);},
     setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
+  context.window=Object.assign(new EventTarget(),context.window);
   context.window.open=()=>{const viewer={closed:false,opener:{},location:{replace(url){viewer.url=url;}},close(){this.closed=true;}};temporary.viewers.push(viewer);return viewer;};
   let operationFetch;
   Object.defineProperty(context,'fetch',{set(fn){operationFetch=fn;},get(){return(path,options)=>String(path).startsWith('/api/download-progress')?Promise.resolve({ok:true,json:async()=>String(path)==='/api/download-progress'?{token:'fixture-progress-token'}:{state:'preparing',percent:20}}):operationFetch(path,options);}});
-  vm.createContext(context);vm.runInContext(fs.readFileSync('static/downloads.js','utf8'),context);
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync('static/currency.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('static/downloads.js','utf8'),context);
   const pen=install(context);
   const control=(column,row='line-1')=>[byId('penetration-item-quantity'),byId('penetration-row-fields')].flatMap(root=>root.querySelectorAll('[data-penetration-field]')).find(el=>el.dataset.penetrationField===column&&el.dataset.penetrationRow===(row||''));
   return {context,byId,element,control,pricing,details,target,timers,temporary,...pen};

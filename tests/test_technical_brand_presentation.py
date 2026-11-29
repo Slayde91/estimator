@@ -32,6 +32,38 @@ def values(item):
 
 
 class BrandPresentationTests(unittest.TestCase):
+    def test_allproof_pipe_note_cleanup_preserves_specific_notes_and_attached_evidence(self):
+        note = ('Allproof describes the manual’s pipe testing as capped on the fire side and open on the non-fire side. '
+                'Use the row-specific construction, dimensions and fixing detail with the cited report.')
+        qualification = 'The confirmed rating is -/180/120. See report 149096.'
+        source = record(('Install Notes', note), brand='Allproof')
+        self.assertEqual(public_prose_fields(source), [])
+        self.assertEqual(source['fields'][0]['value'], note)
+        mixed = record(('Install Notes', qualification + ' The manual describes the test end conditions as capped '
+                        'on the fire side and open on the non-fire side.'), brand='Allproof')
+        self.assertEqual(public_prose_fields(mixed), [{'label': 'Install Notes', 'value': qualification}])
+        source['fields'][0]['images'] = [{'id': 'drawing'}]
+        self.assertEqual(public_prose_fields(source), [{'label': 'Install Notes', 'value': '', 'images': [{'id': 'drawing'}]}])
+        other = record(('Install Notes', note), brand='Other')
+        self.assertEqual(public_prose_fields(other), other['fields'])
+
+    def test_appended_boss_configuration_fields_precede_ratings_and_installation(self):
+        barrier, size = 'Barrier Construction', 'Service Size / Configuration'
+        for order in (
+            [barrier, 'Service', 'FRL', 'Installation Details', 'Report Number', size],
+            ['Service', size, 'FRL', 'Installation Details', 'Report Number', barrier],
+            ['Service', 'FRL', 'Installation Details', 'Report Number', size, barrier],
+        ):
+            with self.subTest(order=order):
+                source = record(*[(label, label) for label in order], brand='BOSS')
+                fields = public_prose_fields(source)
+                self.assertEqual([f['label'] for f in fields],
+                                 [barrier, 'Service', size, 'FRL', 'Installation Details', 'Report Number'])
+                self.assertEqual([f['label'] for f in source['fields']], order)
+                self.assertEqual(public_prose_fields({**source, 'fields': fields}), fields)
+                other = record(*[(label, label) for label in order], brand='Other')
+                self.assertEqual(public_prose_fields(other), other['fields'])
+
     def project(self, source):
         before = deepcopy(source)
         reviewed = deepcopy(source)
@@ -220,7 +252,8 @@ class BrandPresentationTests(unittest.TestCase):
             detail = library.detail('technical', 'sample')
             self.assertEqual(values(detail)['FRL'], '-/120/120')
             self.assertFalse(any(field.get('table') or field.get('tables') or field.get('table_links') for field in detail['fields']))
-            self.assertIn(' — -/120/120 — ', detail['title'])
+            self.assertIn('FRL -/120/120', detail['subtitle'])
+            self.assertNotIn('-/30/30', detail['subtitle'])
             self.assertEqual(normalize_technical_item(detail), detail)
             self.assertEqual((root / 'library.json').read_bytes(), payload)
 

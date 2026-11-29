@@ -1,4 +1,59 @@
 {
+  "Move the Quote forward one status at a time.": [
+    "견적서 상태를 한 단계씩 진행하세요.",
+    "Ilipat ang alok na presyo sa susunod na katayuan nang paisa-isang hakbang.",
+    "Chuyển báo giá lần lượt sang từng trạng thái kế tiếp."
+  ],
+  "Client acceptance": [
+    "고객 수락",
+    "Pagtanggap ng kliyente",
+    "Chấp nhận của khách hàng"
+  ],
+  "Type the client signature to accept this Quote.": [
+    "이 견적서를 수락하려면 고객 서명을 입력하세요.",
+    "I-type ang lagda ng kliyente para tanggapin ang alok na presyong ito.",
+    "Nhập chữ ký của khách hàng để chấp nhận báo giá này."
+  ],
+  "Mark Quote as Lost": [
+    "견적서를 수주 실패로 표시",
+    "Markahan ang alok na presyo bilang “Hindi nakuha”",
+    "Đánh dấu báo giá là “Không trúng”"
+  ],
+  "Clear the client acceptance and mark this Quote as Lost?": [
+    "고객 수락을 지우고 이 견적서를 ‘수주 실패’로 표시할까요?",
+    "Buburahin ba ang pagtanggap ng kliyente at mamarkahan ang alok na presyong ito bilang “Hindi nakuha”?",
+    "Xóa xác nhận chấp nhận của khách hàng và đánh dấu báo giá này là “Không trúng”?"
+  ],
+  "Mark as Lost": [
+    "수주 실패로 표시",
+    "Markahan bilang “Hindi nakuha”",
+    "Đánh dấu là “Không trúng”"
+  ],
+  "Clear signatures": [
+    "서명 지우기",
+    "Burahin ang mga lagda",
+    "Xóa chữ ký"
+  ],
+  "Clear the signatures, names and dates for {0} and move this Quote to {1}?": [
+    "{0}에 기록된 서명, 이름, 날짜를 지우고 이 견적서의 상태를 ‘{1}’로 변경할까요?",
+    "Buburahin ba ang mga lagda, pangalan at petsa para sa {0} at ililipat ang alok na presyong ito sa katayuang “{1}”?",
+    "Xóa chữ ký, họ tên và ngày ghi cho {0} rồi chuyển báo giá này sang trạng thái “{1}”?"
+  ],
+  "Clear and move": [
+    "지우고 상태 변경",
+    "Burahin at ilipat",
+    "Xóa và chuyển trạng thái"
+  ],
+  "Enter the client name, signature and date.": [
+    "고객의 이름, 서명, 날짜를 입력하세요.",
+    "Ilagay ang pangalan ng kliyente, lagda at petsa.",
+    "Nhập tên khách hàng, chữ ký và ngày."
+  ],
+  "Confirm the signing or clearing step for this Quote status.": [
+    "이 견적서 상태에 필요한 서명 또는 서명 지우기를 확인하세요.",
+    "Kumpirmahin ang pagpirma o pagbura ng lagda para sa katayuang ito ng alok na presyo.",
+    "Xác nhận việc ký hoặc xóa chữ ký cho trạng thái báo giá này."
+  ],
   "Clear the relevant signature section before moving this Purchase Order back.": ["이 구매 주문서를 이전 상태로 되돌리기 전에 해당 서명란을 지우세요.", "Burahin ang kaukulang seksiyon ng lagda bago ibalik ang purchase order na ito sa dating katayuan.", "Xóa phần chữ ký liên quan trước khi chuyển đơn đặt hàng này về trạng thái trước đó."],
   "Sign and move": [
     "서명 후 이동",
@@ -17,12 +72,12 @@
   ],
   "Enter a claimed percentage for at least one Quote row.": [
     "견적서의 한 개 이상 항목에 청구 비율을 입력하세요.",
-    "Ilagay ang porsiyentong sinisingil sa kahit isang linya ng sipi ng presyo.",
+    "Ilagay ang porsiyentong sinisingil sa kahit isang linya ng alok na presyo.",
     "Nhập tỷ lệ phần trăm đề nghị thanh toán cho ít nhất một dòng báo giá."
   ],
   "This saved Work Order has no linked Quote. Create a Work Order from an issued Quote to track work.": [
     "이 작업 지시서에 연결된 견적서가 없습니다. 작업을 추적하려면 발행된 견적서에서 작업 지시서를 만드세요.",
-    "Walang nakaugnay na sipi ng presyo ang naka-save na utos sa trabaho. Gumawa ng utos sa trabaho mula sa naibigay na sipi ng presyo para masubaybayan ang trabaho.",
+    "Walang nakaugnay na alok na presyo ang naka-save na utos sa trabaho. Gumawa ng utos sa trabaho mula sa naibigay na alok na presyo para masubaybayan ang trabaho.",
     "Lệnh công việc đã lưu chưa liên kết với báo giá nào. Hãy tạo lệnh công việc từ một báo giá đã phát hành để theo dõi công việc."
   ],
   "Client email": [
@@ -122,7 +177,7 @@
   ],
   "Linked Quote": [
     "연결된 견적서",
-    "Nakaugnay na sipi ng presyo",
+    "Nakaugnay na alok na presyo",
     "Báo giá liên kết"
   ],
   "Project number": [

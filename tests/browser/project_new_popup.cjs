@@ -43,8 +43,15 @@ async function oldDraft(){return page.evaluate(()=>({context:window.CeasefirePro
   await expect(page.locator('#project-pane-client')).toHaveValue('Popup Account');
   checks.push('Inline Contact + matches Company glyph, creates canonical linked defaults, native clear removes Client/overrides and reselection restores the linked Client');
   for(const width of [1915,1101,390]){
-    await page.setViewportSize({width,height:1000});const geometry=await modal.evaluate(dialog=>({columns:getComputedStyle(dialog.querySelector('.project-pane-fields')).gridTemplateColumns.split(' ').length,width:document.documentElement.scrollWidth,viewport:innerWidth}));
-    assert.equal(geometry.columns,2);assert.ok(geometry.width<=geometry.viewport);await page.screenshot({path:path.join(output,'modal-'+width+'.png')});
+    await page.setViewportSize({width,height:1000});
+    const geometry = await modal.evaluate(dialog => {
+      const [number, address] = Array.from(dialog.querySelectorAll('.project-location-fields > label'), field => field.getBoundingClientRect());
+      return {beside: address.left >= number.right, below: address.top >= number.bottom,
+        width: document.documentElement.scrollWidth, viewport: innerWidth};
+    });
+    assert.ok(width <= 520 ? geometry.below : geometry.beside, 'Project number and site address follow the responsive layout');
+    assert.ok(geometry.width <= geometry.viewport);
+    await page.screenshot({path:path.join(output,'modal-'+width+'.png')});
   }
   await page.setViewportSize({width:1915,height:1000});
   await page.locator('#project-details-save').click();await page.locator('#discard-dialog').getByRole('button',{name:'Keep editing',exact:true}).click();await expect(modal).toBeVisible();assert.deepEqual(await oldDraft(),before);assert.equal(fs.existsSync(info.project),false);

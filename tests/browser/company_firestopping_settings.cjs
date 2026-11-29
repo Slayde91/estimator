@@ -1,6 +1,7 @@
 // Full browser interactions against a disposable fixture; never port 8765.
 const {chromium,expect}=require('@playwright/test');
 const {chooseCalculator}=require('./calculator_actions.cjs');
+const {referenceFixtureArgs,verifyWorkstationCatalogue}=require('./reference_fixture.cjs');
 const {clickProjectControl,prepareProjectForSave}=require('./project_actions.cjs');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
@@ -9,7 +10,7 @@ fs.mkdirSync(output,{recursive:true});
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const sourceHashes=Object.fromEntries(['data/penetration.json.gz','estimator/penetration_calculator.py','estimator/penetration_entry.py'].map(name=>[name,hash(fs.readFileSync(path.join(root,name)))]));
 const assetHashes=Object.fromEntries(['static/app.js','static/penetration.js','static/index.html','static/styles.css'].map(name=>[name,hash(fs.readFileSync(path.join(root,name)))]));
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,...referenceFixtureArgs('--sample-floor-record')],{cwd:root,windowsHide:true});
 let logs='',browser,page; server.stderr.on('data',data=>logs+=data);
 const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',data=>{text+=data;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}: ${logs}`));});});
 const errors=[], evidence={};
@@ -20,10 +21,10 @@ async function inputs(){await penetrationSettled();return page.evaluate(()=>wind
 async function select(column,value){await field(column).selectOption(value);await penetrationSettled();}
 async function inputGroup(group){await page.locator(`#penetration-input-groups [data-penetration-group="${group}"]`).click();await expect(page.getByRole('dialog')).toHaveCount(0);}
 (async()=>{
-  const fixture=await ready; assert.notEqual(fixture.port,8765);
+  const fixture=await ready; assert.notEqual(fixture.port,8765); await verifyWorkstationCatalogue(fixture);
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1028,height:900}});page.setDefaultTimeout(45000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${fixture.port}/`,{waitUntil:'networkidle'});await idle();
+  await page.goto(`http://127.0.0.1:${fixture.port}/`,{waitUntil:'domcontentloaded'});await idle();
   await expect(page.locator('#takeoff-navigation-toggle svg')).toHaveAttribute('data-lucide','scan-line');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(page.locator('#company-settings-save')).toBeEnabled();
@@ -36,7 +37,7 @@ async function inputGroup(group){await page.locator(`#penetration-input-groups [
   assert.equal(saved.email,'pdf@example.test');assert.ok(saved.logo.startsWith('data:image/png;base64,'));
   await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','midnight');
   await page.screenshot({path:path.join(output,'settings.png')});
-  await page.reload({waitUntil:'networkidle'});await idle();await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(page.locator('#company-email')).toHaveValue('pdf@example.test');
+  await page.reload({waitUntil:'domcontentloaded'});await idle();await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(page.locator('#company-email')).toHaveValue('pdf@example.test');
   evidence.companyRoundtrip=true;
   await chooseCalculator(page,'Firestopping');await idle();await expect(field('J')).toBeVisible();
   const paired=await page.locator('#penetration-row-fields').evaluate(el=>{
@@ -96,17 +97,8 @@ async function inputGroup(group){await page.locator(`#penetration-input-groups [
     return Object.fromEntries(['draft','composer'].map(scope=>[scope,snapshot[scope].globals.detail_options]));
   });
   await page.locator('#penetration-settings').click();
-  await page.locator('.penetration-settings-subheading', {hasText:'SERVICE-TAB ROUTING'}).click();
+  await expect(page.locator('#penetration-row-fields [data-penetration-service-route]')).toHaveCount(0);
   await page.locator('.penetration-settings-subheading', {hasText:'Waste & Allowances'}).click();
-  const route = page.locator('[data-penetration-service-route]').first();
-  const originalRoute = await route.inputValue();
-  const originalHeight = await route.evaluate(el => el.clientHeight);
-  const longRoute = Array.from({length:45}, (_, i) => 'Test cable service ' + i).join('; ');
-  await route.fill(longRoute);
-  await expect.poll(() => route.evaluate(el => el.clientHeight)).toBeGreaterThan(originalHeight);
-  assert.ok(await route.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
-  await route.fill(originalRoute);
-  await route.press('Tab');
   const editableDetailColumns=['J','K','M','N','P','V'];
   assert.deepEqual(definition.settings.detail_option_columns,editableDetailColumns);
   // Raw dropdown editors are intentionally absent. Historical lists remain
@@ -134,7 +126,7 @@ async function inputGroup(group){await page.locator(`#penetration-input-groups [
   if(await page.locator('#penetration-settings').getAttribute('aria-selected')!=='true')await page.locator('#penetration-settings').click();
   await expect(page.locator('[data-penetration-detail-options]')).toHaveCount(0);
   assert.equal(await wasteSetting.evaluate(node=>Number(node.value)),12.5);
-  await page.getByRole('tab',{name:'DETAILS',exact:true}).click();
+  await page.getByRole('tab',{name:'Details',exact:true}).click();
   assert.deepEqual(await field('L').locator('option').evaluateAll(nodes=>nodes.filter(node=>node.value&&!node.disabled).map(node=>node.value)),typeChoices);
   await expect(field('L')).toHaveValue('Fixture opening');await expect(field('L').locator('option[value="Fixture opening"]')).toHaveJSProperty('disabled',true);
   evidence.fixedTypeSettings={choices:typeChoices,retainedDetailOptionColumns:editableDetailColumns,historicalTypes,historicalServices,selectedHistoricalType:retained.composer.rows[0].inputs.L,rawDropdownControlsAbsent:true,composerAndScheduleListsRetained:true,unrelatedWasteEditRetainsInputs:true,nativeSaveReopenExact:true};

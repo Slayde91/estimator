@@ -73,6 +73,22 @@ class PurchaseOrderWorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.service.capture(self.workspace)['documents']), 2)
         self.assertEqual(changed['version'], self.work['version'] + 1)
 
+    def test_purchase_prices_round_to_cents_and_an_unchanged_legacy_charge_survives_save(self):
+        fields = self.defaults()
+        fields['lines'][0]['unit_price'] = '78.045'
+        saved = self.service.save(self.workspace, {'kind':'purchase_order', 'status':'Draft', 'fields':fields})
+        self.assertEqual(saved['fields']['lines'][0]['unit_price'], '78.05')
+        snapshot = self.service.capture(self.workspace)
+        legacy = next(doc for doc in snapshot['documents'] if doc['id'] == saved['id'])
+        legacy['fields']['lines'][0]['unit_price'] = '78.045'
+        reopened = self.projects.add(snapshot['project_id'])
+        self.service.restore(reopened, snapshot)
+        edit = self.payload(legacy)
+        edit['fields']['lines'][0]['comments'] = 'Revised delivery note'
+        edit['fields']['lines'].append({**edit['fields']['lines'][0], 'unit_price':'-12.345'})
+        saved = self.service.save(reopened, edit)
+        self.assertEqual([line['unit_price'] for line in saved['fields']['lines']], ['78.045', '-12.35'])
+
     def test_save_establishes_link_and_number_without_changing_source_work_order(self):
         fields = self.defaults()
         fields['order']['expense_type'] = 'Materials'

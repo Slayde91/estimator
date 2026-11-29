@@ -1,7 +1,7 @@
 from copy import deepcopy
 import unittest
 
-from estimator.technical_frl_presentation import normalize_frl_presentation
+from estimator.technical_frl_presentation import compact_frl_wording, normalize_frl_presentation
 
 
 def summary(value, scope='source substrate alternatives', target='Barrier Construction table 1; FRL'):
@@ -9,6 +9,38 @@ def summary(value, scope='source substrate alternatives', target='Barrier Constr
 
 
 class TechnicalFrlPresentationTests(unittest.TestCase):
+    def test_compact_frl_wording_removes_only_generated_prose(self):
+        blanket = 'Source configuration ratings remain subject to the stated barrier construction and installation conditions.'
+        rated = '-/120/120 — observed source service ratings (Service Size / Configuration).'
+        self.assertEqual(compact_frl_wording(rated + '\n\n' + blanket), '-/120/120')
+        original = '\n\n'.join([
+            'Selector / previously recorded rating: Up to -/240/120',
+            '-/120/- — observed source service ratings (Service Size / Configuration (FRL - Wrap Free)).',
+            '-/120/120 — observed source service ratings (Service Size / Configuration (FRL)).',
+            'Service Size / Configuration table 2: related source ratings only; applicability to this entry is not established.',
+            blanket])
+        cleaned = compact_frl_wording(original)
+        self.assertEqual(cleaned.split('\n\n'), [
+            'Selector / previously recorded rating: Up to -/240/120',
+            'Service rating: -/120/- (FRL - Wrap Free)',
+            'Service rating: -/120/120 (FRL)',
+            'Service Size / Configuration table 2: related source ratings only; applicability to this entry is not established.'])
+        self.assertEqual(compact_frl_wording(cleaned), cleaned)
+
+    def test_repeated_ratings_keep_the_scope_and_source_for_each_occurrence(self):
+        original = '\n\n'.join([
+            '-/120/90 to -/120/120 — observed concrete-slab service ratings (drawing T00174, page 1; applicability to the CLT entry is not established).',
+            '-/60/60 — matched source barrier row (Barrier Construction table 1; Floor scope: CLT Floors; Minimum thickness: 130mm).',
+            '-/60/60 — source substrate alternatives (Barrier Construction table 1; FRL). The entry selection remains separate.',
+            'Observed source service ratings (Service Size / Configuration table 2): refer to the complete source cells; blank, qualified or unresolved ratings are not reduced to a range.'])
+        self.assertEqual(compact_frl_wording(original).split('\n\n'), [
+            '-/120/90 to -/120/120 — Concrete-slab service ratings (drawing T00174, page 1; applicability to the CLT entry is not established).',
+            '-/60/60 — Selected barrier (Barrier Construction table 1; Floor scope: CLT Floors; Minimum thickness: 130mm).',
+            '-/60/60 — Alternative substrate (Barrier Construction table 1; FRL).',
+            'Service Size / Configuration table 2: refer to the complete source cells; blank, qualified or unresolved ratings are not reduced to a range.'])
+        condition = 'Source configuration ratings remain subject to at least 130 mm CLT.'
+        self.assertEqual(compact_frl_wording(condition), condition)
+
     def apply(self, value, **metadata):
         fields = [{'label': 'FRL', 'value': value, **metadata}]
         before = deepcopy(fields)

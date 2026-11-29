@@ -1,6 +1,11 @@
 (() => {
   "use strict";
   const titles = {leads: "Leads", contacts: "Contacts", accounts: "Companies"};
+  const pagination = {
+    leads: window.ClassifirePagination.create("leads"),
+    contacts: window.ClassifirePagination.create("contacts"),
+    accounts: window.ClassifirePagination.create("companies")
+  };
   const singular = {leads: "Lead", contacts: "Contact", accounts: "Company"};
   const labels = {name: "Name", phone: "Phone", company: "Company", title: "Title", email: "Email", abn_acn: "ABN/ACN",
     site_address: "Site address", billing_address: "Billing address", description: "Description", status: "Status",
@@ -10,7 +15,7 @@
   const meaningful = value => Boolean(value.replace(/\p{Cf}/gu, '').trim());
   let page = "leads", data, search = "", generation = 0, saving = false, editorSequence = 0, editorRequest = 0, converting = null, accountEditor = null;
   let followUpBy = "";
-  const sortOptions = {due:"Follow-up date", name:"Name", reverse:"Name", company:"Company", owner:"Owner"};
+  const sortOptions = {due:"Follow-up date", name:"Name", reverse:"Name", company:"Company", owner:"Owner", follow_up_due:"Follow up due"};
   const prefKey = "classifire.leads.register.v1";
   let leadSort = "due", hiddenStages = new Set();
   try {
@@ -41,6 +46,11 @@
       key.replace(/\{(\d+)\}/g,(match,index)=>args[index] ?? match);
     return window.CeasefireDialogs.confirm(format('Update {0} for {1}?',[format(label),name]),
       format('Saved: {0}\nEntered: {1}',[saved,entered]),format('Overwrite'),format('Keep saved value'));
+  }
+  function uiButton(label, ...options) {
+    const control = button(label, ...options);
+    window.CeasefireI18n?.text(control, label);
+    return control;
   }
   function button(text, action, cls = "button secondary") {
     const node = el("button", cls, text);
@@ -94,6 +104,37 @@
     body.append(list); group.append(summary, body); groups.append(group);
   }
 
+  function showLeadInformation(receipt) {
+    const dialog = el('dialog', 'contacts-dialog');
+    const content = el('div', 'contacts-form');
+    const heading = ui('h2', '', 'Lead Information');
+    heading.id = 'contacts-lead-information-' + ++editorSequence;
+    dialog.setAttribute('aria-labelledby', heading.id);
+    content.append(heading);
+    const fields = el('dl', 'kanban-card-details');
+    if (receipt.actor_name) fields.append(ui('dt', '', 'Logged by'), el('dd', '', receipt.actor_name));
+    for (const [key, label] of Object.entries(labels)) {
+      const value = receipt.snapshot?.[key];
+      if (key === 'owner_id' || !value) continue;
+      fields.append(ui('dt', '', key === 'status' ? 'Status at conversion' : label),
+        key === 'status' ? ui('dd', '', value) : el('dd', '', leadFieldText(key, value)));
+    }
+    if (fields.childElementCount) content.append(fields);
+    if (!receipt.snapshot) content.append(ui('p', 'helper', 'Earlier conversion details were not recorded.'));
+    const actions = el('div', 'actions contacts-dialog-actions');
+    actions.append(copy(button('', () => dialog.close()), 'Close'));
+    content.append(actions);
+    dialog.append(content);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  function convertedLeadName(receipt) {
+    const control = button(receipt.snapshot?.name, () => showLeadInformation(receipt), 'project-title-button');
+    if (!receipt.snapshot?.name) copy(control, 'Lead Information');
+    control.setAttribute('aria-haspopup', 'dialog');
+    return control;
+  }
   function conversionDetails(receipt, openProject = false, compact = false) {
     const conversion = el('div', 'contacts-conversion');
     const projectName = openProject && receipt.lead_id ? button(receipt.project_no || "Project", async event => {
@@ -102,7 +143,7 @@
       try { await window.CeasefireProject.showConvertedDetails(receipt); }
       catch (error) { feedback(root(), error.message, true); }
       finally { control.disabled = false; }
-    }, 'text-button') : el('span', '', receipt.project_no || '—');
+    }, 'text-button record-title-link') : el('span', '', receipt.project_no || '—');
     const identity = el('dl', 'kanban-card-details contacts-conversion-fields');
     const date = receipt.converted_at ? new Date(receipt.converted_at) : null;
     const convertedAt = el('time', '', date && Number.isFinite(date.getTime())
@@ -115,21 +156,11 @@
       ui('dt', '', 'Site address'), el('dd', '', receipt.snapshot?.site_address || '—'),
       ui('dt', '', 'Date'), dateValue);
     if (compact) conversion.append(projectName, convertedAt);
-    else conversion.append(identity);
-    if (!receipt.snapshot) {
-      conversion.append(ui('p', 'helper', 'Earlier conversion details were not recorded.'));
-      return conversion;
+    else {
+      const heading = el('div', 'project-card-heading');
+      heading.append(convertedLeadName(receipt));
+      conversion.append(heading, identity);
     }
-    const detail = el('details', 'contacts-conversion-snapshot'), fields = el('dl', 'kanban-card-details');
-    detail.append(ui('summary', '', 'Lead Information'));
-    if(receipt.actor_name)fields.append(ui('dt','','Logged by'),el('dd','',receipt.actor_name));
-    for (const [key, label] of Object.entries(labels)) {
-      const value = receipt.snapshot[key];
-      if (value && key!=='owner_id') fields.append(ui('dt', '', key === 'status' ? 'Status at conversion' : label),
-        key === 'status' ? ui('dd', '', value) : el('dd', '', leadFieldText(key, value)));
-    }
-    detail.append(fields);
-    conversion.append(detail);
     return conversion;
   }
   async function request(path, body) {
@@ -149,6 +180,7 @@
   async function activate(kind) {
     if (!await leaveAccount()) return false;
     const ticket = ++generation;
+    if (search) pagination[page].reset();
     if (Object.hasOwn(titles, kind)) page = kind;
     search = "";
     root().setAttribute("aria-busy", "true");
@@ -163,16 +195,24 @@
       return true;
     } catch (error) {
       if (ticket !== generation) return false;
-      root().replaceChildren(el("p", "notice error", error.message), button("Retry", () => activate(page)));
+      root().replaceChildren(el("p", "notice error", error.message), uiButton("Retry", () => activate(page)));
       return false;
     } finally {
       if (ticket === generation) root().removeAttribute("aria-busy");
     }
   }
   async function openDirectoryLead(id) {
-    if (!await activate('leads')) return;
+    if (!await activate('leads')) return false;
     const current = data.leads.find(item => item.id === id);
-    if (current) dialogEditor('leads', current);
+    if (current) {
+      return new Promise((resolve,reject)=>{
+        dialogEditor('leads',current,{onOpen:()=>resolve(true)}).then(()=>resolve(false),reject);
+      });
+    }
+    const converted = (data.converted_leads || []).find(item => item.lead_id === id);
+    if (converted) { showLeadInformation(converted); return true; }
+    feedback(root(), 'This lead is no longer in the register.', true);
+    return false;
   }
   async function update(path, body, after) {
     if (saving) return;
@@ -211,15 +251,20 @@
     const readOnly = Boolean(options.lockedReadOnly || window.ClassifireAccess && !window.ClassifireAccess.can("edit"));
     const inPane = ["accounts", "contacts", "leads"].includes(kind) && Boolean(record.id) && !options.standalone;
     const dialog = el(inPane ? "aside" : "dialog", inPane ? "contacts-account-pane" : "contacts-dialog");
+    dialog.classList.add("contacts-record-editor");
+    dialog.classList.add("contacts-record-editor");
     if (inPane && kind === "contacts") dialog.classList.add("contacts-contact-pane");
+    if (kind === "leads") dialog.classList.add("contacts-lead-editor");
     const form = el("form", "contacts-form");
     const returnFocus = document.activeElement;
     let finished = false;
     const isOpen = () => inPane ? accountEditor?.element === dialog && dialog.isConnected && !finished : dialog.open;
-    function closeEditor() {
+    const fromDashboard = () => inPane && window.ClassifireHomeDashboards?.isReturnRecord(kind,record.id);
+    function closeEditor(keepReturn = false) {
       if (!inPane) { dialog.close(); return; }
       if (finished) return;
       finished = true;
+      if (!keepReturn) window.ClassifireDashboardNavigation?.recordClosed(kind,record.id);
       dialog.dispatchEvent(new Event("close"));
     }
     let directory = options.directory || data;
@@ -228,6 +273,7 @@
     staff.catch(()=>{});
     let contactId = record.contact_id || "", contactName = record.name || "", accountId = record.account_id || "";
     let accountDefaults = {};
+    let selectedCompanyRegistration;
     let resources = null, workspaceLeft, workspaceRight, associationPanel, associationLinks, leadHistory, sidebarLinks, refreshLinks;
     let resolveClosed, savedRecord = null, submitting = false, loadingLinks = false, refreshingRecords = false, linksReady = kind !== "accounts";
     const saveButtons = [], backButtons = [], refreshButtons = [];
@@ -275,6 +321,10 @@
         } else if (["description", "billing_address", "site_address"].includes(key)) {
           input = el("textarea");
           input.rows = key === "description" ? 3 : 2;
+          if (key !== "description") {
+            input.dataset.addressSearch = "";
+            input.autocomplete = key === "billing_address" ? "billing street-address" : "street-address";
+          }
         } else {
           input = el("input");
           input.type = key === "email" ? "email" : key === "phone" ? "tel" : "text";
@@ -383,11 +433,11 @@
       input.setAttribute('aria-label',labels[input.name]);window.CeasefireI18n?.attr(input,'aria-label',labels[input.name]);window.CeasefireI18n?.attr(list,'aria-label','Matching records');
       input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls',list.id);input.autocomplete='off';
       label.replaceChild(box,input);box.append(input,list);
-      let choices=[],active=-1;
+      let choices=[],active=-1,searchingCompanyName=false;
       function hide(){list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;}
       function select(index){if(!choices[index]||submitting)return;choose(choices[index]);review.hidden=true;hide();input.focus();hide();}
       function render(){
-        if(submitting||readOnly)return;
+        if(submitting||readOnly||searchingCompanyName)return;
         const query=input.value.trim().toLocaleLowerCase();
         choices=records().filter(item=>searchable(item).toLocaleLowerCase().includes(query)).slice(0,30);active=-1;
         list.replaceChildren(...choices.map((item,index)=>{const option=el('button','contacts-lookup-option');option.type='button';option.tabIndex=-1;option.id=list.id+'-'+index;option.dataset.recordId=item.id;option.setAttribute('role','option');option.setAttribute('aria-selected','false');option.setAttribute('aria-posinset',String(index+1));option.setAttribute('aria-setsize',String(choices.length));option.textContent=caption(item);option.addEventListener('mousedown',event=>event.preventDefault());option.addEventListener('click',()=>select(index));return option;}));
@@ -401,7 +451,12 @@
         if(!choices.length){const empty=ui('p','helper',emptyText);empty.setAttribute('role','status');list.append(empty);}
         list.hidden=false;input.setAttribute('aria-expanded','true');input.removeAttribute('aria-activedescendant');
       }
-      input.addEventListener('focus',render);input.addEventListener('input',render);input.addEventListener('blur',hide);
+      input.addEventListener('focus',()=>{searchingCompanyName=false;render();});
+      input.addEventListener('input',()=>{
+        searchingCompanyName=Boolean(input===fields.company && window.ClassifireBusinessNumbers?.attachName && input.value.trim().length>=2);
+        if(searchingCompanyName)hide();else render();
+      });
+      input.addEventListener('blur',hide);
       input.addEventListener('keydown',event=>{
         if(event.key==='Escape'&&!list.hidden){hide();event.preventDefault();event.stopPropagation();return;}
         if(!['ArrowDown','ArrowUp','Enter'].includes(event.key))return;
@@ -419,6 +474,35 @@
       const selectedAccount=directory.accounts.find(item=>item.id===accountId);if(selectedAccount)accountDefaults={abn_acn:selectedAccount.abn_acn||'',billing_address:selectedAccount.billing_address||''};
       fields.company.addEventListener('input',()=>{const account=directory.accounts.find(item=>item.id===accountId);if(!account || fields.company.value.trim()!==account.company){accountId='';for(const key of ['abn_acn','billing_address'])if(fields[key] && fields[key].value===accountDefaults[key])fields[key].value='';accountDefaults={};}});
       lookup(fields.company,()=>directory.accounts,item=>[item.company,item.abn_acn].join(' '),item=>item.company,account=>accountSelection(account),'No matching Companies. You can enter a company name.');
+    }
+    if (!readOnly && fields.company) {
+      const search = window.ClassifireBusinessNumbers;
+      function selectCompany(business) {
+        const account = search.accountFor(business, directory.accounts) || (business.account_id && {
+          id:business.account_id, company:business.name, abn_acn:business.saved_number || business.number,
+          billing_address:business.billing_address});
+        if (kind !== 'accounts') {
+          if (account) accountSelection(account);
+          else {
+            accountId = '';
+            if (fields.billing_address && accountDefaults.billing_address && fields.billing_address.value === accountDefaults.billing_address) fields.billing_address.value = '';
+            accountDefaults = {};
+          }
+        }
+        fields.company.value = account?.company || business.name;
+        if (newContact) {fields.company.setCustomValidity('');fields.company.removeAttribute('aria-invalid');fieldErrors.company.hidden=true;}
+        const number = search.numberFor(business, account || (kind === 'accounts' ? record : null));
+        const address = search.billingAddress(business, kind === 'accounts' ? null : account);
+        if (fields.abn_acn) fields.abn_acn.value = number;
+        if (fields.billing_address) search.applyAddress(fields.billing_address, business, address);
+        selectedCompanyRegistration = {company:fields.company.value,abn_acn:number,billing_address:address};
+        showAssociation();
+      }
+      fields.company.addEventListener('input',()=>{selectedCompanyRegistration=null;});
+      search?.attach(fields.abn_acn, {companyInput:fields.company,onSelect:selectCompany});
+      search?.attachName?.(fields.company, {registrationInput:fields.abn_acn, savedAccounts:()=>directory.accounts,
+        popupParent:fields.company.parentElement, popupClass:'contacts-lookup-options', popupLabel:'Matching records',
+        isCurrent:()=>isOpen() && !submitting,onSelect:selectCompany});
     }
     if(!readOnly && kind==='leads') {
       let automaticStage = !record.id || record.status === 'New', pickedContact = false;
@@ -447,10 +531,10 @@
       }
       closeEditor();
     }
-    const cancel = button("Cancel", () => inPane ? leaveAccount() : cancelModal());
+    const cancel = uiButton("Cancel", () => inPane ? leaveAccount() : cancelModal());
     copy(cancel, "Cancel");
     if (readOnly) {
-      actions.append(button("Close", closeEditor));
+      actions.append(uiButton("Close", closeEditor));
     }
     else actions.append(cancel, save);
     const linkSelections = {};
@@ -481,8 +565,7 @@
       find.setAttribute("aria-expanded", "false");
       findBox.append(findLabel, results);
       const findControls = el("div", "contacts-link-controls");
-      const refresh = button("Refresh linked records", () => loadLinks(true));
-      copy(refresh, "Refresh linked records");
+      const refresh = window.ClassifireFormControls.iconButton("Refresh linked records", "refresh", () => loadLinks(true));
       const unavailable = el("details", "contacts-link-errors");
       unavailable.hidden = true;
       const unavailableSummary = el("summary"), unavailableList = el("ul");
@@ -516,49 +599,52 @@
         if (!inSearch) find.focus();
       }
       function recordRow(key, item, inSearch = false) {
-        const row = el("li", "contacts-link-row"), label = el("label", "contacts-link-option");
-        const checkbox = el("input");
-        checkbox.type = "checkbox";
-        checkbox.checked = linkSelections[key].has(item.id);
-        checkbox.disabled = readOnly || Boolean(item.automatic);
-        checkbox.dataset.linkKind = key;
-        checkbox.dataset.linkTarget = item.id;
-        checkbox.setAttribute("aria-label", "Link " + item.label);
-        window.CeasefireI18n?.attr(checkbox, "aria-label", "Link {0}", [item.label]);
-        checkbox.addEventListener("change", () => selectionChanged(key, item, checkbox.checked, inSearch));
-        label.append(checkbox);
-        row.append(label);
+        const row = el("li", "contacts-link-row");
+        const checked = linkSelections[key].has(item.id);
         const person = key === "contacts" && directory.contacts.find(contact => contact.id === item.id);
         if (!inSearch && person && !options.standalone) {
           row.append(button(person.name, async () => {
             if (!await leaveAccount()) return;
             closeEditor(); await switchPage("contacts"); dialogEditor("contacts", person);
-          }, "text-button"));
-        } else if (!inSearch && inPane && (item.document || item.project)) row.append(recordLink(item));
-        else label.append(el("span", "", item.label));
+          }, "text-button project-title-button"));
+        } else if (!inSearch && inPane && item.available && (item.document || item.project)) row.append(recordLink(item));
+        const selectable = inSearch || key === "contacts";
+        if (selectable) {
+          const label = el("label", "contacts-link-option"), checkbox = el("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = checked;
+          checkbox.disabled = readOnly || Boolean(item.automatic);
+          checkbox.dataset.linkKind = key;
+          checkbox.dataset.linkTarget = item.id;
+          checkbox.setAttribute("aria-label", "Link " + item.label);
+          window.CeasefireI18n?.attr(checkbox, "aria-label", "Link {0}", [item.label]);
+          checkbox.addEventListener("change", () => selectionChanged(key, item, checkbox.checked, inSearch));
+          label.append(checkbox);
+          if (row.firstElementChild) row.classList.add("contacts-company-linked-record");
+          else label.append(el("span", "", item.label));
+          row.append(label);
+        } else if (!row.firstElementChild) row.append(el("span", "", item.label));
         if (!inSearch && person) linkedSummary(row,[["Title",person.title],["Phone",person.phone],["Email",person.email]]);
         if (item.inherited) row.append(ui('p','helper','Linked through a merged record.'));
         else if (item.name_only) row.append(ui('p','helper','Matched by company name only.'));
         else if (item.supplier) row.append(ui("p", "helper", "Supplier"));
         else if (item.billing) row.append(ui('p','helper','Billing contact'));
-        else if (item.automatic) row.append(ui("p", "helper", "Linked through this company's saved project."));
-        else if (!item.available) row.append(ui("p", "helper", "Unavailable saved record. Clear the selection to remove this link."));
+        else if (!item.available) row.append(ui("p", "helper", selectable ? "Unavailable saved record. Clear the selection to remove this link." : "Unavailable"));
         else if (key === "contacts" && item.account_id && item.account_id !== record.id)
-          row.append(ui("p", checkbox.checked ? "contacts-reassignment" : "helper", checkbox.checked ?
+          row.append(ui("p", checked ? "contacts-reassignment" : "helper", checked ?
             "Saving will move this contact from {0}." : "Currently linked to {0}.", [item.account_label]));
         return row;
       }
       function renderLinked() {
         const expanded = new Set([...form.querySelectorAll("details[data-link-group][open]")].map(group => group.dataset.linkGroup));
-        const existing = new Set([...form.querySelectorAll("details[data-link-group]")].map(group => group.dataset.linkGroup));
         groups.replaceChildren();
-        for (const [key, title] of Object.entries(inPane ? {contacts:"Contacts",...sidebarTitles} : linkTitles)) {
+        for (const [key, title] of Object.entries(inPane ? {contacts:"Linked Contacts",...sidebarTitles} : linkTitles)) {
           const entries = selectedEntries(key);
-          if (!entries.length && !(inPane && Object.hasOwn(sidebarTitles,key))) continue;
+          if (!entries.length && !inPane) continue;
           const group = el("details", "contacts-links-group"), summary = el("summary");
           group.dataset.linkGroup = key;
-          group.open = expanded.has(key) || inPane && Object.hasOwn(sidebarTitles,key) && !existing.has(key);
-          copy(summary, "{0} ({1})", [window.CeasefireI18n?.term(title) || title, entries.length]);
+          group.open = expanded.has(key);
+          window.ClassifireDocumentBoard.setCountedLabel(summary, title, entries.length);
           const body = el("div", "contacts-links-body"), list = el("ul", "contacts-links-list");
           list.append(...entries.map(item => recordRow(key, item)));
           body.append(list); group.append(summary, body); groups.append(group);
@@ -574,7 +660,7 @@
         }
         appendLeadGroup(groups, 'leads', 'Leads', activeLeads, lead => {
           if (options.standalone) return el('span', '', lead.label);
-          return button(lead.label, () => openDirectoryLead(lead.id), 'text-button');
+          return button(lead.label, () => openDirectoryLead(lead.id), 'text-button project-title-button');
         }, expanded.has('leads'));
         appendLeadGroup(groups, 'converted_leads', 'Converted leads', convertedLeads, conversionDetails, expanded.has('converted_leads'));
         appendLeadGroup(groups, 'participant_projects', 'Recorded project roles', participantProjects, participantProject, expanded.has('participant_projects'));
@@ -589,7 +675,8 @@
         if (results.hidden) return;
         let count = 0;
         for (const [key, title] of Object.entries(linkTitles)) {
-          const matching = [...(searchEntries[key]?.values() || [])].filter(item => item.available && item.label.toLocaleLowerCase().includes(term));
+          const matching = [...(searchEntries[key]?.values() || [])].filter(item =>
+            (item.available || initialSelections[key]?.has(item.id)) && item.label.toLocaleLowerCase().includes(term));
           matching.sort((a, b) => a.label.localeCompare(b.label));
           if (!matching.length) continue;
           const section = el("section", "contacts-link-search-group"), list = el("ul", "contacts-links-list");
@@ -628,7 +715,7 @@
       dialog.addEventListener("pointerdown", event => { if (!findBox.contains(event.target)) dismissResults(); });
       dialog.addEventListener("close", () => clearTimeout(searchTimer), {once: true});
       form.addEventListener("submit", () => clearTimeout(searchTimer));
-      async function loadLinks(preserveSelection = false) {
+      async function loadLinks(preserveSelection = false, attempt = 0) {
         const ticket = ++linkTicket;
         loadingLinks = true;
         syncRecordActions();
@@ -677,6 +764,11 @@
             catalog.scan_pending ? "Project records are still loading. Refresh to list more records." :
             catalog.truncated ? "Search by name to find more records. Current links are retained." :
               "Select existing records to link to this company. Project links do not change the project details.");
+          if (inPane && catalog.scan_pending && attempt < 6) {
+            setTimeout(() => {
+              if (isOpen() && ticket === linkTicket && !submitting && !saving) void loadLinks(true, attempt + 1);
+            }, 600);
+          }
         } catch (error) {
           if (!isOpen() || ticket !== linkTicket) return;
           linkStatus.textContent = error.message;
@@ -839,6 +931,10 @@
       syncRecordActions(); cancel.disabled = true;
       form.setAttribute("aria-busy", "true");
       const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
+      if (kind === 'contacts' && selectedCompanyRegistration?.company === values.company) {
+        values.abn_acn = selectedCompanyRegistration.abn_acn;
+        values.billing_address = selectedCompanyRegistration.billing_address;
+      }
       if (followUps) values.follow_up_actions = followUps.value();
       const assignment = {owner_id:values.owner_id}; delete values.owner_id;
       // Region is retained in storage; this editor no longer changes it.
@@ -864,7 +960,9 @@
         }
         const result = await request(kind, {id: record.id, fields: values, version, ...assignment, ...(kind==='leads'?{contact_id:contactId,account_id:accountId}:{}), ...(Object.keys(identityReviews).length ? {identity_reviews:identityReviews} : {}), ...(keepSeparateLead ? {keep_separate_lead:true} : {}), ...(links ? {links,identity_version:1} : {})});
         savedRecord = kind === "accounts" ? result.account : kind === 'contacts' ? result.contact : null;
-        closeEditor();
+        const returnAfterSave = fromDashboard();
+        closeEditor(returnAfterSave);
+        if (returnAfterSave && await window.ClassifireDashboardNavigation.returnToDashboard()) return;
         if (!options.standalone) await activate(page);
       }
       catch (error) {
@@ -907,11 +1005,12 @@
       else if (inPane) root().querySelector('[data-directory-record="'+CSS.escape(record.id)+'"]')?.focus();
     }, {once: true});
     if (inPane) {
-      const backLabel={accounts:"Back to Companies",contacts:"Back to Contacts",leads:"Back to Leads"}[kind];
+      const backLabel=fromDashboard()?"Back to dashboard":{accounts:"Back to Companies",contacts:"Back to Contacts",leads:"Back to Leads"}[kind];
+      const backToList=()=>fromDashboard()?window.ClassifireDashboardNavigation.returnToDashboard():leaveAccount();
       dialog.classList.add("contacts-record-workspace");
       const columns=el("div","contacts-record-layout"),main=el("div","contacts-record-main"),details=el("section","card contacts-record-details");
       workspaceLeft=el("aside","commercial-sidebar contacts-record-left");workspaceRight=el("aside","commercial-sidebar contacts-record-right");
-      associationPanel=el("details","card commercial-side-panel");associationPanel.open=kind !== "leads";
+      associationPanel=el("details","card commercial-side-panel");associationPanel.open=kind === "contacts";
       associationLinks=el("div","contacts-record-associations");leadHistory=el("div","contacts-record-associations");workspaceLeft.append(associationPanel,associationLinks);
       const linkedContact=kind === "leads" && record.contact_id ? el("details","card commercial-side-panel") : null;
       function showLinkedContact() {
@@ -922,13 +1021,13 @@
           const body=el("article","commercial-linked-contact");
           body.append(button(person.name,()=>void openAssociation("contacts",person.id),"text-button project-title-button"));
           linkedSummary(body,[["Title",person.title],["Phone",person.phone],["Email",person.email]]);
-          linkedContact.replaceChildren(ui("summary","","Linked Contacts"),body);
+          linkedContact.replaceChildren(window.ClassifireDocumentBoard.setCountedLabel(el("summary"),"Linked Contacts",1),body);
         }
       }
       if (linkedContact) {workspaceLeft.append(linkedContact);showLinkedContact();}
       sidebarLinks=el("div","contacts-links");
-      if (kind === 'leads') workspaceLeft.append(sidebarLinks,leadHistory);
-      else workspaceLeft.append(leadHistory,sidebarLinks);
+      if (kind === 'contacts') workspaceLeft.append(leadHistory,sidebarLinks);
+      else workspaceLeft.append(sidebarLinks,leadHistory);
       async function refreshRecords() {
         if (refreshingRecords || submitting || saving || resources?.pending() || timeline?.pending()) return;
         refreshingRecords = true; syncRecordActions();
@@ -950,12 +1049,12 @@
       }
       function recordActions(position) {
         const row=el("div","commercial-editor-actions contacts-record-actions contacts-record-actions-"+position+" contacts-record-"+(position === "top" ? "toolbar" : "footer"));
-        const close=button("←",()=>leaveAccount(),"button secondary icon-only contacts-account-close");
+        const close=button("←",backToList,"button secondary icon-only app-back-button contacts-account-close");
         close.setAttribute("aria-label",backLabel);close.title=backLabel;
         window.CeasefireI18n?.attr(close,"aria-label",backLabel);window.CeasefireI18n?.attr(close,"title",backLabel);
         backButtons.push(close);row.append(close);
         if(!readOnly)row.append(position === "top" ? save : createSaveButton());
-        const refresh=button("Refresh Records",refreshRecords);copy(refresh,"Refresh Records");
+        const refresh=window.ClassifireFormControls.iconButton("Refresh Records","refresh",refreshRecords);
         refreshButtons.push(refresh);row.append(refresh);syncRecordActions();
         return row;
       }
@@ -979,21 +1078,30 @@
       const layout = root().querySelector(".contacts-directory-layout");
       layout.classList.add("contacts-account-open");layout.querySelector(".contacts-workspace").hidden=true;layout.prepend(dialog);
       resources=window.ClassifireRecordResources?.attach(resourceHost,{owner:{kind,id:record.id},isCurrent:isOpen,
-        canEdit:()=>!readOnly&&!submitting&&!saving,showRefresh:false,initiallyExpanded:kind !== "leads",message:(message,error)=>feedback(form,message,error)});
+        canEdit:()=>!readOnly&&!submitting&&!saving,showRefresh:false,initiallyExpanded:kind === "contacts",message:(message,error)=>feedback(form,message,error)});
       dialog.addEventListener("keydown", event => {
         if (event.key !== "Escape" || event.defaultPrevented || event.target.closest("details[open]")) return;
-        event.preventDefault(); event.stopPropagation(); void leaveAccount();
+        event.preventDefault(); event.stopPropagation(); void backToList();
       });
       (kind === "accounts" ? fields.company : fields.name).focus();
     } else {
       (options.standalone ? document.body : root()).append(dialog);
       dialog.showModal();
     }
+    options.onOpen?.();
     return closed;
   }
   async function createAccount(options = {}) {
     const directory = await request("directory");
-    return dialogEditor("accounts", {company: typeof options.company === "string" ? options.company : ""}, {directory, standalone: true, isCurrent:options.isCurrent});
+    const candidate = options.registration;
+    if (candidate) {
+      if (options.isCurrent && !options.isCurrent()) return null;
+      const existing = window.ClassifireBusinessNumbers.accountFor(candidate, directory.accounts);
+      if (existing) return existing;
+    }
+    const initial = {company: typeof options.company === "string" ? options.company : ""};
+    if (candidate) Object.assign(initial, {abn_acn:candidate.number, billing_address:window.ClassifireBusinessNumbers.billingAddress(candidate)});
+    return dialogEditor("accounts", initial, {directory, standalone: true, isCurrent:options.isCurrent});
   }
   async function createContact(initial = {}) {
     const directory = await request('directory');
@@ -1056,7 +1164,7 @@
     for (const name of ["Open", "Edit"]) {
       options.append(button(name, () => {menu.open = false; dialogEditor("leads", lead);}, "text-button"));
     }
-    const convertMenu=button('Convert',()=>{menu.open=false;void convertLead(lead);},'text-button');convertMenu.dataset.leadConvert=lead.id;options.append(convertMenu);
+    const convertMenu=uiButton('Convert',()=>{menu.open=false;void convertLead(lead);},'text-button');convertMenu.dataset.leadConvert=lead.id;options.append(convertMenu);
     const addFollowUp = ui("button", "text-button", "Add follow-up");
     addFollowUp.type = "button";
     addFollowUp.disabled = !window.ClassifireAccess.can("edit");
@@ -1069,7 +1177,7 @@
       options.style.left = `${Math.max(8, Math.min(innerWidth - options.offsetWidth - 8, rect.right - options.offsetWidth))}px`;
       options.style.top = `${rect.bottom + options.offsetHeight + 12 <= innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - options.offsetHeight - 6)}px`;
     });
-    const openLead = button(lead.name, () => dialogEditor("leads", lead), "text-button project-title-button");
+    const openLead = button(lead.name, () => dialogEditor("leads", lead), "project-title-button");
     openLead.dataset.directoryRecord=lead.id; row.append(openLead);
     const followUp = trigger => window.ClassifireFollowUpActions.openDialog({
         trigger, recordName:lead.name,
@@ -1100,33 +1208,37 @@
     if (key === "last_interaction_at") return window.ClassifireDates.dateTime(value);
     return value;
   }
-  function leadBoard(rows) {
+  function orderedLeads(rows) {
+    if (leadSort === "follow_up_due") return window.ClassifireDocumentBoard.followUpsDue(rows, row => !row.receipt && row.follow_up_date);
     const compare = new Intl.Collator(document.documentElement.lang || 'en-AU', {sensitivity:'base', numeric:true}).compare;
     const primary = {due:'follow_up_date',name:'name',reverse:'name',company:'company',owner:'owner_name'}[leadSort];
-    const sorted = rows.filter(row => !hiddenStages.has(row.status)).sort((a,b) => {
+    return rows.filter(row => !hiddenStages.has(row.status)).sort((a,b) => {
       const left = a[primary] || '', right = b[primary] || '';
       if (!left !== !right) return left ? -1 : 1;
       return compare(left,right) * (leadSort === 'reverse' ? -1 : 1) || compare(a.name || '',b.name || '') || compare(a.id,b.id);
     });
+  }
+  function leadBoard(rows, totals) {
     const layouts = window.ClassifireDocumentBoard;
     if (layouts.viewFor('leads') === 'table') {
-      return layouts.recordTable(['Name', 'Status', 'Company', 'Site address', 'Owner', 'Next action', 'Follow-up date', 'Project'],
-        sorted, lead => [lead.receipt ? lead.name : leadHeading(lead), ui('span', '', lead.status), lead.company, lead.site_address,
+      const table = layouts.recordTable(['Name', 'Status', 'Company', 'Site address', 'Owner', 'Next action', 'Follow-up date', 'Project'],
+        rows, lead => [lead.receipt ? convertedLeadName(lead.receipt) : leadHeading(lead), ui('span', '', lead.status), lead.company, lead.site_address,
           lead.owner_name, lead.next_action, leadFieldText('follow_up_date',lead.follow_up_date), lead.receipt ? conversionDetails(lead.receipt, true, true) : convertButton(lead)]);
+      table.classList.add('leads-table');
+      return table;
     }
     const board = el("div", "project-kanban contacts-board");
     for (const status of data.statuses) {
-      if (hiddenStages.has(status)) continue;
+      if (leadSort !== "follow_up_due" && hiddenStages.has(status)) continue;
       const column = el("section", "project-kanban-column");
       column.dataset.status = status;
-      const group = sorted.filter(lead => lead.status === status);
+      const group = rows.filter(lead => lead.status === status);
       const heading = el("div", "project-column-heading");
-      heading.append(ui("h2", "", status), el("span", "badge", group.length));
+      heading.append(ui("h2", "", status), el("span", "badge status-label", totals.get(status) || 0));
       column.append(heading);
       for (const lead of group) {
         const card = el("article", "project-kanban-card");
         if (status === 'Converted') {
-          if (lead.name) card.append(el('strong', 'project-card-heading', lead.name));
           card.append(conversionDetails(lead.receipt, true));
           column.append(card);
           continue;
@@ -1148,7 +1260,7 @@
         actions.append(convertButton(lead)); card.append(actions);
         column.append(card);
       }
-      if (!group.length) column.append(el("p", "project-column-empty", "No leads"));
+      if (!group.length) column.append(ui("p", "project-column-empty", totals.has(status) ? "No leads on this page" : "No leads"));
       column.addEventListener("dragover", event => {
         if (event.dataTransfer.types.includes("application/x-classifire-lead")) event.preventDefault();
       });
@@ -1176,7 +1288,7 @@
     const wrapper = el("div", "table-scroll");
     const table = el("table", "contacts-table");
     const header = table.createTHead().insertRow();
-    for (const key of keys) header.append(el("th", "", labels[key]));
+    for (const key of keys) header.append(ui("th", "", labels[key]));
     const body = table.createTBody();
     for (const row of rows) {
       const tr = body.insertRow();
@@ -1190,32 +1302,51 @@
       }
     }
     wrapper.append(table);
-    if (!rows.length) wrapper.append(page === "accounts" ? ui("p", "helper", "No matching companies.") : el("p", "helper", "No matching " + titles[page].toLowerCase() + "."));
+    if (!rows.length) wrapper.append(ui("p", "helper", page === "accounts" ? "No matching companies." : "No matching contacts."));
     return wrapper;
   }
+  window.addEventListener("classifire:follow-up-day-changed", () => {
+    if (page === "leads" && leadSort === "follow_up_due" && root()?.querySelector(".contacts-results")) displayRows();
+  });
   function displayRows() {
     const host = root().querySelector(".contacts-results");
+    const pager = pagination[page];
+    let rows = data[page];
     if (page === 'leads') {
+      root().querySelector(".lead-columns-menu").hidden = leadSort === "follow_up_due";
       const converted = (data.converted_leads || []).map(receipt => ({
         ...receipt.snapshot, id: receipt.lead_id, project_no: receipt.project_no, status: 'Converted', receipt
       }));
-      host.replaceChildren(leadBoard([...data.leads, ...converted].filter(matches)));
-    } else host.replaceChildren(directoryTable(data[page].filter(matches)));
+      rows = orderedLeads([...rows, ...converted].filter(matches));
+    } else rows = rows.filter(matches);
+    const {start, end} = pager.range(rows.length);
+    const visible = rows.slice(start, end);
+    let list;
+    if (page === 'leads') {
+      const totals = new Map();
+      for (const lead of rows) totals.set(lead.status, (totals.get(lead.status) || 0) + 1);
+      list = leadBoard(visible, totals);
+    } else list = directoryTable(visible);
+    host.replaceChildren(list, pager.render(rows.length, displayRows));
     window.ClassifireDocumentBoard.refreshFollowUps();
     conversionBusy();
+  }
+  function resetPageAndDisplay() {
+    pagination[page].reset();
+    displayRows();
   }
   function documentMenu(kind) {
     const menu = el("details", "calculator-document-menu contacts-document");
     const toggle = el("summary", "button secondary calculator-document-toggle"), icon = el("img", "calculator-document-icon");
     icon.src = "/icons/document.png"; icon.alt = ""; icon.width = icon.height = 24;
-    toggle.append(icon, "Document", document.querySelector("#calculator-document-toggle .calculator-document-chevron").cloneNode(true));
+    toggle.append(icon, ui("span", "", "Document"), document.querySelector("#calculator-document-toggle .calculator-document-chevron").cloneNode(true));
     menu.append(toggle);
     const options = el("div", "calculator-document-actions");
     function fileLabel(arrow, label) {
       const symbol = el("span", "download-format-icon");
       symbol.setAttribute("aria-hidden", "true");
       symbol.append(el("span", "download-arrow", arrow), el("span", "download-format", "XLSX"));
-      return [symbol, el("span", "", label)];
+      return [symbol, ui("span", "", label)];
     }
     const file = el("input");
     file.type = "file"; file.accept = ".xlsx"; file.hidden = true;
@@ -1249,6 +1380,7 @@
   async function switchPage(kind) {
     if (kind === 'leads' && !data.converted_leads) return activate(kind);
     if (!await leaveAccount()) return false;
+    if (search) pagination[page].reset();
     page = kind;
     search = "";
     render();
@@ -1259,17 +1391,16 @@
     container.replaceChildren();
     const heading = el("div", "page-heading workspace-title-row");
     const title = el("div");
-    title.append(page === "accounts" ? ui("h1", "workspace-title-accent", titles[page]) : el("h1", "workspace-title-accent", titles[page]));
+    title.append(ui("h1", "workspace-title-accent", titles[page]));
     heading.append(title);
     const tabs = el("nav", "calculator-pages contacts-tabs");
-    tabs.setAttribute("aria-label", "Contacts pages");
+    tabs.setAttribute("aria-label", "Contacts pages"); window.CeasefireI18n?.attr(tabs, "aria-label", "Contacts pages");
     for (const [key, label] of Object.entries(titles)) {
-      const tab = button(label, async () => {
+      const tab = uiButton(label, async () => {
         const previous=page;
         if(await switchPage(key) && page===key && previous!==key && !root().closest('.view')?.hidden)
           window.CeasefireButtonSounds?.navigationOpened?.("page");
       }, "calculator-page");
-      if (key === "accounts") copy(tab, label);
       tab.setAttribute("aria-pressed", String(key === page));
       if (key === page) tab.setAttribute("aria-current", "page");
       tabs.append(tab);
@@ -1281,11 +1412,11 @@
     const controls = el("div", "contacts-controls");
     const searchLabel = el("label", "field");
     const searchTitle = "Search " + titles[page].toLowerCase();
-    if (page === "accounts" && window.CeasefireI18n) window.CeasefireI18n.nodeText(searchLabel, searchTitle);
+    if (window.CeasefireI18n) window.CeasefireI18n.nodeText(searchLabel, searchTitle);
     else searchLabel.textContent = searchTitle;
     const input = el("input");
     input.type = "search"; input.value = search;
-    input.addEventListener("input", () => { search = input.value; displayRows(); });
+    input.addEventListener("input", () => { search = input.value; resetPageAndDisplay(); });
     searchLabel.append(input);
     controls.append(searchLabel);
     if (page === "leads") {
@@ -1293,7 +1424,7 @@
       if (window.CeasefireI18n) window.CeasefireI18n.nodeText(label, "Follow up by");
       else label.textContent = "Follow up by";
       const cutoff = el("input"); cutoff.type = "date"; cutoff.value = followUpBy;
-      cutoff.addEventListener("input", () => { followUpBy = cutoff.value; displayRows(); });
+      cutoff.addEventListener("input", () => { followUpBy = cutoff.value; resetPageAndDisplay(); });
       label.append(cutoff); controls.append(label);
       const sortLabel = el("label", "field lead-sort-field"), sort = el("select");
       sortLabel.append(ui("span","","Sort by"), sort);
@@ -1306,7 +1437,7 @@
         option.value = value; sort.append(option);
       }
       sort.value = leadSort;
-      sort.addEventListener("change", () => { leadSort = sort.value; saveLeadPreferences(); displayRows(); });
+      sort.addEventListener("change", () => { leadSort = sort.value; saveLeadPreferences(); resetPageAndDisplay(); });
       controls.append(sortLabel);
     }
     if (page !== "leads") controls.append(documentMenu(page));
@@ -1322,7 +1453,7 @@
         check.type = "checkbox"; check.checked = !hiddenStages.has(status);
         check.addEventListener("change", () => {
           if (check.checked) hiddenStages.delete(status); else hiddenStages.add(status);
-          saveLeadPreferences(); displayRows();
+          saveLeadPreferences(); resetPageAndDisplay();
         });
         label.append(check,ui("span","",status)); options.append(label);
       }
@@ -1343,7 +1474,7 @@
     const menu = event.target.closest?.("#contacts-root details[open]");
     if (menu) {menu.open = false; menu.querySelector("summary").focus();}
   });
-  window.ClassifireContacts = {activate, createAccount, createContact, editContact, editAccount, confirmDirectoryChange, leave:leaveAccount,
+  window.ClassifireContacts = {activate, createAccount, createContact, editContact, editAccount, openLead:openDirectoryLead, confirmDirectoryChange, leave:leaveAccount,
     pendingMessage:()=>accountEditor?.pendingMessage() || "Finish the current Company action first.",
     hasUnsavedChanges:()=>Boolean(accountEditor?.dirty()), hasPendingOperation:()=>Boolean(accountEditor?.pending()),
     fingerprint:()=>accountEditor?.fingerprint() || ""};

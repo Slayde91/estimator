@@ -3,6 +3,7 @@
 from io import BytesIO
 from xml.sax.saxutils import escape, quoteattr
 from .company_settings import company_logo
+from .currency import current_currency
 
 from openpyxl import Workbook
 from reportlab.lib.pagesizes import A4
@@ -11,22 +12,23 @@ from reportlab.platypus import Image, SimpleDocTemplate, Spacer, TableStyle
 
 from .calculator_register import _sheet, _table
 from .date_display import pdf_download_date
-from .document_theme import CLASSIFIRE_RED
+from .document_theme import brand_accent
 from .pricing_workbook import _serialize_exact
 from .pdf_fonts import FONT_REGULAR
 from .report import _Report, _company_header, _register_fonts, _number, _numeric, _LINE, _MUTED
 from .reference_library import ReferenceNotFound
 from .service_dimensions import service_size_evidence
 from .penetration_references import resolve_schedule_references
-from .library_report_links import valid_report_url
+from .library_report_links import valid_report_url, pdf_report_href
 from .catalog import ValidationError
+from .illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
 
 
 SCHEDULE = (
     ('Service', 'K'), ('Quantity', 'O'), ('FRL', 'N'),
     ('Service size', 'service_size'), ('Orientation', 'M'), ('Substrate', 'P'),
 )
-SCHEDULE_HEADERS = ['Line', 'Diagram', *[label for label, _ in SCHEDULE], 'Report']
+SCHEDULE_HEADERS = ['Line', 'Illustration', *[label for label, _ in SCHEDULE], 'Report']
 LABOUR_INPUTS = {'pipe_labour_hours': 'pipe_hours'}
 
 
@@ -96,7 +98,8 @@ def _display(value, field=None):
 
 
 def _excel_format(field):
-    return {'percent': '0.00%', 'currency': '$#,##0.00'}.get(field.get('format'), '#,##0.00')
+    money = '"NZ$"#,##0.00' if current_currency() == 'NZD' else '$#,##0.00'
+    return {'percent': '0.00%', 'currency': money}.get(field.get('format'), '#,##0.00')
 
 
 def _report_library(draft, library):
@@ -104,6 +107,20 @@ def _report_library(draft, library):
     # their material/FRL context to suggest filters, and exports have no picker.
     links = ('technical_reference_ids', 'takeoff_reference_ids', 'library_item_id', 'report_reference', 'takeoff_source')
     return library if any(any(row.get(key) for key in links) for row in draft['rows']) else None
+
+
+def item_illustration_contact(library, library_id, inputs):
+    if library_id and callable(getattr(library, 'diagram_contact', None)):
+        try:
+            return library.diagram_contact(library_id)
+        except ReferenceNotFound:
+            return None
+    manufacturer = inputs.get('V')
+    return manufacturer_contact_url({'filter_values': {'manufacturer': [manufacturer]}}) if manufacturer else None
+
+
+def illustration_caption(report, url, style='cell'):
+    return report.rich(f'<link href={quoteattr(url)}><font color="#0645ad"><u>{CONTACT_CAPTION}</u></font></link>', style)
 
 
 def _schedule_records(result, definition, library):
@@ -139,7 +156,7 @@ def penetration_schedule_table(result, definition, *, library=None):
     return {'headers': list(SCHEDULE_HEADERS), 'rows': rows}
 
 
-def render_penetration_pdf(result, definition, project_details, *, library=None, company=None, include_project_details=True, project_report_title=None, report_footer=None, portrait=True, quote_scope=False, scope_intro=None):
+def render_penetration_pdf(result, definition, project_details, *, library=None, company=None, include_project_details=True, project_report_title=None, report_origin=None, report_footer=None, portrait=True, quote_scope=False, scope_intro=None, return_story=False):
     """Show the technical schedule without prices, using captured inputs."""
     _register_fonts()
     report = _Report({})
@@ -154,7 +171,7 @@ def render_penetration_pdf(result, definition, project_details, *, library=None,
     report.styles['section'].keepWithNext = True
     page_size = A4
     width, height = page_size
-    margin = 32
+    margin = 36 if return_story else 32
     content = width - 2 * margin
     logo = company_logo(company)
     standalone = not (project_report_title or report_footer or quote_scope)
@@ -182,14 +199,15 @@ def render_penetration_pdf(result, definition, project_details, *, library=None,
         report.story.append(report.p('Some workbook results are unavailable. Review the calculation errors below.', 'alert'))
     if not quote_scope:
         report.story.append(report.p('Schedule', 'subheading'))
-    widths = [content * part for part in (.04, .08, .18, .075, .09, .13, .11, .145, .15)]
+    widths = [content * part for part in (.04, .14, .16, .075, .09, .12, .10, .135, .14)]
     schedule_rows = []
     for record in _schedule_records(result, definition, library):
         captions = []
         for reference in record['reports']:
             label, url = escape(reference['label']), reference.get('url')
-            captions.append(f'<link href={quoteattr(url)}>{label}</link>' if valid_report_url(url) else label)
-        schedule_rows.append([report.p(record['line'], 'cell'), record['diagram'] or report.p('', 'cell')] +
+            href = pdf_report_href(url, report_origin)
+            captions.append(f'<link href={quoteattr(href)}><font color="#0645ad"><u>{label}</u></font></link>' if href else label)
+        schedule_rows.append([report.p(record['line'], 'cell'), record['diagram'] or ''] +
             [report.p(value, 'cell') for value in record['values']] +
             [report.rich(' | '.join(captions), 'cell')])
     groups = [list(range(len(SCHEDULE_HEADERS)))]
@@ -206,6 +224,8 @@ def render_penetration_pdf(result, definition, project_details, *, library=None,
     if any(not error.get('row_id') for error in result.get('errors', [])):
         report.story.append(report.p('Check the schedule; a summary result is unavailable.', 'alert'))
 
+    if return_story:
+        return report.story
     output = BytesIO()
     frame_margin = margin - 6 if quote_scope else margin
     document = SimpleDocTemplate(output, pagesize=page_size, leftMargin=frame_margin, rightMargin=frame_margin,
@@ -216,7 +236,7 @@ def render_penetration_pdf(result, definition, project_details, *, library=None,
         canvas.saveState()
         title = 'FIRESTOPPING SCHEDULE' if standalone and doc.page == 1 else ''
         _company_header(canvas, logo, width, height, margin, title, label_below_logo=True, company=company,
-                        centered_title_color=CLASSIFIRE_RED if title else None)
+                        centered_title_color=brand_accent() if title else None)
         if quote_scope:
             canvas.restoreState()
             return

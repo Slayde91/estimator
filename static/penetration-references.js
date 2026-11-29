@@ -7,17 +7,20 @@
   const text = value => value == null ? "" : String(value);
   const displayTitle = item => root.LibraryDetailText.displayTitle(item);
   const displaySubtitle = item => root.LibraryDetailText?.displaySubtitle(item) ?? item.subtitle;
-  let reportOptionsRequest;
-  async function reportOptions() {
-    if (!reportOptionsRequest) {
-      reportOptionsRequest = (async () => {
+  let filterRequest;
+  async function technicalFilters() {
+    if (!filterRequest) {
+      filterRequest = (async () => {
         const response = await root.fetch("/api/libraries/technical?limit=1", { headers: { Accept: "application/json" } });
         const data = await response.json(); if (!response.ok) throw new Error(data.error || "Technical records unavailable.");
-        const filters = data.filters || [];
-        return filters.find(item => item.key === "report") || filters.find(item => item.key === "document") || { key: "report", options: [] };
-      })().finally(() => { reportOptionsRequest = null; });
+        return data.filters || [];
+      })().finally(() => { filterRequest = null; });
     }
-    return reportOptionsRequest;
+    return filterRequest;
+  }
+  async function reportOptions() {
+    const filters = await technicalFilters();
+    return filters.find(item => item.key === "report") || filters.find(item => item.key === "document") || { key: "report", options: [] };
   }
   function appendReportOptions(control, definition) {
     root.CeasefireLibraries.appendFilterOptions(control, definition.options, definition.key || "report");
@@ -75,15 +78,14 @@
     function inform(value, error = false) { ui(message, value); message.hidden = !value; message.className = `message${error ? " error" : ""}`; }
     function close(value) { if (state.closed) return; state.closed = true; state.abort?.abort(); clearTimeout(state.timer); dialog.close(); dialog.remove(); finish(value); options.opener?.isConnected && options.opener.focus?.({ preventScroll: true }); }
     const cancel = button("Cancel", () => { if (!state.saving) close(undefined); });
-    const apply = button("Use selected references", () => save(false), "button"); apply.dataset.penetrationReferenceApply = "";
-    const inherit = button("Use linked references", () => save(true)); inherit.dataset.penetrationReferenceInherit = "";
+    const apply = button("Use selected references", save, "button primary"); apply.dataset.penetrationReferenceApply = "";
     const run = button("Search", () => { state.offset = 0; void load(); });
-    const clear = button("Clear filters", () => { if (state.saving) return; state.filters = {}; search.value = ""; state.offset = 0; void load(); }); clear.dataset.penetrationReferenceClear = "";
-    const previous = button("Previous", () => { state.offset = Math.max(0, state.offset - state.limit); void load(); });
-    const next = button("Next", () => { state.offset += state.limit; void load(); });
+    const clear = root.ClassifireFormControls.iconButton("Clear filters", "clear", () => { if (state.saving) return; state.filters = {}; search.value = ""; state.offset = 0; void load(); }); clear.dataset.penetrationReferenceClear = "";
+    const previous = root.ClassifirePagination.arrowButton("Previous", -1, () => { state.offset = Math.max(0, state.offset - state.limit); void load(); }, document);
+    const next = root.ClassifirePagination.arrowButton("Next", 1, () => { state.offset += state.limit; void load(); }, document);
     function status() {
       apply.disabled = state.busy || state.saving || !state.available;
-      inherit.disabled = state.saving; cancel.disabled = state.saving; search.disabled = run.disabled = clear.disabled = state.saving;
+      cancel.disabled = state.saving; search.disabled = run.disabled = clear.disabled = state.saving;
       previous.disabled = state.busy || state.saving || state.offset === 0; next.disabled = state.busy || state.saving || state.offset + state.limit >= state.total;
       resultHost.setAttribute("aria-busy", String(state.busy));
       for (const control of [...filterHost.querySelectorAll("select"), ...resultHost.querySelectorAll("input"), ...selectionHost.querySelectorAll("button")]) control.disabled = state.saving;
@@ -92,8 +94,8 @@
       selectionHost.replaceChildren(ui(node(document, "h3"), "Selected systems ({0})", [selected.size]));
       for (const [index, item] of [...selected.values()].entries()) {
         const row = node(document, "div", "penetration-reference-selection-row");
-        const remove = button("Remove", () => { if (state.saving) return; selected.delete(item.id); selections(); for (const input of resultHost.querySelectorAll("input")) if (input.value === item.id) input.checked = false; });
-        uiAttr(remove, "aria-label", "Remove system {0}: {1}", [index + 1, item.title]);
+        const remove = root.ClassifireFormControls.iconButton("Remove", "remove", () => { if (state.saving) return; selected.delete(item.id); selections(); for (const input of resultHost.querySelectorAll("input")) if (input.value === item.id) input.checked = false; });
+        for (const attr of ["aria-label", "title"]) uiAttr(remove, attr, "Remove system {0}: {1}", [index + 1, item.title]);
         row.append(node(document, "span", "", `${index + 1}. ${item.title}`), remove); selectionHost.append(row);
       }
       if (!selected.size) selectionHost.append(ui(node(document, "p", "helper"), "No systems selected."));
@@ -135,7 +137,7 @@
           });
           const preview = node(document, "section", "penetration-reference-preview"); preview.hidden = true;
           let previewLoaded = false, previewLoading = false;
-          const inspect = button("View item", async () => {
+          const inspect = button("View", async () => {
             if (state.saving || previewLoading) return;
             try {
               if (!current() || revision !== state.revision) return;
@@ -170,10 +172,10 @@
       } catch (error) { if (!state.closed && revision === state.revision && error.name !== "AbortError") { state.available = false; inform(error.message, true); ui(count, "Technical records unavailable."); } }
       finally { if (!state.closed && revision === state.revision) { state.busy = false; status(); } }
     }
-    async function save(useInherited) {
-      if (state.saving || !useInherited && (!state.available || state.busy)) return;
+    async function save() {
+      if (state.saving || !state.available || state.busy) return;
       try {
-        if (!current()) return; const ids = useInherited ? undefined : validateIds([...selected.keys()]);
+        if (!current()) return; const ids = validateIds([...selected.keys()]);
         state.saving = true; status(); inform("Checking selected references…");
         await options.apply(ids); if (!state.closed) close({ applied: true });
       } catch (error) { if (!state.closed) { state.saving = false; inform(error.message, true); status(); } }
@@ -182,11 +184,11 @@
     search.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); state.offset = 0; void load(); } });
     dialog.addEventListener("cancel", event => { event.preventDefault(); if (!state.saving) close(undefined); });
     controls.append(searchLabel, run, clear); const pages = node(document, "div", "actions"); pages.append(previous, next);
-    const actions = node(document, "div", "actions"); actions.append(inherit, apply, cancel);
+    const actions = node(document, "div", "actions"); actions.append(apply, cancel);
     dialog.append(heading, note, controls, filterHost, message, count, resultHost, pages, selectionHost, actions); document.body.append(dialog);
     dialog.showModal(); selections(); void load(); return promise;
   }
-  const api = { open, renderSystems, validateIds, validId, filterOptions, reportOptions, appendReportOptions };
+  const api = { open, renderSystems, validateIds, validId, filterOptions, technicalFilters, reportOptions, appendReportOptions };
   root.CeasefirePenetrationReferences = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window === "object" ? window : globalThis);

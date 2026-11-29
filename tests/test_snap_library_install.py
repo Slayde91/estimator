@@ -108,6 +108,26 @@ class SnapLibraryInstallTests(unittest.TestCase):
         item = prepare_technical_item({'id': key}, library=self.library, inspection_filters=legacy)
         self.assertIn(('Type', 'Core hole'), [(field['label'], field['value']) for field in item['fields']])
 
+    def test_legacy_conflicting_opening_types_resolve_from_each_record(self):
+        core, oversized = 'Core hole', 'Oversized core hole'
+        for system, values, product in zip(self.systems, ([oversized, core], [core, oversized]),
+                                           ('Sealant', 'Example batt')):
+            record = system['record']
+            record['filter_values']['type'] = values
+            record['fields'].append({'label': 'Type', 'value': '\n'.join(values)})
+            next(f for f in record['fields'] if f['label'] == 'System Products')['value'] = product
+        self.write_manifest(self.systems, True)
+        stored, _ = self.library.technical_edits.read()
+        for system, expected in zip(self.systems, (core, oversized)):
+            key = system['record']['id']
+            detail = self.library.detail('technical', key)
+            self.assertEqual(detail['inspection_options']['type'], [expected])
+            self.assertEqual(next(f['value'] for f in detail['fields'] if f['label'] == 'Type'), expected)
+            self.assertEqual(self.library.technical_edit(key)['record']['filter_values']['type'], [expected])
+            listing = self.library.listing('technical', manufacturer='Snap', type=expected)
+            self.assertEqual([row['id'] for row in listing['items']], [key])
+            self.assertEqual(stored[key]['record']['filter_values']['type'], system['record']['filter_values']['type'])
+
     def test_conflict_rolls_back_earlier_row_and_preserves_existing_record(self):
         self.write_manifest([self.systems[1]], True)
         conflicts = deepcopy(self.systems)
@@ -229,7 +249,10 @@ class SnapLibraryInstallTests(unittest.TestCase):
         final = self.state()
         link = final['technical_library_links'][0]
         self.assertEqual((link[1], link[3], link[6]), (parent, rows[parent]['source_sha256'], 4))
-        self.assertEqual(self.library.detail('technical', child)['title'], 'Example 1, masonry')
+        self.assertEqual(rows[child]['record']['title'], 'Example 1, masonry')
+        detail = self.library.detail('technical', child)
+        self.assertEqual(detail['id'], child)
+        self.assertIn('130 mm masonry wall', detail['subtitle'])
         replay = install(**args, apply=True)
         self.assertEqual((replay['replay'], replay['added'], replay['updated'], replay['already_verified']), (True, 0, 0, 3))
         self.assertEqual(final, self.state())
@@ -343,7 +366,8 @@ class SnapLibraryInstallTests(unittest.TestCase):
         self.assertEqual(rows[key]['revision'], initial[key]['revision'] + 1)
         self.assertNotEqual(rows[key]['source_sha256'], initial[key]['source_sha256'])
         self.assertNotEqual(rows[key]['record']['images'], initial[key]['record']['images'])
-        self.assertEqual(self.library.detail('technical', key)['title'], 'Reviewed installation')
+        self.assertEqual(rows[key]['record']['title'], 'Reviewed installation')
+        self.assertEqual(self.library.detail('technical', key)['images'][0]['id'], rows[key]['record']['images'][0]['id'])
         with self.assertRaises(ReferenceNotFound):
             self.library.detail('technical', removed)
         final = self.state()

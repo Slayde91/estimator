@@ -1,7 +1,6 @@
 """Compact pricing rows retain the calculator and saved-quote contracts."""
 
 import base64
-from copy import deepcopy
 import hashlib
 from io import BytesIO
 import json
@@ -13,7 +12,7 @@ import unittest
 from openpyxl import load_workbook
 
 from feature_client import StaffConnection
-from estimator.active_pricing import active_configuration
+from estimator.active_pricing import active_configuration, default_pricing_configuration
 from estimator.calculator import specification
 from estimator.catalog import baseline, effective_catalog
 from estimator.estimate_composition import calculate
@@ -40,7 +39,7 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
         self.start_server()
 
     def start_server(self):
-        self.server = create_server(0, self.database)
+        self.server = create_server(0, self.database, library_directory=self.database.parent / 'reference-library')
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -114,14 +113,14 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
         return actual['cells']
 
     def test_draft_export_and_shared_inventory_edit_preview_without_saving(self):
-        draft = {'inventory': {'915': {'sales_price': 2222}}, 'rates': {}}
+        draft = {'inventory': {'915': {'supplier_price': 2222}}, 'rates': {}}
         before = self.stored_rows()
         payload = self.edit(self.export(draft), [
             ('204', {'Supplier price': 300, 'Markup': 0.2}),
         ])
         proposed = self.preview(payload, draft)
         self.assertEqual(self.stored_rows(), before)
-        expected = deepcopy(draft)
+        expected = active_configuration(draft)
         expected['inventory']['204'] = {'supplier_price': 300, 'markup': 0.2}
         actual = self.request('POST', '/api/calculate',
                               {'inputs': SHARED_INPUTS, 'configuration': proposed['configuration']})
@@ -131,10 +130,10 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
         self.assertEqual(cells['A89'], 2222)
         self.assertEqual(self.stored_rows(), before)
         self.assert_calculation(self.request('POST', '/api/calculate', {'inputs': SHARED_INPUTS}),
-                                SHARED_INPUTS, {})
+                                SHARED_INPUTS, default_pricing_configuration())
 
     def test_legacy_linked_rate_price_follows_product_after_import_and_later_price_change(self):
-        draft = {'rates': {'primers:1': {'price': 401.25}}}
+        draft = {'catalog': baseline(), 'rates': {'primers:1': {'price': 401.25}}}
         old_workbook = _product_service_export(draft, CONSOLIDATED_PRODUCT_SERVICE_VISIBLE_HEADERS,
                                                CONSOLIDATED_PRODUCT_SERVICE_HEADERS)
         first_payload = self.edit(old_workbook, [
@@ -197,12 +196,15 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
                 self.assertEqual(mesh['yield'], stored_value)
                 self.assertEqual(type(mesh['yield']), type(stored_value))
                 actual = self.request('POST', '/api/calculate', {'inputs': SHARED_INPUTS, 'configuration': proposed})
-                self.assert_calculation(actual, SHARED_INPUTS, {'rates': {'mesh:2': {'yield': stored_value}}})
+                expected = default_pricing_configuration()
+                expected['rates']['mesh:2'] = {'yield': stored_value}
+                self.assert_calculation(actual, SHARED_INPUTS, expected)
                 self.assertEqual(actual['cells']['B68'], output)
                 self.assertEqual(self.stored_rows(), before)
 
     def test_saved_quote_keeps_all_formula_results_and_its_library_after_save_and_restart(self):
-        old_quote = self.request('POST', '/api/quotes', {'title': 'Before compact pricing', 'inputs': SHARED_INPUTS})
+        old_quote = self.request('POST', '/api/quotes', {'title': 'Before compact pricing', 'inputs': SHARED_INPUTS,
+                                                         'configuration': {'catalog': baseline()}})
         before = self.stored_rows()
         payload = self.edit(self.export(), [
             ('204', {'Supplier price': 300, 'Markup': 0.2}),
@@ -213,8 +215,10 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
         self.assertEqual(self.stored_rows(), before)
         self.request('PUT', '/api/configuration', proposed)
         self.assertEqual(self.store.configuration(), proposed)
-        expected = {'inventory': {'204': {'supplier_price': 300, 'markup': 0.2}, '915': {'sales_price': 2222}},
-                    'rates': {'mesh:2': {'yield': 2.5}}}
+        expected = default_pricing_configuration()
+        expected['inventory'] = {'204': {'supplier_price': 300, 'markup': 0.2},
+                                 '915': {'markup': 2222 / 1120 - 1}}
+        expected['rates']['mesh:2'] = {'yield': 2.5}
         self.assert_calculation(self.request('POST', '/api/calculate', {'inputs': SHARED_INPUTS}), SHARED_INPUTS, expected)
         new_quote = self.request('POST', '/api/quotes', {'title': 'After compact pricing', 'inputs': SHARED_INPUTS})
         self.assert_calculation(new_quote['result'], SHARED_INPUTS, expected)
@@ -232,11 +236,11 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
         self.assert_calculation(self.request('POST', '/api/calculate', {'inputs': SHARED_INPUTS}), SHARED_INPUTS, expected)
 
     def test_invalid_use_assignments_are_rejected_without_saving_or_losing_the_draft(self):
-        saved = {'inventory': {'915': {'sales_price': 1900}}, 'rates': {}}
+        saved = {'inventory': {'915': {'supplier_price': 1900}}, 'rates': {}}
         self.request('PUT', '/api/configuration', saved)
         old_quote = self.request('POST', '/api/quotes', {'title': 'Before rejected import', 'inputs': SHARED_INPUTS})
         before = self.stored_rows()
-        draft = {'inventory': {'915': {'sales_price': 2222}},
+        draft = {'inventory': {'915': {'supplier_price': 2222}},
                  'rates': {'primers:1': {'price': 401.25, 'yield': 71}}}
         original = self.export(draft)
         for heading, bad_value in (('Yield', 'boards = 71'), ('Sell price', 'Override'),
@@ -259,7 +263,7 @@ class UnifiedPricingIntegrationTests(unittest.TestCase):
             'inputs': SHARED_INPUTS, 'configuration': proposed['configuration']}), SHARED_INPUTS,
             active_configuration(draft))
         self.assert_calculation(self.request('POST', '/api/calculate', {'inputs': SHARED_INPUTS}),
-                                SHARED_INPUTS, saved)
+                                SHARED_INPUTS, active_configuration(saved))
         self.assertEqual(self.request('GET', f'/api/quotes/{old_quote["id"]}'), old_quote)
         self.assertEqual(self.stored_rows(), before)
 

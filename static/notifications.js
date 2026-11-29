@@ -51,6 +51,7 @@
   }
   function soundVisible(element, current) {
     if (!current || current.sounded || presentations.get(element) !== current ||
+        element.hasAttribute('data-notification-silent') ||
         !bleep || bleep.readyState < 3 || document.hidden ||
         window.CeasefireAudioSettings?.isEnabled() === false || element.hidden ||
         !element.isConnected || !element.getClientRects?.().length) return;
@@ -78,6 +79,15 @@
     downloads.delete(receipt.download_url);
     downloads.set(receipt.download_url, {...receipt});
     while (downloads.size > 256) downloads.delete(downloads.keys().next().value);
+  }
+  async function openWorkbook(receipt) {
+    if (!/^\/api\/download-files\/[A-Za-z0-9_-]{32}$/.test(receipt?.download_url || '') ||
+        receipt.open_url !== receipt.download_url + '/open')
+      throw new Error('The workbook could not be opened. Check its default application.');
+    const response = await fetch(receipt.open_url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    const result = await response.json();
+    if (!response.ok || result.opened !== true)
+      throw new Error(result.error || 'The workbook could not be opened. Check its default application.');
   }
   function linkDownloads(element, record, fresh = false) {
     if (!document.createTreeWalker) return;
@@ -116,9 +126,7 @@
             if (link.getAttribute('aria-busy') === 'true') return;
             link.setAttribute('aria-busy', 'true');
             try {
-              const response = await fetch(chosen.open_url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
-              const result = await response.json();
-              if (!response.ok || result.opened !== true) throw new Error(result.error || 'The workbook could not be opened. Check its default application.');
+              await openWorkbook(chosen);
             } catch (error) {
               const notice = document.createElement('p'); notice.className = 'message error'; notice.setAttribute('role', 'alert');
               if (window.CeasefireI18n) window.CeasefireI18n.text(notice, '{0}', [() => window.CeasefireI18n.translate(error.message)]);
@@ -144,13 +152,14 @@
     if (window.CeasefireI18n?.decorateText) window.CeasefireI18n.decorateText(element, render);
     else render();
   }
-  function present(element, explicit = false) {
-    const current = presentation(element, isError(element) || element.matches('.message'), explicit);
+  function present(element, explicit = false, scrollToMessage = false) {
+    const current = presentation(element, isError(element) || element.matches('.message'), explicit)
+      || (scrollToMessage && presentations.get(element));
     if (!current?.rendered) return;
-    if (!current.error) { soundVisible(element, current); return; }
+    if (!current.error && !scrollToMessage) { soundVisible(element, current); return; }
     const reveal = () => {
       if (element.hidden || presentations.get(element) !== current || !element.getClientRects().length) return;
-      const top = Math.max(0, document.querySelector?.('.app-header')?.getBoundingClientRect().bottom || 0) + 12;
+      const top = Math.max(0, document.querySelector?.('.app-top-bar')?.getBoundingClientRect().bottom || 0) + 12;
       const bounds = element.getBoundingClientRect();
       if (bounds.top < top || bounds.bottom > window.innerHeight)
         window.scrollBy({ top: bounds.top - top, behavior: 'instant' });
@@ -159,7 +168,7 @@
     reveal();
     // Field validation can run before Tab's native focus scroll. Reveal once
     // more after that action, without stealing keyboard focus or polling.
-    window.requestAnimationFrame?.(() => window.requestAnimationFrame(reveal));
+    if (current.error) window.requestAnimationFrame?.(() => window.requestAnimationFrame(reveal));
   }
   function decorate(element) {
     if (!element || element.hidden || !element.textContent?.trim()) return;
@@ -178,7 +187,7 @@
     else element.append(button);
     record.button = button;
   }
-  function show(element, { persistent = false } = {}) {
+  function show(element, { persistent = false, scrollToMessage = false } = {}) {
     if (!element) return;
     let record = records.get(element);
     if (!record) { record = { version: 0, persistent: false, button: null }; records.set(element, record); }
@@ -186,7 +195,12 @@
     linkDownloads(element, record, true);
     element.hidden = !element.textContent?.trim();
     decorate(element);
-    present(element, true);
+    present(element, true, scrollToMessage);
+  }
+  function setUnsaved(element, dirty) {
+    if (!element) return;
+    if (dirty) show(element, {persistent: true});
+    else element.hidden = true;
   }
   function clear(captured = [...records].map(([element, record]) => [element, record.version])) {
     for (const [element, version] of captured) {
@@ -226,7 +240,7 @@
     for (const element of records.keys()) if (element.isConnected === false) records.delete(element);
     for (const element of changed) refreshNotice(element);
   }
-  window.CeasefireNotifications = { show, presentInline, navigate, clear, rememberDownload };
+  window.CeasefireNotifications = { show, setUnsaved, presentInline, navigate, clear, rememberDownload, openWorkbook };
   // Only selection tabs participate. Action buttons and download progress keep
   // their normal lifecycle, including long preparation and retry operations.
   document.addEventListener('click', event => {

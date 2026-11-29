@@ -1,3 +1,4 @@
+const {previewTheme, modernThemes, themeColors}=require('./theme_navigation.cjs');
 const {fillProjectDetails}=require('./project_actions.cjs');
 // Disposable data only. Google API replies are synthetic; no paid calls.
 const {chromium,expect}=require('@playwright/test'),assert=require('node:assert/strict');
@@ -45,13 +46,19 @@ async function chooseLanguage(locale){
  await page.setViewportSize({width:1384,height:900});
  await page.locator('.penetration-banner-heading .calculator-document-toggle').click();await expect(page.locator('#firestopping-item-document-actions')).toBeVisible();await page.keyboard.press('Escape');
  await page.locator('#penetration-settings').click();
- for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
-  await page.locator('html').evaluate((el,theme)=>el.dataset.theme=theme,theme);
-  const headings=page.locator('.penetration-settings-subheading');await expect(headings).toHaveText(['Waste & Allowances','SERVICE-TAB ROUTING','PRECALCULATED TASK-HOUR BANDS']);
+ for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
+  await page.evaluate(previewTheme,theme);
+  const headings=page.locator('.penetration-settings-subheading');await expect(headings).toHaveText(['Waste & Allowances','PRECALCULATED TASK-HOUR BANDS']);
   await expect(page.locator('[data-penetration-detail-options]')).toHaveCount(0);
-  for(const heading of await headings.all()){await expect(heading).toHaveCSS('background-color','rgb(185, 10, 21)');await expect(heading).toHaveCSS('color','rgb(255, 255, 255)');}
+  const palette = theme === 'ceasefire'
+    ? {'theme-section':'rgb(185, 10, 21)','theme-on-button':'rgb(255, 255, 255)'}
+    : await themeColors(page,['theme-section','theme-on-button']);
+  for (const heading of await headings.all()) {
+    await expect(heading).toHaveCSS('background-color',palette['theme-section']);
+    await expect(heading).toHaveCSS('color',palette['theme-on-button']);
+  }
  }
- await page.locator('html').evaluate(el=>el.dataset.theme='ceasefire');await page.locator('#penetration-settings').click();
+ await page.evaluate(previewTheme,'ceasefire');await page.locator('#penetration-settings').click();
  await page.mouse.move(241,173);await expect(page.locator('#cursor-position')).toHaveCount(0);
  await page.screenshot({path:path.join(output,'firestopping-first-row.png')});
  await page.locator('nav [data-view="settings"]').click();await idle();
@@ -60,10 +67,10 @@ async function chooseLanguage(locale){
   await page.setViewportSize({width,height:900});
   const rows=await page.locator('.settings-preferences-grid > section').evaluateAll(sections=>sections.map(section=>{
    const box=element=>{const r=element.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};
-   const heading=section.querySelector('h3'),control=section.querySelector('#application-language-toggle,#theme-toggle,#audio-enabled');
+   const heading=section.querySelector('h3'),control=section.querySelector('#application-language-toggle,#theme-toggle,#document-theme-toggle,#audio-enabled');
    return{label:heading.textContent,row:box(section),heading:box(heading),control:box(control)};
   }));
-  assert.deepEqual(rows.map(row=>row.label),['Language','Appearance','Audio']);
+  assert.deepEqual(rows.map(row=>row.label),['Language','Appearance','Document Theme','Audio']);
   for(let index=1;index<rows.length;index++)assert.ok(rows[index-1].row.bottom<=rows[index].row.y,'Settings preferences remain separate heading/control rows');
   if(width>600){
    for(const {heading,control} of rows){
@@ -115,23 +122,23 @@ async function chooseLanguage(locale){
  await expect(page.locator('#project-travel')).toHaveCount(0);assert.deepEqual(await costInputs(),costsBefore);assert.deepEqual(await snapshot(),before);assert.deepEqual(routeRequests,[]);
  evidence.travelLanguages=8;evidence.googleMapsSettingsHidden=true;evidence.googleMapsStatusApiRetained=true;evidence.projectTravelRemoved=true;evidence.existingTravelCostInputsPreserved=true;evidence.inputRerenderPreserved=true;evidence.routeRequests=routeRequests.length;
  await chooseTakeoff(page,'Steel');await renderDrawing(page,()=>page.locator('#takeoff-upload').setInputFiles(info.fixture));
- await expect(page.locator('#view-takeoffs')).toHaveCSS('cursor',/cursors\/pointer\.png/);
- await expect(page.locator('main')).toHaveCSS('cursor',/cursors\/pointer\.png/);
- await expect(page.locator('#view-takeoffs > .takeoff-workspace-heading')).toHaveCSS('cursor',/cursors\/pointer\.png/);
- await expect(page.locator('.takeoff-workspace-heading .calculator-document-toggle').first()).toHaveCSS('cursor',/cursors\/link\.png/);
- await expect(page.locator('#view-takeoffs input[type="checkbox"]').first()).toHaveCSS('cursor',/cursors\/link\.png/);
- await expect(page.locator('#view-takeoffs input[type="search"]').first()).toHaveCSS('cursor',/cursors\/text\.png/);
+ await expect(page.locator('#view-takeoffs')).toHaveCSS('cursor',/^default$/);
+ await expect(page.locator('main')).toHaveCSS('cursor',/^default$/);
+ await expect(page.locator('#view-takeoffs > .takeoff-workspace-heading')).toHaveCSS('cursor',/^default$/);
+ await expect(page.locator('.takeoff-workspace-heading .calculator-document-toggle').first()).toHaveCSS('cursor',/^pointer$/);
+ await expect(page.locator('#view-takeoffs input[type="checkbox"]').first()).toHaveCSS('cursor',/^pointer$/);
+ await expect(page.locator('#view-takeoffs input[type="search"]').first()).toHaveCSS('cursor',/^text$/);
  await page.getByRole('button',{name:'Filter Status',exact:true}).click();
  const filterDialog=page.getByRole('dialog',{name:'Filter Status',exact:true});
- await expect(filterDialog).toHaveCSS('cursor',/cursors\/pointer\.png/);
- await expect(filterDialog.getByRole('button',{name:'Apply filter',exact:true})).toHaveCSS('cursor',/cursors\/link\.png/);
- await expect(filterDialog.getByRole('searchbox')).toHaveCSS('cursor',/cursors\/text\.png/);
- await expect(filterDialog.getByRole('checkbox',{name:'Select all values',exact:true})).toHaveCSS('cursor',/cursors\/unavailable\.png/);
+ await expect(filterDialog).toHaveCSS('cursor',/^default$/);
+ await expect(filterDialog.getByRole('button',{name:'Apply filter',exact:true})).toHaveCSS('cursor',/^pointer$/);
+ await expect(filterDialog.getByRole('searchbox')).toHaveCSS('cursor',/^text$/);
+ await expect(filterDialog.getByRole('checkbox',{name:'Select all values',exact:true})).toHaveCSS('cursor',/^not-allowed$/);
  await filterDialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(page.locator('.click-smoke-layer')).toHaveCount(0);
  const drawing=page.locator('#takeoff-viewport'),box=await drawing.boundingBox();await page.mouse.click(box.x+70,box.y+140);await expect(page.locator('.click-smoke-puff')).toHaveCount(0);
- await expect(drawing).toHaveCSS('cursor',/cursors\/pointer\.png.*6 2, default/);
- for(const [name,asset]of[['Pan','move'],['Select PDF text','text']]){await page.getByRole('button',{name,exact:true}).click();await expect(drawing).toHaveCSS('cursor',new RegExp('cursors/'+asset+'\\.png'));await expect(page.locator('.click-smoke-puff')).toHaveCount(0);}
- await page.locator('.takeoff-markup-rail').getByRole('button',{name:'Rectangle',exact:true}).click();await expect(drawing).toHaveCSS('cursor',/cursors\/precision\.png/);await expect(page.locator('.takeoff-overlay')).toHaveCSS('cursor',/cursors\/precision\.png/);await page.screenshot({path:path.join(output,'pdf-cursor-tools.png')});
+ await expect(drawing).toHaveCSS('cursor',/^default$/);
+ for(const [name,asset]of[['Pan','move'],['Select PDF text','text']]){await page.getByRole('button',{name,exact:true}).click();await expect(drawing).toHaveCSS('cursor',new RegExp('^'+(asset==='move'?'grab':'text')+'$'));await expect(page.locator('.click-smoke-puff')).toHaveCount(0);}
+ await page.locator('.takeoff-markup-rail').getByRole('button',{name:'Rectangle',exact:true}).click();await expect(drawing).toHaveCSS('cursor',/^crosshair$/);await expect(page.locator('.takeoff-overlay')).toHaveCSS('cursor',/^crosshair$/);await page.screenshot({path:path.join(output,'pdf-cursor-tools.png')});
  await page.getByRole('button',{name:'Home',exact:true}).click();await expect(page.locator('.click-smoke-puff')).toHaveCount(0);
  let smoked=false;
  for(let click=0;click<10;click++){

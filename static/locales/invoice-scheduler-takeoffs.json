@@ -1,0 +1,506 @@
+{
+  "Clear Request Approval": [
+    "清除审批请求签名",
+    "अनुमोदन अनुरोध के हस्ताक्षर हटाएँ",
+    "Borrar la firma de solicitud de aprobación",
+    "مسح توقيع طلب الموافقة",
+    "ล้างลายเซ็นขออนุมัติ"
+  ],
+  "Clear Approval": [
+    "清除审批签名",
+    "अनुमोदन के हस्ताक्षर हटाएँ",
+    "Borrar la firma de aprobación",
+    "مسح توقيع الموافقة",
+    "ล้างลายเซ็นอนุมัติ"
+  ],
+  "Clear the {0} signature and return this invoice to {1}?": [
+    "要清除“{0}”签名并将此发票恢复为“{1}”状态吗？",
+    "क्या {0} के हस्ताक्षर हटाकर इस इनवॉइस को {1} स्थिति में वापस लाएँ?",
+    "¿Borrar la firma de «{0}» y devolver esta factura al estado «{1}»?",
+    "هل تريد مسح توقيع «{0}» وإعادة هذه الفاتورة إلى حالة «{1}»؟",
+    "ล้างลายเซ็น {0} และเปลี่ยนสถานะใบแจ้งหนี้นี้กลับเป็น {1} หรือไม่"
+  ],
+  "Invoice details can only be edited in Draft.": [
+    "发票详情只能在草稿状态下编辑。",
+    "इनवॉइस विवरण केवल ड्राफ़्ट स्थिति में बदले जा सकते हैं।",
+    "Los detalles de la factura solo se pueden editar en estado Borrador.",
+    "لا يمكن تعديل تفاصيل الفاتورة إلا في حالة المسودة.",
+    "แก้ไขรายละเอียดใบแจ้งหนี้ได้เฉพาะเมื่อเป็นฉบับร่าง"
+  ],
+  "ABN": [
+    "ABN",
+    "ABN",
+    "ABN",
+    "ABN",
+    "ABN"
+  ],
+  "Account Number": [
+    "账号",
+    "खाता संख्या",
+    "Número de cuenta",
+    "رقم الحساب",
+    "เลขที่บัญชี"
+  ],
+  "Add line item": [
+    "添加明细行",
+    "मद जोड़ें",
+    "Añadir partida",
+    "إضافة بند",
+    "เพิ่มรายการ"
+  ],
+  "Amount": [
+    "金额",
+    "राशि",
+    "Importe",
+    "المبلغ",
+    "จำนวนเงิน"
+  ],
+  "An existing invoice cannot change its linked Work Order.": [
+    "现有发票不能更改其关联工单。",
+    "मौजूदा इनवॉइस का संबद्ध कार्य आदेश बदला नहीं जा सकता।",
+    "Una factura existente no puede cambiar de orden de trabajo vinculada.",
+    "لا يمكن تغيير أمر العمل المرتبط بفاتورة موجودة.",
+    "เปลี่ยนใบสั่งงานที่เชื่อมกับใบแจ้งหนี้เดิมไม่ได้"
+  ],
+  "An invoice line no longer matches this Work Order.": [
+    "一条发票明细已与此工单不符。",
+    "इनवॉइस की एक पंक्ति अब इस कार्य आदेश से मेल नहीं खाती।",
+    "Una partida de la factura ya no coincide con esta orden de trabajo.",
+    "لم يعد أحد بنود الفاتورة مطابقًا لأمر العمل هذا.",
+    "มีรายการในใบแจ้งหนี้ที่ไม่ตรงกับใบสั่งงานนี้แล้ว"
+  ],
+  "An invoice supports up to 500 items.": [
+    "每张发票最多包含 500 个项目。",
+    "एक इनवॉइस में अधिकतम 500 मदें हो सकती हैं।",
+    "Una factura admite hasta 500 partidas.",
+    "تستوعب الفاتورة حتى 500 بند.",
+    "ใบแจ้งหนี้มีได้ไม่เกิน 500 รายการ"
+  ],
+  "Another project session has invoiced this work. Reopen the current saved project before issuing the invoice.": [
+    "另一项目会话已为这项工作开票。请先重新打开当前已保存的项目，再签发发票。",
+    "परियोजना के दूसरे सत्र में इस काम का इनवॉइस बन चुका है। इनवॉइस जारी करने से पहले नवीनतम सहेजी गई परियोजना खोलें।",
+    "Otra sesión del proyecto ha facturado este trabajo. Vuelva a abrir el proyecto guardado actual antes de emitir la factura.",
+    "تمت فوترة هذا العمل في جلسة أخرى للمشروع. أعد فتح المشروع المحفوظ الحالي قبل إصدار الفاتورة.",
+    "เซสชันโครงการอื่นออกใบแจ้งหนี้สำหรับงานนี้แล้ว ให้เปิดโครงการที่บันทึกล่าสุดอีกครั้งก่อนออกใบแจ้งหนี้"
+  ],
+  "Awaiting Approval": [
+    "待审批",
+    "अनुमोदन की प्रतीक्षा",
+    "Pendiente de aprobación",
+    "بانتظار الموافقة",
+    "รออนุมัติ"
+  ],
+  "BSB Number": [
+    "BSB 号码",
+    "BSB नंबर",
+    "Número BSB",
+    "رقم BSB",
+    "หมายเลข BSB"
+  ],
+  "Bank Account": [
+    "银行账户",
+    "बैंक खाता",
+    "Cuenta bancaria",
+    "الحساب المصرفي",
+    "บัญชีธนาคาร"
+  ],
+  "Choose a Work Order from this project.": [
+    "请选择此项目中的工单。",
+    "इस परियोजना से कार्य आदेश चुनें।",
+    "Seleccione una orden de trabajo de este proyecto.",
+    "اختر أمر عمل من هذا المشروع.",
+    "เลือกใบสั่งงานจากโครงการนี้"
+  ],
+  "Choose a valid Scheduler report.": [
+    "请选择有效的排班报告。",
+    "मान्य शेड्यूलर रिपोर्ट चुनें।",
+    "Seleccione un informe válido del planificador.",
+    "اختر تقريرًا صالحًا من المجدول.",
+    "เลือกรายงานตัวจัดตารางที่ถูกต้อง"
+  ],
+  "Choose a valid next status for this invoice.": [
+    "请选择此发票的有效下一状态。",
+    "इस इनवॉइस के लिए मान्य अगली स्थिति चुनें।",
+    "Seleccione un estado siguiente válido para esta factura.",
+    "اختر حالة تالية صالحة لهذه الفاتورة.",
+    "เลือกสถานะถัดไปที่ถูกต้องสำหรับใบแจ้งหนี้นี้"
+  ],
+  "Claim this invoice %": [
+    "本次开票 %",
+    "इस इनवॉइस में दावा %",
+    "% a facturar ahora",
+    "النسبة المطلوبة في هذه الفاتورة %",
+    "เรียกเก็บในใบแจ้งหนี้นี้ %"
+  ],
+  "Claimed progress exceeds completed work.": [
+    "申报的进度超过已完成的工作量。",
+    "दावा की गई प्रगति पूरे हुए काम से अधिक है।",
+    "El avance reclamado supera el trabajo completado.",
+    "يتجاوز التقدم المطلوب دفعه العمل المنجز.",
+    "ความคืบหน้าที่เบิกเกินงานที่เสร็จแล้ว"
+  ],
+  "Complete": [
+    "已完成",
+    "पूर्ण",
+    "Completado",
+    "مكتمل",
+    "เสร็จสิ้น"
+  ],
+  "Completed %": [
+    "已完成 %",
+    "पूर्ण %",
+    "% completado",
+    "نسبة الإنجاز %",
+    "เสร็จแล้ว %"
+  ],
+  "Completed work cannot fall below the progress already invoiced.": [
+    "已完成的工作量不能低于已开票的进度。",
+    "पूरा हुआ काम पहले से बिल की गई प्रगति से कम नहीं हो सकता।",
+    "El trabajo completado no puede ser inferior al avance ya facturado.",
+    "لا يمكن أن يقل العمل المنجز عن التقدم المفوتر بالفعل.",
+    "งานที่เสร็จต้องไม่น้อยกว่าส่วนที่ออกใบแจ้งหนี้แล้ว"
+  ],
+  "Create Invoice": [
+    "创建发票",
+    "इनवॉइस बनाएँ",
+    "Crear factura",
+    "إنشاء فاتورة",
+    "สร้างใบแจ้งหนี้"
+  ],
+  "Each invoice item needs a valid line identity.": [
+    "每个发票项目都需要有效的行标识。",
+    "हर इनवॉइस मद की मान्य पंक्ति पहचान होनी चाहिए।",
+    "Cada partida necesita un identificador de línea válido.",
+    "يحتاج كل بند في الفاتورة إلى معرّف سطر صالح.",
+    "แต่ละรายการในใบแจ้งหนี้ต้องมีรหัสบรรทัดที่ถูกต้อง"
+  ],
+  "Enter a percentage between 0 and 100.": [
+    "请输入 0 到 100 之间的百分比。",
+    "0 और 100 के बीच प्रतिशत दर्ज करें।",
+    "Introduzca un porcentaje entre 0 y 100.",
+    "أدخل نسبة مئوية بين 0 و100.",
+    "ป้อนเปอร์เซ็นต์ระหว่าง 0 ถึง 100"
+  ],
+  "Enter a six-digit BSB number.": [
+    "请输入六位 BSB 号码。",
+    "छह अंकों का BSB नंबर दर्ज करें।",
+    "Introduzca un número BSB de seis dígitos.",
+    "أدخل رقم BSB مكونًا من ستة أرقام.",
+    "ป้อนหมายเลข BSB หกหลัก"
+  ],
+  "Enter a valid accounts email.": [
+    "请输入有效的财务联系邮箱。",
+    "लेखा विभाग का मान्य ईमेल दर्ज करें।",
+    "Introduzca un correo válido de contabilidad.",
+    "أدخل بريدًا إلكترونيًا صالحًا لقسم الحسابات.",
+    "ป้อนอีเมลฝ่ายบัญชีที่ถูกต้อง"
+  ],
+  "Enter a valid invoice due date.": [
+    "请输入有效的发票到期日。",
+    "इनवॉइस की मान्य देय तिथि दर्ज करें।",
+    "Introduzca un vencimiento válido para la factura.",
+    "أدخل تاريخ استحقاق صالحًا للفاتورة.",
+    "ป้อนวันครบกำหนดชำระที่ถูกต้อง"
+  ],
+  "Enter an account number using digits, spaces or hyphens.": [
+    "账号只能包含数字、空格或连字符。",
+    "खाता संख्या में अंक, रिक्त स्थान या हाइफ़न उपयोग करें।",
+    "Introduzca un número de cuenta con dígitos, espacios o guiones.",
+    "أدخل رقم حساب باستخدام أرقام أو مسافات أو شرطات.",
+    "ป้อนเลขที่บัญชีโดยใช้ตัวเลข เว้นวรรค หรือขีดกลาง"
+  ],
+  "Enter the BSB number and account number.": [
+    "请输入 BSB 号码和账号。",
+    "BSB नंबर और खाता संख्या दर्ज करें।",
+    "Introduzca el número BSB y el número de cuenta.",
+    "أدخل رقم BSB ورقم الحساب.",
+    "ป้อนหมายเลข BSB และเลขที่บัญชี"
+  ],
+  "GST": [
+    "GST",
+    "GST",
+    "GST",
+    "GST",
+    "GST"
+  ],
+  "Include {0} in selected total": [
+    "将 {0} 计入所选合计",
+    "चयनित कुल में {0} शामिल करें",
+    "Incluir {0} en el total seleccionado",
+    "تضمين {0} في إجمالي المحدد",
+    "รวม {0} ในยอดรวมที่เลือก"
+  ],
+  "Invoice": [
+    "发票",
+    "इनवॉइस",
+    "Factura",
+    "فاتورة",
+    "ใบแจ้งหนี้"
+  ],
+  "Invoice No.": [
+    "发票编号",
+    "इनवॉइस सं.",
+    "N.º de factura",
+    "رقم الفاتورة",
+    "เลขที่ใบแจ้งหนี้"
+  ],
+  "Invoice date": [
+    "发票日期",
+    "इनवॉइस की तारीख",
+    "Fecha de factura",
+    "تاريخ الفاتورة",
+    "วันที่ใบแจ้งหนี้"
+  ],
+  "Invoice details": [
+    "发票详情",
+    "इनवॉइस विवरण",
+    "Detalles de la factura",
+    "تفاصيل الفاتورة",
+    "รายละเอียดใบแจ้งหนี้"
+  ],
+  "Invoice details contain unsupported fields.": [
+    "发票详情包含不支持的字段。",
+    "इनवॉइस विवरण में असमर्थित फ़ील्ड हैं।",
+    "Los datos de la factura contienen campos no admitidos.",
+    "تحتوي تفاصيل الفاتورة على حقول غير مدعومة.",
+    "รายละเอียดใบแจ้งหนี้มีช่องข้อมูลที่ไม่รองรับ"
+  ],
+  "Invoice items contain unsupported fields.": [
+    "发票项目包含不支持的字段。",
+    "इनवॉइस मदों में असमर्थित फ़ील्ड हैं।",
+    "Las partidas contienen campos no admitidos.",
+    "تتضمن بنود الفاتورة حقولًا غير مدعومة.",
+    "รายการในใบแจ้งหนี้มีช่องข้อมูลที่ไม่รองรับ"
+  ],
+  "Invoices": [
+    "发票",
+    "इनवॉइस",
+    "Facturas",
+    "الفواتير",
+    "ใบแจ้งหนี้"
+  ],
+  "Linked Work Order": [
+    "关联工单",
+    "संबद्ध कार्य आदेश",
+    "Orden de trabajo vinculada",
+    "أمر العمل المرتبط",
+    "ใบสั่งงานที่เชื่อมโยง"
+  ],
+  "Open a drawing and finish the current action before searching.": [
+    "请打开图纸并完成当前操作，再搜索。",
+    "खोजने से पहले ड्रॉइंग खोलें और मौजूदा काम पूरा करें।",
+    "Abra un plano y termine la acción actual antes de buscar.",
+    "افتح رسمًا وأكمل الإجراء الحالي قبل البحث.",
+    "เปิดแบบและทำงานปัจจุบันให้เสร็จก่อนค้นหา"
+  ],
+  "Open a drawing and finish the current operation before viewing a match.": [
+    "请打开图纸并完成当前操作，再查看匹配项。",
+    "मिलान देखने से पहले ड्रॉइंग खोलें और मौजूदा काम पूरा करें।",
+    "Abra un plano y termine la operación actual antes de ver una coincidencia.",
+    "افتح رسمًا وأكمل العملية الحالية قبل عرض النتيجة.",
+    "เปิดแบบและทำงานปัจจุบันให้เสร็จก่อนดูผลที่ตรงกัน"
+  ],
+  "Open a drawing before selecting an example.": [
+    "请先打开图纸再选择示例。",
+    "उदाहरण चुनने से पहले ड्रॉइंग खोलें।",
+    "Abra un plano antes de seleccionar un ejemplo.",
+    "افتح رسمًا قبل اختيار مثال.",
+    "เปิดแบบก่อนเลือกตัวอย่าง"
+  ],
+  "Paid": [
+    "已付款",
+    "भुगतान हो गया",
+    "Pagada",
+    "مدفوعة",
+    "ชำระแล้ว"
+  ],
+  "Previously invoiced %": [
+    "已开票 %",
+    "पहले बिल किया गया %",
+    "% facturado anteriormente",
+    "النسبة المفوترة سابقًا %",
+    "ออกใบแจ้งหนี้แล้ว %"
+  ],
+  "Remove line item": [
+    "删除明细行",
+    "मद हटाएँ",
+    "Quitar partida",
+    "إزالة بند",
+    "ลบรายการ"
+  ],
+  "Reopen the linked Work Order before creating this invoice.": [
+    "创建发票前，请重新打开关联工单。",
+    "इस इनवॉइस को बनाने से पहले संबद्ध कार्य आदेश दोबारा खोलें।",
+    "Vuelva a abrir la orden de trabajo vinculada antes de crear esta factura.",
+    "أعد فتح أمر العمل المرتبط قبل إنشاء هذه الفاتورة.",
+    "เปิดใบสั่งงานที่เชื่อมโยงอีกครั้งก่อนสร้างใบแจ้งหนี้นี้"
+  ],
+  "Reopen the signed invoice before clearing its signature.": [
+    "清除签名前，请重新打开已签署的发票。",
+    "हस्ताक्षर हटाने से पहले हस्ताक्षरित इनवॉइस दोबारा खोलें।",
+    "Vuelva a abrir la factura firmada antes de borrar la firma.",
+    "أعد فتح الفاتورة الموقعة قبل مسح التوقيع.",
+    "เปิดใบแจ้งหนี้ที่ลงนามแล้วอีกครั้งก่อนล้างลายเซ็น"
+  ],
+  "Request Approval": [
+    "请求审批",
+    "अनुमोदन माँगें",
+    "Solicitar aprobación",
+    "طلب الموافقة",
+    "ขออนุมัติ"
+  ],
+  "Save your personal signature in Settings before signing an invoice.": [
+    "签署发票前，请先在设置中保存个人签名。",
+    "इनवॉइस पर हस्ताक्षर करने से पहले सेटिंग्स में अपने हस्ताक्षर सहेजें।",
+    "Guarde su firma personal en Configuración antes de firmar una factura.",
+    "احفظ توقيعك الشخصي في الإعدادات قبل توقيع الفاتورة.",
+    "บันทึกลายเซ็นส่วนตัวในการตั้งค่าก่อนลงนามในใบแจ้งหนี้"
+  ],
+  "Select an example in the PDF first.": [
+    "请先在 PDF 中选择示例。",
+    "पहले PDF में उदाहरण चुनें।",
+    "Primero seleccione un ejemplo en el PDF.",
+    "حدّد مثالًا في ملف PDF أولًا.",
+    "เลือกตัวอย่างใน PDF ก่อน"
+  ],
+  "Select an example in the PDF, search, then open a match to see it on the drawing.": [
+    "在 PDF 中选择一个示例，搜索后打开匹配项即可在图纸中查看。",
+    "PDF में एक उदाहरण चुनें, खोजें और ड्रॉइंग पर देखने के लिए कोई मिलान खोलें।",
+    "Seleccione un ejemplo en el PDF, busque y abra una coincidencia para verla en el plano.",
+    "حدّد مثالًا في ملف PDF، ثم ابحث وافتح إحدى النتائج لعرضها على الرسم.",
+    "เลือกตัวอย่างใน PDF ค้นหา แล้วเปิดผลที่ตรงกันเพื่อดูบนแบบ"
+  ],
+  "Select the linked Work Order by its identity.": [
+    "请使用标识选择关联工单。",
+    "संबद्ध कार्य आदेश उसकी पहचान से चुनें।",
+    "Seleccione la orden de trabajo vinculada mediante su identificador.",
+    "حدّد أمر العمل المرتبط باستخدام معرّفه.",
+    "เลือกใบสั่งงานที่เชื่อมโยงตามรหัสประจำรายการ"
+  ],
+  "Selected total {0}": [
+    "所选合计 {0}",
+    "चयनित कुल {0}",
+    "Total seleccionado {0}",
+    "إجمالي المحدد {0}",
+    "ยอดรวมที่เลือก {0}"
+  ],
+  "Sign invoice approval steps in order.": [
+    "请按顺序签署发票审批步骤。",
+    "इनवॉइस अनुमोदन चरणों पर क्रम से हस्ताक्षर करें।",
+    "Firme en orden las etapas de aprobación de la factura.",
+    "وقّع مراحل اعتماد الفاتورة بالترتيب.",
+    "ลงนามอนุมัติใบแจ้งหนี้ตามลำดับขั้น"
+  ],
+  "Sign one invoice approval at a time.": [
+    "每次只签署一个发票审批步骤。",
+    "एक बार में एक इनवॉइस अनुमोदन पर हस्ताक्षर करें।",
+    "Firme una aprobación de factura cada vez.",
+    "وقّع موافقة واحدة على الفاتورة في كل مرة.",
+    "ลงนามอนุมัติใบแจ้งหนี้ครั้งละหนึ่งขั้น"
+  ],
+  "The Work Order changed. Create the invoice again from the saved Work Order.": [
+    "工单已更改。请根据已保存的工单重新创建发票。",
+    "कार्य आदेश बदल गया है। सहेजे गए कार्य आदेश से इनवॉइस दोबारा बनाएँ।",
+    "La orden de trabajo ha cambiado. Cree de nuevo la factura desde la orden guardada.",
+    "تغير أمر العمل. أنشئ الفاتورة مجددًا من أمر العمل المحفوظ.",
+    "ใบสั่งงานเปลี่ยนแปลงแล้ว ให้สร้างใบแจ้งหนี้ใหม่จากใบสั่งงานที่บันทึก"
+  ],
+  "The claim exceeds the remaining completed work. Reopen the Work Order and review the invoice.": [
+    "本次申报超过剩余可开票的已完成工作量。请重新打开工单并检查发票。",
+    "दावा शेष पूर्ण काम से अधिक है। कार्य आदेश फिर खोलें और इनवॉइस जाँचें।",
+    "Lo reclamado supera el trabajo completado pendiente de facturar. Vuelva a abrir la orden de trabajo y revise la factura.",
+    "تتجاوز المطالبة العمل المنجز المتبقي للفوترة. أعد فتح أمر العمل وراجع الفاتورة.",
+    "ยอดเบิกเกินงานที่เสร็จและยังไม่เรียกเก็บ ให้เปิดใบสั่งงานอีกครั้งและตรวจใบแจ้งหนี้"
+  ],
+  "The invoice signature, name or date changed. Sign again.": [
+    "发票签名、姓名或日期已更改。请重新签名。",
+    "इनवॉइस के हस्ताक्षर, नाम या तारीख बदल गई है। फिर हस्ताक्षर करें।",
+    "La firma, el nombre o la fecha de la factura han cambiado. Vuelva a firmar.",
+    "تغيّر توقيع الفاتورة أو الاسم أو التاريخ. وقّع مجددًا.",
+    "ลายเซ็น ชื่อ หรือวันที่ในใบแจ้งหนี้เปลี่ยนไป โปรดลงนามอีกครั้ง"
+  ],
+  "The linked Work Order billing details changed. Review the current claim details.": [
+    "关联工单的账单详情已更改。请检查当前申报详情。",
+    "संबद्ध कार्य आदेश की बिलिंग जानकारी बदल गई है। मौजूदा दावा विवरण जाँचें।",
+    "Los datos de facturación de la orden vinculada han cambiado. Revise los datos actuales de la solicitud de pago.",
+    "تغيرت بيانات فوترة أمر العمل المرتبط. راجع تفاصيل المطالبة الحالية.",
+    "ข้อมูลเรียกเก็บเงินของใบสั่งงานที่เชื่อมโยงเปลี่ยนไป โปรดตรวจรายละเอียดการเบิกล่าสุด"
+  ],
+  "The linked Work Order client PO number changed. Review the current claim details.": [
+    "关联工单的客户采购单号已更改。请检查当前申报详情。",
+    "संबद्ध कार्य आदेश का ग्राहक PO नंबर बदल गया है। मौजूदा दावा विवरण जाँचें।",
+    "El número de pedido del cliente en la orden vinculada ha cambiado. Revise los datos actuales de la solicitud de pago.",
+    "تغير رقم طلب شراء العميل في أمر العمل المرتبط. راجع تفاصيل المطالبة الحالية.",
+    "เลขที่ใบสั่งซื้อของลูกค้าในใบสั่งงานที่เชื่อมโยงเปลี่ยนไป โปรดตรวจรายละเอียดการเบิกล่าสุด"
+  ],
+  "The linked Work Order item changed. Review its current claim details.": [
+    "关联工单的项目已更改。请检查当前申报详情。",
+    "संबद्ध कार्य आदेश की मद बदल गई है। उसके मौजूदा दावा विवरण जाँचें।",
+    "La partida de la orden vinculada ha cambiado. Revise los datos actuales de la solicitud de pago.",
+    "تغير بند أمر العمل المرتبط. راجع تفاصيل المطالبة الحالية.",
+    "รายการในใบสั่งงานที่เชื่อมโยงเปลี่ยนไป โปรดตรวจรายละเอียดการเบิกล่าสุด"
+  ],
+  "There is no completed work left to invoice on this Work Order.": [
+    "此工单没有尚未开票的已完成工作。",
+    "इस कार्य आदेश में इनवॉइस बनाने के लिए कोई पूरा काम शेष नहीं है।",
+    "No queda trabajo completado por facturar en esta orden.",
+    "لا يوجد عمل منجز متبقٍ للفوترة في أمر العمل هذا.",
+    "ใบสั่งงานนี้ไม่มีงานที่เสร็จแล้วเหลือให้เรียกเก็บ"
+  ],
+  "This invoice is not at this approval stage.": [
+    "此发票尚不处于此审批阶段。",
+    "यह इनवॉइस इस अनुमोदन चरण में नहीं है।",
+    "Esta factura no está en esta etapa de aprobación.",
+    "هذه الفاتورة ليست في مرحلة الاعتماد هذه.",
+    "ใบแจ้งหนี้นี้ไม่ได้อยู่ในขั้นอนุมัติดังกล่าว"
+  ],
+  "Total {0}": [
+    "合计 {0}",
+    "कुल {0}",
+    "Total {0}",
+    "الإجمالي {0}",
+    "รวม {0}"
+  ],
+  "Use each invoice item once.": [
+    "每个发票项目只能使用一次。",
+    "हर इनवॉइस मद एक बार इस्तेमाल करें।",
+    "Use cada partida de factura una sola vez.",
+    "استخدم كل بند فاتورة مرة واحدة.",
+    "ใช้แต่ละรายการในใบแจ้งหนี้เพียงครั้งเดียว"
+  ],
+  "Use the invoice signature button to sign.": [
+    "请使用发票签名按钮签名。",
+    "हस्ताक्षर के लिए इनवॉइस का हस्ताक्षर बटन इस्तेमाल करें।",
+    "Use el botón de firma de la factura para firmar.",
+    "استخدم زر التوقيع في الفاتورة للتوقيع.",
+    "ใช้ปุ่มลายเซ็นบนใบแจ้งหนี้เพื่อลงนาม"
+  ],
+  "Use the invoice signatures to advance approval.": [
+    "请签署发票以推进审批。",
+    "अनुमोदन आगे बढ़ाने के लिए इनवॉइस पर हस्ताक्षर करें।",
+    "Use las firmas de la factura para avanzar en la aprobación.",
+    "استخدم توقيعات الفاتورة للانتقال إلى مرحلة الموافقة التالية.",
+    "ลงนามในใบแจ้งหนี้เพื่อดำเนินการอนุมัติขั้นถัดไป"
+  ],
+  "Void": [
+    "已作废",
+    "अमान्य",
+    "Anulada",
+    "باطلة",
+    "เป็นโมฆะ"
+  ],
+  "{0} possible matches.": [
+    "{0} 个可能的匹配项。",
+    "{0} संभावित मिलान।",
+    "{0} posibles coincidencias.",
+    "عدد النتائج المحتملة: {0}.",
+    "พบผลที่อาจตรงกัน {0} รายการ"
+  ],
+  "{0} {1}": [
+    "{0} {1}",
+    "{0} {1}",
+    "{0} {1}",
+    "{0} {1}",
+    "{0} {1}"
+  ]
+}

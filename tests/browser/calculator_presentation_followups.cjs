@@ -66,7 +66,12 @@ async function geometry(title,width){
  await expect(page.locator('#calculator-pages').getByRole('button',{name:'START',exact:true})).toHaveCount(0);await expect(page.locator('#calculator-pages').getByRole('button',{name:'Factor Calcs',exact:true})).toHaveCount(0);
  await tab('SETTINGS');await page.locator('[data-calculator-settings-section="A9"]').click();
  const hidden=await page.locator('#calculator-grid [data-calculator-cell],#calculator-grid [data-calculator-output]').evaluateAll(nodes=>nodes.map(node=>node.dataset.calculatorCell||node.dataset.calculatorOutput).filter(address=>/^[A-N](10|11|12|15|27)$/.test(address)));assert.deepEqual(hidden,[]);
- const guidance=page.locator('[data-calculator-output="D19"]');await expect(guidance).toBeVisible();const guidanceLayout=await guidance.evaluate(cell=>({table:cell.closest('table').className,align:getComputedStyle(cell).textAlign,last:getComputedStyle(cell).textAlignLast}));assert.ok(!guidanceLayout.table.includes('calculator-projection-table')&&!guidanceLayout.table.includes('calculator-responsive-form'));assert.equal(guidanceLayout.align,'left');assert.equal(guidanceLayout.last,'left');evidence.globalGuidance={cell:'D19',...guidanceLayout};
+ const worksheet=await page.request.post(`http://127.0.0.1:${info.port}/api/calculators/steel_vermiculite/worksheet`,{data:{sheet:'SETTINGS'}});
+ assert.equal(worksheet.status(),200);
+ const cells=(await worksheet.json()).rows.flatMap(row=>row.cells);
+ assert.match(cells.find(cell=>cell.address==='D19').value,/matching published factor/);
+ await expect(page.locator('[data-calculator-output="D19"]')).toHaveCount(0);
+ const guidance=page.locator('[data-calculator-output="G13"]');await expect(guidance).toContainText('Steel density');const guidanceLayout=await guidance.evaluate(cell=>({table:cell.closest('table').className,align:getComputedStyle(cell).textAlign,last:getComputedStyle(cell).textAlignLast}));assert.ok(!guidanceLayout.table.includes('calculator-projection-table')&&!guidanceLayout.table.includes('calculator-responsive-form'));assert.equal(guidanceLayout.align,'left');evidence.globalGuidance={cell:'G13',...guidanceLayout};
  await expect(page.locator('[data-calculator-cell="D13"]')).toBeVisible();const initial=await draft();
  await chooseCalculator(page,'Factor Calcs');await idle();await expect(page.locator('#calculator-title')).toHaveText('Factor Calcs');await expect(page.locator('#calculator-pages .calculator-settings-choice')).toHaveCount(2);
  await expect(page.locator('.calculator-settings-choice')).toHaveCount(2);await expect(page.locator('[data-calculator-settings-section="A370"]')).toHaveCount(0);await expect(page.locator('[data-calculator-settings-section="A341"]')).toHaveAttribute('aria-expanded','true');

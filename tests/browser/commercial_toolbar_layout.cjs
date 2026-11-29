@@ -16,38 +16,53 @@ async function idle(){await page.waitForFunction(()=>window.CeasefireDesktop?.st
 const footerAction=(host,name)=>host.locator('.commercial-editor-footer').getByRole('button',{name,exact:true});
 async function save(host){const pending=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/commercial/save'&&reply.request().method()==='POST');await footerAction(host,'Save').click();const reply=await pending;assert.equal(reply.status(),200,await reply.text());await idle();return reply.json();}
 async function pdfControl(host,kind){const pdf=host.locator('.commercial-editor-actions').getByRole('button',{name:'Download PDF',exact:true});await expect(pdf).toHaveCount(1);await expect(pdf).toHaveAttribute('title','Download PDF');await expect(pdf).toHaveClass(/icon-only/);await expect(pdf.locator('.download-format-icon')).toHaveAttribute('aria-hidden','true');await expect(pdf.locator('.download-arrow')).toHaveText('⇩');await expect(pdf.locator('.download-format')).toHaveText('PDF');
+ await expect(host.locator('.workspace-title-row h1')).toHaveCSS('color','rgb(255, 216, 0)');
  await expect(host.getByLabel('Document title',{exact:true})).toHaveCount(0);
  await expect(pdf).toBeEnabled();
  await expect(host.locator('.commercial-editor-actions select')).toHaveCount(0);
  const actions=host.locator('.commercial-editor-actions');
  const refreshRecords=actions.getByRole('button',{name:'Refresh Records',exact:true});
- await expect(refreshRecords.locator('svg')).toBeVisible();
- await expect(refreshRecords).toHaveText('');
+ await expect(refreshRecords.locator('[aria-hidden=true]')).toHaveText('↻');
  const previous=refreshRecords.locator('xpath=preceding-sibling::button[1]');
  const previousName={quote:'Create WO',work_order:'Create PO',purchase_order:'Download PDF'}[kind];
  await expect(previous).toHaveAccessibleName(previousName);
  if(kind==='work_order')await expect(previous).toHaveClass(/primary/);
  const backName={quote:'Back to Quotes',work_order:'Back to Work Orders',purchase_order:'Back to Purchase Orders'}[kind];
- const names=[backName,'Save','Download PDF',...(kind==='purchase_order'?[]:[previousName]),'Refresh Records'];
+ const names=[backName,'Save','Download PDF',...(kind==='work_order'?['Create Invoice','Create PO']:kind==='quote'?['Create WO']:[]),'Refresh Records'];
  const footer=host.locator('.commercial-editor-footer');
+ await expect(footerAction(host,'Refresh Records').locator('[aria-hidden=true]')).toHaveText('↻');
  await expect(footer.locator('button')).toHaveCount(names.length);
  for(const [index,name] of names.entries())await expect(footer.locator('button').nth(index)).toHaveAccessibleName(name);
  assert.equal(await footer.evaluate(node=>node===node.parentElement.lastElementChild),true);
  await expect(footer.locator('[id]')).toHaveCount(0);
  const refresh=host.getByRole('button',{name:'Refresh linked contacts',exact:true});
  if(kind==='purchase_order')await expandPanels(host,'Linked Contacts');
- if(kind==='purchase_order')await expect(refresh).toBeVisible();
+ await expect(refresh).toHaveCount(0);
  for(const width of [1515,390]){
    await page.setViewportSize({width,height:1000});
+   const collapsed=await host.locator('.commercial-work-layout details:not([open]):not(.commercial-estimate-picker):visible').evaluateAll(
+     panels=>panels.map(panel=>({name:panel.querySelector('summary').innerText,height:panel.getBoundingClientRect().height}))
+   );
+   assert.ok(collapsed.some(panel=>panel.name.startsWith('Files')));
+   assert.ok(collapsed.every(panel=>panel.height===54),JSON.stringify({kind,width,collapsed}));
    const box=await pdf.boundingBox();assert.equal(box.width,52);assert.equal(box.height,42);
    const footerBox=await footerAction(host,'Download PDF').boundingBox();
    assert.deepEqual([footerBox.width,footerBox.height],[box.width,box.height]);
+   for(const row of [actions,footer]){
+     const back=row.getByRole('button',{name:backName,exact:true});
+     await expect(back).toHaveText('←');
+     await expect(back).toHaveCSS('width','42px');
+     await expect(back).toHaveCSS('height','42px');
+     const reload=row.getByRole('button',{name:'Refresh Records',exact:true});
+     await expect(reload).toHaveCSS('width','44px');
+     await expect(reload).toHaveCSS('height','42px');
+   }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   if(kind==='purchase_order')await expect(refresh).toHaveCSS('height','42px');
+   await expect(refreshRecords).toHaveCSS('height','42px');
    const sizes=await host.locator('input[type=date]:visible,.commercial-add-custom-row:visible').evaluateAll(nodes=>nodes.map(el=>({field:el.getAttribute('aria-label')||el.dataset.orderField||el.dataset.projectDetail||el.className,height:el.getBoundingClientRect().height})));
    assert.ok(sizes.length>0&&sizes.every(field=>field.height===42),JSON.stringify(sizes));
    {
-     const labels=kind==='quote'?['Document date','Project number','Linked Project','Quote No.']:kind==='work_order'?['Document date','Project number','Linked Quote','Work order reference']:['Document date','Project number','Linked Work Order','Purchase Order No.'];
+     const labels=kind==='quote'?['Document date','Project number','Linked Project','Quote No.']:kind==='work_order'?['Document date','Project number','Linked Quote','WO Reference']:['Document date','Project number','Linked Work Order','Purchase Order No.'];
      const [date,second,third,fourth]=await Promise.all(labels.map(label=>host.locator('.commercial-details').getByLabel(label,{exact:true}).locator('xpath=ancestor::label[1]').boundingBox()));
      if(width===1515){
        assert.ok([second,third,fourth].every(control=>control.y===date.y));
@@ -60,6 +75,12 @@ async function pdfControl(host,kind){const pdf=host.locator('.commercial-editor-
    geometry.push({kind,width,button:box,sizes});
  }
  await page.setViewportSize({width:1515,height:1000});
+ const files=host.locator('.commercial-side-panel').filter({has:page.locator('summary').filter({hasText:/^Files \(/})});
+ await files.locator('summary').click();
+ await expect(files.getByRole('button',{name:'Add files',exact:true})).toBeVisible();
+ assert.ok((await files.boundingBox()).height>54);
+ await files.locator('summary').click();
+ assert.equal((await files.boundingBox()).height,54);
 }
 
 async function checkPairedRefresh(host) {
@@ -119,7 +140,7 @@ async function appearance(control){return control.evaluate(element=>({background
  await save(host);const model=await(await page.request.get(new URL('/api/commercial/state?workspace='+await page.evaluate(()=>window.CeasefireCertification.sessionId()),page.url()).href)).json(),record=model.documents.find(item=>item.kind==='work_order');assert.ok(record.reference);assert.equal(record.fields.title,'Work Order');const title=record.reference+': '+record.fields.details.client;
  await footerAction(host,'Back to Work Orders').click();await expect(host.locator('.commercial-card').getByRole('button',{name:title,exact:true})).toHaveCount(1);await expect(host.locator('.commercial-card summary')).toHaveAttribute('aria-label','Actions for '+title);await host.getByLabel('Search documents',{exact:true}).fill(title);await expect(host.locator('.commercial-card')).toHaveCount(1);await host.getByLabel('Search documents',{exact:true}).fill('');checks.push('Work Order title is its assigned reference and Company; stored title is preserved');
  await openProjectSection(page,'purchase-orders');host=page.locator('#commercial-purchase-order-root');await host.getByRole('button',{name:'New Purchase Order',exact:true}).click();await idle();await pdfControl(host,'purchase_order');const method=host.getByLabel('Delivery or pickup',{exact:true}),group=host.getByRole('group',{name:'Delivery date and time',exact:true}),date=host.getByLabel('Delivery date',{exact:true}),time=host.getByLabel('Delivery time',{exact:true});await expect(method).toHaveValue('');await expect(group).toBeHidden();
- const order=await host.locator('.commercial-purchase-information').evaluate(section=>[...section.children].filter(child=>child.classList.contains('field')).map(child=>child.querySelector('[data-order-field]')?.dataset.orderField));assert.ok(order.indexOf('delivery_method')<order.indexOf('ship_to_address'));assert.ok(order.indexOf('ship_to_address')<order.indexOf('delivery_date'));
+ const order=await host.locator('.commercial-purchase-information').evaluate(section=>[...section.querySelectorAll('[data-order-field]')].map(control=>control.dataset.orderField));assert.ok(order.indexOf('delivery_method')<order.indexOf('ship_to_address'));assert.ok(order.indexOf('ship_to_address')<order.indexOf('delivery_date'));
  await host.getByLabel('Supplier company',{exact:true}).fill('Toolbar supplier');await method.selectOption('Delivery');await expect(group).toBeVisible();await date.fill('2026-12-12');await time.fill('15:20');await method.selectOption('Pickup');await expect(group).toBeHidden();await expect(host.locator('[data-order-field=delivery_date]')).toHaveValue('2026-12-12');await expect(time).toHaveValue('15:20');await save(host);await footerAction(host,'Back to Purchase Orders').click();await expect(host.locator('.commercial-card .project-title-button')).toHaveText(/^PO-\d+: Toolbar supplier$/);await host.locator('.commercial-card .project-title-button').click();await idle();await expect(method).toHaveValue('Pickup');await expect(group).toBeHidden();await method.selectOption('Delivery');await expect(group).toBeVisible();await expect(host.locator('[data-order-field=delivery_date]')).toHaveValue('2026-12-12');await expect(time).toHaveValue('15:20');await save(host);await footerAction(host,'Back to Purchase Orders').click();checks.push('Delivery precedes shipping/date controls; its date/time group is conditional while hidden values survive Save and reopen');
  await chooseCalculator(page,'Steel (spray)');await page.locator('#calculator-pages').getByRole('button',{name:'SCHEDULE',exact:true}).click();await idle();const table=page.locator('#calculator-grid .calculator-schedule-table'),notesHead=table.locator('thead [data-schedule-column="virtual:notes"]'),notes=table.locator('tbody [data-schedule-column="virtual:notes"]').first(),report=table.locator('tbody [data-schedule-column="virtual:report"]').first();
  for(const control of [notesHead,notes]){await control.scrollIntoViewIfNeeded();await page.mouse.move(0,0);const before=await appearance(control);await control.hover();assert.deepEqual(await appearance(control),before,'Notes header and body retain their default colour on hover');}

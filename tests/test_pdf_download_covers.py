@@ -83,10 +83,10 @@ class PdfDownloadCoverTests(unittest.TestCase):
 
     def test_catalog_is_finite_ordered_persistent_and_defaults_empty(self):
         items=self.covers.list()['items']
-        self.assertEqual(len(items),24)
+        self.assertEqual(len(items),26)
         self.assertTrue({'passive_fire_register', 'passive_fire_registers',
                          'duct_inspections', 'structural_steel_inspections',
-                         'duct_register', 'structural_steel_register'} <= {row['kind'] for row in items})
+                         'duct_register', 'structural_steel_register', 'invoice', 'statements'} <= {row['kind'] for row in items})
         self.assertEqual([(row['kind'],row['label']) for row in items],list(SETTINGS_KINDS))
         self.assertNotIn('pdf_tools', {row['kind'] for row in items})
         self.assertIsNone(self.covers.get('pdf_tools')['cover_pdf'])

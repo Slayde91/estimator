@@ -4,7 +4,7 @@ const { expect } = require('@playwright/test');
 // Choose an explicit menu destination: the main Projects button now remembers
 // whichever subsection was last opened during this app session.
 async function openProjectSection(page, section) {
-  if (!['quotes', 'quote', 'work-orders', 'purchase-orders', 'scheduler', 'certification', 'documentation', 'forms', 'swms', 'documents'].includes(section)) throw new Error('Unknown workspace section: ' + section);
+  if (!['quotes', 'quote', 'work-orders', 'purchase-orders', 'invoices', 'statements', 'scheduler', 'certification', 'documentation', 'forms', 'swms', 'documents'].includes(section)) throw new Error('Unknown workspace section: ' + section);
   const destination = page.locator('#view-' + section);
   if (await destination.isVisible()) return;
   if (section === 'swms' || section === 'certification') {
@@ -64,7 +64,7 @@ async function clickProjectControl(page, name) {
   // Do not wait for a save response here: failure/held-response tests deliberately
   // test the UI before a response exists. Load keeps its review dialog in place.
   if (!['Load','New'].includes(name) && previous && previous !== 'quotes') {
-    if (['certification', 'documentation', 'forms', 'swms', 'quote', 'work-orders', 'purchase-orders'].includes(previous)) {
+    if (['certification', 'documentation', 'forms', 'swms', 'quote', 'work-orders', 'purchase-orders', 'invoices', 'statements'].includes(previous)) {
       await openProjectSection(page, previous);
     } else await page.locator('.nav-button[data-view="' + previous + '"]').click();
   }
@@ -144,7 +144,7 @@ async function fillProjectDetails(page, values, {waitForIdle = true} = {}) {
     if (!Object.hasOwn(values,key) && !(await input.inputValue()).trim()) await input.fill(value);
   }
   if (previous && previous !== 'quotes') {
-    if (['quote', 'work-orders', 'purchase-orders', 'scheduler', 'certification', 'documentation', 'swms', 'documents'].includes(previous)) await openProjectSection(page, previous);
+    if (['quote', 'work-orders', 'purchase-orders', 'invoices', 'statements', 'scheduler', 'certification', 'documentation', 'swms', 'documents'].includes(previous)) await openProjectSection(page, previous);
     else await page.locator('.nav-button[data-view="' + previous + '"]').click();
   }
   if (waitForIdle) await page.waitForFunction(() => { const state = window.CeasefireDesktop?.status(); return state?.ready && !state.busy; });

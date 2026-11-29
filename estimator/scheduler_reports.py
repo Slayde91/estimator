@@ -2,11 +2,10 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
-import json
 from zoneinfo import ZoneInfo
 
-from .scheduler import (SchedulerError, _iso, _paid_intervals,
-                        _timestamp, calculate_payroll, effective_breaks)
+from .scheduler import (SchedulerError, _paid_intervals, _timestamp, calculate_payroll,
+                        completed_payroll_entries, effective_breaks)
 
 
 def _assignment(entry):
@@ -53,12 +52,7 @@ def report(db, viewer, settings, query):
     week = _midnight(first - timedelta(days=first.weekday()),zone)
     # Rounded payroll can start before or finish after an entry's recorded clock instant.
     margin = timedelta(minutes=settings['rounding_minutes'])
-    sql = "SELECT data FROM scheduler_records WHERE kind='entry' AND end IS NOT NULL AND start<? AND end>?"
-    args = [_iso(until+margin), _iso(week-margin)]
-    if viewer['role'] != 'admin':
-        sql += ' AND member_id=?'
-        args.append(viewer['id'])
-    entries = [json.loads(row[0]) for row in db.execute(sql+' ORDER BY start,id',args)]
+    entries = completed_payroll_entries(db, viewer, week, until, settings)
     members = {row['id']:row['name'] for row in db.execute(
         "SELECT id,name FROM scheduler_members WHERE ?='admin' OR id=?", (viewer['role'],viewer['id']))}
     pay = calculate_payroll(entries, settings, start, until)

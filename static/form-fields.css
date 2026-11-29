@@ -60,6 +60,7 @@
 .form-field:is([data-field-type="manual_signature"],[data-field-type="signature"]) .form-field-image{background:#fff}
 .form-drawing-actions{display:flex;align-items:center;gap:.5rem}
 .form-drawing-actions .form-control-icon{flex:none}
+.form-control-icon .button-symbol svg{display:block}
 .form-clear-icon,.form-sketch-icon{display:block;width:24px;height:24px;background:currentColor;mask:var(--form-icon) center / contain no-repeat}
 .form-clear-icon{--form-icon:url("/icons/clear.svg")}
 .form-sketch-icon{--form-icon:url("/icons/sketch.svg")}

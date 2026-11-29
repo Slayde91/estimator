@@ -5,10 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from openpyxl import Workbook, load_workbook
@@ -35,7 +37,7 @@ class DirectoryTests(unittest.TestCase):
         # Conversion exercises a real numbered project write and durable recovery.
         client = StaffConnection(self.server, timeout=60 if route == "leads/convert" else 10)
         try:
-            client.request("POST" if body is not None else "GET", "/api/contacts/" + route,
+            client.request("POST" if body is not None else "GET", route if route.startswith('/api/') else "/api/contacts/" + route,
                            json.dumps(body) if body is not None else None, {"Content-Type": "application/json", **(headers or {})})
             response = client.getresponse()
             value = response.read()
@@ -93,6 +95,20 @@ class DirectoryTests(unittest.TestCase):
         directory = self.request('directory')
         self.assertEqual(directory['accounts'][0]['abn_acn'],'New')
         self.assertEqual(directory['leads'][0]['abn_acn'],'New')
+
+    def test_contact_save_can_record_selected_company_details_transactionally(self):
+        fields = {'name':'Alice','company':'Example Co','email':'alice@example.test','phone':'0400',
+                  'abn_acn':'88 000 014 675','billing_address':'PO Box 15'}
+        first = self.request('contacts', {'version':0,'fields':fields})
+        self.assertEqual(first['contact']['abn_acn'], fields['abn_acn'])
+        revised = dict(fields, name='Bob', email='bob@example.test', billing_address='Another address')
+        self.request('contacts', {'version':1,'fields':revised})
+        with_company = self.request('directory')
+        self.assertEqual(len(with_company['accounts']), 1)
+        self.assertEqual(with_company['accounts'][0]['billing_address'], 'PO Box 15')
+        conflict = dict(revised, name='Cal', email='cal@example.test', abn_acn='51 824 753 556')
+        self.request('contacts', {'version':2,'fields':conflict},400)
+        self.assertEqual(self.request('directory')['version'], 2)
 
     def test_project_directory_sync_reviews_nonempty_fields_together_and_checks_the_revision(self):
         from estimator.project_library import ProjectLibrary
@@ -231,9 +247,8 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual((converted["lead_id"], converted["project_no"], converted["snapshot"]),
                          (lead["id"], saved["project_no"], lead))
         self.assertEqual(current["contacts"][0]["account_id"],current["accounts"][0]["id"])
-        # Lead conversion intentionally has no certificate/commercial workspace;
-        # its saved file must still be a valid existing Project link target.
-        self.assertNotIn("certifications", project)
+        self.assertEqual(project['project_follow_up']['actions'], lead['follow_up_actions'])
+        self.assertTrue(project['certifications']['project_id'])
         catalog = self.request("account-links")
         for _ in range(20):
             if not catalog["scan_pending"]:
@@ -245,6 +260,61 @@ class DirectoryTests(unittest.TestCase):
             history, = related["converted_leads"]
             self.assertEqual((history["lead_id"], history["project_no"], history["snapshot"]), (person["id"], saved["project_no"], lead))
             self.assertTrue(any(saved["project_no"] in row["label"] for row in related["linked"]["projects"]))
+
+    def test_conversion_copies_independent_portable_files_notes_and_follow_up_decisions(self):
+        from estimator.storage import Store
+        root = Path(self.temp.name)
+        folder = root / "Projects"
+        folder.mkdir()
+        Store(root / "test.sqlite3").set_project_folder(folder)
+        actions = [{'id':str(uuid4()), 'next_action': label, 'follow_up_date': day, 'status': status}
+                   for label, day, status in [('Call site', '2028-01-02', ''), ('Site visit', '2028-01-01', 'Completed'),
+                                              ('Supply plan', '2028-01-04', 'Canceled')]]
+        lead = self.request('leads', {'version':0, 'fields':{'name':'A Person', 'company':'Example',
+            'phone':'0400', 'email':'person@example.test', 'site_address':'2 Site', 'follow_up_actions':actions}})
+        owner = {'kind':'leads', 'id':lead['id']}
+        route = '/api/record-resources'
+        note = {'id':str(uuid4()), 'title':'Scope', 'body':'<b>Fire seal</b>', 'format':'rich'}
+        self.request(route + '/notes', {'owner':owner, 'version':0, 'notes':[note]})
+        source = self.request(route + '/upload', {'owner':owner, 'version':1, 'filename':'Plan.bin',
+                              'content_base64':base64.b64encode(b'plan bytes').decode()})
+        # An incomplete transfer leaves the Lead and its number request
+        # available to retry; no Project with dangling file references is listed.
+        blob = root / 'test-record-resources' / 'leads' / lead['id'] / 'files' / lead['id'] / source['files'][0]['id']
+        blob.write_bytes(b'corrupt')
+        self.request('leads/convert', lead, 400)
+        self.assertEqual(list(folder.rglob('*.cf.json')), [])
+        self.assertEqual(self.request('directory')['leads'][0]['id'], lead['id'])
+        blob.write_bytes(b'plan bytes')
+        receipt = self.request('leads/convert', lead)
+        details = self.request('/api/projects/details', {'converted_lead':lead['id']})
+        project = {'kind':'projects', 'id':details['file']['id'], 'project_id':details['project_id']}
+        self.assertEqual(details['project_follow_up']['actions'], actions)
+        self.assertEqual(details['project_follow_up']['follow_up_date'], '2028-01-02')
+        history = details['project_follow_up']['history']
+        self.assertEqual([(row['id'],row['status']) for row in history],
+                         [(row['id'],row['status']) for row in actions if row['status']])
+        events = self.request('activity?kind=leads&id=' + lead['id'])['events']
+        self.assertEqual([(row['id'], row['at'], row['actor']) for row in history],
+                         [(row['detail']['action_id'], row['recorded_at'], row['actor_name'])
+                          for row in reversed(events) if 'action_id' in row['detail']])
+        current = self.request(route + '?' + urlencode(project))
+        self.assertEqual((current['notes'],current['files']), (source['notes'],source['files']))
+        item, = current['files']
+        self.assertEqual(self.request(route + '/file?' + urlencode({**project, 'file':item['id']})), b'plan bytes')
+        relocated = root / 'Portable copy'
+        shutil.copytree(folder, relocated)
+        self.request(route + '/notes', {'owner':project, 'version':current['version'], 'notes':[]})
+        self.assertEqual(self.request('leads/convert', lead), receipt)
+        self.assertEqual(self.request(route + '?' + urlencode(project))['notes'], [])
+        self.assertEqual(self.request(route + '?' + urlencode(owner)), source)
+        Store(root / 'test.sqlite3').set_project_folder(relocated)
+        copied, = self.request('/api/projects')['files']
+        copied_owner = {**project, 'id':copied['id']}
+        reopened = self.request('/api/projects/details', {'id':copied['id']})
+        self.assertEqual(reopened['project_follow_up'], details['project_follow_up'])
+        self.assertEqual(self.request(route + '?' + urlencode(copied_owner)), current)
+        self.assertEqual(self.request(route + '/file?' + urlencode({**copied_owner, 'file':item['id']})), b'plan bytes')
 
     def test_incomplete_lead_conversion_has_no_project_or_directory_side_effects(self):
         from estimator.project_library import ProjectLibrary
@@ -357,3 +427,16 @@ class DirectoryTests(unittest.TestCase):
                                          "file": base64.b64encode(output.getvalue()).decode()})
         companies = {row["company"]: row for row in self.request("directory")["accounts"]}
         self.assertEqual(companies["Legacy Company"]["abn_acn"], "")
+
+    def test_nzbn_template_remains_importable_after_a_currency_change(self):
+        self.request('/api/currency-settings', {'currency': 'NZD'})
+        book = load_workbook(BytesIO(self.request('accounts/template.xlsx')))
+        self.assertEqual(book.active['C1'].value, 'NZBN')
+        book.active.append(['New Zealand Company', '', '1234567890123'])
+        output = BytesIO()
+        book.save(output)
+        book.close()
+        self.request('/api/currency-settings', {'currency': 'AUD'})
+        self.request('accounts/import', {'version': 0, 'filename': 'accounts.xlsx',
+                     'file': base64.b64encode(output.getvalue()).decode()})
+        self.assertEqual(self.request('directory')['accounts'][0]['abn_acn'], '1234567890123')

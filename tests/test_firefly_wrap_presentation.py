@@ -2,6 +2,7 @@ from copy import deepcopy
 import unittest
 
 from estimator.technical_prose import public_prose_fields
+from estimator.library_entry_fields import public_library_entry
 
 
 _EDGE_STEPS = (
@@ -58,6 +59,28 @@ class FireflyWrapPresentationTests(unittest.TestCase):
         fields = {f['label']: f['value'] for f in public_prose_fields(self.item)}
         self.assertEqual(fields['Service Wrap'], '300 mm both sides')
         self.assertEqual(fields['Installation Details'], 'Keep the assessed batt fixings.\n\n' + _SINGLE_LENGTH_STEPS)
+
+    def test_public_wrap_summary_names_the_product_and_keeps_the_edge_exception(self):
+        self.item['fields'] = [
+            {'label': 'Service Wrap', 'value': '300 mm both sides or 600 mm topside only. '
+             'For installations close to the edge, use 600 mm topside only.'},
+            {'label': 'Installation Details', 'value': _EDGE_STEPS},
+        ]
+        result = public_library_entry(self.item)
+        wrap, steps = result['fields']
+        self.assertEqual(wrap['value'], 'One layer of FIREFLY Penowrap for 300 mm on each side of the batt '
+                         'or 600 mm on the topside only. For installations close to the edge, use 600 mm topside only.')
+        self.assertEqual(steps['value'], _EDGE_STEPS)
+        self.assertEqual(public_library_entry(result), result)
+
+    def test_removing_the_marked_note_keeps_other_support_requirements_and_raw_input(self):
+        value = ('1. Support the pipe above the floor.\n'
+                 '2. Have a qualified consultant design independent beam supports for the project so beam loads '
+                 'do not compromise the seal, wall or slab, including during fire.')
+        self.item['fields'] = [{'label': 'Installation Details', 'value': value}]
+        result = public_library_entry(self.item)
+        self.assertEqual(result['fields'][0]['value'], '1. Support the pipe above the floor.')
+        self.assertEqual(self.item['fields'][0]['value'], value)
 
     def test_different_source_payload_or_wrapping_rule_is_preserved(self):
         for change in ('hash', 'table', 'different method'):

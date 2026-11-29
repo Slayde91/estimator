@@ -9,6 +9,12 @@ from estimator.commercial_pricing import search_pricing
 
 
 class CommercialPricingTests(unittest.TestCase):
+    def test_invoice_picker_uses_the_committed_cent_price(self):
+        configuration = {'inventory': {'200': {'supplier_price': 2.30, 'markup': .15, 'round_sell_price': True,
+                                               'product_service': 'Cent priced fixture'}}}
+        for invoice in [True, False]:
+            self.assertEqual(search_pricing(configuration, 'Cent priced fixture', invoice=invoice)['items'][0]['unit_price'], 2.65)
+
     def test_saved_library_labels_prices_and_manual_sales_prices_are_canonical(self):
         configuration = {'inventory': {'200': {'supplier_price': 100, 'markup': .25, 'product_service': 'Selected product'}}, 'rates': {}}
         before = deepcopy(configuration)
@@ -52,6 +58,18 @@ class CommercialPricingTests(unittest.TestCase):
         for search in (None, False, ['product'], 'x' * 501):
             with self.subTest(search=type(search).__name__), self.assertRaises(ValidationError):
                 search_pricing({}, search)
+
+    def test_invoice_uses_supplier_markup_for_products_and_services(self):
+        stock = {'id':'stock', 'name':'Board', 'item_code':'BRD', 'supplier_price':40, 'markup':.25, 'sales_price':55}
+        manual = {'id':'manual', 'name':'Manual', 'sales_price':17}
+        rates = [{'id':'linked', 'inventory_id':'stock', 'name':'Board rate', 'price':80},
+                 {'id':'service', 'name':'Delivery', 'supplier_price':22, 'markup':.5, 'price':44}]
+        with patch('estimator.commercial_pricing.effective_catalog',
+                   return_value={'inventory':[stock,manual], 'rate_groups':{'rates':rates}}):
+            result = {item['id']:item['unit_price'] for item in search_pricing({}, invoice=True)['items']}
+            self.assertEqual(result, {'inventory:stock':50, 'rate:service':33, 'inventory:manual':17})
+            for alias in ('BRD','Board rate'):
+                self.assertEqual(search_pricing({}, alias, invoice=True)['items'][0]['unit_price'], 50)
 
     def test_search_uses_aliases_codes_and_saved_effective_configuration_without_mutation(self):
         catalog = baseline()

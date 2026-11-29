@@ -92,7 +92,7 @@ async function contactSignature(root,output){
       const box=button.getBoundingClientRect(),icon=button.querySelector('.button-symbol'),glyph=icon.getBoundingClientRect();
       return {width:box.width,height:box.height,text:icon.textContent,fontSize:getComputedStyle(icon).fontSize,centerX:glyph.x+glyph.width/2-box.x-box.width/2,centerY:glyph.y+glyph.height/2-box.y-box.height/2};
     });
-    assert.equal(geometry.width,42);assert.equal(geometry.height,42);assert.equal(geometry.text,'←');assert.equal(geometry.fontSize,'18px');
+    assert.equal(geometry.width,42);assert.equal(geometry.height,42);assert.equal(geometry.text,'←');assert.equal(geometry.fontSize,'20px');
     assert.ok(Math.abs(geometry.centerX)<1&&Math.abs(geometry.centerY)<1,'The retained commercial arrow glyph is centered in its42px Back control');
     for(const width of [1915,850,600,390]){
       await page.setViewportSize({width,height:884});await name.scrollIntoViewIfNeeded();

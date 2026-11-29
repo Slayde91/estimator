@@ -23,13 +23,21 @@ async function checkGroupCorners(page, heading, filename) {
     return { left: sample(3, 2), outsideLeft: sample(1, 2), right: sample(right - 3, 2),
       outsideRight: sample(right - 1, 2), inside: sample(14, 3) };
   }, image.toString('base64'));
-  assert.deepEqual(pixels.inside, [17, 17, 17]);
+  const headingColor = await heading.evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.deepEqual(pixels.inside, headingColor.match(/\d+/g).slice(0,3).map(Number));
   for (const [edge, backing] of [[pixels.left,pixels.outsideLeft],[pixels.right,pixels.outsideRight]]) {
     assert.ok(edge.every((v,i) => Math.abs(v - backing[i]) <= 5), filename + ' ' + JSON.stringify(pixels));
   }
 }
 
 async function checkSettingsLayout(page, output, theme, editor = 'calculator') {
+  const palette = await page.locator('html').evaluate(root => {
+    if(root.dataset.theme === 'ceasefire')return {header:'rgb(185, 10, 21)', title:'rgb(255, 255, 255)', group:'rgb(17, 17, 17)'};
+    const probe=document.createElement('span');root.append(probe);
+    const read=token=>{probe.style.color='var(--'+token+')';return getComputedStyle(probe).color;};
+    const colors={header:read('theme-section'),title:read('theme-on-button'),group:read('theme-raised')};
+    probe.remove();return colors;
+  });
   const settings = page.locator(editor === 'library' ? '#library-editor-fields .penetration-settings' : '#penetration-row-fields .penetration-settings');
   const tables = settings.locator('.penetration-settings-table');
   const bands = settings.locator('.penetration-band-settings');
@@ -56,8 +64,8 @@ async function checkSettingsLayout(page, output, theme, editor = 'calculator') {
     for (const [name, left, right] of horizontal) assert.ok(Math.abs(left)<1 && Math.abs(right)<1, JSON.stringify({ name, left, right, width }));
     const subheadings = settings.locator('.penetration-settings-subheading');
     for (const heading of await subheadings.all()) {
-      await expect(heading).toHaveCSS('background-color', 'rgb(185, 10, 21)');
-      await expect(heading).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(heading).toHaveCSS('background-color', palette.header);
+      await expect(heading).toHaveCSS('color', palette.title);
       await expect(heading).toHaveCSS('border-radius', '8px');
     }
     const cells = await bands.locator('th,td').evaluateAll(cells => cells.map(cell => {
@@ -96,14 +104,16 @@ async function checkSettingsLayout(page, output, theme, editor = 'calculator') {
       return [first.borderStartStartRadius, last.borderStartEndRadius, first.borderStartEndRadius,
         last.borderStartStartRadius, getComputedStyle(table.parentElement).overflowX];
     }));
-    for (const section of sections) assert.deepEqual(section, ['8px', '8px', '0px', '0px', 'auto']);
+    const headerRadius = await tables.first().evaluate(table => getComputedStyle(table).getPropertyValue('--table-header-radius').trim());
+    assert.ok(parseFloat(headerRadius) > 0, 'Table headers retain rounded outer corners');
+    for (const section of sections) assert.deepEqual(section, [headerRadius, headerRadius, '0px', '0px', 'auto']);
     const headings = settings.locator('th[scope="rowgroup"]');
     assert.ok((await headings.allTextContents()).includes('Material waste'));
     assert.ok((await headings.allTextContents()).includes('Labour allowances'));
     for (const [i,heading] of (await headings.all()).entries()) {
-      await expect(heading).toHaveCSS('border-top-left-radius', '8px');
-      await expect(heading).toHaveCSS('border-top-right-radius', '8px');
-      await expect(heading).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+      await expect(heading).toHaveCSS('border-top-left-radius', headerRadius);
+      await expect(heading).toHaveCSS('border-top-right-radius', headerRadius);
+      await expect(heading).toHaveCSS('background-color', palette.group);
       await checkGroupCorners(page, heading, path.join(output, `settings-group-corners-${editor}-${theme}-${width}-${i}.png`));
     }
     const remove = bands.first().getByRole('button', { name: 'Remove Pipe Labour band 1', exact: true });
@@ -118,8 +128,8 @@ async function checkSettingsLayout(page, output, theme, editor = 'calculator') {
     assert.deepEqual(await remove.evaluate(paint), await page.locator('#company-cover-delete').evaluate(paint));
     if (theme === 'ceasefire') {
       if (editor === 'calculator' && width === 1600) {
-        const routeSection = settings.locator('.penetration-settings-section').filter({ has: settings.page().locator('.penetration-route-table') });
-        for (const [section,name] of [[routeSection,'service-routes'],[bands.first(),'pipe-labour']]) {
+        const allowances = settings.locator('.penetration-settings-section').filter({has: page.getByRole('heading',{name:'Waste & Allowances',exact:true})});
+        for (const [section,name] of [[allowances,'waste-allowances'],[bands.first(),'pipe-labour']]) {
           const clip = await section.evaluate(el => {
             el.scrollIntoView({ block: 'start', behavior: 'instant' });
             const top = document.querySelector('.app-header').getBoundingClientRect().bottom + 15;

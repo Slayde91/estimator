@@ -1,4 +1,5 @@
 """Explicit, transient Google driving-route lookups; never quote inputs or prices."""
+from http.client import HTTPException
 import json
 import math
 import os
@@ -40,7 +41,7 @@ def waypoint(value):
         raise ValidationError('Include an address or latitude and longitude only.')
     for field, limit in [('latitude', 90), ('longitude', 180)]:
         number = value[field]
-        if isinstance(number, bool) or not isinstance(number, (float, int)) or not math.isfinite(number) or abs(number) > limit:
+        if isinstance(number, bool) or not isinstance(number, (float, int)) or not -limit <= number <= limit:
             raise ValidationError('The current location has invalid coordinates.')
     return {'location': {'latLng': dict(value)}}
 
@@ -104,7 +105,7 @@ class TravelService:
                     raise ValueError('invalid summary')
             except TravelError:
                 raise
-            except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError, IndexError):
+            except (HTTPException, HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError, IndexError):
                 # Never return provider exception strings, API keys or location data.
                 raise TravelError('Google Maps could not calculate the route. Check the addresses, connection and Google Maps setup.') from None
             return {'provider': 'Google Maps', 'distance_meters': distance, 'duration_seconds': seconds, 'summary': summary}

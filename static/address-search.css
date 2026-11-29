@@ -1,0 +1,30 @@
+.address-suggestions {
+  position: fixed;
+  inset: auto;
+  z-index: 10000;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--theme-surface, var(--paper, #fff));
+  color: var(--ink, #18202a);
+  border: 1px solid var(--theme-border, var(--line, #a4a9af));
+  border-radius: 5px;
+  box-shadow: 0 6px 18px #0003;
+  font: inherit;
+  font-size: .9rem;
+}
+.address-suggestions [role="option"] { padding: 7px 9px; cursor: pointer; overflow-wrap: anywhere; }
+.address-suggestions [role="option"]:is(:hover, [aria-selected="true"]) {
+  background: var(--theme-soft, var(--canvas, #eef1f3));
+  outline: 1px solid var(--accent, #485463);
+  outline-offset: -1px;
+}
+.address-search-status, .address-search-credit { display: block; padding: 5px 9px; }
+.address-search-credit { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 10px; font-size: .78em; }
+.address-search-credit a { color: inherit; }
+.address-suggestions [hidden], .address-suggestions[hidden] { display: none; }
+.business-number-suggestions [role="option"] strong,
+.business-number-suggestions [role="option"] small { display: block; }
+.address-suggestions.business-number-suggestions { position: fixed; inset: auto; }

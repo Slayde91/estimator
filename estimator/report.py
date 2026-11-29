@@ -7,6 +7,7 @@ the report uses business labels and formatting never changes saved results.
 
 from datetime import datetime, timezone
 from .document_theme import pdf_accent
+from .currency import current_currency, dollar_symbol
 from .date_display import display_date
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from io import BytesIO
@@ -41,8 +42,8 @@ _WIDTH = _PAGE_WIDTH - 2 * _MARGIN
 
 
 def _company_header(canvas, logo, page_width, page_height, margin, report_label, *, label_below_logo=False,
-                    company=None, centered_title_color=None):
-    """Draw the same contact header within the reserved space on every PDF page."""
+                    company=None, centered_title_color=None, show_company_details=True):
+    """Draw the report header and its optional contact information."""
     contact_width = page_width * .5 - margin
     logo_limit = 146
     if centered_title_color is not None:
@@ -64,14 +65,15 @@ def _company_header(canvas, logo, page_width, page_height, margin, report_label,
         canvas.drawString(margin, page_height - 69, report_label)
     else:
         canvas.drawRightString(page_width - margin, page_height - 27, report_label)
-    value = company or COMPANY_DEFAULTS
-    name = value.get('name', '')
-    canvas.setFont(FONT_REGULAR, min(7.5, contact_width / max(1, pdfmetrics.stringWidth(name, FONT_REGULAR, 1))))
-    canvas.drawRightString(page_width - margin, page_height - 15, name)
-    for offset, text in zip((40, 51, 62), contact_lines(value)):
-        size = min(7.5, contact_width / max(1, pdfmetrics.stringWidth(text, FONT_REGULAR, 1)))
-        canvas.setFont(FONT_REGULAR, size)
-        canvas.drawRightString(page_width - margin, page_height - offset, text)
+    if show_company_details:
+        value = company or COMPANY_DEFAULTS
+        name = value.get('name', '')
+        canvas.setFont(FONT_REGULAR, min(7.5, contact_width / max(1, pdfmetrics.stringWidth(name, FONT_REGULAR, 1))))
+        canvas.drawRightString(page_width - margin, page_height - 15, name)
+        for offset, text in zip((40, 51, 62), contact_lines(value)):
+            size = min(7.5, contact_width / max(1, pdfmetrics.stringWidth(text, FONT_REGULAR, 1)))
+            canvas.setFont(FONT_REGULAR, size)
+            canvas.drawRightString(page_width - margin, page_height - offset, text)
     canvas.setStrokeColor(pdf_accent())
     canvas.setLineWidth(1.1)
     canvas.line(margin, page_height - 78, page_width - margin, page_height - 78)
@@ -142,7 +144,7 @@ def _number(value, *, money=False, percent=False, blank="Unavailable"):
     # Avoid negative zero while preserving real negative adjustments. This is
     # presentation only: cells, totals and saved quote values are not changed.
     formatted = format(abs(rounded) if rounded == 0 else rounded, ",.2f")
-    return ("$" if money else "") + formatted + ("%" if percent else "")
+    return (dollar_symbol() if money else "") + formatted + ("%" if percent else "")
 
 
 def _date(value):
@@ -308,7 +310,7 @@ class _Report:
 
     def fit_numeric(self, paragraph, available_width):
         lines = re.split(r"<br\s*/?>", paragraph.text)
-        numeric_pattern = re.compile(r"^-?\$?-?[\d,.]+(?:[eE][+-]?\d+)?%?$")
+        numeric_pattern = re.compile(r"^-?(?:(?:NZ)?\$)?-?[\d,.]+(?:[eE][+-]?\d+)?%?$")
         numeric_tokens = [unescape(line).strip() for line in lines
                           if numeric_pattern.fullmatch(unescape(line).strip())]
         if not numeric_tokens:
@@ -326,9 +328,9 @@ class _Report:
         for line in lines:
             token = unescape(line).strip()
             if numeric_pattern.fullmatch(token) and pdfmetrics.stringWidth(token, FONT_REGULAR, 6.8) > available_width:
-                prefix = "$" if "$" in token else ""
+                prefix = dollar_symbol() if "$" in token else ""
                 suffix = "%" if token.endswith("%") else ""
-                value = Decimal(token.replace("$", "").replace(",", "").replace("%", ""))
+                value = Decimal(token.replace("NZ$", "").replace("$", "").replace(",", "").replace("%", ""))
                 with localcontext() as context:
                     context.rounding = ROUND_HALF_UP
                     mantissa, exponent = format(value, ".2e").split("e")
@@ -403,7 +405,7 @@ class _Report:
             [self.detail("Fixed adjustment"), self.p(self.value("D27", money=True), "numeric")],
             [self.detail("Grand total"), self.p(self.summary_value("total", "F7", money=True), "numeric")],
         ])
-        total_table = self.table(["Quote amount", "Amount ($)"], rows, [_WIDTH * .68, _WIDTH * .32])
+        total_table = self.table(["Quote amount", f"Amount ({current_currency()})"], rows, [_WIDTH * .68, _WIDTH * .32])
         grand_row = len(rows)
         total_table.setStyle(TableStyle([
             ("BACKGROUND", (0, grand_row), (-1, grand_row), colors.white),

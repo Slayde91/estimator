@@ -15,13 +15,14 @@ import re
 
 from openpyxl import Workbook
 from reportlab.lib.pagesizes import A4
-from reportlab.platypus import Image, SimpleDocTemplate, Spacer
+from reportlab.platypus import Image, KeepTogether, SimpleDocTemplate, Spacer
 
 from .catalog import ValidationError, validate_configuration
 from .calculator_register import _sheet, _table
 from .firestopping_library import MAX_DIAGRAM_BYTES, _render_diagram, diagram_upload
 from .penetration_calculator import calculate, definition, normalize_composer
-from .penetration_report import _display, _excel_format, _input_basis, _input_value, _visible_outputs
+from .penetration_report import (_display, _excel_format, _input_basis, _input_value, _visible_outputs,
+                                 illustration_caption, item_illustration_contact)
 from .pricing_workbook import _serialize_exact
 from .reference_library import ReferenceNotFound
 from .pdf_fonts import FONT_REGULAR
@@ -69,6 +70,9 @@ def prepare_item_snapshot(body, *, library, default_configuration, require_diagr
         diagram = _render_diagram(payload)
         identity = {'kind': 'managed library image', 'library_item_id': key, 'filename': filename,
                     'source_sha256': sha256(payload).hexdigest(), 'rendered_sha256': diagram['sha256']}
+    if diagram:
+        row = draft['rows'][0]
+        diagram['caption_url'] = item_illustration_contact(library, row.get('library_item_id'), row['inputs'])
     return {'result': result, 'definition': metadata, 'diagram': diagram, 'diagram_identity': identity,
             'report_references': report_references}
 
@@ -145,13 +149,16 @@ def render_item_pdf(snapshot, *, company=None):
         [[report.p(label, 'cell'), report.p(_display(result['summary'].get(name), {'format': 'currency' if name != 'total_days' else 'number'}), 'cell')]
          for label, name in (('Labour', 'labour'), ('Materials', 'materials'), ('Item total', 'grand_total'), ('Total days', 'total_days'))],
         [content * .6, content * .4]))
-    report.story.append(report.p('Source diagram', 'subheading'))
+    illustration = [report.p('Illustration', 'subheading')]
     diagram = snapshot['diagram']
     if diagram is None:
-        report.story.append(report.p('No source diagram is attached to this current item.', 'body'))
+        illustration.append(report.p('No illustration is attached to this current item.', 'body'))
     else:
         scale = min(content / diagram['width'], 230 / diagram['height']) * (2 / 3)
-        report.story.append(Image(BytesIO(diagram['image_data']), width=diagram['width'] * scale, height=diagram['height'] * scale))
+        illustration.append(Image(BytesIO(diagram['image_data']), width=diagram['width'] * scale, height=diagram['height'] * scale))
+        if diagram.get('caption_url'):
+            illustration.append(illustration_caption(report, diagram['caption_url']))
+    report.story.append(KeepTogether(illustration))
     report.story.append(Spacer(1, 10))
     grouped = {}
     for field, raw, effective, basis in _inputs(snapshot):

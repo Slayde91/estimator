@@ -9,8 +9,8 @@ from uuid import UUID, uuid5
 
 from .catalog import ValidationError
 from .takeoff_model import digest, page_metadata, points
-from .takeoff_physical import (apply_change, entity_references, graph_collections, graph_parents,
-                               graph_digest, new_graph, preview_change, validate_graph)
+from .takeoff_physical import (entity_references, graph_collections, graph_parents,
+                               graph_digest, new_graph, prepare_draft_commands, validate_graph)
 
 MAX_PHYSICAL_COMMANDS = 100
 
@@ -70,15 +70,7 @@ def prepare_changes(snapshot, commands, image_check=None, *, scope='defect_repor
     if not isinstance(commands, list) or not 1 <= len(commands) <= MAX_PHYSICAL_COMMANDS:
         raise ValidationError(f'Choose one to {MAX_PHYSICAL_COMMANDS} explicit physical edits per batch.')
     before = current_graph(snapshot, scope)
-    after = before
-    affected, changed, descendants = set(), set(), set()
-    for command in commands:
-        preview = preview_change(after, command)
-        after = apply_change(after, command, expected_revision=after['revision'],
-                             preview_digest=preview['preview_digest'])['graph']
-        affected.update(preview['affected_ids'])
-        changed.update(preview['changed_ids'])
-        descendants.update(preview['descendant_ids'])
+    after, affected, descendants, changed = prepare_draft_commands(before, commands)
     validate_source_links(after, snapshot, image_check)
     old, new = _entities(before), _entities(after)
     parents = graph_parents(after)

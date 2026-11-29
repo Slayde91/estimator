@@ -191,17 +191,28 @@
   const state = {
     fields: [], currentFields: [], inputs: {}, catalog: { inventory: [], rate_groups: {} }, baseline: { inventory: [], rate_groups: {} },
     configuration: { inventory: {}, rates: {} }, draft: { inventory: {}, rates: {} },
-    quote: null, quoteConfiguration: null, quoteContext: 0, quoteLoadRevision: 0, dirty: false, pricingDirty: false,
+    quote: null, quoteConfiguration: null, savedProjectPricing: null, quoteContext: 0, quoteLoadRevision: 0, dirty: false, pricingDirty: false,
     result: null, revision: 0, timer: null, pricingExpanded: new Set(), mainSection: "access-travel", mainOutputSection: "material-breakdown", legacyTitle: "",
     workflow: "", defaultWorkflow: "Intumescent spray to ductwork", inputErrors: new Map(), inputDrafts: new Map(), inputRevision: 0, projectBusy: false,
     pricingScope: "library", libraryDraft: null, projectPricingDraft: null, pricingRevision: 0,
-    projectFile: null, projectEstimates: [{id:"estimate-1", name:"Estimate 1"}], activeEstimateId: "estimate-1", estimatesDirty: false, projectStatus: "New", projectCards: [], projectsRevision: 0, initialized: false, currentView: "home", lastProjectSection: null, lastDocumentSection: null, projectsOffset: 0, projectsTimer: null, desktopRequests: 0,
+    libraryBaseRevision: null, configurationRevision: null, pricingLabels: {},
+    projectFile: null, projectEstimates: [{id:"estimate-1", name:"Estimate 1"}], activeEstimateId: "estimate-1", estimatesDirty: false, projectStatus: "New", projectCards: [], projectsRevision: 0, initialized: false, currentView: null, lastProjectSection: null, lastDocumentSection: null, projectsTimer: null, desktopRequests: 0,
     projectBrowserProject: null, projectBrowserPath: "", projectBrowserRevision: 0,
+    maxProjectFileBytes: null,
     pricingRender: null, estimatorKind: "estimate", calculatorKind: "penetration", libraryKind: "pricing",
     workItems: [], workItemErrors: new Map(), workItemDrafts: new Map(), nextWorkItem: 1,
-    pricingUsage: { firestopping: { label: "Firestopping Estimator", keywords: [], groups: [] } }, takeoffsEnabled: true,
+    pricingUsage: { firestopping: { label: "Firestopping Calculator", keywords: [], groups: [] } }, takeoffsEnabled: true,
   };
-  const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+  const money = window.ClassifireCurrency;
+  const currencyNote = document.querySelector("#main-estimate-summary .currency-note");
+  function showEstimateCurrency() {
+    window.CeasefireI18n.text(currencyNote, "{0} · Material & labour estimate", [money.code]);
+  }
+  showEstimateCurrency();
+  window.addEventListener("classifire:currency-changed", () => {
+    showEstimateCurrency();
+    if (state.result) renderResults(state.result);
+  });
   const quantity = new Intl.NumberFormat("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const controlNumber = new Intl.NumberFormat("en-AU", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const percentCells = new Set(["B9", "B26", "B27", ...Array.from({ length: 9 }, (_, i) => `E${i + 15}`)]);
@@ -394,7 +405,7 @@
     window.CeasefireNotifications?.show(box);
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, onSuccess) {
     const endActivity = window.CeasefireActivity?.begin();
     try {
     state.desktopRequests++;
@@ -407,10 +418,13 @@
     try { data = await response.json(); }
     catch { throw new Error(`The server returned an unreadable response (${response.status}).`); }
     if (!response.ok) {
-      const detail = data.error || data.message || `Request failed (${response.status}).`;
+      const detail = data.message_key && Array.isArray(data.message_args)
+        ? window.CeasefireI18n.translate(data.message_key, data.message_args)
+        : data.error || data.message || `Request failed (${response.status}).`;
       const error = new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
       error.status = response.status; throw error;
     }
+    onSuccess?.(response.headers);
     return data;
     } finally { state.desktopRequests--; }
     } finally { endActivity?.(); }
@@ -425,6 +439,9 @@
   const projectStatuses = ["New", "Quote", "Engage", "Won", "Lost"];
   const projectColumnsKey = "classifire.projectBoard.hiddenStages.v1";
   const hiddenProjectStages = new Set();
+  const projectPager = window.ClassifirePagination.create("projects");
+  const pricingPager = window.ClassifirePagination.create("pricing");
+  let listedProjectQuery, projectListingStatus;
   try {
     const stored = JSON.parse(localStorage.getItem(projectColumnsKey));
     if (Array.isArray(stored)) {
@@ -432,6 +449,7 @@
     }
   } catch { /* The board remains usable when preferences are unavailable. */ }
   const projectPages = $("project-pages");
+  const projectSections = new Set(["quotes", "quote", "work-orders", "purchase-orders", "invoices", "statements"]);
   const documentPages = $("document-pages");
 
   // Move the real headings, including their controls, rather than copying them.
@@ -458,7 +476,7 @@
   }
 
   function refreshProjectPages() {
-    const active = ["quotes", "quote", "work-orders", "purchase-orders"].includes(state.currentView);
+    const active = projectSections.has(state.currentView);
     if (!projectPages) return;
     projectPages.hidden = !active;
     if (!active) return;
@@ -493,11 +511,9 @@
   }
 
   function updateProjectPricingContext() {
-    const label = $("project-pricing-context");
-    if (!label) return;
-    // The metadata pane may inspect a different saved file. Pricing always
-    // belongs to the loaded workspace, whose identity lives in projectFile.
-    label.textContent = state.projectFile?.title || $("quote-title").value;
+    const usesCurrentPricing = !state.quoteConfiguration;
+    $("use-current-pricing").setAttribute("aria-checked", String(usesCurrentPricing));
+    window.CeasefireI18n.text($("project-pricing-state"), usesCurrentPricing ? "ON" : "OFF");
   }
 
   function updateProjectStatus() {
@@ -537,6 +553,20 @@
     return percentCells.has(field.cell) || (field.format || "").includes("%");
   }
 
+  function pricingOptionLabel(field, value) {
+    // Only the label follows a shared-library rename. The option value and
+    // its price still belong to this estimate's selected pricing source.
+    if (Object.hasOwn(field.option_ids || {}, value)) {
+      const owner = field.option_ids[value];
+      const split = owner.indexOf(":");
+      const kind = owner.slice(0, split) === "rate" ? "rates" : "inventory";
+      const local = state.quoteConfiguration?.[kind]?.[owner.slice(split + 1)]?.project_product_service;
+      if (local) return local;
+      if (Object.hasOwn(state.pricingLabels, owner)) return state.pricingLabels[owner];
+    }
+    return Object.hasOwn(field.option_labels || {}, value) ? field.option_labels[value] : value;
+  }
+
   function makeControl(field, compact = false) {
     let control;
     if (field.type === "select" || Array.isArray(field.options)) {
@@ -549,7 +579,7 @@
       const options = [unavailable, ...supplied.filter(option => option !== "" && option !== "N/A")];
       if (!options.includes(current)) options.unshift(current);
       for (const value of options) {
-        const label = Object.hasOwn(field.option_labels || {}, value) ? field.option_labels[value] : value;
+        const label = pricingOptionLabel(field, value);
         const option = value === unavailable ? uiNode("option", "", "N/A") : node("option", "", label);
         option.value = value;
         control.append(option);
@@ -630,7 +660,7 @@
       const options = [unavailable, ...supplied.filter(option => option !== "" && option !== "N/A")];
       if (!options.includes(current)) options.unshift(current);
       for (const value of options) {
-        const option = value === unavailable ? uiNode("option", "", "N/A") : node("option", "", field.option_labels?.[value] ?? value);
+        const option = value === unavailable ? uiNode("option", "", "N/A") : node("option", "", pricingOptionLabel(field, value));
         option.value = value; control.append(option);
       }
       control.value = current;
@@ -740,13 +770,15 @@
       ...cards("adjustment-sections")].filter(section => section?.dataset.mainSection);
   }
 
-  function selectMainSection(key, { focus = false } = {}) {
+  function selectMainSection(key, { focus = false, userActivated = false } = {}) {
     // Navigation and calculator transfers can still select any existing section,
     // but each group owns its visibility and selection independently.
     const group = mainSectionPanels("output").some(panel => panel.dataset.mainSection === key) ? "output" : "input";
     const panels = mainSectionPanels(group);
     if (!panels.some(panel => panel.dataset.mainSection === key)) return;
-    state[group === "output" ? "mainOutputSection" : "mainSection"] = key;
+    const stateKey = group === "output" ? "mainOutputSection" : "mainSection";
+    if (userActivated && state[stateKey] !== key) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
+    state[stateKey] = key;
     for (const panel of panels) panel.hidden = panel.dataset.mainSection !== key;
     for (const tab of $(group === "output" ? "main-output-tabs" : "main-section-tabs").children) {
       const active = tab.dataset.mainSectionTab === key;
@@ -767,12 +799,12 @@
         tab.type = "button"; tab.id = `main-tab-${key}`; tab.dataset.mainSectionTab = key;
         tab.setAttribute("role", "tab"); tab.setAttribute("aria-controls", panel.id);
         panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", tab.id);
-        tab.addEventListener("click", () => selectMainSection(key));
+        tab.addEventListener("click", () => selectMainSection(key, { userActivated: true }));
         tab.addEventListener("keydown", event => {
           const index = tabs.indexOf(tab), count = tabs.length;
           const next = { ArrowRight: (index + 1) % count, ArrowLeft: (index + count - 1) % count, Home: 0, End: count - 1 }[event.key];
           if (next === undefined) return;
-          event.preventDefault(); selectMainSection(tabs[next].dataset.mainSectionTab, { focus: true });
+          event.preventDefault(); selectMainSection(tabs[next].dataset.mainSectionTab, { focus: true, userActivated: true });
         });
         return tab;
       });
@@ -1003,7 +1035,7 @@
     state.quoteContext++;
     state.quoteLoadRevision++;
     state.inputErrors.clear(); state.inputDrafts.clear(); state.workItemErrors.clear(); state.workItemDrafts.clear();
-    state.quote = null; state.quoteConfiguration = null; state.projectFile = null; state.projectStatus = "New"; savedProjectFollowUp = projectFollowUp = followUpFields(); resetEstimateCollection();
+    state.quote = null; state.quoteConfiguration = null; state.savedProjectPricing = null; state.projectFile = null; state.projectStatus = "New"; savedProjectFollowUp = projectFollowUp = followUpFields(); resetEstimateCollection();
     resetProjectPricing();
     state.fields = clone(state.currentFields);
     // Start notes blank without changing workbook defaults or saved-quote inputs.
@@ -1020,7 +1052,6 @@
     window.CeasefireSWMS?.applyProject?.({workspace_id:preparedCertification?.workspace_id || null});
     state.workflow = state.defaultWorkflow;
     $("measurements").value = "";
-    $("snapshot-message").hidden = true;
     selectEstimator("estimate"); renderInputs(); updateDirty(false); message(uiCopy("")); showView("estimate"); scheduleCalculation();
     window.CeasefirePenetrations?.pricingChanged();
     if (state.initialized && window.CeasefireProjectPane) { await showView("quotes"); await window.CeasefireProjectPane.openCurrent(); }
@@ -1050,10 +1081,10 @@
       state.quote = saved;
       if ([saved.project_no, saved.client, saved.site_address].some((value) => typeof value === "string" && value.trim())) state.legacyTitle = "";
       updateQuoteTitle();
-      if (!pricingChangedDuringSave) state.quoteConfiguration = clone(saved.configuration || configuration);
-      if (!pricingChangedDuringSave && saved.fields) { state.fields = clone(saved.fields); renderInputs(); }
-      $("snapshot-message").hidden = false;
-      if (!pricingChangedDuringSave) window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "This quote uses its saved pricing snapshot.");
+      if (!pricingChangedDuringSave && state.quoteConfiguration) {
+        state.savedProjectPricing = state.quoteConfiguration = clone(saved.configuration || configuration);
+      }
+      if (!pricingChangedDuringSave && saved.fields) { state.fields = clone(state.quoteConfiguration ? saved.fields : state.currentFields); renderInputs(); }
       const changedDuringSave = pricingChangedDuringSave || state.inputRevision !== inputRevision || state.inputErrors.size > 0 || state.workItemErrors.size > 0 || JSON.stringify(state.inputs) !== JSON.stringify(inputs) || JSON.stringify(state.workItems) !== JSON.stringify(workItems) || window.CeasefirePenetrations?.quoteFingerprint?.() !== penetrationStamp || JSON.stringify(window.CeasefirePenetrations?.quoteSnapshot?.()) !== JSON.stringify(penetration) || JSON.stringify(quoteDetails()) !== JSON.stringify(details) || $("quote-title").value.trim() !== title || state.workflow !== workflow || $("measurements").value !== measurements;
       updateDirty(changedDuringSave);
       message(changedDuringSave ? uiCopy("Saved “{0}”. Changes made while saving still need to be saved.", [title]) : uiCopy("Saved “{0}” with its inputs and pricing snapshot.", [title]));
@@ -1107,7 +1138,7 @@
       window.CeasefireCalculators.applyProject(prepared);
       if (penetration) window.CeasefirePenetrations.applyProject(penetration);
       if (takeoffs) window.CeasefireTakeoffs.applyProject(takeoffs);
-      state.quoteConfiguration = clone(quote.configuration || state.configuration);
+      state.savedProjectPricing = state.quoteConfiguration = clone(quote.configuration || state.configuration);
       resetProjectPricing("project");
       state.fields = clone(quote.fields || state.currentFields);
       state.inputs = { ...Object.fromEntries(state.fields.map((field) => [field.cell, field.default ?? ""])), ...quote.inputs };
@@ -1121,8 +1152,6 @@
       window.ClassifireCalculatorInspections?.applyProject();
       state.workflow = typeof quote.workflow === "string" ? quote.workflow : state.defaultWorkflow;
       $("measurements").value = typeof quote.measurements === "string" ? quote.measurements : JSON.stringify(quote.measurements || "");
-      $("snapshot-message").hidden = false;
-      window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "This quote uses its saved pricing snapshot.");
       selectEstimator("estimate"); renderInputs(); updateDirty(false); message(uiCopy("")); showView("estimate"); scheduleCalculation();
       window.CeasefirePenetrations?.pricingChanged();
     } catch (error) { message(uiCopy("Could not open the quote. {0}", [error.message]), true); }
@@ -1164,13 +1193,24 @@
     return view === "projects" ? state.lastProjectSection || "quotes" : view === "documents" ? "documentation" : view;
   }
 
-  async function showView(view, librarySelection, calculatorId, commercialDraftOwner) {
+  let navigationGeneration = 0;
+  async function showView(view, sectionSelection, calculatorId, commercialDraftOwner) {
+    const generation = ++navigationGeneration;
     view = resolveView(view);
     if (window.ClassifireAccess?.user?.account_type === "coordinator") {
       if (["estimate", "calculators", "takeoffs", "library-editor"].includes(view)) return false;
       if (view === "pricing" && state.libraryKind === "penetration") state.libraryKind = "pricing";
     }
     const previousView = state.currentView;
+    const feature = view === "play" ? "games" : view === "takeoffs" && state.takeoffsEnabled ? "takeoffs" : null;
+    if (feature && window.ClassifireFeatures && !window.ClassifireFeatures.ready(feature)) {
+      try { await window.ClassifireFeatures.load(feature); }
+      catch (error) { if (generation === navigationGeneration) message(error.message, true); return false; }
+      if (generation !== navigationGeneration) return false;
+    }
+    if (view === "home" && previousView !== "home" && window.ClassifireDashboardNavigation?.shouldReturn()) {
+      return window.ClassifireDashboardNavigation.returnToDashboard();
+    }
     if (view !== previousView && previousView === "contacts" && window.ClassifireContacts?.leave && !await window.ClassifireContacts.leave()) return false;
     if (view !== state.currentView && state.currentView === "quotes" && window.CeasefireProjectPane && !await window.CeasefireProjectPane.leave()) return false;
     if (view !== state.currentView && window.CeasefireCommercial?.hasPendingOperation?.() && !await window.CeasefireCommercial.leaveEditor()) return false;
@@ -1182,40 +1222,48 @@
     if (view === "takeoffs" && !state.takeoffsEnabled) { message(uiCopy("TAKEOFFS is not included in this edition."), true); return false; }
     if (view !== state.currentView && window.CeasefireSWMS?.hasPendingOperation?.() && !await window.CeasefireSWMS.leaveEditor()) return false;
     if (view !== previousView && previousView === "forms" && !await window.ClassifireForms.leave()) return false;
+    if (view !== previousView && previousView === "home") {
+      if (!await window.ClassifireHomeDashboards.leave()) return false;
+    }
     window.CeasefireNotifications?.navigate(view === "pricing" ? `pricing:${state.libraryKind}` : view === "calculators" ? `calculators:${calculatorId || state.calculatorKind}` : view === "estimate" ? `estimate:${state.estimateKind || "estimate"}` : view);
     if (view !== state.currentView && $("app-message").hidden) releaseMessageSpace();
     if (previousView === "pricing" && view !== previousView) window.CeasefireLibraries?.leave?.();
+    if (previousView === "statements" && view !== previousView) window.ClassifireStatements?.close();
     if (["passive-fire-register", "duct-inspections", "structural-steel-inspections"].includes(previousView) && view !== previousView) window.ClassifireRegisterPlans?.close();
+    if (previousView !== view) window.ClassifireDashboardNavigation?.viewChanged();
     state.currentView = view;
     refreshProjectPages();
     refreshDocumentPages();
-    if (["quotes", "quote", "work-orders", "purchase-orders"].includes(view)) state.lastProjectSection = view;
+    if (projectSections.has(view)) state.lastProjectSection = view;
     if (["certification", "documentation", "forms", "swms"].includes(view)) state.lastDocumentSection = view;
     $("project-tools").hidden = true;
-    closeNavigationMenus({ estimate: "estimate-navigation", calculators: "calculator-navigation", pricing: "library-navigation", takeoffs: "takeoff-navigation", contacts: "contacts-navigation" }[view]);
+    closeNavigationMenus({ estimate: "estimate-navigation", calculators: "calculator-navigation", pricing: "library-navigation", takeoffs: "takeoff-navigation", contacts: "contacts-navigation", scheduler: "scheduler-pages" }[view]);
     document.body.classList.toggle("takeoffs-active", view === "takeoffs");
     clearTimeout(state.projectsTimer); ++state.projectsRevision;
     $("project-list").setAttribute("aria-busy", "false");
     for (const section of document.querySelectorAll(".view")) section.hidden = section.id !== `view-${view}`;
     window.CeasefirePlay?.setVisible(view === "play");
     for (const button of document.querySelectorAll("[data-view]")) {
-      const active = button.dataset.view === view || (view === "play" && button.dataset.view === "settings") || (["quotes", "quote", "work-orders", "purchase-orders"].includes(view) && button.dataset.view === "projects") || (["certification", "documentation", "forms", "swms", "passive-fire-register", "duct-inspections", "structural-steel-inspections"].includes(view) && button.dataset.view === "documents");
+      const active = button.dataset.view === view || (view === "play" && button.dataset.view === "settings") || (projectSections.has(view) && button.dataset.view === "projects") || (["certification", "documentation", "forms", "swms", "passive-fire-register", "duct-inspections", "structural-steel-inspections"].includes(view) && button.dataset.view === "documents");
       button.classList.toggle("active", active);
       if (active) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     }
     for (const choice of document.querySelectorAll("#projects-navigation-menu [data-project-section]")) choice.setAttribute("aria-pressed", String(choice.dataset.projectSection === view));
     for (const choice of document.querySelectorAll("#documents-navigation-menu [data-document-section]")) choice.setAttribute("aria-pressed", String(choice.dataset.documentSection === view));
     let estimatorReady;
+    if (view === "home" && previousView !== "home") estimatorReady = window.ClassifireHomeDashboards.open();
     if (view === "quotes") estimatorReady = loadProjects();
-    if (view === "scheduler") estimatorReady = window.CeasefireScheduler?.activate();
+    if (view === "scheduler") estimatorReady = window.CeasefireScheduler?.activate(sectionSelection);
     if (view === "contacts" && previousView !== "contacts") estimatorReady = window.ClassifireContacts?.activate();
     if (view === "forms" && previousView !== "forms") estimatorReady = window.ClassifireForms.activate();
     if (view === "passive-fire-register") estimatorReady = window.ClassifirePassiveRegister.open();
     if (view === "duct-inspections" || view === "structural-steel-inspections") estimatorReady = window.ClassifireCalculatorInspections.open(view === "duct-inspections" ? "duct" : "steel");
-    if (view === "swms") estimatorReady = window.CeasefireSWMS?.activate();
-    if (["quote", "work-orders", "purchase-orders"].includes(view)) estimatorReady = window.CeasefireCommercial?.activate({quote:"quote", "work-orders":"work_order", "purchase-orders":"purchase_order"}[view], commercialDraftOwner);
-    if (view === "pricing") estimatorReady = selectLibrary(state.libraryKind, librarySelection);
+    if (view === "swms") estimatorReady = window.CeasefireSWMS?.activate(sectionSelection === "new");
+    if (view === "statements") estimatorReady = window.ClassifireStatements.open();
+    if (["quote", "work-orders", "purchase-orders", "invoices"].includes(view)) estimatorReady = window.CeasefireCommercial?.activate({quote:"quote", "work-orders":"work_order", "purchase-orders":"purchase_order",invoices:"invoice"}[view], commercialDraftOwner);
+    if (view === "pricing") estimatorReady = selectLibrary(state.libraryKind, sectionSelection);
     if (view === "certification") estimatorReady = window.CeasefireCertification?.open();
+    if (view === "settings") void window.ClassifireInvoiceBank?.open();
     if (view === "documentation") estimatorReady = Promise.all([window.CeasefireDocumentation?.open(), window.CeasefireCoverSheets?.open?.()]);
     if (view === "calculators") {
       calculatorId ||= state.calculatorKind;
@@ -1246,7 +1294,8 @@
     updateProjectStatus();
   }
 
-  function pricingBaseline() { return state.pricingScope === "project" ? state.quoteConfiguration || state.configuration : state.configuration; }
+  function projectPrices() { return state.savedProjectPricing || state.quoteConfiguration || state.configuration; }
+  function pricingBaseline() { return state.pricingScope === "project" ? projectPrices() : state.configuration; }
   function draftChanged(draft, baseline) { return !!draft && (pricingHasPendingInput(draft) || JSON.stringify(draft) !== JSON.stringify(baseline)); }
   function sharedPricingDraft() { return state.pricingScope === "library" ? state.draft : state.libraryDraft; }
   function sharedPricingChanged() { return draftChanged(sharedPricingDraft(), state.configuration); }
@@ -1264,7 +1313,7 @@
     }
     return true;
   }
-  async function requestViewNavigation(view, librarySelection, commercialDraftOwner) {
+  async function requestViewNavigation(view, sectionSelection, commercialDraftOwner) {
     view = resolveView(view);
     if (view === state.currentView && view === state.lastProjectSection) {
       closeNavigationMenus();
@@ -1273,7 +1322,7 @@
     }
     if (["documentation", "passive-fire-register", "duct-inspections", "structural-steel-inspections"].includes(view) && !requireCreatedProject()) return false;
     if (view !== state.currentView && !await confirmLeavePricingLibrary()) return false;
-    if (!await showView(view, librarySelection, undefined, commercialDraftOwner)) return false;
+    if (!await showView(view, sectionSelection, undefined, commercialDraftOwner)) return false;
     if (state.currentView === view) window.CeasefireHeaderTagline?.next();
     return state.currentView === view;
   }
@@ -1305,6 +1354,15 @@
     return state.currentView === "estimate";
   }
   function positionNavigationMenu(menu) {
+    if (document.documentElement.dataset.themeLayout === "sidebar") {
+      const anchor = menu.parentElement.getBoundingClientRect();
+      const left = Math.max(6, Math.min(anchor.right, document.documentElement.clientWidth - menu.offsetWidth - 6));
+      const top = Math.max(6, Math.min(anchor.top, window.innerHeight - menu.offsetHeight - 6));
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+      return;
+    }
+    menu.style.removeProperty("top");
     // Relative positioning keeps wrapped menus beside their actual owner.
     // Clamp only the horizontal edge, accounting for the header's native zoom.
     menu.style.left = "0px";
@@ -1342,7 +1400,7 @@
     } catch(error) {message(error.message,true);return false;}
   }
   function setupSectionNavigation(id, selector, setOpen, navigate) {
-    const navigation = $(id), toggle = $(id + "-toggle"), menu = $(id + "-menu");
+    const navigation = $(id), toggle = sectionMenuToggle(id), menu = $(id + "-menu");
     if (!navigation || !toggle || !menu) return;
     const choices = [...menu.querySelectorAll(selector)];
     const visibleChoices = () => choices.filter(choice => !choice.closest?.('.section-navigation-subgroup[hidden]'));
@@ -1387,8 +1445,11 @@
       tabs[event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === forward ? 1 : -1) + tabs.length) % tabs.length]?.focus();
     });
   }
+  function sectionMenuToggle(id) {
+    return $(id)?.querySelector(".nav-button");
+  }
   function setSectionMenuOpen(id, open) {
-    const menu = $(id + "-menu"), toggle = $(id + "-toggle");
+    const menu = $(id + "-menu"), toggle = sectionMenuToggle(id);
     if (!menu || !toggle) return;
     if (open) closeNavigationMenus(id);
     menu.hidden = !open; toggle.setAttribute("aria-expanded", String(open));
@@ -1399,22 +1460,89 @@
     for (const id of sectionNavigationIds) {
       if (id === except) continue;
       if (id === "calculator-navigation") { setCalculatorMenuOpen(false); continue; }
-      const menu = $(id + "-menu"), toggle = $(id + "-toggle");
+      const menu = $(id + "-menu"), toggle = sectionMenuToggle(id);
       if (menu && toggle) { menu.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
     }
   }
-  const sectionNavigationIds = ["estimate-navigation", "calculator-navigation", "library-navigation", "takeoff-navigation", "projects-navigation", "documents-navigation", "contacts-navigation", "settings-navigation"];
+  const sectionNavigationIds = ["estimate-navigation", "calculator-navigation", "library-navigation", "takeoff-navigation", "projects-navigation", "documents-navigation", "contacts-navigation", "scheduler-pages", "settings-navigation"];
   function setupCalculatorNavigation() {
-    window.addEventListener("resize", () => {
+    const header = document.querySelector(".app-header");
+    const paneToggle = $("modern-pane-toggle");
+    const narrowPane = window.matchMedia?.("(max-width: 800px)");
+    const panePreferenceKey = "ceasefire.ui.sidebar.v1";
+    const barPreferenceKey = "ceasefire.ui.topbar.v1";
+    let desktopExpanded = true;
+    let barExpanded = true;
+    try {
+      desktopExpanded = localStorage.getItem(panePreferenceKey) !== "compact";
+      barExpanded = localStorage.getItem(barPreferenceKey) !== "compact";
+    } catch { /* Use the session preferences. */ }
+    const hasSidebar = () => document.documentElement.dataset.themeLayout === "sidebar";
+    const paneExpanded = () => paneToggle.getAttribute("aria-expanded") === "true";
+    const overlayOpen = () => narrowPane?.matches && paneExpanded() && document.documentElement.dataset.themeLayout === "sidebar";
+    const setPaneExpanded = expanded => {
+      document.body.classList.toggle("modern-pane-compact", !expanded);
+      paneToggle.setAttribute("aria-expanded", String(expanded));
+      const label = expanded ? "Collapse navigation" : "Expand navigation";
+      window.CeasefireI18n.attr(paneToggle, "aria-label", label);
+      window.CeasefireI18n.attr(paneToggle, "title", label);
+      closeNavigationMenus();
+    };
+    const applyPaneLayout = () => {
+      paneToggle.setAttribute("aria-controls", hasSidebar() ? "header-navigation-stack" : "header-destinations");
+      setPaneExpanded(hasSidebar() ? !narrowPane?.matches && desktopExpanded : barExpanded);
+    };
+    applyPaneLayout();
+    narrowPane?.addEventListener("change", applyPaneLayout);
+    let sidebar = hasSidebar();
+    if (typeof MutationObserver !== "undefined") new MutationObserver(() => {
+      if (sidebar === hasSidebar()) return;
+      sidebar = hasSidebar();
+      applyPaneLayout();
+    }).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme-layout"]});
+    paneToggle.addEventListener("click", () => {
+      const expanded = !paneExpanded();
+      setPaneExpanded(expanded);
+      if (!hasSidebar()) {
+        barExpanded = expanded;
+        try { localStorage.setItem(barPreferenceKey, expanded ? "expanded" : "compact"); } catch { /* Keep this session's choice. */ }
+      } else if (!narrowPane?.matches) {
+        desktopExpanded = expanded;
+        try { localStorage.setItem(panePreferenceKey, expanded ? "expanded" : "compact"); } catch { /* Keep this session's choice. */ }
+      }
+    });
+    header.addEventListener("click", event => {
+      if (overlayOpen() && event.target.closest("button[data-view]:not([aria-controls]), .section-navigation-choice:not([aria-controls]), .calculator-navigation-choice:not([aria-controls]), #header-project-name")) setPaneExpanded(false);
+    });
+    function dismissOutsidePane(event) {
+      if (overlayOpen() && !header.contains(event.target) && !$("header-project-actions").contains(event.target)) setPaneExpanded(false);
+    }
+    document.addEventListener("pointerdown", dismissOutsidePane);
+    document.addEventListener("focusin", dismissOutsidePane);
+    header.addEventListener("keydown", event => {
+      if (event.key === "Escape" && overlayOpen() && !header.querySelector("nav [aria-expanded=true]")) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPaneExpanded(false);
+        paneToggle.focus();
+      }
+    }, true);
+    function positionOpenMenus() {
       for (const id of sectionNavigationIds) {
         const menu = $(id + "-menu");
         if (menu && !menu.hidden) positionNavigationMenu(menu);
       }
-    });
+    }
+    window.addEventListener("resize", positionOpenMenus);
+    header.querySelector(".header-navigation").addEventListener("scroll", positionOpenMenus);
     for (const id of ["penetration-navigation", "steel-calculator-navigation"]) {
       const branch = $(id), parent = $(id + "-toggle"), submenu = $(id + "-menu");
       if (branch && parent && submenu) {
-        const open = value => { submenu.hidden = !value; parent.setAttribute("aria-expanded", String(value)); };
+        const open = value => {
+          submenu.hidden = !value;
+          parent.setAttribute("aria-expanded", String(value));
+          if (document.documentElement.dataset.themeLayout === "sidebar") positionOpenMenus();
+        };
         branch.addEventListener("pointerenter", event => { if (event.pointerType !== "touch") open(true); });
         branch.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && !branch.contains(document.activeElement)) open(false); });
         branch.addEventListener("focusin", () => open(true));
@@ -1430,6 +1558,8 @@
     setupSectionNavigation("library-navigation", "[data-library-kind]", open => setSectionMenuOpen("library-navigation", open), choice => requestLibraryNavigation(choice.dataset.libraryKind));
     setupSectionNavigation("takeoff-navigation", "[data-mode]", open => setSectionMenuOpen("takeoff-navigation", open), choice => requestTakeoffNavigation(choice.dataset.mode, choice.dataset.physicalScope));
     setupSectionNavigation("projects-navigation", "[data-project-section]", open => setSectionMenuOpen("projects-navigation", open), choice => requestViewNavigation(choice.dataset.projectSection));
+    setupSectionNavigation("scheduler-pages", "[data-scheduler-page]", open => setSectionMenuOpen("scheduler-pages", open), choice =>
+      requestViewNavigation("scheduler", choice.dataset.schedulerPage));
     setupSectionNavigation("documents-navigation", "[data-document-section]", open => setSectionMenuOpen("documents-navigation", open), choice => requestViewNavigation(choice.dataset.documentSection));
     setupSectionNavigation("settings-navigation", "[data-settings-action]", open => setSectionMenuOpen("settings-navigation", open), choice =>
       choice.dataset.settingsAction === "sign-out" ? window.CeasefireScheduler.openSignOut($("settings-navigation-toggle")) : requestViewNavigation("settings"));
@@ -1442,8 +1572,13 @@
     if (takeoffNavigationPending || !state.takeoffsEnabled) return false;
     takeoffNavigationPending = true;
     try {
+      const generation = ++navigationGeneration;
       document.activeElement?.blur?.();
       if (state.currentView !== "takeoffs" && !await confirmLeavePricingLibrary()) return false;
+      if (window.ClassifireFeatures && !window.ClassifireFeatures.ready("takeoffs")) {
+        await window.ClassifireFeatures.load("takeoffs");
+        if (generation !== navigationGeneration) return false;
+      }
       const changed = await window.CeasefireTakeoffs?.selectWorkspace(mode, scope);
       if (changed) {
         // An in-section choice already updates the workspace. Reopening the
@@ -1469,7 +1604,7 @@
     if (!await confirmLeavePricingLibrary()) return false;
     switchPricingScope(scope); return true;
   }
-  function projectPricingChanged() { return draftChanged(state.pricingScope === "project" ? state.draft : state.projectPricingDraft, state.quoteConfiguration || state.configuration); }
+  function projectPricingChanged() { return draftChanged(state.pricingScope === "project" ? state.draft : state.projectPricingDraft, projectPrices()); }
   function projectHasChanges() {
     if (window.ClassifireCalculatorInspections?.hasProjectChanges()) return true;
     if (JSON.stringify(projectFollowUp.actions) !== JSON.stringify(savedProjectFollowUp.actions)) return true;
@@ -1488,12 +1623,13 @@
     if (scope === state.pricingScope) return;
     if (state.pricingScope === "project") state.projectPricingDraft = state.draft; else state.libraryDraft = state.draft;
     state.pricingScope = scope; ++state.pricingRevision;
-    state.draft = scope === "project" ? state.projectPricingDraft ||= clone(state.quoteConfiguration || state.configuration) : state.libraryDraft ||= clone(state.configuration);
+    state.draft = scope === "project" ? state.projectPricingDraft ||= clone(projectPrices()) : state.libraryDraft ||= clone(state.configuration);
+    pricingPager.reset();
     pricingScopeUi(); refreshPricingCatalog(); renderPricing();
   }
   function resetProjectPricing(scope = state.pricingScope) {
     if (state.pricingScope === "library") state.libraryDraft = state.draft;
-    state.projectPricingDraft = clone(state.quoteConfiguration || state.configuration);
+    state.projectPricingDraft = clone(projectPrices());
     state.pricingScope = scope; ++state.pricingRevision;
     state.draft = scope === "project" ? state.projectPricingDraft : state.libraryDraft ||= clone(state.configuration);
     pricingScopeUi(); refreshPricingCatalog(); renderPricing();
@@ -1504,7 +1640,7 @@
     const draft = state.pricingScope === "project" ? state.draft : state.projectPricingDraft;
     if (!draft) return;
     if (pricingInputProblem(draft)) throw new Error(pricingInputProblem(draft));
-    if (!draftChanged(draft, state.quoteConfiguration || state.configuration)) return;
+    if (!draftChanged(draft, projectPrices())) return;
     const captured = JSON.stringify(draft), context = state.quoteContext;
     const data = await request("/api/configuration/preview", { method: "POST", body: JSON.stringify({ configuration: clone(draft) }) });
     const currentDraft = state.pricingScope === "project" ? state.draft : state.projectPricingDraft;
@@ -1514,7 +1650,7 @@
 
   function savePricingStamp() {
     const project = state.pricingScope === "project" ? state.draft : state.projectPricingDraft, library = sharedPricingDraft();
-    return JSON.stringify([state.quoteConfiguration || state.configuration, project, project ? [...pricingPendingFields(project)] : [], library, library ? [...pricingPendingFields(library)] : [], state.pricingScope]);
+    return JSON.stringify([!!state.quoteConfiguration, state.quoteConfiguration || state.configuration, project, project ? [...pricingPendingFields(project)] : [], library, library ? [...pricingPendingFields(library)] : [], state.pricingScope]);
   }
   function chooseProjectSavePricing() {
     const answer = confirmationQueue.then(() => new Promise(resolve => {
@@ -1548,26 +1684,28 @@
   async function applyProjectPricing() {
     const data = await previewProjectPricing();
     if (!data) return;
-    state.quoteConfiguration = clone(data.configuration); state.fields = clone(data.fields);
+    state.savedProjectPricing = state.quoteConfiguration = clone(data.configuration); state.fields = clone(data.fields);
     state.projectPricingDraft = clone(data.configuration);
     if (state.pricingScope === "project") { state.draft = state.projectPricingDraft; refreshPricingCatalog(); renderPricing(); }
     renderInputs(); updateDirty(); scheduleCalculation();
     window.CeasefirePenetrations?.pricingChanged();
-    $("snapshot-message").hidden = false;
-    window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "This project uses its own pricing. Save retains these prices in its file.");
   }
 
   async function useCurrentPricing() {
     if (state.projectBusy) return;
     const context = state.quoteContext, target = state.projectFile, pricing = savePricingStamp();
-    if (projectPricingChanged() && !await confirmReplace(uiCopy("Use current library prices?"), uiCopy("The project's pricing edits will be replaced with the last saved shared library."), uiCopy("Use current pricing"))) return;
+    const current = Boolean(state.quoteConfiguration), own = projectPrices();
+    let fields = state.currentFields;
+    if (!current && own !== state.configuration) {
+      try { fields = (await request("/api/configuration/preview", {method:"POST", body:JSON.stringify({configuration:own})})).fields; }
+      catch (error) { if (context === state.quoteContext) message(error.message, true); return; }
+    }
     if (state.projectBusy || context !== state.quoteContext || target !== state.projectFile || pricing !== savePricingStamp()) return;
-    state.quoteConfiguration = clone(state.configuration); state.fields = clone(state.currentFields);
-    resetProjectPricing(); renderInputs(); updateDirty(); scheduleCalculation();
+    state.savedProjectPricing ||= clone(own);
+    state.quoteConfiguration = current ? null : state.savedProjectPricing;
+    state.fields = clone(fields);
+    renderInputs(); updateDirty(); scheduleCalculation();
     window.CeasefirePenetrations?.pricingChanged();
-    $("snapshot-message").hidden = false;
-    window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "Current saved library applied. Save to retain these prices.");
-    message(uiCopy("Current saved library applied to this project. Check any removed product selections, then Save."));
   }
 
   function setOverride(kind, item, field, value) {
@@ -1588,6 +1726,15 @@
     return Math.abs(first - second) <= Number.EPSILON * Math.max(1, Math.abs(second)) * 4;
   }
 
+  function markedUpPrice(supplier, markup) {
+    // Multiply decimal cents by the exact recorded markup before rounding a half-cent.
+    const cents = BigInt(shiftDecimal(controlNumber.format(supplier), 2));
+    const [whole, fraction = ""] = shiftDecimal(markup, 0).split(".");
+    const scale = 10n ** BigInt(fraction.length);
+    const numerator = cents * (scale + BigInt(whole + fraction));
+    return Number((numerator + scale / 2n) / scale) / 100;
+  }
+
   function pricingAmounts(record) {
     const { kind, item } = record, patch = getOverride(kind, item.id);
     const sales_price = kind === "inventory" ? inventorySellPrice(item) : rateSellPrice(item);
@@ -1597,18 +1744,19 @@
       return { supplier_price: sales_price, markup: supplier_price === 0 && sales_price === 0 ? storedMarkup : 0, sales_price };
     }
     const calculated = supplier_price * (1 + storedMarkup);
-    const markup = equalPricingAmounts(calculated, sales_price)
+    const markup = equalPricingAmounts(calculated, sales_price) || markedUpPrice(supplier_price, storedMarkup) === sales_price
       ? storedMarkup : sales_price / supplier_price - 1;
     return { supplier_price, markup, sales_price };
   }
 
   function editedPricingAmounts(before, field, value) {
     const amounts = { ...before, [field]: value };
+    amounts.supplier_price = Number(controlNumber.format(amounts.supplier_price));
     if (field === "sales_price") {
       if (amounts.supplier_price === 0) return { supplier_price: value, markup: 0, sales_price: value };
       amounts.markup = value / amounts.supplier_price - 1;
     } else {
-      amounts.sales_price = amounts.supplier_price * (1 + amounts.markup);
+      amounts.sales_price = markedUpPrice(amounts.supplier_price, amounts.markup);
     }
     return amounts;
   }
@@ -1616,6 +1764,7 @@
   function applyPricingAmounts(record, amounts) {
     const { kind, item } = record;
     delete getOverride(kind, item.id)[kind === "inventory" ? "sales_price" : "price"];
+    delete getOverride(kind, item.id).round_sell_price;
     setOverride(kind, item, "supplier_price", amounts.supplier_price);
     setOverride(kind, item, "markup", amounts.markup);
     if (!equalPricingAmounts(pricingAmounts(record).sales_price, amounts.sales_price)) {
@@ -1623,6 +1772,16 @@
       state.draft[kind][item.id] = { ...getOverride(kind, item.id), markup: amounts.markup };
       markPricingDirty();
     }
+    const patch = getOverride(kind, item.id);
+    if (("supplier_price" in patch || "markup" in patch) && amounts.sales_price !== amounts.supplier_price * (1 + amounts.markup)) {
+      patch.round_sell_price = true;
+      markPricingDirty();
+    }
+  }
+
+  const priceEntry = /^(?:\d+(?:\.\d*)?|\d{1,3}(?:,\d{3})+(?:\.\d*)?|\.\d+)$/;
+  function pricingAmountText(value, markup) {
+    return markup ? controlValue(value, true) : quantity.format(value);
   }
 
   function pricingPriceCells(record, row) {
@@ -1631,15 +1790,29 @@
     for (const [key, label] of pricingAmountFields) {
       const isMarkup = key === "markup", input = node("input"), cell = node("td");
       const draftKey = `${record.key}:${key}`, pending = pricingPendingFields().get(draftKey);
-      input.type = "number"; input.step = "0.01"; input.min = isMarkup ? "-100" : "0"; input.dataset.priceField = key;
-      input.value = pending?.value ?? controlValue(amounts[key], isMarkup);
+      input.type = isMarkup ? "number" : "text"; input.dataset.priceField = key;
+      if (isMarkup) { input.step = "0.01"; input.min = "-100"; }
+      else {
+        input.inputMode = "decimal";
+        input.addEventListener("focus", () => {
+          if (priceEntry.test(input.value)) input.value = input.value.replaceAll(",", "");
+        });
+      }
+      input.value = pending?.value ?? pricingAmountText(amounts[key], isMarkup);
       if (pending?.error) { input.setCustomValidity?.(pending.error); input.setAttribute("aria-invalid", "true"); }
       window.CeasefireI18n.attr(input, "aria-label", "{0}: {1}", [record.item.name, window.CeasefireI18n.term(label)]);
       inputs.set(key, input); cell.append(input); cells.push(cell);
       let start;
       input.addEventListener("input", () => {
         start ||= pricingAmounts(record);
-        const value = editedNumber(input, isMarkup);
+        let value;
+        if (isMarkup) value = editedNumber(input, true);
+        else if (priceEntry.test(input.value.trim())) {
+          const raw = input.value.trim().replaceAll(",", "");
+          const cents = controlNumber.format(raw);
+          value = Number(cents);
+          if (raw.split(".")[1]?.length > 2) input.value = cents;
+        }
         const next = isNumber(value) && value >= (isMarkup ? -1 : 0) ? editedPricingAmounts(start, key, value) : null;
         if (!next || Object.values(next).some(amount => !Number.isFinite(amount) || Math.abs(amount) > 1e12)) {
           const error = window.CeasefireI18n.translate(isMarkup ? "Enter a markup of at least −100%." : "Enter a nonnegative price.");
@@ -1653,14 +1826,14 @@
         applyPricingAmounts(record, next);
         for (const [field, control] of inputs) {
           if (field !== key && !pricingPendingFields().has(`${record.key}:${field}`)) {
-            control.value = controlValue(next[field], field === "markup");
+            control.value = pricingAmountText(next[field], field === "markup");
           }
         }
         row.classList.toggle("edited", !!state.draft[record.kind]?.[record.item.id]);
       });
       input.addEventListener("blur", () => {
         start = null;
-        if (!pricingPendingFields().has(draftKey)) input.value = controlValue(pricingAmounts(record)[key], isMarkup);
+        if (!pricingPendingFields().has(draftKey)) input.value = pricingAmountText(pricingAmounts(record)[key], isMarkup);
       });
     }
     return cells;
@@ -1671,7 +1844,9 @@
     if (Object.hasOwn(override, "sales_price")) return override.sales_price;
     if (Object.hasOwn(override, "supplier_price") || Object.hasOwn(override, "markup")) {
       const supplier = override.supplier_price ?? (item.pricing_mode === "manual" ? item.sales_price : item.supplier_price);
-      return isNumber(supplier) ? supplier * (1 + (override.markup ?? (item.pricing_mode === "manual" ? 0 : item.markup) ?? 0)) : item.sales_price;
+      const markup = override.markup ?? (item.pricing_mode === "manual" ? 0 : item.markup) ?? 0;
+      if (override.round_sell_price) return markedUpPrice(supplier, markup);
+      return isNumber(supplier) ? supplier * (1 + markup) : item.sales_price;
     }
     return item.sales_price;
   }
@@ -1679,7 +1854,11 @@
   function rateSellPrice(item) {
     const override = getOverride("rates", item.id);
     if (Object.hasOwn(override, "price")) return override.price;
-    if (Object.hasOwn(override, "supplier_price") || Object.hasOwn(override, "markup")) return (override.supplier_price ?? item.supplier_price ?? rateDefaultPrice(item)) * (1 + (override.markup ?? item.markup ?? 0));
+    if (Object.hasOwn(override, "supplier_price") || Object.hasOwn(override, "markup")) {
+      const supplier = override.supplier_price ?? item.supplier_price ?? rateDefaultPrice(item);
+      const markup = override.markup ?? item.markup ?? 0;
+      return override.round_sell_price ? markedUpPrice(supplier, markup) : supplier * (1 + markup);
+    }
     return rateDefaultPrice(item);
   }
 
@@ -1694,10 +1873,12 @@
     state.catalog = clone(state.draft.catalog || state.baseline);
     const selection = $("rate-group").value;
     const firestopping = state.pricingUsage?.firestopping || {};
-    const options = [["", "All estimator availability"], ["main-estimator", "Main Estimator"],
-      ...Object.keys(state.catalog.rate_groups || {}).map((key) => [key, uiCopy("Main Estimator — {0}", [key])]),
-      ["firestopping", firestopping.label || "Firestopping Estimator"],
-      ...(firestopping.groups || []).map((group) => [`firestopping:${group.key}`, uiCopy("Firestopping Estimator — {0}", [group.key])]),
+    const options = [["", "All estimator availability"], ["main-estimator", "Estimates"],
+      ...Object.keys(state.catalog.rate_groups || {}).map((key) =>
+        [key, uiCopy("Estimates — {0}", [groups[key] ? window.CeasefireI18n.term(groups[key]) : key])]),
+      ["firestopping", firestopping.label || "Firestopping Calculator"],
+      ...(firestopping.groups || []).map((group) =>
+        [`firestopping:${group.key}`, uiCopy("Firestopping Calculator — {0}", [window.CeasefireI18n.term(group.label)])]),
       ["not-used", "Not used in either estimator"]].map(([key, label]) => {
       const option = node("option"); uiText(option, label); option.value = key; return option;
     });
@@ -1804,7 +1985,9 @@
         firestopping_groups: [],
       });
     });
-    $("pricing-search").value = ""; $("rate-group").value = ""; renderPricing();
+    $("pricing-search").value = ""; $("rate-group").value = "";
+    pricingPager.restore(Math.ceil(state.catalog.inventory.length / pricingPager.pageSize), pricingPager.pageSize);
+    renderPricing();
     const addedRow = $("pricing-body").querySelector(`[data-price-id="${id}"]`);
     addedRow?.scrollIntoView?.({ block: "center", behavior: "instant" });
     const firstInput = addedRow?.querySelector("input,textarea,select"); firstInput?.focus({ preventScroll: true }); firstInput?.select?.();
@@ -1868,6 +2051,11 @@
   }
   function productServiceName(record) {
     const product = { ...record.item, ...getOverride(record.kind, record.item.id) };
+    if (state.pricingScope === "project") {
+      const owner = (record.kind === "inventory" ? "inventory:" : "rate:") + record.item.id;
+      if (product.project_product_service) return product.project_product_service;
+      if (Object.hasOwn(state.pricingLabels, owner)) return state.pricingLabels[owner];
+    }
     if (product.product_service) return product.product_service;
     const rates = record.uses.map(({ item }) => ({ ...item, ...getOverride("rates", item.id) }));
     const explicit = rates.find((rate) => rate.product_service);
@@ -1901,7 +2089,10 @@
   }
   function setProductService(record, text) {
     if (!text.trim() || text.length > 1000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) throw new Error("Product/Service must contain 1 to 1,000 characters without unsupported control characters.");
-    setOverride(record.kind, record.item, "product_service", text);
+    if (state.pricingScope === "project") {
+      const owner = (record.kind === "inventory" ? "inventory:" : "rate:") + record.item.id;
+      setOverride(record.kind, record.item, "project_product_service", text === state.pricingLabels[owner] ? "" : text);
+    } else setOverride(record.kind, record.item, "product_service", text);
   }
   function setManufacturer(record, text) {
     const value = text.trim();
@@ -1940,7 +2131,7 @@
       const key = match[1].trim();
       const normalized = key.toLowerCase().replace(/\s+#([1-9][0-9]*)$/, (_, number) => number === "1" ? "" : ` #${number}`);
       const id = names.get(normalized);
-      if (!id) throw new Error(window.CeasefireI18n.translate("Enter a valid Main Estimator group: {0}.", [key]));
+      if (!id) throw new Error(window.CeasefireI18n.translate("Enter a valid Estimates group: {0}.", [key]));
       if (result.has(id)) throw new Error(window.CeasefireI18n.translate("Enter each group once: {0}.", [key]));
       result.set(id, parseYieldValue(match[2].trim()));
     }
@@ -2043,7 +2234,7 @@
     // and pending field drafts belong to one specific pricing draft object.
     const references = [state.draft, state.catalog, pricingBaseline(), state.baseline];
     return { references, key: JSON.stringify([references, state.pricingScope,
-      $("pricing-search").value, $("rate-group").value]) };
+      $("pricing-search").value, $("rate-group").value, pricingPager.page, pricingPager.pageSize]) };
   }
 
   function pricingViewCurrent() {
@@ -2054,13 +2245,13 @@
 
   function pricingGroupCell(record, firestopping) {
     const cell = node("td", "pricing-availability");
-    const label = firestopping ? "Firestopping Estimator groups" : "Main Estimator groups";
+    const label = firestopping ? "Firestopping Calculator Groups" : "Estimates Groups";
     const inventory = record.kind === "inventory";
     const options = firestopping ? (state.pricingUsage?.firestopping?.groups ?? []).map(group => ({ value: group.key, label: group.label }))
       : Object.keys(state.catalog.rate_groups).map(key => ({ value: key, label: groups[key] || key }));
     const selected = firestopping ? firestoppingGroups(record) : record.uses.map(use => use.group);
-    const placeholder = firestopping ? inventory ? "Not used in Firestopping Estimator" : "Requires an inventory product"
-      : "Not used in main Estimator";
+    const placeholder = firestopping ? inventory ? "Not used in Firestopping Calculator" : "Requires an inventory product"
+      : "Not used in Estimates";
     const picker = window.CeasefirePricingGroups.create({
       label, itemName: record.item.name, options, selected, placeholder,
       multiple: inventory, disabled: firestopping && !inventory,
@@ -2110,14 +2301,17 @@
     });
     window.CeasefireI18n.text($("pricing-count"), "{0} of {1} products and standalone rates", [matches.length, records.length]);
     const heading = node("tr");
-    const titles = ["Product/Service", "Manufacturer", "Supplier price", "Markup %", "Sell price",
-      "Main Estimator groups", "Firestopping Estimator groups", "Yield",
+    const titles = ["Product/Service", "Manufacturer", ...pricingAmountFields.map(([, label]) => label),
+      "Estimates Groups", "Firestopping Calculator Groups", "Yield",
       ...pricingDimensions.map(([heading]) => heading), "Actions"];
-    for (const title of titles)
-      heading.append(uiNode("th", "", title));
+    for (const title of titles) {
+      const monetary = title === "Supplier price" || title === "Sell price";
+      heading.append(monetary ? uiNode("th", "", "{0} ({1})", [window.CeasefireI18n.term(title), "$"]) : uiNode("th", "", title));
+    }
     $("pricing-head").replaceChildren(heading);
     const rows = [];
-    for (const record of matches) {
+    const {start, end} = pricingPager.range(matches.length);
+    for (const record of matches.slice(start, end)) {
       const { item, kind, uses } = record, inventoryView = kind === "inventory";
       const row = node("tr", state.draft[kind]?.[item.id] ? "edited" : "");
       row.dataset.priceId = item.id; row.dataset.priceKind = kind;
@@ -2132,9 +2326,14 @@
       const shared = sharedPricingYield(record);
       const yieldCell = node("td");
       const input = pricingFieldInput(record, "Yield", shared.value, text => setSharedPricingYield(record, shared, text));
-      input.title = shared.units.join("; ") || "Stored yield; not used by this item's current calculation groups";
+      if (shared.units.length) {
+        window.CeasefireI18n.attr(input, "title", shared.units.length === 1 ? "{0}" : "{0}; {1}",
+          shared.units.map(unit => window.CeasefireI18n.term(unit)));
+      } else {
+        window.CeasefireI18n.attr(input, "title", "Stored yield; not used by this item's current calculation groups");
+      }
       yieldCell.append(input);
-      const groupHelp = "Use Main Estimator group names and = to enter individual values.";
+      const groupHelp = "Use Estimates group names and = to enter individual values.";
       if (shared.mixed) window.CeasefireI18n.attr(input, "aria-description", groupHelp);
       row.append(yieldCell);
       for (const [heading, key] of pricingDimensions) {
@@ -2151,14 +2350,17 @@
     }
     if (!rows.length) { const row = node("tr"); const cell = uiNode("td", "empty-state", "No matching products or rates."); cell.colSpan = titles.length; row.append(cell); rows.push(row); }
     $("pricing-body").replaceChildren(...rows);
+    $("pricing-pagination").replaceChildren(pricingPager.render(matches.length, renderPricing));
     markPricingDirty();
     state.pricingRender = pricingViewState();
   }
 
   async function savePricing() {
+    const button = $("save-pricing");
+    if (button.disabled) return;
     document.activeElement?.blur?.();
     if (pricingInputProblem()) { message(pricingInputProblem(), true); return; }
-    const button = $("save-pricing"); button.disabled = true;
+    button.disabled = true;
     $("use-current-pricing").disabled = true;
     let persisted = false;
     try {
@@ -2169,13 +2371,17 @@
       }
       const draftObject = state.draft;
       const draft = clone(state.draft);
-      const configuration = await request("/api/configuration", { method: "PUT", body: JSON.stringify(draft) });
+      const headers = state.libraryBaseRevision ? {"X-Pricing-Revision":state.libraryBaseRevision} : {};
+      const configuration = await request("/api/configuration", {method:"PUT", headers, body:JSON.stringify(draft)},
+        responseHeaders => { state.libraryBaseRevision = responseHeaders.get("X-Pricing-Revision"); });
       persisted = true;
       const metadata = await request("/api/bootstrap");
       // Keep prices and their dropdown definitions in step. Until both arrive,
       // estimates continue using the previously loaded pricing configuration.
       const previousConfiguration = state.configuration;
       state.configuration = clone(metadata.configuration || configuration);
+      state.configurationRevision = metadata.pricing_revision;
+      state.pricingLabels = metadata.pricing_labels || {};
       state.pricingUsage = clone(metadata.pricing_usage || state.pricingUsage);
       state.currentFields = clone(metadata.fields || state.currentFields);
       const unchanged = JSON.stringify(draftObject) === JSON.stringify(draft) && !pricingHasPendingInput(draftObject);
@@ -2183,16 +2389,22 @@
       if (state.pricingScope === "library" && state.draft === draftObject && unchanged) state.draft = state.libraryDraft || clone(state.configuration);
       if (!state.quoteConfiguration) {
         state.fields = clone(state.currentFields);
-        if (!draftChanged(state.projectPricingDraft, previousConfiguration)) {
+        if (!state.savedProjectPricing && !draftChanged(state.projectPricingDraft, previousConfiguration)) {
           state.projectPricingDraft = clone(state.configuration);
           if (state.pricingScope === "project") state.draft = state.projectPricingDraft;
         }
-        renderInputs(); updateDirty(); scheduleCalculation();
+        updateDirty(); scheduleCalculation();
         window.CeasefirePenetrations?.pricingChanged();
       }
+      renderInputs();
       refreshPricingCatalog(); renderPricing();
       window.CeasefireLibraries?.invalidate?.();
-      const changedElsewhere = JSON.stringify(state.configuration) !== JSON.stringify(configuration);
+      const changedElsewhere = state.configurationRevision && state.libraryBaseRevision
+        ? state.configurationRevision !== state.libraryBaseRevision
+        : JSON.stringify(state.configuration) !== JSON.stringify(configuration);
+      // Edits made while saving are based on our write, even when the refresh
+      // sees a newer write from another tab. Keep enforcing that earlier base.
+      if (!changedElsewhere || !sharedPricingChanged()) state.libraryBaseRevision = state.configurationRevision;
       message(uiCopy(changedElsewhere ? "Pricing was saved, then changed in another session. The latest saved library is loaded; any further draft edits are still unsaved."
         : state.pricingDirty ? "Pricing saved. Changes made while saving are still unsaved." : "Pricing library saved. The saved products, choices and rates now apply to new estimates."));
     } catch (error) { message(persisted ? uiCopy("Pricing was saved, but the updated dropdowns could not be loaded. Reload the app before starting another estimate. {0}", [error.message]) : uiCopy("Pricing was not saved. {0}", [error.message]), true); }
@@ -2250,7 +2462,7 @@
       if (file.size > 5 * 1024 * 1024) throw new Error("The workbook must be 5 MB or smaller.");
       const content = await fileBase64(file);
       const preview = await request("/api/pricing/import", {
-        method: "POST", body: JSON.stringify({ filename: file.name, content_base64: content, configuration: JSON.parse(draft) }),
+        method: "POST", body: JSON.stringify({ filename: file.name, content_base64: content, configuration: JSON.parse(draft), scope: state.pricingScope }),
       });
       if (state.draft !== sourceDraft || draft !== JSON.stringify(state.draft) || pricingInputProblem()) throw new Error("Pricing changed while the workbook was being read. Import it again to compare against your latest edits.");
       const counts = (kind, label) => {
@@ -2274,11 +2486,14 @@
     try {
     try {
       const data = await request("/api/bootstrap");
+      state.maxProjectFileBytes = data.max_project_file_bytes;
       state.takeoffsEnabled = data.features?.takeoffs !== false;
       state.currentFields = clone(data.fields || []);
+      state.pricingLabels = data.pricing_labels || {};
       state.fields = clone(state.currentFields);
       state.baseline = data.baseline || { inventory: [], rate_groups: {} };
       state.configuration = data.configuration || { inventory: {}, rates: {} };
+      state.libraryBaseRevision = state.configurationRevision = data.pricing_revision;
       state.pricingUsage = clone(data.pricing_usage || state.pricingUsage);
       state.draft = clone(state.configuration);
       state.libraryDraft = state.draft;
@@ -2289,7 +2504,7 @@
       $("loading-state").hidden = true;
       await newQuote();
       $("header-project-actions").hidden = false;
-      showView("home");
+      await showView("home");
       state.initialized = true;
       window.ClassifireBoot?.ready();
     } catch (error) { window.CeasefireI18n.text($("loading-state"), "The estimator could not be loaded. Reload after the local server is available."); message(error.message, true); window.ClassifireBoot?.failed(); }
@@ -2314,13 +2529,33 @@
     };
   }
 
+  function withPricingSelection(estimate, current, own) {
+    const selection = {source:current ? "current" : "project"};
+    if (current && own && own !== state.configuration && JSON.stringify(own) !== JSON.stringify(state.configuration)) selection.project_configuration = own;
+    return {...estimate, configuration:current ? state.configuration : own || state.configuration, pricing_selection:selection};
+  }
+
+  function projectFileEstimate(pricing) {
+    return clone(withPricingSelection(projectEstimate(false), !state.quoteConfiguration, pricing?.configuration || projectPrices()));
+  }
+
+  function savedEstimatePrices(estimate) {
+    return estimate.pricing_selection?.project_configuration || estimate.configuration;
+  }
+
+  function restorePriceSource(estimate, fields) {
+    state.savedProjectPricing = clone(savedEstimatePrices(estimate));
+    state.quoteConfiguration = estimate.pricing_selection?.source === "project" ? state.savedProjectPricing : null;
+    state.fields = clone(state.quoteConfiguration ? fields : state.currentFields);
+  }
+
   const estimateWorkspaceKeys = ["estimate", "calculators", "penetration", "takeoffs", "takeoffs_session_id", "library_drafts"];
 
   function estimateWorkspaceRequest(workspace) {
     const result = {};
     for (const key of estimateWorkspaceKeys) if (workspace[key] !== undefined) result[key] = workspace[key];
     if (workspace.estimate) {
-      result.estimate = Object.fromEntries(["title", "workflow", "measurements", "inputs", "configuration", ...Object.keys(projectDetailControls), "work_items"].filter(key => workspace.estimate[key] !== undefined).map(key => [key, workspace.estimate[key]]));
+      result.estimate = Object.fromEntries(["title", "workflow", "measurements", "inputs", "configuration", "pricing_selection", ...Object.keys(projectDetailControls), "work_items"].filter(key => workspace.estimate[key] !== undefined).map(key => [key, workspace.estimate[key]]));
     }
     if (result.penetration) result.penetration = {draft:result.penetration.draft, ...(result.penetration.composer ? {composer:result.penetration.composer} : {}), library_tracking_version:1};
     if (result.calculators) result.calculators = Object.fromEntries(Object.entries(result.calculators).map(([id, value]) => [id, {inputs: value.inputs, ...(value.schedule_rows ? {schedule_rows: value.schedule_rows} : {})}]));
@@ -2338,8 +2573,12 @@
   }
 
   function estimateCollectionWith(workspace) {
-    return {active_estimate_id:state.activeEstimateId, estimates:state.projectEstimates.map(entry => ({id:entry.id, name:entry.name,
-      workspace:estimateWorkspaceRequest(entry.id === state.activeEstimateId ? workspace : entry.workspace)}))};
+    const current = workspace.estimate.pricing_selection?.source === "current";
+    return {active_estimate_id:state.activeEstimateId, estimates:state.projectEstimates.map(entry => {
+      const source = entry.id === state.activeEstimateId ? workspace : {...entry.workspace,
+        estimate:withPricingSelection(entry.workspace.estimate, current, savedEstimatePrices(entry.workspace.estimate))};
+      return {id:entry.id, name:entry.name, workspace:estimateWorkspaceRequest(source)};
+    })};
   }
 
   function resetEstimateCollection() {
@@ -2357,8 +2596,19 @@
       editingEstimateName = null;
       $("project-estimate-current-name").value = current?.name || "";
     }
-    select.replaceChildren(...state.projectEstimates.map(entry => {const option = node("option", "", entry.name); option.value = entry.id; return option;}));
-    select.value = state.activeEstimateId;
+    const options = select.options;
+    if (options.length !== state.projectEstimates.length || state.projectEstimates.some((entry, index) => options[index].value !== entry.id)) {
+      select.replaceChildren(...state.projectEstimates.map(entry => {
+        const option = node("option", "", entry.name);
+        option.value = entry.id;
+        return option;
+      }));
+    } else {
+      state.projectEstimates.forEach((entry, index) => {
+        if (options[index].textContent !== entry.name) options[index].textContent = entry.name;
+      });
+    }
+    if (select.value !== state.activeEstimateId) select.value = state.activeEstimateId;
     for (const id of ["project-estimate-current-name", "project-estimate-select", "project-estimate-new"]) $(id).disabled = state.projectBusy;
   }
 
@@ -2372,8 +2622,7 @@
     const takeoffs = await window.CeasefireTakeoffs?.completeProjectSnapshot();
     if (context !== state.quoteContext || target !== state.projectFile || pricingRevision !== savePricingStamp() || inputProblem()) throw new Error("The estimate changed while preparing it. Try again.");
     if (JSON.stringify(calculators) !== JSON.stringify(window.CeasefireCalculators.projectSnapshot()) || JSON.stringify(penetration) !== JSON.stringify(window.CeasefirePenetrations?.projectSnapshot()) || JSON.stringify(libraryDrafts) !== JSON.stringify(window.CeasefireLibraryEditor?.projectSnapshot?.()) || JSON.stringify(takeoffs) !== JSON.stringify(window.CeasefireTakeoffs?.projectSnapshot())) throw new Error("An estimate workspace changed while preparing it. Try again.");
-    const workspace = {estimate:projectEstimate(), calculators, ...(penetration ? {penetration} : {}), ...(libraryDrafts ? {library_drafts:libraryDrafts} : {}), ...(takeoffs ? {takeoffs, takeoffs_session_id:window.CeasefireTakeoffs.sessionId()} : {})};
-    if (pricing) workspace.estimate.configuration = clone(pricing.configuration);
+    const workspace = {estimate:projectFileEstimate(pricing), calculators, ...(penetration ? {penetration} : {}), ...(libraryDrafts ? {library_drafts:libraryDrafts} : {}), ...(takeoffs ? {takeoffs, takeoffs_session_id:window.CeasefireTakeoffs.sessionId()} : {})};
     const stamp = projectStamp();
     // Commercial linking sends this same captured workspace to /commercial/derive,
     // which performs canonical validation. Full Save/Issue keeps preparation here.
@@ -2384,19 +2633,21 @@
 
   async function applyEstimateWorkspace(workspace) {
     const stamp = projectStamp();
-    const [calculators, penetration, takeoffs, libraryDrafts] = await Promise.all([
-      window.CeasefireCalculators.prepareProject(workspace.calculators), window.CeasefirePenetrations?.prepareProject(workspace.penetration, workspace.estimate.configuration),
-      window.CeasefireTakeoffs?.prepareProject(workspace.takeoffs, workspace.takeoffs_session_id), window.CeasefireLibraryEditor?.prepareProject?.(workspace.library_drafts)]);
+    const estimate = withPricingSelection(workspace.estimate, !state.quoteConfiguration, savedEstimatePrices(workspace.estimate));
+    const [calculators, penetration, takeoffs, libraryDrafts, pricingFields] = await Promise.all([
+      window.CeasefireCalculators.prepareProject(workspace.calculators), window.CeasefirePenetrations?.prepareProject(workspace.penetration, estimate.configuration),
+      window.CeasefireTakeoffs?.prepareProject(workspace.takeoffs, workspace.takeoffs_session_id), window.CeasefireLibraryEditor?.prepareProject?.(workspace.library_drafts),
+      state.quoteConfiguration && (estimate.configuration !== workspace.estimate.configuration || !workspace.fields)
+        ? request("/api/configuration/preview", {method:"POST", body:JSON.stringify({configuration:estimate.configuration})}).then(data => data.fields) : workspace.fields]);
     if (stamp !== projectStamp()) throw new Error("The estimate changed while switching. Try again.");
     window.CeasefireCalculators.applyProject(calculators);
     window.CeasefireCalculators.markProjectSaved(workspace.calculators);
     if (penetration) window.CeasefirePenetrations.applyProject(penetration);
     if (takeoffs) window.CeasefireTakeoffs.applyProject(takeoffs, {preservePrevious:true});
     if (libraryDrafts) window.CeasefireLibraryEditor.applyProject(libraryDrafts);
-    const estimate = workspace.estimate;
     ++state.quoteContext; ++state.quoteLoadRevision;
     state.inputErrors.clear(); state.inputDrafts.clear(); state.workItemErrors.clear(); state.workItemDrafts.clear();
-    state.quote = null; state.quoteConfiguration = clone(estimate.configuration); state.fields = clone(workspace.fields || state.currentFields); state.inputs = clone(estimate.inputs);
+    state.quote = null; restorePriceSource(estimate, pricingFields); state.inputs = clone(estimate.inputs);
     state.workItems = clone(estimate.work_items || []); state.nextWorkItem = state.workItems.length + 1;
     state.legacyTitle = [estimate.project_no, estimate.client, estimate.site_address].some(Boolean) ? "" : estimate.title || "";
     applyQuoteDetails(estimate);
@@ -2438,7 +2689,7 @@
       const current = await captureCurrentEstimate();
       const captured = projectStamp();
       const defaults = await window.CeasefireCalculators.prepareDefaults();
-      const workspace = {estimate:{...current.estimate, measurements:"", work_items:[], configuration:clone(state.configuration),
+      const workspace = {estimate:{...current.estimate, measurements:"", work_items:[], configuration:clone(state.configuration), pricing_selection:{source:state.quoteConfiguration ? "project" : "current"},
         inputs:Object.fromEntries(state.currentFields.map(field => [field.cell, field.cell === "B12" ? "" : field.default ?? ""]))},
         calculators:Object.fromEntries(defaults.entries.map(([id, entry]) => [id, {inputs:entry.inputs, ...(entry.scheduleRows ? {schedule_rows:entry.scheduleRows} : {})}]))};
       const prepared = await request("/api/project/estimate/prepare", {method:"POST", body:JSON.stringify(workspace)});
@@ -2481,7 +2732,7 @@
 
   function projectStampFields(includeCommercial = true) {
     return { passiveRegister: window.ClassifirePassiveRegister?.revision(), calculatorInspections: window.ClassifireCalculatorInspections?.revision(), estimates: state.projectEstimates, active_estimate_id: state.activeEstimateId, commercial: includeCommercial ? window.CeasefireCommercial?.projectFingerprint?.() : undefined, swms: window.CeasefireSWMS?.projectFingerprint?.(), project_status: state.projectStatus, estimate: projectEstimate(false), quoteContext: state.quoteContext,
-      project_follow_up: projectFollowUp, quoteLoadRevision: state.quoteLoadRevision, inputRevision: state.inputRevision,
+      project_follow_up: projectFollowUp, currentPricing: !state.quoteConfiguration, quoteLoadRevision: state.quoteLoadRevision, inputRevision: state.inputRevision,
       errors: [...state.inputErrors], inputDrafts: [...state.inputDrafts],
       pricing: state.pricingScope === "project" ? state.draft : state.projectPricingDraft,
       pricingPending: (state.pricingScope === "project" ? state.draft : state.projectPricingDraft) && [...pricingPendingFields(state.pricingScope === "project" ? state.draft : state.projectPricingDraft)],
@@ -2581,9 +2832,8 @@
       if (libraryStamp !== window.CeasefireLibraryEditor?.projectFingerprint?.()) throw new Error("Project library drafts changed while preparing the file. Save again when ready.");
       if (certificationStamp !== window.CeasefireCertification?.projectFingerprint?.()) throw new Error("Project certificates changed while preparing the file. Save again when ready.");
       if (documentationStamp !== window.CeasefireDocumentation?.projectFingerprint?.()) throw new Error("Project documents changed while preparing the file. Save again when ready.");
-      const payload = { project_status: state.projectStatus, estimate: projectEstimate(), calculators, ...(penetration ? { penetration } : {}), ...(libraryDrafts ? { library_drafts: libraryDrafts } : {}), ...(certifications ? { certifications } : {}), ...(documentation ? {documentation} : {}), ...(takeoffs ? { takeoffs, takeoffs_session_id: window.CeasefireTakeoffs.sessionId() } : {}) };
+      const payload = { project_status: state.projectStatus, estimate: projectFileEstimate(pricing), calculators, ...(penetration ? { penetration } : {}), ...(libraryDrafts ? { library_drafts: libraryDrafts } : {}), ...(certifications ? { certifications } : {}), ...(documentation ? {documentation} : {}), ...(takeoffs ? { takeoffs, takeoffs_session_id: window.CeasefireTakeoffs.sessionId() } : {}) };
       payload.project_follow_up = {...projectFollowUp};
-      if (pricing) payload.estimate.configuration = clone(pricing.configuration);
       const beforeCommercial = projectStamp();
       const commercial = await window.CeasefireCommercial?.completeProjectSnapshot?.();
       const swms = await window.CeasefireSWMS?.completeProjectSnapshot?.();
@@ -2649,18 +2899,16 @@
         if (certifications) window.CeasefireCertification.markProjectSaved(saved.project.certifications, certifications);
         if (documentation) window.CeasefireDocumentation.markProjectSaved(saved.project.documentation, documentation);
         if (!changed) {
-          state.quote = null; state.quoteConfiguration = clone(saved.project.estimate.configuration);
-          state.fields = clone(saved.project.fields);
+          state.quote = null; restorePriceSource(saved.project.estimate, saved.project.fields);
           if (pricing?.scope === "library") {
             state.libraryDraft = clone(state.configuration);
+            state.libraryBaseRevision = state.configurationRevision;
             if (state.pricingScope === "library") state.draft = state.libraryDraft;
             resetProjectPricing("project");
             if (pricing.unchosenProjectDraft) { state.projectPricingDraft = pricing.unchosenProjectDraft; state.draft = state.projectPricingDraft; refreshPricingCatalog(); renderPricing(); }
           } else resetProjectPricing();
           renderInputs(); updateDirty(false); scheduleCalculation();
           window.CeasefirePenetrations?.pricingChanged();
-          $("snapshot-message").hidden = false;
-          window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "This project uses the pricing saved in its file.");
         } else updateDirty();
       }
       if (!automatic) await window.CeasefireCoverSheets?.saveAll?.();
@@ -2705,7 +2953,10 @@
     if (!file || state.projectBusy) return;
     projectBusy(true, "load-project");
     try {
-      if (!/\.cf\.json$/i.test(file.name) || !file.size || file.size > 16 * 1024 * 1024) throw new Error("Choose a .cf.json project file up to 16 MB.");
+      if (!/\.cf\.json$/i.test(file.name) || !file.size) throw new Error(window.CeasefireI18n.translate("Choose a nonempty .cf.json project file."));
+      if (state.maxProjectFileBytes && file.size > state.maxProjectFileBytes) {
+        throw new Error(window.CeasefireI18n.translate("Choose a .cf.json project file up to {0} MB.", [state.maxProjectFileBytes / 1048576]));
+      }
       const captured = projectReplacementStamp();
       const content_base64 = await fileBase64(file);
       const project = await request("/api/project/import", { method: "POST", body: JSON.stringify({ filename: file.name, content_base64 }) });
@@ -2810,12 +3061,13 @@
     if (!state.projectBusy && requireSavedProjectForFiles()) $("project-attachment-input").click();
   }
 
-  async function reviewAndLoadProject(project, file, captured, {convertedLead = false,confirmedReplacement = false,linkedProject = false,landingView = "estimate"} = {}) {
+  async function reviewAndLoadProject(project, file, captured, {convertedLead = false,confirmedReplacement = false,linkedProject = false,landingView = "estimate",landingSection} = {}) {
     let takeoffsAdopted = false, certificationAdopted = false, preparedCertification = null;
     try {
       if (coverReplacementPending(confirmedReplacement)) return;
       if (!state.takeoffsEnabled && (project.takeoffs || project.takeoffs_session_id)) throw new Error("This project contains TAKEOFFS data. Open it in the full edition; this edition cannot remove or overwrite that evidence.");
-      const [prepared, penetration, takeoffs, libraryDrafts, certification] = await Promise.all([window.CeasefireCalculators.prepareProject(project.calculators), window.CeasefirePenetrations?.prepareProject(project.penetration, project.estimate.configuration), window.CeasefireTakeoffs?.prepareProject(project.takeoffs, project.takeoffs_session_id), window.CeasefireLibraryEditor?.prepareProject?.(project.library_drafts), window.CeasefireCertification?.prepareProject?.(project.certifications, project.certification_workspace_id)]);
+      const prices = project.estimate.pricing_selection?.source === "project" ? project.estimate.configuration : state.configuration;
+      const [prepared, penetration, takeoffs, libraryDrafts, certification] = await Promise.all([window.CeasefireCalculators.prepareProject(project.calculators), window.CeasefirePenetrations?.prepareProject(project.penetration, prices), window.CeasefireTakeoffs?.prepareProject(project.takeoffs, project.takeoffs_session_id), window.CeasefireLibraryEditor?.prepareProject?.(project.library_drafts), window.CeasefireCertification?.prepareProject?.(project.certifications, project.certification_workspace_id)]);
       preparedCertification = certification;
       const documentation = await window.CeasefireDocumentation?.prepareProject?.(project.documentation, certification?.workspace_id || project.certification_workspace_id);
       const commercial = await window.CeasefireCommercial?.prepareProject?.(project.commercial_documents, certification?.workspace_id || project.certification_workspace_id);
@@ -2829,7 +3081,7 @@
       if (captured !== projectReplacementStamp()) throw new Error("Your draft changed during review. Load the file again to keep your latest edits safe.");
       const estimate = project.estimate;
       // All validation and definition loading finish before either workspace changes.
-      const inputs = clone(estimate.inputs), configuration = clone(estimate.configuration), fields = clone(project.fields);
+      const inputs = clone(estimate.inputs);
       if (linkedProject) window.CeasefireProjectPane?.closeAfterReplacement();
       window.CeasefireCalculators.applyProject(prepared);
       window.CeasefireCalculators.markProjectSaved(project.calculators);
@@ -2839,7 +3091,7 @@
       takeoffsAdopted = true;
       ++state.quoteContext; ++state.quoteLoadRevision;
       state.inputErrors.clear(); state.inputDrafts.clear(); state.workItemErrors.clear(); state.workItemDrafts.clear();
-      state.quote = null; state.quoteConfiguration = configuration; state.fields = fields; state.inputs = inputs;
+      state.quote = null; restorePriceSource(estimate, project.fields); state.inputs = inputs;
       state.workItems = clone(estimate.work_items || []); state.nextWorkItem = state.workItems.length + 1;
       resetEstimateCollection();
       state.projectEstimates = collectionFromProject(project);
@@ -2858,8 +3110,7 @@
       window.ClassifireCalculatorInspections?.applyProject(project.calculator_inspections);
       state.workflow = estimate.workflow; $("measurements").value = estimate.measurements || "";
       updateQuoteTitle(); renderInputs(); updateDirty(false);
-      $("snapshot-message").hidden = false; window.CeasefireI18n.text($("snapshot-message").querySelector("span"), "This project uses the pricing snapshot from its file.");
-      selectEstimator("estimate"); showView(landingView); scheduleCalculation();
+      selectEstimator("estimate"); showView(landingView, landingSection); scheduleCalculation();
       window.CeasefirePenetrations?.pricingChanged();
       message(file.save_token ? uiCopy("Project loaded with the Quote, Firestopping items, {0}original pricing and all three specialist calculators. Save updates this project file.", [window.CeasefireI18n.term(takeoffContents())]) : uiCopy("Project imported with the Quote, Firestopping items, {0}original pricing and all three specialist calculators. Use Save to choose its project file.", [window.CeasefireI18n.term(takeoffContents())]));
       return true;
@@ -2885,8 +3136,10 @@
   window.addEventListener("scroll", event => { if (!event.target.closest?.(".project-menu-options")) positionProjectCardMenus(); }, true);
 
   function applyProjectColumnVisibility() {
+    const dueOnly = $("project-sort").value === "follow_up_due";
+    $("project-columns").hidden = dueOnly;
     for (const column of $("project-list").querySelectorAll(".project-kanban-column")) {
-      column.hidden = hiddenProjectStages.has(column.dataset.status);
+      column.hidden = !dueOnly && hiddenProjectStages.has(column.dataset.status);
     }
     window.ClassifireDocumentBoard.refreshFollowUps();
   }
@@ -2939,7 +3192,9 @@
         ["Next action", file.next_action], ["Follow-up due", file.follow_up_date && window.ClassifireDates.date(file.follow_up_date)],
         ["Updated", window.ClassifireDates.dateTime(file.modified_at,{seconds:false})]
       ];
-      const estimateLabel = uiNode("label", "field project-card-estimate", "Estimate"), estimateSelect = node("select");
+      const estimateLabel = tableRow ? node("div", "field project-card-estimate")
+        : uiNode("label", "field project-card-estimate", "Estimate");
+      const estimateSelect = node("select");
       estimateSelect.setAttribute("aria-label", `Estimate for ${file.title || file.name}`);
       const prompt = uiNode("option", "", "Select estimate"); prompt.value = ""; estimateSelect.append(prompt);
       for (const entry of file.estimates || [{id:"estimate-1",name:"Estimate 1"}]) {
@@ -2951,16 +3206,16 @@
       load.type = "button";
       window.CeasefireI18n.attr(load, "aria-label", "Load {0}", [file.title || file.name]);
       load.addEventListener("click", () => openProjectFile(file, load, estimateSelect.value, estimateSelect.value ? {} : {landingView:"quotes"}));
-      const menu = node("details", "project-card-menu"), toggle = node("summary", "project-card-menu-toggle");
+      const menu = node("details", "project-card-menu"), toggle = node("summary", "project-card-menu-toggle", "▾");
       window.CeasefireI18n.attr(toggle, "aria-label", "Actions for {0}", [file.title || file.name]);
-      const chevron = node("span", "calculator-document-chevron"); chevron.setAttribute("aria-hidden", "true");
-      chevron.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"></path></svg>';
-      toggle.append(chevron);
       const actions = node("div", "project-menu-options"), needsEstimate = [];
       const statusField = uiNode("label", "field project-row-status", "Move to"), status = node("select");
       window.CeasefireI18n.attr(status, "aria-label", "Status for {0}", [file.title || file.name]);
       for (const stage of projectStatuses) {
-        const option = uiNode("option", "", stage); option.value = stage; status.append(option);
+        const option = uiNode("option", "", stage);
+        option.value = stage;
+        option.dataset.status = stage;
+        status.append(option);
       }
       status.value = file.project_status || "New";
       status.disabled = !canEdit();
@@ -2996,11 +3251,29 @@
       row.append(details, controls);
       return row;
     }
+    const dueOnly = $("project-sort").value === "follow_up_due";
+    const visible = dueOnly ? board.followUpsDue(state.projectCards, file => file.follow_up_date)
+      : state.projectCards.filter(file => !hiddenProjectStages.has(stageOf(file)));
+    if (projectListingStatus) {
+      const {matched, total, scanning} = projectListingStatus;
+      window.CeasefireI18n.text($("project-list-status"), "{0} matching projects · {1} found{2}", [dueOnly ? visible.length : matched, total, scanning]);
+    }
+    const {start, end} = projectPager.range(visible.length);
+    const page = visible.slice(start, end);
     if (board.viewFor("projects") === "table") {
       $("project-list").replaceChildren(board.recordTable(["Project", "Status", "Project No.", "Client", "Site address", "Next action", "Follow-up due", "Updated", "Estimate"],
-        state.projectCards.filter(file => !hiddenProjectStages.has(stageOf(file))), projectRecord));
-    } else board.render($("project-list"), {items:state.projectCards, stages:projectStatuses, emptyLabel:"No projects", stageOf,
-      locked:() => !canMove(), move:changeProjectStage, onError:error => message(error.message, true), cardFor:projectRecord});
+        page, projectRecord));
+    } else {
+      const stageCounts = new Map();
+      for (const file of visible) {
+        const stage = stageOf(file);
+        stageCounts.set(stage, (stageCounts.get(stage) || 0) + 1);
+      }
+      board.render($("project-list"), {items:page, stages:projectStatuses, stageOf, stageCounts,
+        emptyLabel:"No projects", emptyPageLabel:"No projects on this page",
+        locked:() => !canMove(), move:changeProjectStage, onError:error => message(error.message, true), cardFor:projectRecord});
+    }
+    $("project-list-pagination").replaceChildren(projectPager.render(visible.length, renderProjectList));
     applyProjectColumnVisibility();
   }
 
@@ -3039,37 +3312,38 @@
   }
 
 
-  async function loadProjects({ refresh = false, offset = state.projectsOffset } = {}) {
+  async function loadProjects({ refresh = false } = {}) {
     clearTimeout(state.projectsTimer);
     const revision = ++state.projectsRevision;
     const list = $("project-list"); list.setAttribute("aria-busy", "true");
     const search = $("project-search").value.trim(), sort = $("project-sort").value || "modified_desc";
-    const query = [];
+    const query = ["compact=1"];
     if (search) query.push(`search=${encodeURIComponent(search)}`);
-    if (sort !== "modified_desc") query.push(`sort=${encodeURIComponent(sort)}`);
+    if (sort !== "modified_desc" && sort !== "follow_up_due") query.push(`sort=${encodeURIComponent(sort)}`);
     if (refresh) query.push("refresh=1");
     try {
-      const data = await request(`/api/projects${query.length ? `?${query.join("&")}` : ""}`);
+      const data = await request(`/api/projects?${query.join("&")}`);
+      if (revision !== state.projectsRevision) return false;
       if (!data.scan_pending) {
         const pageQuery = query.filter(part => part !== "refresh=1");
         while (data.files?.length < data.matched) {
           const page = await request(`/api/projects?${[...pageQuery, `offset=${data.files.length}`].join("&")}`);
           if (revision !== state.projectsRevision) return false;
-          if (!page.files.length) break;
+          if (!page.files.length) { data.truncated = true; break; }
           data.files.push(...page.files);
         }
       }
       if (revision !== state.projectsRevision) return false;
+      state.linkedFolder = data.folder || null;
       if (data.folder) $("project-folder").textContent = data.folder;
       else window.CeasefireI18n.text($("project-folder"), "Link your estimates folder to list its project files and use it as the default save location.");
-      state.projectsOffset = 0;
+      const queryKey = JSON.stringify([search, sort]);
+      if (queryKey !== listedProjectQuery) projectPager.reset();
+      listedProjectQuery = queryKey;
       state.projectCards = data.files || [];
-      renderProjectList();
       const matched = data.matched ?? state.projectCards.length, total = data.total ?? matched;
-      window.CeasefireI18n.text($("project-list-status"), "{0} matching projects · {1} found{2}", [matched, total, data.scan_pending ? ` · Scanning subfolders (${data.scanned_entries || 0} entries checked)…` : ""]);
-      $("project-previous").disabled = true;
-      $("project-next").disabled = true;
-      if ($("project-previous").parentElement) $("project-previous").parentElement.hidden = true;
+      projectListingStatus = {matched, total, scanning:data.scan_pending ? ` · Scanning subfolders (${data.scanned_entries || 0} entries checked)…` : ""};
+      renderProjectList();
       $("project-continue").hidden = !data.scan_pending;
       if (!data.scan_pending) window.ClassifireProjectParticipants?.scanComplete?.();
       const problems = (data.errors || []).map(item => `${item.name}: ${item.error}`);
@@ -3080,7 +3354,10 @@
       return true;
     } catch (error) {
       if (revision === state.projectsRevision) {
+        projectListingStatus = null;
+        state.projectCards = [];
         list.replaceChildren(node("p", "message error", error.message));
+        $("project-list-pagination").replaceChildren();
         window.CeasefireI18n.text($("project-list-status"), "Project list unavailable · use Refresh to retry");
         $("project-continue").hidden = true;
       }
@@ -3095,7 +3372,8 @@
     try {
       const data = await request("/api/projects/link-folder", { method: "POST", body: "{}" });
       if (data.cancelled) { message(uiCopy("Folder selection cancelled.")); return; }
-      closeProjectBrowser(); state.projectsOffset = 0;
+      state.linkedFolder = data.folder || null;
+      closeProjectBrowser(); projectPager.reset();
       await loadProjects(); message(uiCopy("Estimates folder linked: {0}", [data.folder]));
     } catch (error) { message(uiCopy("Folder was not linked. {0}", [error.message]), true); }
     finally { projectBusy(false); }
@@ -3127,7 +3405,7 @@
   }
 
   let openingLinkedProject = false;
-  async function openReferencedProject(target, button, showDetails = false) {
+  async function openReferencedProject(target, button, showDetails = false, landingView = showDetails ? "quotes" : "estimate", landingSection) {
     if (openingLinkedProject || state.projectBusy || coverReplacementPending() || window.ClassifireProjectParticipants?.pending()) return;
     openingLinkedProject = true;
     try {
@@ -3148,16 +3426,37 @@
         }
       }
       const loaded = await openProjectFile(null, button, null, {loadTarget:target, linkedProject:true,
-        confirmedReplacement:true, landingView:showDetails ? "quotes" : "estimate"});
+        confirmedReplacement:true, landingView, landingSection});
       if (loaded && showDetails) {
         await window.CeasefireProjectPane?.openCurrent();
       }
+      return loaded;
     } catch (error) { message(error.message, true); }
     finally { openingLinkedProject = false; }
   }
 
   function openLinkedProject(file, button, showDetails = true) {
     return openReferencedProject({linked_project:{source:file.source, owner:file.owner, project_no:file.project_no}}, button, showDetails);
+  }
+
+  function createWorkOrderSWMS(source, button) {
+    if (state.projectBusy || (window.ClassifireAccess && !window.ClassifireAccess.can("edit"))) return;
+    if (source) {
+      if (!source.linkedProject) return;
+      return openReferencedProject({linked_project:source.linkedProject}, button, false, "swms", "new");
+    }
+    if (requireCreatedProject()) return requestViewNavigation("swms", "new");
+  }
+
+  async function createProjectQuote(file, button) {
+    const access = window.ClassifireAccess, actor = access?.user?.id;
+    if (state.projectBusy || !file?.path || access && !access.can("edit")) return;
+    if (file.path !== state.projectFile?.path) {
+      const target = {linked_project:{source:file.source, owner:file.source_project_id || "", project_no:file.project_no}};
+      if (!file.source || !await openReferencedProject(target, button, false, "quotes")) return;
+    }
+    if (file.path !== state.projectFile?.path || state.currentView !== "quotes" || actor !== access?.user?.id || !requireCreatedProject()) return;
+    return requestViewNavigation("quote", undefined, {context:state.quoteContext, workspace:window.CeasefireCertification.sessionId(), actor});
   }
 
   function projectFileIcon(entry) {
@@ -3315,6 +3614,33 @@
     if (view === "documents") return requestDocumentsNavigation();
     return requestViewNavigation(view);
   }
+  async function openDashboardSource(source, row) {
+    const record = row?.link;
+    if (source === "time_entries") {
+      if (!await requestViewNavigation("scheduler")) return false;
+      return window.CeasefireScheduler.openTimeEntry(record);
+    }
+    if (source === "forms") {
+      if (!await requestViewNavigation("forms")) return false;
+      return window.ClassifireForms.openRecords(record?.id);
+    }
+    if (source === "leads") {
+      if (!await requestViewNavigation("contacts")) return false;
+      return record ? window.ClassifireContacts.openLead(record.id) : window.ClassifireContacts.activate("leads");
+    }
+    if (source === "projects") {
+      if (!await requestViewNavigation("quotes")) return false;
+      if (!record) return true;
+      return window.CeasefireProjectPane.open({title:row.name}, {id:record.id}, record.revision);
+    }
+    const kind = {quotes:"quote", work_orders:"work_order", purchase_orders:"purchase_order", invoices:"invoice"}[source];
+    if (kind) {
+      if (record?.source_file) return window.CeasefireCommercial.openLinkedCard({...record, kind}, record.source_revision);
+      return window.CeasefireProject.openCommercial(kind);
+    }
+    return false;
+  }
+  window.ClassifireDashboardNavigation = window.createDashboardRecordNavigation(openDashboardSource, () => requestViewNavigation("home"));
   for (const button of document.querySelectorAll("[data-view]")) button.addEventListener("click", event => {
     if (button.id === "settings-navigation-toggle" && event.pointerType === "touch") return;
     return navigateFromControl(button,"header",()=>navigateToArea(button.dataset.view));
@@ -3327,7 +3653,6 @@
   setupWorkspaceTabs("library-pages", "[data-library-kind]", button => requestLibraryNavigation(button.dataset.libraryKind));
   setupWorkspaceTabs("takeoff-pages", "[data-mode]", button => requestTakeoffNavigation(button.dataset.mode, button.dataset.physicalScope), "takeoffTab");
   setupCalculatorNavigation();
-  for (const button of document.querySelectorAll("[data-home-view]")) button.addEventListener("click", () => navigateToArea(button.dataset.homeView));
   document.querySelector(".brand")?.addEventListener("click", (event) => { event.preventDefault(); requestViewNavigation("home"); });
   for (const id of Object.values(projectDetailControls)) $(id).addEventListener("input", () => { updateQuoteTitle(); updateDirty(); window.CeasefireCommercial?.projectDetailsChanged?.(); });
   $("measurements").addEventListener("input", () => updateDirty());
@@ -3371,13 +3696,16 @@
   });
   $("refresh-quotes").addEventListener("click", () => state.projectBrowserProject
     ? loadProjectFiles(state.projectBrowserProject, state.projectBrowserPath)
-    : loadProjects({ refresh: true, offset: 0 }));
+    : loadProjects({ refresh: true }));
   $("project-search").addEventListener("input", () => {
     clearTimeout(state.projectsTimer); ++state.projectsRevision;
-    state.projectsTimer = setTimeout(() => loadProjects({ offset: 0 }), 250);
+    state.projectsTimer = setTimeout(() => loadProjects(), 250);
   });
   $("project-view-picker").append(window.ClassifireDocumentBoard.viewPicker("projects", renderProjectList));
-  $("project-sort").addEventListener("change", () => loadProjects({ offset: 0 }));
+  $("project-sort").addEventListener("change", () => loadProjects());
+  window.addEventListener("classifire:follow-up-day-changed", () => {
+    if (state.currentView === "quotes" && projectListingStatus && $("project-sort").value === "follow_up_due") renderProjectList();
+  });
   const projectColumnOptions = $("project-columns").querySelector(".commercial-menu-options");
   for (const stage of projectStatuses) {
     const label = node("label", "commercial-check");
@@ -3387,8 +3715,8 @@
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) hiddenProjectStages.delete(stage);
       else hiddenProjectStages.add(stage);
-      if (window.ClassifireDocumentBoard.viewFor("projects") === "table") renderProjectList();
-      else applyProjectColumnVisibility();
+      projectPager.reset();
+      renderProjectList();
       try { localStorage.setItem(projectColumnsKey, JSON.stringify([...hiddenProjectStages])); }
       catch { /* Keep this session's selection when storage is unavailable. */ }
     });
@@ -3422,15 +3750,14 @@
     if (width > 0) $("project-estimate-select").closest(".field").style.flexBasis = `${width}px`;
   };
   if (window.ResizeObserver) new ResizeObserver(estimateWidth).observe($("project-no"));
-  $("project-previous").addEventListener("click", () => loadProjects({ offset: Math.max(0, state.projectsOffset - 100) }));
-  $("project-next").addEventListener("click", () => loadProjects({ offset: state.projectsOffset + 100 }));
   $("project-continue").addEventListener("click", () => loadProjects());
   $("link-project-folder").addEventListener("click", linkProjectFolder);
   $("project-browser-close").addEventListener("click", closeProjectBrowser);
   $("use-current-pricing").addEventListener("click", useCurrentPricing);
   $("pricing-scope").addEventListener("change", () => requestPricingScopeSwitch($("pricing-scope").value));
-  $("pricing-search").addEventListener("input", renderPricing);
-  $("rate-group").addEventListener("change", renderPricing);
+  function filterPricing() { pricingPager.reset(); renderPricing(); }
+  $("pricing-search").addEventListener("input", filterPricing);
+  $("rate-group").addEventListener("change", filterPricing);
   $("add-pricing-item").addEventListener("click", addPricingItem);
   $("save-pricing").addEventListener("click", requestSavePricing);
   $("reset-pricing").addEventListener("click", resetPricingLibrary);
@@ -3442,17 +3769,32 @@
     const draft = state.draft, revision = state.pricingRevision;
     if (state.pricingDirty && !await confirmReplace(uiCopy("Discard pricing changes?"), uiCopy(state.pricingScope === "project" ? "Project pricing edits will return to the last applied project prices." : "Shared library edits will return to the last saved library."), uiCopy("Discard changes"))) return;
     if (draft !== state.draft || revision !== state.pricingRevision) return;
-    state.draft = clone(pricingBaseline()); refreshPricingCatalog(); renderPricing(); message(uiCopy("Unsaved pricing changes discarded."));
+    state.draft = clone(pricingBaseline());
+    if (state.pricingScope === "library") state.libraryBaseRevision = state.configurationRevision;
+    refreshPricingCatalog(); renderPricing(); message(uiCopy("Unsaved pricing changes discarded."));
   });
   window.addEventListener("resize", () => {
     // An intentional layout change may release retired space. Keep a captured
     // drawing pointer stable until its gesture has ended.
     if ($("app-message").hidden && !document.querySelector(".takeoff-viewport:active")) releaseMessageSpace();
   });
+  function hasStaffWorkspaceChanges() {
+    return window.ClassifireHomeDashboards?.isDirty() || window.ClassifireForms?.hasUnsavedChanges()
+      || window.CeasefireScheduler?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.()
+      || window.ClassifireContacts?.hasUnsavedChanges?.();
+  }
+  function applicationHasChanges(pricingChanged) {
+    return Boolean(hasStaffWorkspaceChanges() || projectHasChanges() || (pricingChanged ?? sharedPricingChanged())
+      || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.()
+      || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.());
+  }
   window.addEventListener("beforeunload", (event) => {
     if (window.ClassifireAccess?.signedOut) return;
+    if (window.ClassifireHomeDashboards?.isBusy()) {
+      event.preventDefault(); event.returnValue = ""; return;
+    }
     const pricingChanged = sharedPricingChanged();
-    if (window.ClassifireForms?.hasUnsavedChanges() || window.ClassifireForms?.isBusy() || projectHasChanges() || pricingChanged || window.CeasefireScheduler?.hasPendingOperation?.() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasPendingOperation?.()) {
+    if (applicationHasChanges(pricingChanged) || state.projectBusy || window.ClassifireForms?.isBusy() || window.CeasefireScheduler?.hasPendingOperation?.() || window.ClassifireContacts?.hasPendingOperation?.()) {
       event.preventDefault(); event.returnValue = pricingChanged ? pricingUnsavedPrompt : "";
     }
   });
@@ -3461,21 +3803,22 @@
   let desktopInputRevision = 0, desktopClosePending = false;
   window.addEventListener("input", () => { desktopInputRevision++; }, true);
   window.addEventListener("change", () => { desktopInputRevision++; }, true);
-  function desktopCloseStamp() { return JSON.stringify({ project: projectStamp(), input: desktopInputRevision, pricing: sharedPricingDraft(), pricingRevision: state.pricingRevision, libraryDirty: !!window.CeasefireLibraryEditor?.hasUnsavedChanges(), certification: window.CeasefireCertification?.fingerprint?.(), coverSheets:window.CeasefireCoverSheets?.fingerprint?.(), personalDetails:window.CeasefirePersonalDetails?.fingerprint?.(), projectPane:window.CeasefireProjectPane?.fingerprint?.(), forms:window.ClassifireForms?.revision(), contacts:window.ClassifireContacts?.fingerprint?.() }); }
-  function desktopBusy() { return window.ClassifireForms?.isBusy() || window.ClassifirePassiveRegister?.busy() || window.ClassifireCalculatorInspections?.busy() || state.projectBusy || state.desktopRequests > 0 || !!window.CeasefireSWMS?.hasPendingOperation?.() || !!window.CeasefireCommercial?.hasPendingOperation?.() || !!window.CeasefireDownloads?.hasPendingOperation?.() || !!document.querySelector('dialog[open], [aria-busy="true"]') || !state.initialized || !!window.CeasefireCalculators?.hasPendingOperation?.() || !!window.CeasefirePenetrations?.hasPendingOperation?.() || !!window.CeasefireTakeoffs?.hasPendingOperation?.() || !!window.CeasefireLibraryEditor?.hasPendingOperation?.() || !!window.CeasefireCertification?.hasPendingOperation?.() || !!window.CeasefireCoverSheets?.hasPendingOperation?.() || !!window.CeasefireDocumentation?.hasPendingOperation?.() || !!window.CeasefirePersonalDetails?.hasPendingOperation?.() || !!window.CeasefireProjectPane?.hasPendingOperation?.() || !!window.ClassifireContacts?.hasPendingOperation?.(); }
+  function desktopCloseStamp() { return JSON.stringify({ project: projectStamp(), input: desktopInputRevision, pricing: sharedPricingDraft(), pricingRevision: state.pricingRevision, libraryDirty: !!window.CeasefireLibraryEditor?.hasUnsavedChanges(), certification: window.CeasefireCertification?.fingerprint?.(), coverSheets:window.CeasefireCoverSheets?.fingerprint?.(), personalDetails:window.CeasefirePersonalDetails?.fingerprint?.(), projectPane:window.CeasefireProjectPane?.fingerprint?.(), dashboards:window.ClassifireHomeDashboards?.revision?.(), forms:window.ClassifireForms?.revision(), contacts:window.ClassifireContacts?.fingerprint?.() }); }
+function desktopBusy() { return window.ClassifireHomeDashboards?.isBusy() || window.ClassifireForms?.isBusy() || window.ClassifirePassiveRegister?.busy() || window.ClassifireCalculatorInspections?.busy() || state.projectBusy || state.desktopRequests > 0 || !!window.CeasefireSWMS?.hasPendingOperation?.() || !!window.CeasefireCommercial?.hasPendingOperation?.() || !!window.CeasefireDownloads?.hasPendingOperation?.() || !!document.querySelector('dialog[open]:not(.dash-drill), dialog[open] .dash-save-list:not([hidden]), [aria-busy="true"]') || !state.initialized || !!window.CeasefireCalculators?.hasPendingOperation?.() || !!window.CeasefirePenetrations?.hasPendingOperation?.() || !!window.CeasefireTakeoffs?.hasPendingOperation?.() || !!window.CeasefireLibraryEditor?.hasPendingOperation?.() || !!window.CeasefireCertification?.hasPendingOperation?.() || !!window.CeasefireCoverSheets?.hasPendingOperation?.() || !!window.CeasefireDocumentation?.hasPendingOperation?.() || !!window.CeasefirePersonalDetails?.hasPendingOperation?.() || !!window.CeasefireProjectPane?.hasPendingOperation?.() || !!window.ClassifireContacts?.hasPendingOperation?.(); }
   async function reviewDesktopClose() {
     if (desktopBusy()) { message(uiCopy("Finish the current operation or dialog before closing ESTIMATOR."), true); return false; }
     finishEstimateName();
     const captured = desktopCloseStamp();
-    if (window.ClassifireForms?.hasUnsavedChanges() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()) {
-      if (!await confirmReplace(uiCopy("Close ESTIMATOR?"), uiCopy(window.ClassifireForms?.hasUnsavedChanges() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.() ? "There are unsaved changes. Close without saving discards them. Keep editing to save them first." : "There are unsaved project, calculator, library, certification or cover-sheet edits. Close without saving discards these edits. Keep editing to save them first."), uiCopy("Close without saving"))) return false;
+    if (window.ClassifireHomeDashboards?.isDirty() || window.ClassifireForms?.hasUnsavedChanges() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()) {
+      if (!await confirmReplace(uiCopy("Close ESTIMATOR?"), uiCopy(window.ClassifireHomeDashboards?.isDirty() || window.ClassifireForms?.hasUnsavedChanges() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.() ? "There are unsaved changes. Close without saving discards them. Keep editing to save them first." : "There are unsaved project, calculator, library, certification or cover-sheet edits. Close without saving discards these edits. Keep editing to save them first."), uiCopy("Close without saving"))) return false;
     }
+    await window.ClassifireHomeDashboards?.flushResume?.();
     if (desktopBusy() || captured !== desktopCloseStamp()) { message(uiCopy("Your draft changed during the close review. Close again when ready to keep your latest edits safe."), true); return false; }
     return true;
   }
   window.CeasefireDesktop = {
     showHome() { showView("home"); },
-    status() { return { ready: state.initialized, takeoffs: state.takeoffsEnabled, dirty: !!(projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()), busy: desktopBusy() }; },
+    status() { return { ready: state.initialized, takeoffs: state.takeoffsEnabled, dirty: !!(window.ClassifireHomeDashboards?.isDirty() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()), busy: desktopBusy() }; },
     async requestClose(nonce) {
       const host = window.chrome?.webview;
       if (!host || !/^[a-f0-9]{64}$/.test(nonce || "")) return;
@@ -3504,8 +3847,8 @@
     const target = {converted_lead:leadId};
     return openProjectFile(null, node("button"), null, {convertedLead:true, loadTarget:target});
   }
-  window.CeasefireProject = { details: quoteDetails, changed: updateProjectStatus, scheduleChanged, hasCreatedProject, requireCreatedProject, createProject, discardNewProject, refreshPages: refreshProjectPages,
-    projectPaneSnapshot: () => ({details:{...quoteDetails(),follow_up_actions:clone(projectFollowUp.actions)}, context:state.quoteContext, file:state.projectFile ? clone(state.projectFile) : null, busy:state.projectBusy}),
+  window.CeasefireProject = { details: quoteDetails, changed: updateProjectStatus, hasApplicationChanges:applicationHasChanges, scheduleChanged, hasCreatedProject, requireCreatedProject, createProject, discardNewProject, refreshPages: refreshProjectPages,
+    projectPaneSnapshot: () => ({details:{...quoteDetails(),follow_up_actions:clone(projectFollowUp.actions)}, savedFollowUpActions:clone(savedProjectFollowUp.actions), context:state.quoteContext, file:state.projectFile ? clone(state.projectFile) : null, busy:state.projectBusy}),
     applyProjectPaneDraft(details, context) {
       if (context !== state.quoteContext) throw new Error("The current project changed. Open its details again.");
       const {identity, followUp} = splitProjectDetails(details);
@@ -3569,21 +3912,22 @@
       return true;
     },
     refreshProjectCards: () => loadProjects(),
-    openConvertedLead,openLinkedProject,
+    openConvertedLead,openLinkedProject,createProjectQuote,createWorkOrderSWMS,
     async showConvertedDetails(receipt) {
-      if (await requestViewNavigation("quotes")) {
-        await window.CeasefireProjectPane.open({title:receipt.project_no}, {converted_lead:receipt.lead_id});
-      }
+      if (!await requestViewNavigation("quotes")) return false;
+      return window.CeasefireProjectPane.open({title:receipt.project_no}, {converted_lead:receipt.lead_id});
     },
     openCurrentDetails: async context => {
       if (await requestViewNavigation("quotes") && context === state.quoteContext) await window.CeasefireProjectPane.openCurrent();
     },
-    openCommercial: kind => requestViewNavigation({quote:"quote", work_order:"work-orders", purchase_order:"purchase-orders"}[kind]),
+    openCommercial: kind => requestViewNavigation({quote:"quote", work_order:"work-orders", purchase_order:"purchase-orders",invoice:"invoices"}[kind]),
     openScheduler: () => requestViewNavigation("scheduler"),
     openDocumentation: () => requestViewNavigation("documentation"),
     configuration: () => clone(state.quoteConfiguration || state.configuration),
+    pricingOptionLabel,
     context: () => ({project_token:state.projectFile?.save_token || null,project_context:state.quoteContext,project_path:state.projectFile?.path || null,project_revision:state.projectFile?.revision || null}),
     runtimeContext: () => state.quoteContext,
+    linkedFolder: () => state.linkedFolder || null,
     hasPendingOperation: () => state.projectBusy,
     isCurrentDownloadTarget,
     downloadTarget() {
@@ -3622,7 +3966,7 @@
     if (adapter === "swms") { await requestViewNavigation("swms"); return {selectionRequired:true}; }
     if (adapter === "commercial") {
       const owner = {context:state.quoteContext, workspace:window.CeasefireCertification.sessionId(), actor:window.ClassifireAccess?.user?.id};
-      const opened = await requestViewNavigation({quote:"quote",work_order:"work-orders",purchase_order:"purchase-orders"}[spec.kind], undefined, owner);
+      const opened = await requestViewNavigation({quote:"quote",work_order:"work-orders",purchase_order:"purchase-orders",invoice:"invoices"}[spec.kind], undefined, owner);
       return {selectionRequired:opened};
     }
     if (adapter === "pricing") return exportPricing(button);

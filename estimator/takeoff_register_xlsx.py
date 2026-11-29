@@ -15,14 +15,14 @@ STEEL = ('Status', 'Member mark', 'Level', 'Member type', 'Steel section', 'Prod
 DUCT = ('Status', 'Item', 'Level', 'WxH (mm)', 'FRL', 'Orientation', 'Product')
 SURFACE = ('Status', 'Surface ID', 'Surface type', 'Level', 'Surface basis', 'Substrate',
            'Treatment', 'Protection system', 'Protection product', 'FRL / fire rating', 'Number of layers')
-LENGTH = ('Qty', 'Length each (m)', 'Total (m)', 'Thickness (mm)', 'Report', 'Source document')
+LENGTH = ('Qty', 'Length each (m)', 'Total (m)', 'Thickness (mm)', 'Report')
 DUCT_LENGTH = LENGTH[:3] + ('Duct surface (m²)',) + LENGTH[3:]
-AREA = ('Gross (m²)', 'Excluded (m²)', 'Net (m²)', 'Total (m²)', 'Source document')
+AREA = ('Gross (m²)', 'Excluded (m²)', 'Net (m²)', 'Total (m²)')
 STANDALONE = ('Status', 'Item', 'Level', 'WxH (mm)', 'FRL', 'Orientation')
 
 
 def _width(header):
-    if header in ('Source document', 'Source evidence', 'Legacy hierarchy / label', 'Report', 'System'):
+    if header in ('Source evidence', 'Legacy hierarchy / label', 'Report', 'System'):
         return 58
     if header in ('Protection system', 'Protection product', 'Substrate', 'Surface basis', 'Service type'):
         return 30
@@ -113,7 +113,6 @@ def export_current_register(snapshot, selected, results, confirmations, linked, 
         headers = STEEL + (('Exposed sides',) if target == 'steel_board' else ()) + LENGTH
     else:
         headers = SURFACE + AREA if area else DUCT + DUCT_LENGTH
-    documents = {doc['id']: doc for doc in snapshot['documents']}
     rows = []
     for item in main:
         fields, result = item['fields'], results[item['id']]
@@ -136,11 +135,6 @@ def export_current_register(snapshot, selected, results, confirmations, linked, 
             row.append(record.get(key) if record and record['status'] == 'Current' else None)
             from .register_references import report_text
             row.append(report_text(record.get('report_references', [])) if record and record['status'] == 'Current' else '')
-        geometry = item['geometry']
-        evidence = f'{documents[geometry["document_id"]]["name"]} · p{geometry["page"]}' if geometry else 'Source markup missing'
-        if item['mode'] == 'duct' and item.get('purpose') != 'count-only' and fields.get('shape') != 'rectangular':
-            evidence += '\nRetained non-rectangular duct; calculator transfer unavailable.'
-        row.append('\n'.join([evidence, *[issue['message'] for issue in result['issues']]]))
         rows.append(row)
     tables = [(headers, rows)]
     if lengths:

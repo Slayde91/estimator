@@ -4,9 +4,13 @@
   const root = document.getElementById('forms-root');
   if (!root) return;
   const roles = ['viewer', 'editor', 'admin'];
-  const pdfThemes = [['ceasefire','CLASSIFIRE'],['midnight','Midnight'],['ocean','Ocean'],['forest','Forest'],['slate','Slate']];
   let generation = 0, pending = false, editor = null, fields = null, dirty = false, changeCount = 0;
   let staff = [], records = [], templates = [], panel = 'templates', query = '';
+  const registerSort = {templates:'recent', records:'recent'};
+  const pagers = {
+    templates: window.ClassifirePagination.create('forms-templates'),
+    records: window.ClassifirePagination.create('forms-records')
+  };
   const assignedFormsOnly = () => ['technician', 'technician_plus'].includes(window.ClassifireAccess.user?.account_type);
   const el = (tag, value, cls) => {
     const node = document.createElement(tag);
@@ -14,9 +18,14 @@
     if (cls) node.className = cls;
     return node;
   };
+  function ui(tag, key, cls, args = []) {
+    const node = el(tag, null, cls);
+    window.CeasefireI18n.text(node, key, args);
+    return node;
+  }
   function button(label, run, primary = false) {
     const node = el('button', label, 'button ' + (primary ? 'primary' : 'secondary'));
-    if (window.CeasefireMessages?.[label]) window.CeasefireI18n.text(node,label);
+    window.CeasefireI18n.text(node,label);
     node.type = 'button';
     node.addEventListener('click', () => { Promise.resolve().then(run).catch(report); });
     return node;
@@ -30,12 +39,15 @@
     const response = await fetch('/api/forms/' + route, {cache:'no-store', headers:{'Content-Type':'application/json'},
       ...(body === undefined ? {} : {method:'POST',body:JSON.stringify(body)})});
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'The forms request could not be completed.');
+    if (!response.ok) throw new Error(data.error || window.CeasefireI18n.translate('The forms request could not be completed.'));
     return data;
   }
   function busy() { return pending || Boolean(editor?.isBusy() || fields?.isBusy()); }
   function changed() { return dirty || Boolean(editor?.isDirty()); }
-  function frame() {
+  let openEntryId=null;
+  function frame(entryId=null) {
+    if(openEntryId && openEntryId!==entryId)window.ClassifireDashboardNavigation?.recordClosed('forms',openEntryId);
+    openEntryId=entryId;
     editor = null; fields = null; dirty = false; ++changeCount;
     const feedback = el('p', '', 'forms-feedback message error');
     feedback.hidden = true; feedback.tabIndex = -1; feedback.setAttribute('role','alert');
@@ -56,9 +68,11 @@
   function date(value) {
     return value ? window.ClassifireDates.dateTime(value) : '—';
   }
-  function heading(title, actions = []) {
+  function heading(title, actions = [], args = []) {
     const bar = el('div', null, 'forms-heading');
-    bar.append(el('h2', title));
+    const h=el('h2');
+    if(title instanceof Node) h.append(title); else window.CeasefireI18n.text(h,title,args);
+    bar.append(h);
     const buttons = el('div', null, 'actions');
     buttons.append(...actions); bar.append(buttons);
     return bar;
@@ -66,7 +80,7 @@
   function table(headers, rows, emptyText) {
     const scroll = el('div', null, 'table-scroll'), grid = el('table');
     const head = grid.createTHead().insertRow();
-    headers.forEach(text => { const th = el('th', text); th.scope = 'col'; head.append(th); });
+    headers.forEach(text => { const th = el('th'); if (text instanceof Node) th.append(text); else if(text)window.CeasefireI18n.text(th,text); th.scope = 'col'; head.append(th); });
     const body = grid.createTBody();
     for (const row of rows) {
       const tr = body.insertRow();
@@ -75,24 +89,36 @@
         if (value instanceof Node) td.append(value); else td.textContent = value ?? '—';
       }
     }
-    if (!rows.length) {const cell = body.insertRow().insertCell(); cell.colSpan = headers.length; cell.textContent = emptyText;}
+    if (!rows.length) {const cell = body.insertRow().insertCell(); cell.colSpan = headers.length; if(emptyText)window.CeasefireI18n.text(cell,emptyText);}
     scroll.append(grid); return scroll;
   }
-  function link(label, run) {const control = el('button',label,'text-button'); control.type='button'; control.addEventListener('click',()=>Promise.resolve().then(run).catch(report)); return control;}
+  function link(label, run) {const control = el('button',label,'text-button record-title-link'); control.type='button'; control.addEventListener('click',()=>Promise.resolve().then(run).catch(report)); return control;}
   function badge(value) {
     const badge = el('span', value, 'forms-badge forms-status-' + value);
-    if (value === 'requested') window.CeasefireI18n.text(badge,'Requested');
+    if(value) window.CeasefireI18n.text(badge,value==='requested' ? 'Requested' : value);
     return badge;
+  }
+  function requestedForMe(row) {
+    return row.status === 'requested' && Boolean(row.assigned_to) && row.assigned_to === window.ClassifireAccess.user?.id;
+  }
+  function recordStatus(row) {
+    const status = badge(row.status);
+    if (!requestedForMe(row)) return status;
+    const group = el('span',null,'forms-request-status'), marker = el('strong','!','forms-request-alert');
+    marker.setAttribute('role','img');
+    for (const attr of ['aria-label','title']) window.CeasefireI18n.attr(marker,attr,'Assigned to {0}.',[row.assigned_to_name]);
+    group.append(status,marker);
+    return group;
   }
   function uid() { return crypto.randomUUID(); }
   function blank(mode = 'timeline') {
-    return {id:uid(),version:0,name:'',description:'',mode,status:'draft',roles:['admin','editor'],fields:[],
-      settings:{orientation:'portrait',...(mode === 'workflow' ? {stages:[{id:uid(),name:'Preparation',roles:['admin','editor']},{id:uid(),name:'Approval',roles:['admin']}]} : {})}};
+    return {id:uid(),version:0,name:'',description:'',mode,status:'draft',roles:['admin','editor'],account_types:window.ClassifireAccess.accountTypes.map(([key])=>key),fields:[],
+      settings:{orientation:'portrait',...(mode === 'workflow' ? {stages:[{id:uid(),name:window.CeasefireI18n.translate('Preparation'),roles:['admin','editor']},{id:uid(),name:window.CeasefireI18n.translate('Approval'),roles:['admin']}]} : {})}};
   }
-  function modal(title, closeIcon = false) {
-    const dialog = el('dialog', null, 'forms-dialog'); dialog.setAttribute('aria-label', title);
+  function modal(title, closeIcon = false, args = []) {
+    const dialog = el('dialog', null, 'forms-dialog'); window.CeasefireI18n.attr(dialog,'aria-label',title,args);
     const close = closeIcon ? window.ClassifireFormControls.iconButton('Close','close',()=>dialog.close()) : button('Close',()=>dialog.close());
-    dialog.append(heading(title,[close])); document.body.append(dialog);
+    dialog.append(heading(title,[close],args)); document.body.append(dialog);
     const opener = document.activeElement;
     dialog.addEventListener('close', () => {dialog.remove(); if (opener?.isConnected) opener.focus();}, {once:true});
     return dialog;
@@ -108,7 +134,7 @@
       const choose = button(name, () => {
         dialog.close(); edit(blank(kind));
       });
-      choose.classList.add('forms-start-option'); choose.append(el('small',detail)); options.append(choose);
+      choose.classList.add('forms-start-option'); choose.replaceChildren(ui('span',name),ui('small',detail)); options.append(choose);
     }
     dialog.append(options); dialog.showModal();
   }
@@ -117,12 +143,12 @@
     const form=el('form',null,'forms-outline');
     const label=el('label',null,'field'), outline=el('textarea');
     outline.rows=8;outline.maxLength=12000;outline.required=true;
-    outline.placeholder='Site address\nInspection date\nTable: Activities | Task, Hours\nPhotos\nSignature';
-    label.append(el('span','Field outline'),outline);
+    window.CeasefireI18n.attr(outline,'placeholder','Site address\nInspection date\nTable: Activities | Task, Hours\nPhotos\nSignature');
+    label.append(ui('span','Field outline'),outline);
     const status=el('p','','helper');status.setAttribute('role','status');
-    const create=el('button','Add fields','button primary');create.type='submit';
+    const create=ui('button','Add fields','button primary');create.type='submit';
     const actions=el('div',null,'actions');actions.append(create);
-    form.append(label,el('p','Enter one field per line. For a table, separate the title and column names with a vertical bar.','helper'),status,actions);
+    form.append(label,ui('p','Enter one field per line. For a table, separate the title and column names with a vertical bar.','helper'),status,actions);
     dialog.append(form);dialog.showModal();
     let result=[];
     const controller = new AbortController();
@@ -134,7 +160,7 @@
           const prompt=outline.value.trim();
           if(!prompt){outline.reportValidity();return;}
           suggest.disabled=true;create.disabled=true;outline.readOnly=true;
-          status.textContent='Generating field suggestions on this device…';
+          window.CeasefireI18n.text(status,'Generating field suggestions on this device…');
           let session;
           try {
             session=await window.LanguageModel.create({...language,signal:controller.signal});
@@ -142,8 +168,8 @@
             const response=await session.prompt('Suggest editable form fields for this request. Return each label prefixed by its field type and a colon, one string per field. For tables or choice fields put column or choice names after a vertical bar. Supported types: '+types.join(', ')+'. Request: '+prompt,
               {responseConstraint:{type:'array',items:{type:'string'},minItems:1,maxItems:100},signal:controller.signal});
             const lines=JSON.parse(response);
-            if(!Array.isArray(lines)||!lines.length||lines.length>100||lines.some(x=>typeof x!=='string'||x.length>500)) throw Error('Could not read field suggestions.');
-            if(dialog.open){outline.value=lines.join('\n');status.textContent='Review and edit the suggested fields before adding them.';}
+            if(!Array.isArray(lines)||!lines.length||lines.length>100||lines.some(x=>typeof x!=='string'||x.length>500)) throw Error(window.CeasefireI18n.translate('Could not read field suggestions.'));
+            if(dialog.open){outline.value=lines.join('\n');window.CeasefireI18n.text(status,'Review and edit the suggested fields before adding them.');}
           } catch(error){if(dialog.open)status.textContent=error.message;}
           finally {session?.destroy();suggest.disabled=false;create.disabled=false;outline.readOnly=false;}
         });
@@ -153,7 +179,7 @@
     form.addEventListener('submit',event=>{
       event.preventDefault();
       const lines=outline.value.split(/\r?\n/).map(s=>s.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean);
-      if(!lines.length || lines.length>500) {outline.setCustomValidity('Enter between 1 and 500 fields.');outline.reportValidity();return;}
+      if(!lines.length || lines.length>500) {outline.setCustomValidity(window.CeasefireI18n.translate('Enter between 1 and 500 fields.'));outline.reportValidity();return;}
       result=lines.map(outlineField);dialog.close();
     });
     outline.addEventListener('input',()=>outline.setCustomValidity(''));
@@ -170,7 +196,12 @@
     ];
     const explicit=description.includes(':') ? description.split(':',1)[0].trim().toLowerCase() : '';
     const allowed=['text','textarea','number','date','date_range','datetime','table','group','yes_no','choice','photo','person','signature','attachment','location'];
-    const type = allowed.includes(explicit) ? explicit : types.find(([,pattern])=>pattern.test(description))?.[0] || 'text';
+    const localized = {text:'Single line text', textarea:'Multi-line text', number:'Number', date:'Date',
+      date_range:'Date range',datetime:'Date and time',table:'Table',group:'Repeating group',yes_no:'Yes / No / N/A',
+      choice:'Dropdown list',photo:'Photos',person:'Person',signature:'Signature',attachment:'Attachment',location:'Location'};
+    const translatedType = Object.entries(localized).find(([,key]) =>
+      window.CeasefireI18n.translate(key).toLocaleLowerCase() === (explicit || description.trim().toLocaleLowerCase()))?.[0];
+    const type = allowed.includes(explicit) ? explicit : translatedType || types.find(([,pattern])=>pattern.test(description))?.[0] || 'text';
     const label = (description.split(':').slice(1).join(':').trim() || description.trim()).slice(0,250);
     const field = {id:uid(),type,label};
     const items = detail.split(',').map(name=>name.trim().slice(0,250)).filter(Boolean);
@@ -183,7 +214,7 @@
   }
   async function refresh() {
     const stamp = ++generation;
-    const content = frame(); content.append(el('p','Loading forms…','helper'));
+    const content = frame(); content.append(ui('p','Loading forms…','helper'));
     try {
       await window.ClassifireAccess.ready;
       const [library, register, people] = await Promise.all([api('templates'),api('entries'),api('staff')]);
@@ -195,10 +226,16 @@
   }
   function libraryView() {
     const host = frame(), box = el('section', null, 'card forms-register');
-    const tabs = el('div',null,'actions forms-tabs');
+    const tabs = el('div',null,'forms-tabs workspace-section-tabs');
     const sections = assignedFormsOnly() ? [] : [['templates','Templates'],['records','Records']];
     for (const [key,text] of sections) {
-      const tab = button(text, () => {panel = key; query = ''; libraryView();}, true);
+      const tab = button(text, () => {
+        const switched = panel !== key;
+        if (query) pagers[panel].reset();
+        panel = key; query = ''; libraryView();
+        if (switched) window.CeasefireButtonSounds?.navigationOpened?.('cardTab');
+      });
+      tab.className = 'workspace-section-tab';
       tab.setAttribute('aria-pressed', String(panel === key)); tabs.append(tab);
     }
     const actions = [];
@@ -209,7 +246,7 @@
     const approvals=records.filter(row=>row.can_approve && row.status !== 'requested');
     if(approvals.length) {
       const queue=el('details',null,'forms-expiries');queue.open=true;
-      queue.append(el('summary','Awaiting your approval ('+approvals.length+')'));
+      queue.append(ui('summary','Awaiting your approval ({0})',null,[approvals.length]));
       queue.append(table(['Form','Created by','Updated'],approvals.map(row=>[
         link(row.name,()=>openRecord(row.id)),row.created_by_name,date(row.updated_at)
       ]),''));
@@ -218,36 +255,91 @@
     const reminders = upcomingExpiries();
     if(reminders.length) {
       const due = el('details',null,'forms-expiries'); due.open=true;
-      due.append(el('summary','Expiry reminders ('+reminders.length+')'));
+      due.append(ui('summary','Expiry reminders ({0})',null,[reminders.length]));
       due.append(table(['Form','Field','Expiry date'],reminders.map(({entry,reminder})=>[
         link(entry.name,()=>openRecord(entry.id)),reminder.label,window.ClassifireDates.date(reminder.date)
       ]),''));
       box.append(due);
     }
     const label = el('label',null,'field forms-search'), search = el('input'); search.type='search'; search.value=query;
-    label.append(el('span',panel === 'templates' ? 'Search templates' : 'Search form records'),search);
-    const body = el('div'); box.append(label,body); host.append(tabs,box);
-    function filter() {
-      query = search.value; const needle = query.trim().toLocaleLowerCase();
+    label.append(ui('span',panel === 'templates' ? 'Search templates' : 'Search form records'),search);
+    const controls = el('div',null,'forms-list-controls');
+    const sortField = el('label',null,'field'), sortLabel = el('span'), sort = el('select');
+    window.CeasefireI18n.text(sortLabel,'Sort by');
+    for (const [key,title,suffix = ''] of [
+      ['recent','Most recently saved'], ['oldest','Oldest saved first'],
+      ['name-asc','Name',' A–Z'], ['name-desc','Name',' Z–A'], ['status','Status']
+    ]) {
+      const option = new Option('',key), text = document.createTextNode(title);
+      window.CeasefireI18n.text(text,title);
+      option.append(text,suffix); sort.append(option);
+    }
+    sort.value = registerSort[panel];
+    sortField.append(sortLabel,sort); controls.append(label,sortField);
+    const body = el('div',null,panel === 'records' ? 'forms-record-list' : ''); box.append(controls,body);
+    if (sections.length) host.append(tabs);
+    host.append(box);
+    const pager = pagers[panel];
+    const requests = el('details',null,'forms-requested');
+    requests.open = true;
+    const nameOf = row => row.template_name || row.name || 'Form';
+    const compare = new Intl.Collator(document.documentElement.lang || 'en-AU',{numeric:true,sensitivity:'base'}).compare;
+    const byName = (a,b) => compare(nameOf(a),nameOf(b));
+    // Both registers arrive most recently saved first, including the tie order for equal timestamps.
+    const sorters = {
+      oldest:(a,b)=>a.updated_at.localeCompare(b.updated_at),
+      'name-asc':byName, 'name-desc':(a,b)=>byName(b,a),
+      status:(a,b)=>compare(a.status,b.status)
+    };
+    function recordTable(rows, emptyText) {
+      return table(['Template','Created by','Status','Updated','Actions'],rows.map(row=>[
+        link(nameOf(row),()=>openRecord(row.id)),row.created_by_name,recordStatus(row),date(row.updated_at),
+        deleteAction(row, 'entry')
+      ]),emptyText);
+    }
+    function renderList() {
+      const needle = query.trim().toLocaleLowerCase();
+      const matches = panel === 'records'
+        ? records.filter(row => [row.name,row.template_name,row.created_by_name,row.status].join(' ').toLocaleLowerCase().includes(needle))
+        : templates.filter(t => [t.name,t.description,t.status,t.mode].join(' ').toLocaleLowerCase().includes(needle));
+      const compareRows = sorters[registerSort[panel]];
+      if (compareRows) matches.sort(compareRows);
+      const {start,end} = pager.range(matches.length);
+      const list = panel === 'records' ? el('div',null,'table-scroll forms-record-tables') : document.createDocumentFragment();
       if(panel === 'records') {
-        const matches = records.filter(row => [row.name,row.template_name,row.created_by_name,row.status].join(' ').toLocaleLowerCase().includes(needle));
-        body.replaceChildren(table(['Template','Created by','Status','Updated','Actions'],matches.map(row=>[
-          link(row.template_name || row.name || 'Form',()=>openRecord(row.id)),row.created_by_name,badge(row.status),date(row.updated_at),
-          deleteAction(row, 'entry')
-        ]), needle ? 'No matching form records.' : 'No form records yet.'));
+        const assigned = [], remaining = [];
+        for (const row of matches) {
+          if (requestedForMe(row)) assigned.push(row);
+          else remaining.push(row);
+        }
+        const requestedPage = assigned.slice(start,end);
+        if (requestedPage.length) {
+          const summary = el('summary'), title = el('span');
+          window.CeasefireI18n.text(title,'Requested');
+          summary.append(title,` (${assigned.length})`);
+          requests.replaceChildren(summary,recordTable(requestedPage));
+          list.append(requests);
+        }
+        // Both groups share one page range, with assigned requests first.
+        const regularPage = remaining.slice(Math.max(0,start-assigned.length),Math.max(0,end-assigned.length));
+        if (regularPage.length || !matches.length) {
+          list.append(recordTable(regularPage, needle ? 'No matching form records.' : 'No form records yet.'));
+        }
       } else {
-        const matches = templates.filter(t=>[t.name,t.description,t.status,t.mode].join(' ').toLocaleLowerCase().includes(needle));
-        body.replaceChildren(table(['Template','Type','Version','Status','Actions'],matches.map(t=>{
+        list.append(table(['Template','Type','Version','Status','Actions'],matches.slice(start,end).map(t=>{
           const actions = el('div',null,'actions forms-row-actions');
           if (t.can_fill) actions.append(button('Fill out',()=>openTemplate(t.id,'fill'),true));
           if (t.can_manage) actions.append(button('Edit',()=>openTemplate(t.id,'edit')));
           if (t.can_assign) actions.append(button('Assign',()=>assignTemplate(t)));
           actions.append(deleteAction(t, 'template'));
-          return [link(t.name,()=>openTemplate(t.id,'detail')),t.mode === 'workflow' ? 'Workflow' : 'Timeline',t.version,badge(t.status),actions];
+          return [link(t.name,()=>openTemplate(t.id,'detail')),ui('span',t.mode === 'workflow' ? 'Workflow' : 'Timeline'),t.version,badge(t.status),actions];
         }), needle ? 'No matching templates.' : 'No templates are available for your staff role.'));
       }
+      body.replaceChildren(list,pager.render(matches.length,renderList));
     }
-    search.addEventListener('input',filter); filter();
+    search.addEventListener('input',() => {query = search.value; pager.reset(); renderList();});
+    sort.addEventListener('change',() => {registerSort[panel] = sort.value; pager.reset(); renderList();});
+    renderList();
   }
   function deleteAction(row, resource) {
     const actions = el('div', null, 'forms-delete-action');
@@ -326,7 +418,9 @@
   }
   async function openRecord(id) {
     const stamp = ++generation, entry = await api('entry?id='+encodeURIComponent(id));
-    if (stamp === generation) entryView(entry.template, entry);
+    if (stamp !== generation) return false;
+    entryView(entry.template, entry);
+    return true;
   }
   function upcomingExpiries() {
     const day = new Date(), today=Date.UTC(day.getFullYear(),day.getMonth(),day.getDate());
@@ -347,31 +441,37 @@
   }
   function templateDetail(t) {
     const host = frame(), box = el('section',null,'card forms-register');
-    const actions = [button('Back to templates',()=>{panel='templates';return refresh();}),button('Preview',()=>preview(t))];
+    const iconAction = (label, kind, run) => window.ClassifireFormControls.iconButton(label, kind, () => Promise.resolve().then(run).catch(report));
+    const actions = [iconAction('Back to templates','back',()=>{panel='templates';return refresh();}),button('Preview',()=>preview(t))];
     if (t.can_fill) actions.push(button('Fill out',()=>entryView(t),true));
     if (t.can_manage) {
-      actions.push(button('Edit template',()=>edit(t)),button('Duplicate',()=>edit({...structuredClone(t),id:uid(),version:0,status:'draft',name:t.name+' (copy)'})),button('Version history',()=>history(t)));
+      actions.push(button('Edit template',()=>edit(t)));
       actions.push(button('Export template',()=>{
-        const {name,description,fields,settings,mode,roles} = t;
-        const data=new Blob([JSON.stringify({name,description,fields,settings,mode,roles},null,2)],{type:'application/json'});
+        const {name,description,fields,settings,mode,roles,account_types} = t;
+        const data=new Blob([JSON.stringify({name,description,fields,settings,mode,roles,account_types},null,2)],{type:'application/json'});
         const url=URL.createObjectURL(data),a=el('a');a.href=url;
         a.download=(name.replace(/[^A-Za-z0-9_. -]/g,'_').slice(0,100)||'form')+'.json';
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       }));
-      if(t.status!=='archived') actions.push(button('Archive',async()=>{
+      actions.push(button('Version history',()=>history(t)),
+        iconAction('Duplicate','copy',()=>edit({...structuredClone(t),id:uid(),version:0,status:'draft',name:window.CeasefireI18n.translate('{0} (copy)',[t.name])})));
+      if(t.status!=='archived') actions.push(iconAction('Archive','archive',async()=>{
         if(!await window.CeasefireDialogs.confirm('Archive template?', 'Stop new forms using this template and keep its saved records.', 'Archive', 'Cancel')) return;
-        const {id,version,name,description,mode,roles,settings,fields} = t;
-        const saved=await api('template/save',{id,version,name,description,mode,roles,settings,fields,status:'archived'});
+        const {id,version,name,description,mode,roles,account_types,settings,fields} = t;
+        const saved=await api('template/save',{id,version,name,description,mode,roles,account_types,settings,fields,status:'archived'});
         templateDetail(saved);
       }));
     }
-    box.append(heading(t.name,actions),el('p',(t.settings?.display_id ? t.settings.display_id+' · ' : '')+'Version '+t.version+' · '+t.status+' · '+(t.mode==='workflow'?'Workflow':'Timeline'),'helper'));
+    const summary=el('p',null,'helper');
+    if(t.settings?.display_id)summary.append(t.settings.display_id+' · ');
+    summary.append(ui('span','Version {0}',null,[t.version]),' · ',badge(t.status),' · ',ui('span',t.mode==='workflow'?'Workflow':'Timeline'));
+    box.append(heading(document.createTextNode(t.name),actions),summary);
     if (t.description) box.append(el('p',t.description));
     const columns = (t.settings?.summary_fields || []).map(id=>t.fields.find(f=>f.id === id)).filter(Boolean);
     for(const cell of t.settings?.summary_cells || []) {
       const field=t.fields.find(f=>f.id===cell.field_id);
       const column=field?.columns?.find(c=>c.id===cell.column_id);
-      if(column) columns.push({id:[field.id,cell.row,column.id].join(':'),type:column.type,label:field.label+' · '+column.label+' (row '+(cell.row+1)+')'});
+      if(column) columns.push({id:[field.id,cell.row,column.id].join(':'),type:column.type,heading:ui('span','{0} · {1} (row {2})',null,[field.label,column.label,cell.row+1])});
     }
     const subset = records.filter(row=>row.template_id===t.id);
     const sort = t.settings?.sort_field;
@@ -382,14 +482,15 @@
       for(const lane of lanes) {
         const column=el('section',null,'forms-stage');
         const items=subset.filter(r=>r.stage_id===lane.id);
-        column.append(el('h4',lane.name+' ('+items.length+')'));
+        const title=lane.id==null ? ui('h4','Submitted ({0})',null,[items.length]) : el('h4',lane.name+' ('+items.length+')');
+        column.append(title);
         for(const row of items) column.append(link([row.created_by_name,date(row.updated_at)].join(' · '),()=>openRecord(row.id)));
         board.append(column);
       }
       box.append(board);
     }
-    box.append(el('h3','Form records'),table(['Created by','Status',...columns.map(f=>f.label),'Updated'], subset.map(row=>[
-      link(row.created_by_name || 'Open record',()=>openRecord(row.id)),badge(row.status),...columns.map(f=>describe(row.summary_values?.[f.id],f.type)),date(row.updated_at)
+    box.append(ui('h3','Form records'),table(['Created by','Status',...columns.map(f=>f.heading || document.createTextNode(f.label)),'Updated'], subset.map(row=>[
+      link(row.created_by_name || 'Open record',()=>openRecord(row.id)),recordStatus(row),...columns.map(f=>describe(row.summary_values?.[f.id],f.type)),date(row.updated_at)
     ]),'No form records yet.'));
     host.append(box);
   }
@@ -398,13 +499,14 @@
     editor = window.ClassifireFormsBuilder.mount(host,template,{
       roles,templates,staff, onPreview:preview, onOutline:outlineDialog,
       onSave:async value=>{
-        const {id,version,name,description,mode,status,roles,settings,fields} = value;
-        const saved = await api('template/save',{id,version,name,description,mode,status,roles,settings,fields});
+        const {id,version,name,description,mode,status,roles,account_types,settings,fields} = value;
+        const saved = await api('template/save',{id,version,name,description,mode,status,roles,account_types,settings,fields});
         ++changeCount;
         if (status === 'published' && host.isConnected) {
           templates = [saved, ...templates.filter(template => template.id !== saved.id)];
           panel = 'templates';
           query = '';
+          pagers.templates.reset();
           libraryView();
         }
         return saved;
@@ -415,7 +517,7 @@
   async function history(t) {
     const stamp = generation, data = await api('template/history?id='+encodeURIComponent(t.id));
     if (stamp !== generation) return;
-    const dialog = modal('Version history');
+    const dialog = modal('Version history',true);
     dialog.append(table(['Version','Status','Changed by','Last saved',''],data.versions.map(v=>[
       v.version,badge(v.status),v.updated_by_name,date(v.updated_at),versionActions(v)
     ]),'No saved versions.'));
@@ -428,7 +530,7 @@
       if(v.version>1) actions.append(button('Compare changes',async()=>{
         const [before,after]=await Promise.all([v.version-1,v.version].map(n=>api('template?id='+encodeURIComponent(t.id)+'&version='+n)));
         if(!dialog.open)return;
-        const changes=modal('Changes in version '+v.version), rows=[];
+        const changes=modal('Changes in version {0}',false,[v.version]), rows=[];
         const add=(label,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b)) rows.push([label,readable(a),readable(b)]);};
         function readable(value) {
           if(value==null) return '—';
@@ -436,7 +538,7 @@
           if(typeof value==='object') return Object.entries(value).filter(([k])=>!['id','data','image'].includes(k)).map(([k,v])=>k+' = '+readable(v)).join(' · ');
           return String(value);
         }
-        for(const key of ['name','description','status','roles','mode']) add(key,before[key],after[key]);
+        for(const key of ['name','description','status','roles','account_types','mode']) add(key,before[key],after[key]);
         for(const key of new Set([...Object.keys(before.settings),...Object.keys(after.settings)])) add(key,before.settings[key],after.settings[key]);
         const oldFields=new Map(before.fields.map(f=>[f.id,f])), newFields=new Map(after.fields.map(f=>[f.id,f]));
         for(const id of new Set([...oldFields.keys(),...newFields.keys()])) {
@@ -444,7 +546,7 @@
           add(now?.label || old.label,old,now);
         }
         if(before.fields.map(f=>f.id).join()!==after.fields.map(f=>f.id).join()) add('Field order',before.fields.map(f=>f.label),after.fields.map(f=>f.label));
-        changes.append(table(['Setting or field','Version '+(v.version-1),'Version '+v.version],rows,'No content changes.'));
+        changes.append(table(['Setting or field',ui('span','Version {0}',null,[v.version-1]),ui('span','Version {0}',null,[v.version])],rows,'No content changes.'));
         changes.showModal();
       }));
       if(v.version !== t.version) actions.append(button('Restore as draft', async()=>{
@@ -466,11 +568,11 @@
       if (!/^[A-Za-z0-9+/=]+$/.test(data) && !/^data:[\w.+/-]+;base64,[A-Za-z0-9+/=]+$/.test(data)) continue;
       a.download = item.name; a.href='data:application/octet-stream;base64,'+data.slice(data.indexOf(',')+1); li.append(a); list.append(li);
     }
-    if(list.children.length) host.append(el('h3','Template attachments'),list);
+    if(list.children.length) host.append(ui('h3','Template attachments'),list);
   }
   function photoAppendix(host, definition, values, perPage) {
     const appendix = el('section',null,'forms-photo-appendix');
-    appendix.append(el('h3','Photo appendix'));
+    appendix.append(ui('h3','Photo appendix'));
     function collect(fields, answers) {
       for (const field of fields) {
         if (field.hide_in_pdf) continue;
@@ -505,7 +607,7 @@
   function mountForm(host,t,entry,options) {
     const paper = el('article', null, 'forms-paper forms-' + (t.settings?.orientation === 'landscape' ? 'landscape' : 'portrait'));
     window.ClassifireFormsLayout.render(paper,'header_layout',t,entry,options.printedAt);
-    paper.append(el('h2',t.name || 'Untitled template')); if(t.settings?.display_id) paper.append(el('p',t.settings.display_id,'helper')); if(t.description) paper.append(el('p',t.description));
+    paper.append(t.name ? el('h2',t.name) : ui('h2','Untitled template')); if(t.settings?.display_id) paper.append(el('p',t.settings.display_id,'helper')); if(t.description) paper.append(el('p',t.description));
     if(t.settings?.header) paper.append(el('p',t.settings.header,'forms-paper-header'));
     attachments(paper,t.settings?.attachments);
     const body = el('div'); paper.append(body);
@@ -536,11 +638,15 @@
     dialog.showModal();
   }
   function entryView(t, entry = null) {
-    const host = frame(), isNew = !entry, editable = isNew ? t.can_fill : entry.can_edit;
+    const host = frame(entry?.id), isNew = !entry, editable = isNew ? t.can_fill : entry.can_edit;
     const recordId = entry?.id || uid();
     const stageId = entry?.stage_id || (isNew ? t.settings?.stages?.[0]?.id : null);
     const currentStage = stage(t,stageId);
-    const back = window.ClassifireFormControls.iconButton('Back to forms','back',()=>{mayDiscard().then(leave=>leave && refresh()).catch(report);});
+    const fromDashboard=()=>entry && window.ClassifireHomeDashboards?.isReturnRecord('forms',recordId);
+    const back = window.ClassifireFormControls.iconButton(fromDashboard()?'Back to dashboard':'Back to forms','back',()=>{
+      if(fromDashboard())return window.ClassifireDashboardNavigation.returnToDashboard().catch(report);
+      return mayDiscard().then(ok=>ok && refresh()).catch(report);
+    });
     const controls = [back];
     const bar = el('section',null,'card forms-entry-toolbar');
     if (editable && entry?.status !== 'submitted') {
@@ -560,12 +666,17 @@
     if (entry) controls.push(button('Download PDF',()=>downloadForm(entry,theme.value),true));
     bar.append(heading(isNew ? 'New form' : 'Form record',controls));
     const themeLabel = el('label',null,'field forms-pdf-theme'), theme = el('select');
-    theme.append(...pdfThemes.map(([id,name])=>new Option(name,id)));
-    theme.value = entry?.pdf_theme || 'ceasefire';
+    for(const [id,name] of window.CeasefireTheme.documentThemes) {
+      const option=new Option(name,id); if(id!=='ceasefire')window.CeasefireI18n.text(option,name); theme.append(option);
+    }
+    theme.value = entry?.pdf_theme || window.CeasefireTheme.preferredDocumentTheme() || 'ceasefire';
     theme.addEventListener('change',()=>{ if(editable) {dirty=true; ++changeCount;} });
-    themeLabel.append(el('span','PDF colour theme'),theme); bar.append(themeLabel);
-    const status = ['Template version '+t.version,entry?.status,currentStage?.name].filter(Boolean);
-    bar.append(el('p',status.join(' · '),'helper')); host.append(bar);
+    themeLabel.append(ui('span','PDF colour theme'),theme); bar.append(themeLabel);
+    const status = el('p',null,'helper');
+    window.CeasefireI18n.nodeText(status,'Template version {0}',[t.version]);
+    if(entry?.status)status.append(' · ',badge(entry.status));
+    if(currentStage?.name)status.append(' · '+currentStage.name);
+    bar.append(status);host.append(bar);
     fields = mountForm(host,t,entry,{readOnly:!editable,onChange:()=>{dirty=true;++changeCount;}});
     workflowHistory(host,t,entry);
     async function persist(action) {
@@ -594,7 +705,7 @@
     const signedBy = approval => {
       const value=el('div');value.append(el('span',approval.member_name));
       if(/^data:image\/(png|jpeg);base64,/.test(approval.signature_image)) {
-        const image=el('img',null,'form-field-image');image.src=approval.signature_image;image.alt='Signature';value.append(image);
+        const image=el('img',null,'form-field-image');image.src=approval.signature_image;window.CeasefireI18n.attr(image,'alt','Signature');value.append(image);
       }
       return value;
     };
@@ -607,7 +718,7 @@
     try {
       const query = new URLSearchParams({id:entry.id,version:String(entry.version),theme});
       const response = await fetch('/api/forms/entry/pdf?' + query, {cache:'no-store'});
-      if (!response.ok) throw new Error((await response.json()).error || 'The form PDF could not be downloaded.');
+      if (!response.ok) throw new Error((await response.json()).error || window.CeasefireI18n.translate('The form PDF could not be downloaded.'));
       const blob = await response.blob();
       const filename = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
       const url = URL.createObjectURL(blob);
@@ -617,5 +728,11 @@
       setTimeout(()=>URL.revokeObjectURL(url),60000);
     } finally { pending = false; }
   }
-  window.ClassifireForms = {activate:refresh,leave,hasUnsavedChanges:changed,isBusy:busy,revision:()=>changeCount};
+  window.ClassifireForms = {activate:refresh,leave,hasUnsavedChanges:changed,isBusy:busy,revision:()=>changeCount,
+    async openRecords(id) {
+      panel = 'records'; query = '';
+      libraryView();
+      return id ? openRecord(id) : true;
+    }
+  };
 })();

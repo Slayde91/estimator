@@ -11,15 +11,13 @@
 .calculator-workspace-toolbar>#calculator-pages{flex:1 1 0;min-width:0;padding:0;align-self:center;align-items:center;flex-wrap:nowrap;background:transparent}
 @media screen {
   #calculator-workspace #calculator-pages{flex:0 1 auto;max-width:100%;box-shadow:0 1px var(--red)}
-  .calculator-settings-chooser>.calculator-product-tabs{display:flex;flex:none;gap:inherit;border-bottom:1px solid var(--red)}
-  .calculator-product-tabs>.calculator-settings-choice:focus-visible{outline-offset:-4px}
 }
 #calculator-pages>.calculator-page{flex:0 0 auto;display:flex;align-items:center;white-space:nowrap;font-size:11px;line-height:1.4}
 #calculator-pages>.calculator-page,.calculator-workspace[data-factor-view="true"] .calculator-settings-choice{height:var(--calculator-control-height);padding-block:0}
 #calculator-pages>.calculator-page:focus-visible,.calculator-workspace[data-factor-view="true"] .calculator-settings-choice:focus-visible{outline-offset:-4px}
 .calculator-toolbar-actions{display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end;flex-wrap:nowrap;gap:9px;min-width:0;max-width:100%;margin-inline-start:auto}
 .calculator-toolbar-actions>.calculator-header-actions{position:relative;gap:9px;flex-wrap:nowrap;max-width:100%}
-.calculator-toolbar-actions .calculator-tools{background:transparent}
+#calculator-toolbar-actions .calculator-tools{background:transparent}
 .calculator-toolbar-actions .calculator-primary-actions{gap:9px}
 .calculator-toolbar-actions :is(.schedule-column-toggle,.calculator-document-toggle,.calculator-primary-actions>.button){height:var(--calculator-control-height);min-height:var(--calculator-control-height);padding-block:0}
 .calculator-toolbar-actions>.schedule-column-chooser{flex:0 0 auto}
@@ -65,17 +63,6 @@
 .calculator-grid td.calculator-note{color:#65545e;line-height:1.75;white-space:pre-line}
 .calculator-grid .calculator-error{color:var(--error);font-weight:600}
 .calculator-warnings{margin:0 25px 16px;padding:12px 16px;background:#fff8e8;border:1px solid #eddaaa;border-radius:8px;font-size:11px;color:#70501c;white-space:pre-line;max-height:180px;overflow:auto}
-.calculator-documents{border-top:1px solid var(--line);padding:18px 25px;font-size:12px}
-.calculator-documents summary{font-weight:600;cursor:pointer;color:#66525d}
-.calculator-document-group{margin-top:22px}
-.calculator-document-group h4{margin:0 0 10px;color:#57434e;font-size:12px;font-weight:700}
-.calculator-document-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.calculator-document-card{padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:#fdfbfb}
-.calculator-document-card.calculator-document-request{border-left:3px solid #d8aa41;background:#fffdf6}
-.calculator-document-meta{font-size:10px;color:#76626c;margin-bottom:6px}
-.calculator-document-link{display:block;color:var(--accent);text-underline-offset:3px;font-size:12px;font-weight:600;line-height:1.6}
-.calculator-document-coverage{font-size:11px;color:#64555e;margin-top:8px;line-height:1.65}
-.calculator-document-notes{font-size:10px;color:#74656d;margin-top:7px;line-height:1.65}
 .calculator-empty{padding:35px;text-align:center;color:var(--muted)}
 #calculator-confirm-detail{white-space:pre-line}
 .calculator-grid .calculator-basis-preview{display:block;width:100%;min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -106,7 +93,6 @@
 .calculator-basis-full:focus-visible{outline:2px solid var(--red);outline-offset:3px}
 @media(max-width:1100px){.calculator-workspace-heading{flex-wrap:wrap}.calculator-tools .helper{max-width:none}}
 @media(max-width:760px){.calculator-workspace-heading{align-items:flex-start;flex-direction:column;padding:20px}.calculator-header-actions{justify-content:flex-start;gap:9px 18px}.calculator-sheet-heading,.calculator-sheet-footer{padding:15px 20px}.calculator-pages,.calculator-settings-chooser{padding:15px 20px 0}.calculator-sheet-heading{align-items:flex-start;flex-direction:column;gap:10px}.calculator-grid{max-height:65vh}.calculator-warnings{margin-inline:20px}}
-@media(max-width:760px){.calculator-document-cards{grid-template-columns:1fr}}
 @media(max-width:760px){.calculator-workspace-heading .calculator-document-actions{left:0;right:auto}}
 /* Continuous worksheets: branded sections, readable inputs and one complete table. */
 .calculator-grid{--calculator-section-bg:linear-gradient(100deg,#8b101e,#b31624);--calculator-section-ink:#fff;max-height:none;overflow:visible;min-height:160px;border:0;background:#fff}
@@ -208,8 +194,9 @@
   .calculator-responsive-scroll:focus-within{overflow-x:auto}
   .calculator-grid .calculator-responsive-form{display:block;width:100%!important;min-width:0;table-layout:auto}
   .calculator-responsive-form colgroup{display:none}
+  .calculator-responsive-form.calculator-settings-fields tr:has(> .calculator-role-column_header){display:none}
   .calculator-responsive-form tbody{display:block}
-  .calculator-responsive-form tr{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid #000;padding:7px 0}
+  .calculator-responsive-form tr{display:grid;grid-template-columns:minmax(0,1fr);height:auto;border-bottom:1px solid #000;padding:7px 0}
   .calculator-grid .calculator-responsive-form td{display:block;width:auto;min-width:0;border:0;border-right:1px solid #000;border-bottom:1px solid #000;padding:9px 18px;text-align:left}
   .calculator-grid .calculator-responsive-form td:empty{display:none}
   .calculator-grid .calculator-responsive-form td.calculator-value-empty{display:block;min-height:35px}
@@ -320,9 +307,6 @@
 .calculator-grid>:first-child{margin-top:0}
 .calculator-contents a{background:#fff;color:#171217;border-color:var(--red)}
 .calculator-warnings{background:#fff;border-color:var(--red);color:#171217}
-.calculator-document-card,.calculator-document-card.calculator-document-request{background:#fff;border-color:#171217}
-.calculator-document-card.calculator-document-request{border-left-color:var(--red)}
-.calculator-documents summary,.calculator-document-group h4,.calculator-document-meta,.calculator-document-coverage,.calculator-document-notes{color:#171217}
 @media(max-width:760px){.calculator-grid .calculator-responsive-form td.calculator-role-label{background:#fff}}
 
 /* Factor Calcs already has a workspace title; preserve live status without a duplicate stripe. */

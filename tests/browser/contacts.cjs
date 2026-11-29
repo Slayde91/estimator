@@ -1,5 +1,9 @@
+const {previewTheme, modernThemes}=require('./theme_navigation.cjs');
 const {showEstimateNotes}=require('./estimate_notes.cjs');
 const {checkFollowUpBoard}=require('./lead_followup_board.cjs');
+const {checkDirectoryPagination}=require('./directory_pagination.cjs');
+const {expandPanels}=require('./record_disclosures.cjs');
+const {openProjectSection}=require('./project_actions.cjs');
 // Exercise the Contacts directory with the full browser and a disposable server.
 const {chromium, expect} = require('@playwright/test');
 const {spawn, execFileSync} = require('node:child_process');
@@ -78,8 +82,8 @@ const ready = new Promise((resolve, reject) => {
   await dlg.getByLabel('Billing address').fill('Demo Billing Street');
   const companyConflict='Company already has a different ABN/ACN. Edit its company details first.';
   await page.route('**/api/contacts/leads',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:companyConflict})}));
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate'])for(const width of [1915,390]){
-    await page.setViewportSize({width,height:884});await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes])for(const width of [1915,390]){
+    await page.setViewportSize({width,height:884});await page.evaluate(previewTheme,theme);
     const [conflict] = await Promise.all([
       page.waitForResponse(response=>new URL(response.url()).pathname==='/api/contacts/leads' && response.request().method()==='POST'),
       dlg.getByRole('button',{name:'Save',exact:true}).first().click()
@@ -87,10 +91,18 @@ const ready = new Promise((resolve, reject) => {
     assert.equal(conflict.status(),409);
     const alert=dlg.locator('[data-contacts-notice]');await expect(alert).toHaveText(companyConflict);await expect(alert).toHaveAttribute('role','alert');
     await expect(alert,'The conflict is brought fully into view').toBeInViewport({ratio:1});
-    const colour=await alert.evaluate(node=>getComputedStyle(node).color);assert.equal(colour,'rgb(162, 11, 22)');
+    const expectedColour = theme === 'ceasefire' ? 'rgb(162, 11, 22)' : await page.evaluate(() => {
+      const sample = document.createElement('span');
+      sample.style.color = 'var(--error)';
+      document.body.append(sample);
+      const colour = getComputedStyle(sample).color;
+      sample.remove();
+      return colour;
+    });
+    await expect(alert).toHaveCSS('color',expectedColour);
     await expect(dlg.getByLabel('Name',{exact:true})).toHaveValue('Robin Sample');
   }
-  await page.unroute('**/api/contacts/leads');await page.setViewportSize({width:1915,height:884});await page.evaluate(()=>document.documentElement.dataset.theme='ceasefire');
+  await page.unroute('**/api/contacts/leads');await page.setViewportSize({width:1915,height:884});await page.evaluate(previewTheme,'ceasefire');
   await dlg.getByRole('button',{name:'Save',exact:true}).first().click();
   const card=root.locator('.project-kanban-card').filter({hasText:'Robin Sample'});
   await expect(root.locator('[data-status="New"] article')).toContainText('Robin Sample');
@@ -126,7 +138,7 @@ const ready = new Promise((resolve, reject) => {
   const accountPane=page.getByRole('complementary',{name:'Edit Company',exact:true});
   await expect(accountPane.getByLabel('Billing address')).toHaveValue('Demo Billing Street');
   await expect(accountPane.getByLabel('ABN/ACN',{exact:true})).toHaveValue('12 345 678 901');
-  await expect(accountPane.locator('.contacts-record-left .contacts-record-associations .contacts-links-group > summary')).toHaveText(['Contacts (1)','Leads (1)']);
+  await expect(accountPane.locator('.contacts-record-left .contacts-record-associations .contacts-links-group > summary')).toHaveText(['Linked Contacts (1)','Leads (1)']);
   await expect(accountPane.locator('[data-link-group="leads"] button')).toContainText('Robin Sample');
   await accountPane.locator('[data-link-group="contacts"] > summary').click();
   await accountPane.locator('[data-link-group="contacts"]').getByRole('button',{name:'Robin Sample',exact:true}).click();
@@ -157,6 +169,27 @@ const ready = new Promise((resolve, reject) => {
   await expect(dlg).toHaveAccessibleName('Edit Lead');
   await expect(dlg.getByLabel('Site address')).toBeEditable();
   await expect(dlg.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
+  const leadResources=dlg.locator('.contacts-record-resources');
+  const linkedProjects=dlg.locator('details[data-link-group="projects"]');
+  await expect(linkedProjects.locator('summary')).toBeVisible();
+  for(const width of [1399,390]){
+    await page.setViewportSize({width,height:884});
+    const collapsed=dlg.locator('.commercial-sidebar details:not([open]):visible');
+    for(const panel of await collapsed.all()) await expect(panel).toHaveCSS('height','54px');
+  }
+  await page.setViewportSize({width:1915,height:884});
+  await expandPanels(leadResources,'Notes','Files');
+  await leadResources.getByRole('button',{name:'New note',exact:true}).click();
+  const noteEditor=page.locator('dialog.commercial-note-dialog[open]');
+  await noteEditor.getByLabel('Note title',{exact:true}).fill('Access on arrival');
+  await noteEditor.locator('[contenteditable="true"]').fill('Call reception for the loading bay key.');
+  await noteEditor.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(leadResources.getByText('Access on arrival',{exact:true})).toBeVisible();
+  const upload=page.waitForEvent('filechooser');
+  await leadResources.getByRole('button',{name:'Add files',exact:true}).click();
+  const attachment=Buffer.from('Loading bay access for the east wing.');
+  await (await upload).setFiles({name:'site-access.txt',mimeType:'text/plain',buffer:attachment});
+  await expect(leadResources.getByText('site-access.txt',{exact:true})).toBeVisible();
   await dlg.getByRole('button',{name:'Cancel',exact:true}).click();
   await card.locator('summary').click(); await card.getByRole('button',{name:'Edit',exact:true}).click();
   await dlg.getByLabel('Title',{exact:true}).fill('Technician');
@@ -179,6 +212,18 @@ const ready = new Promise((resolve, reject) => {
   await expect(page.locator('#project-no')).toHaveValue(receipt.project_no);
   await expect(page.locator('#client')).toHaveValue('Sample Company');
   await expect(page.locator('#discard-dialog')).not.toBeVisible();
+  await openProjectSection(page,'quotes');
+  await page.locator('#project-list-card .project-title-button:visible').filter({hasText:receipt.project_no}).first().click();
+  const details=page.locator('#project-details-pane'),resources=page.locator('#project-record-resources');
+  await expect(details.getByLabel('Next action',{exact:true})).toHaveValue('Call about east wing');
+  await expect(details.locator('#project-pane-follow-up-date')).toHaveValue('2027-01-18');
+  await expandPanels(resources,'Notes','Files');
+  await expect(resources.getByText('Access on arrival',{exact:true})).toBeVisible();
+  await expect(resources.getByText('Call reception for the loading bay key.',{exact:true})).toBeVisible();
+  const carriedDownload=page.waitForEvent('download');
+  await resources.getByText('site-access.txt',{exact:true}).click();
+  assert.deepEqual(fs.readFileSync(await (await carriedDownload).path()),attachment);
+  await page.locator('#project-details-close').click();
   await page.locator('#contacts-navigation-toggle').hover();
   await page.locator('#contacts-navigation-menu [data-contacts-section="contacts"]').click();
   await expect(root.getByRole('button',{name:'Robin Sample'})).toBeVisible();
@@ -187,6 +232,7 @@ const ready = new Promise((resolve, reject) => {
   await root.getByRole('button',{name:'Leads',exact:true}).click();
   const convertedCard=root.locator('[data-status="Converted"] article').filter({hasText:'Robin Sample'});
   await expect(convertedCard).toContainText(receipt.project_no);
+  await expect(convertedCard.locator('details')).toHaveCount(0);
   await expect(convertedCard.getByRole('button',{name:new RegExp(receipt.project_no)})).toBeVisible();
   const conversionFields=convertedCard.locator('.contacts-conversion-fields');
   await expect(conversionFields.locator('dt')).toHaveText(['Project No.','Site address','Date']);
@@ -194,6 +240,23 @@ const ready = new Promise((resolve, reject) => {
   await expect(conversionFields.locator('dd').nth(1)).toHaveText('QA Site Street');
   const convertedHistory=await (await page.request.get('http://127.0.0.1:'+port+'/api/contacts/directory?board=1')).json();
   const recordedConversion=convertedHistory.converted_leads.find(item=>item.project_no===receipt.project_no);
+  async function checkLeadInformation(container, useKeyboard) {
+    const name = container.getByRole('button',{name:'Robin Sample',exact:true});
+    if (useKeyboard) { await name.focus(); await name.press('Enter'); }
+    else await name.click();
+    const information = page.getByRole('dialog',{name:'Lead Information',exact:true});
+    await expect(information).toBeVisible();
+    for (const value of ['Robin Sample','Technician','QA Site Street',recordedConversion.snapshot.status]) {
+      await expect(information.getByText(value,{exact:true})).toBeVisible();
+    }
+    if (recordedConversion.actor_name) await expect(information.getByText(recordedConversion.actor_name,{exact:true}).first()).toBeVisible();
+    await expect(information.locator('input,select,textarea')).toHaveCount(0);
+    if (useKeyboard) await page.keyboard.press('Escape');
+    else await information.getByRole('button',{name:'Close',exact:true}).click();
+    await expect(information).toHaveCount(0);
+    await expect(name).toBeFocused();
+  }
+  await checkLeadInformation(convertedCard,false);
   await expect(conversionFields.locator('time')).toHaveAttribute('datetime',new Date(recordedConversion.converted_at).toISOString());
   await expect(conversionFields.getByRole('button',{name:receipt.project_no,exact:true})).toBeVisible();
   for(const width of [1915,390]){
@@ -215,12 +278,13 @@ const ready = new Promise((resolve, reject) => {
   await root.locator('.record-view-menu summary').click();
   await root.getByRole('button',{name:'Table',exact:true}).click();
   await expect(root.locator('tbody')).toContainText('Robin Sample');
+  const convertedRow=root.locator('tbody tr').filter({hasText:'Robin Sample'});
+  await expect(convertedRow.locator('details')).toHaveCount(0);
+  await checkLeadInformation(convertedRow,true);
   await columns.locator('summary').click(); await columns.getByRole('checkbox',{name:'Converted'}).uncheck();
   await expect(root.locator('tbody tr td:nth-child(2)').getByText('Converted',{exact:true})).toHaveCount(0);
   await columns.getByRole('checkbox',{name:'Converted'}).check(); await columns.locator('summary').click();
   await root.locator('.record-view-menu summary').click(); await root.getByRole('button',{name:'Kanban',exact:true}).click();
-  await convertedCard.locator('.contacts-conversion-snapshot summary').click();
-  await expect(convertedCard.locator('.contacts-conversion-snapshot')).toContainText('Technician');
   await root.getByRole('searchbox',{name:'Search leads'}).fill(receipt.project_no);
   await expect(convertedCard).toBeVisible();
   await root.getByRole('searchbox',{name:'Search leads'}).fill('');
@@ -305,6 +369,7 @@ const ready = new Promise((resolve, reject) => {
   await expect.poll(directoryPhone,{timeout:30000}).toBe('0402 333 444');
   await freshPage.close();
   await checkFollowUpBoard(browser,'http://127.0.0.1:'+port,tmp);
+  await checkDirectoryPagination(browser,'http://127.0.0.1:'+port);
   assert.deepEqual(errors, []);
   console.log('Contacts browser acceptance passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; })

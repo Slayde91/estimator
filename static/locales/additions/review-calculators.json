@@ -1,4 +1,9 @@
 {
+  "Products and labour": ["제품 및 인건비","Mga produkto at paggawa","Sản phẩm và nhân công"],
+  "Unlagged pipes": ["비보온 배관","Mga tubong walang insulasyon","Ống không bảo ôn"],
+  "Lagged pipes": ["보온 배관","Mga tubong may insulasyon","Ống có bảo ôn"],
+  "Bundles": ["묶음","Mga bundle","Bó"],
+  "Cable trays": ["케이블 트레이","Mga cable tray","Máng cáp"],
   "Item / mark": [
     "항목 / 부재 표시",
     "Aytem / marka",
@@ -640,19 +645,19 @@
     "Tấm bổ sung - thuần m2"
   ],
   "Net total sqm": [
-    "순 총면적 sqm",
-    "Kabuuang netong lawak sqm",
-    "Tổng diện tích thuần sqm"
+    "순 총면적 m²",
+    "Kabuuang netong lawak m²",
+    "Tổng diện tích thuần m²"
   ],
   "With waste sqm": [
-    "폐기율 포함 sqm",
-    "Kasama ang pag-aaksaya sqm",
-    "Gồm hao hụt sqm"
+    "폐기율 포함 m²",
+    "Kasama ang pag-aaksaya m²",
+    "Gồm hao hụt m²"
   ],
   "Purchase sqm": [
-    "구매 sqm",
-    "Bibilhing sqm",
-    "Diện tích mua sqm"
+    "구매 m²",
+    "Bibilhing m²",
+    "Diện tích mua m²"
   ],
   "Stock source": [
     "재고 출처",
@@ -695,9 +700,9 @@
     "Nhiệt độ dầm khác"
   ],
   "Duct size W x H": [
-    "덕트 치수 W x H",
-    "Laki ng duct W x H",
-    "Kích thước ống gió W x H"
+    "덕트 치수 폭 × 높이",
+    "Laki ng duct lapad × taas",
+    "Kích thước ống gió rộng × cao"
   ],
   "FRL — compartment / duct*": [
     "FRL — 방화구획 / 덕트*",
@@ -920,9 +925,9 @@
     "Giới hạn"
   ],
   "Working m³/bag": [
-    "작업 m³/bag",
-    "Magagamit sa trabaho m³/bag",
-    "Thực tế m³/bag"
+    "실제 산출량 (m³/포)",
+    "Aktuwal na ani ng materyal (m³/sako)",
+    "Suất thu hồi thực tế (m³/bao)"
   ],
   "Reference quantity": [
     "참조 수량",
@@ -1175,29 +1180,29 @@
     "CHIỀU CAO ghi trên tài liệu"
   ],
   "60-min L2": [
-    "60-min L2",
-    "60-min L2",
-    "60-min L2"
+    "60분 L2",
+    "60 minuto L2",
+    "60 phút L2"
   ],
   "120-min L2": [
-    "120-min L2",
-    "120-min L2",
-    "120-min L2"
+    "120분 L2",
+    "120 minuto L2",
+    "120 phút L2"
   ],
   "120-min L3": [
-    "120-min L3",
-    "120-min L3",
-    "120-min L3"
+    "120분 L3",
+    "120 minuto L3",
+    "120 phút L3"
   ],
   "180-min L2": [
-    "180-min L2",
-    "180-min L2",
-    "180-min L2"
+    "180분 L2",
+    "180 minuto L2",
+    "180 phút L2"
   ],
   "180-min L3": [
-    "180-min L3",
-    "180-min L3",
-    "180-min L3"
+    "180분 L3",
+    "180 minuto L3",
+    "180 phút L3"
   ],
   "Selection order": [
     "선택 순서",
@@ -1990,14 +1995,14 @@
     "Chiều dày nhập tay (mm)"
   ],
   "Yield used (m³/bag)": [
-    "적용 수율 (m³/bag)",
-    "Magagamit na daming ginamit (m³/bag)",
-    "Định mức áp dụng (m³/bag)"
+    "적용 수율 (m³/포)",
+    "Magagamit na daming ginamit (m³/sako)",
+    "Định mức áp dụng (m³/bao)"
   ],
   "Coverage (m²/bag)": [
-    "도포량 (m²/bag)",
-    "Saklaw (m²/bag)",
-    "Diện tích bao phủ (m²/bag)"
+    "도포량 (m²/포)",
+    "Saklaw (m²/sako)",
+    "Diện tích bao phủ (m²/bao)"
   ],
   "Area entered (m²)": [
     "입력 면적 (m²)",
@@ -2280,9 +2285,9 @@
     "Nhiệt độ dầm khác (C)"
   ],
   "Duct size W x H (mm)": [
-    "덕트 치수 W x H (mm)",
-    "Laki ng duct W x H (mm)",
-    "Kích thước ống gió W x H (mm)"
+    "덕트 치수 폭 × 높이 (mm)",
+    "Laki ng duct lapad × taas (mm)",
+    "Kích thước ống gió rộng × cao (mm)"
   ],
   "Spray DFT (mm)": [
     "분사 건조 도막 두께 DFT (mm)",
@@ -2375,9 +2380,9 @@
     "Thể tích phun thân ống (m³)"
   ],
   "Working yield (m³/bag)": [
-    "작업 수율 (m³/bag)",
-    "Magagamit na dami sa trabaho (m³/bag)",
-    "Định mức thực tế (m³/bag)"
+    "작업 수율 (m³/포)",
+    "Magagamit na dami sa trabaho (m³/sako)",
+    "Định mức thực tế (m³/bao)"
   ],
   "Duct area (m²)": [
     "덕트 면적 (m²)",
@@ -2505,29 +2510,29 @@
     "c/c tối đa (mm)"
   ],
   "60-min L2 (mm)": [
-    "60-min L2 (mm)",
-    "60-min L2 (mm)",
-    "60-min L2 (mm)"
+    "60분 L2 (mm)",
+    "60 minuto L2 (mm)",
+    "60 phút L2 (mm)"
   ],
   "120-min L2 (mm)": [
-    "120-min L2 (mm)",
-    "120-min L2 (mm)",
-    "120-min L2 (mm)"
+    "120분 L2 (mm)",
+    "120 minuto L2 (mm)",
+    "120 phút L2 (mm)"
   ],
   "120-min L3 (mm)": [
-    "120-min L3 (mm)",
-    "120-min L3 (mm)",
-    "120-min L3 (mm)"
+    "120분 L3 (mm)",
+    "120 minuto L3 (mm)",
+    "120 phút L3 (mm)"
   ],
   "180-min L2 (mm)": [
-    "180-min L2 (mm)",
-    "180-min L2 (mm)",
-    "180-min L2 (mm)"
+    "180분 L2 (mm)",
+    "180 minuto L2 (mm)",
+    "180 phút L2 (mm)"
   ],
   "180-min L3 (mm)": [
-    "180-min L3 (mm)",
-    "180-min L3 (mm)",
-    "180-min L3 (mm)"
+    "180분 L3 (mm)",
+    "180 minuto L3 (mm)",
+    "180 phút L3 (mm)"
   ],
   "Assessed spray thickness": [
     "평가된 분사 두께",
@@ -3050,19 +3055,19 @@
     "Hp/A công bố tối đa COREX trong 120 phút"
   ],
   "COREX 180-minute / 620 C maximum Hp/A": [
-    "COREX 180분 / 620 C 최대 Hp/A",
-    "Pinakamataas na Hp/A ng COREX sa 180 minuto / 620 C",
-    "Hp/A tối đa COREX trong 180 phút / 620 C"
+    "COREX 180분 / 620 °C 최대 Hp/A",
+    "Pinakamataas na Hp/A ng COREX sa 180 minuto / 620 °C",
+    "Hp/A tối đa COREX trong 180 phút / 620 °C"
   ],
   "COREX 180-minute / 550 C stock maximum Hp/A": [
-    "COREX 180분 / 550 C 재고 최대 Hp/A",
-    "Pinakamataas na Hp/A ng stock ng COREX sa 180 minuto / 550 C",
-    "Hp/A tối đa của hàng tồn COREX trong 180 phút / 550 C"
+    "COREX 180분 / 550 °C 재고 최대 Hp/A",
+    "Pinakamataas na Hp/A ng stock ng COREX sa 180 minuto / 550 °C",
+    "Hp/A tối đa của hàng tồn COREX trong 180 phút / 550 °C"
   ],
   "COREX 90-minute / 550 C maximum published Hp/A": [
-    "COREX 90분 / 550 C 최대 공표 Hp/A",
-    "Pinakamataas na inilathalang Hp/A ng COREX sa 90 minuto / 550 C",
-    "Hp/A công bố tối đa COREX trong 90 phút / 550 C"
+    "COREX 90분 / 550 °C 최대 공표 Hp/A",
+    "Pinakamataas na inilathalang Hp/A ng COREX sa 90 minuto / 550 °C",
+    "Hp/A công bố tối đa COREX trong 90 phút / 550 °C"
   ],
   "COREX upper-band lower boundary": [
     "COREX 상위 구간 하한",
@@ -3070,14 +3075,14 @@
     "Cận dưới khoảng trên COREX"
   ],
   "COREX 90-minute / 550 C upper-band stock": [
-    "COREX 90분 / 550 C 상위 구간 재고",
-    "Stock ng COREX sa mataas na saklaw, 90 minuto / 550 C",
-    "Hàng tồn khoảng trên COREX trong 90 phút / 550 C"
+    "COREX 90분 / 550 °C 상위 구간 재고",
+    "Stock ng COREX sa mataas na saklaw, 90 minuto / 550 °C",
+    "Hàng tồn khoảng trên COREX trong 90 phút / 550 °C"
   ],
   "COREX 120-minute / 550 C upper-band stock": [
-    "COREX 120분 / 550 C 상위 구간 재고",
-    "Stock ng COREX sa mataas na saklaw, 120 minuto / 550 C",
-    "Hàng tồn khoảng trên COREX trong 120 phút / 550 C"
+    "COREX 120분 / 550 °C 상위 구간 재고",
+    "Stock ng COREX sa mataas na saklaw, 120 minuto / 550 °C",
+    "Hàng tồn khoảng trên COREX trong 120 phút / 550 °C"
   ],
   "SCHEDULE = members  |  SUMMARY = ordering  |  Open FACTOR CALCS for the Section Factor Helper.": [
     "일람표 = 부재  |  요약 = 주문  |  단면 계수 도우미를 열려면 계수 계산을 선택하세요.",

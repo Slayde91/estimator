@@ -186,9 +186,9 @@
     "Thao tác tài liệu của sổ bóc tách khối lượng"
   ],
   "Initial Pages": [
-    "시작 페이지",
-    "Mga panimulang pahina",
-    "Các trang đầu"
+    "페이지에 약식 서명",
+    "Lagyan ng inisyal ang mga pahina",
+    "Ký nháy các trang"
   ],
   "First page": [
     "첫 페이지",
@@ -1077,7 +1077,7 @@
   ],
   "Substrate": [
     "바탕재",
-    "Substrate",
+    "Pinagkakabitang materyal",
     "Vật liệu nền"
   ],
   "Treatment": [
@@ -1297,7 +1297,7 @@
   ],
   "Control point {0}": [
     "제어점 {0}",
-    "Control point {0}",
+    "Puntong kontrol {0}",
     "Điểm điều khiển {0}"
   ],
   "{0} control point actions": [

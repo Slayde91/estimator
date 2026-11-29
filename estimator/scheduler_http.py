@@ -52,7 +52,15 @@ class SchedulerHTTP:
                 handler.send_payload(200, tile, 'image/png')
                 return True
             if handler.command == 'GET':
-                result = self.store.read(action, {key: values[0] for key, values in query.items()}, token)
+                options = {key: values[0] for key, values in query.items()}
+                if action in {'reports.xlsx', 'reports.pdf'}:
+                    from .scheduler_report_exports import export_report
+                    extension = action.split('.')[1]
+                    payload, mime = export_report(self.store, token, options, extension)
+                    filename = f"{options['kind']}-{options['start']}-{options['end']}.{extension}"
+                    handler.send_payload(200, payload, mime, headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+                    return True
+                result = self.store.read(action, options, token)
             elif handler.command == 'POST':
                 if query:
                     handler.send_payload(400, {'error': 'Scheduler updates do not accept query parameters.'})
@@ -60,7 +68,11 @@ class SchedulerHTTP:
                 if handler.headers.get('Sec-Fetch-Site') == 'cross-site':
                     handler.send_payload(403, {'error': 'Open Scheduler in the CLASSIFIRE web app.'})
                     return True
-                result = self.store.write(action, handler.read_json(), token)
+                body = handler.read_json()
+                if action == 'logout' and global_cookie and credential is global_cookie and scheduler_cookie:
+                    result = self.store.write(action, body, token, logout_also=scheduler_cookie.value)
+                else:
+                    result = self.store.write(action, body, token)
                 if action in {'setup', 'login'}:
                     result = dict(result)
                     session = result.pop('token')

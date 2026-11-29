@@ -74,6 +74,22 @@ async function ready(value) {
     evidence.bootstrapGate = {realBootstrapHeld:true,logoUntilFinalReady:true,oneNativeNotification:true,servedIconMatches:true};
   }
   {
+    const value = await page(), release = deferred();
+    await value.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1','midnight'));
+    // Hold a deferred script so the assertions sample startup before DOMContentLoaded.
+    await value.route('**/brand-boot.js', async route => { await release.promise; await route.continue(); });
+    await value.goto(origin,{waitUntil:'commit'});
+    try {
+      await expect(value.locator('html')).toHaveAttribute('data-theme','midnight');
+      await expect(value.locator('#classifire-boot')).toBeVisible();
+      await expect(value.locator('body')).toHaveCSS('background-color','rgb(16, 24, 35)');
+      const artwork = await value.locator('#classifire-boot').evaluate(el => getComputedStyle(el,'::after').maskImage);
+      assert.match(artwork,/classifire-logo\.png/);
+      assert.equal(await value.evaluate(() => window.ClassifireBoot),undefined);
+    } finally { release.resolve(); }
+    await ready(value); await value.close(); evidence.midnightStartup = true;
+  }
+  {
     const value = await page(), entered = deferred(), release = deferred();
     await value.route('**/fonts/Montserrat-Variable.ttf', async route => { entered.resolve(); await release.promise; await route.continue(); });
     await value.goto(origin,{waitUntil:'domcontentloaded'}); await entered.promise;

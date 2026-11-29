@@ -104,15 +104,28 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
   await check('Read-only reference cells preserve private labels, guarded navigation and stale draft isolation',async()=>{
     const previous=global.CeasefireRegisterReferences,oldNavigation=global.CeasefireLibraryNavigation;
     global.CeasefireRegisterReferences=require('../static/register-references.js');const navigation=[],requests=[];
-    global.CeasefireLibraryNavigation={open:async(kind,id)=>navigation.push([kind,id])};let h;
+    global.CeasefireLibraryNavigation={open:async(kind,id)=>navigation.push([kind,id])};let h, catalogueRevision=0;
     try{
-      h=component(graph(),{registerReferences:async ids=>{const pending=defer();requests.push({ids,pending});return pending.promise;}});await flush();
+      h=component(graph(),{fieldOptionsRevision:()=>catalogueRevision,registerReferences:async ids=>{const pending=defer();requests.push({ids,pending});return pending.promise;}});await flush();
       assert.equal(requests.length,1);const before=copy(h.current);
       const fields=['Report','System','Delete'],table=h.all().find(el=>el.tagName==='TABLE'&&el.attributes['aria-label']==='Draft penetration hierarchy register');assert.ok(table);assert.deepEqual(table.querySelectorAll('th').slice(-3).map(el=>el.textContent),fields);assert.ok(!table.querySelectorAll('th').some(el=>el.textContent==='Source evidence'));
       const reply=(request,label)=>({library_revision:'e'.repeat(64),row_references:Object.fromEntries(request.ids.map(id=>[id,{basis:'filtered',reports:[{label,url:null},{label:'Public report',url:'https://tfire.com.au/documents/test.pdf'}],systems:[{id:'system-one',manufacturer:'Alpha',number:1,title:'Actual Technical record'}],total:1,offset:0,limit:100,has_more:false}]))});
-      h.current.revision++;h.current.physical.revision++;h.controller.render(copy(h.current));await flush();assert.equal(requests.length,2);const priorChanged=h.calls.changed;
-      requests[0].pending.resolve(reply(requests[0],'Stale private caption'));await flush();assert.ok(!h.all().some(el=>el.textContent==='Stale private caption'));
-      requests[1].pending.resolve(reply(requests[1],'Exact private caption'));await flush();
+      h.current.revision++;h.current.physical.revision++;h.controller.render(copy(h.current));await flush();assert.equal(requests.length,1);
+      requests[0].pending.resolve(reply(requests[0],'Stale private caption'));await flush();assert.equal(requests.length,2);assert.ok(!h.all().some(el=>el.textContent==='Stale private caption'));
+      // A catalogue edit can remove a report without touching this project's graph or revision.
+      const sameDraft=copy(h.current);
+      catalogueRevision++;
+      h.controller.render(copy(sameDraft));
+      await flush();
+      const priorChanged=h.calls.changed;
+      requests[1].pending.resolve(reply(requests[1],'Removed catalogue caption'));
+      await flush();
+      assert.equal(requests.length,3,'Rendering the new catalogue must fetch its own references');
+      assert.ok(!h.all().some(el=>el.textContent==='Removed catalogue caption'));
+      const refreshed={...reply(requests[2],'Exact private caption'),library_revision:'f'.repeat(64)};
+      requests[2].pending.resolve(refreshed);
+      await flush();
+      assert.deepEqual(h.current,sameDraft);
       const label=h.all().find(el=>el.tagName==='SPAN'&&el.textContent==='Exact private caption');assert.ok(label);assert.equal(label.href,undefined);
       assert.ok(h.all().some(el=>el.tagName==='A'&&el.href==='https://tfire.com.au/documents/test.pdf'));
       h.all().find(el=>el.dataset.technicalReference==='system-one').emit('click');await flush();assert.deepEqual(navigation,[['technical','system-one']]);
@@ -172,25 +185,23 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
     }
     const retained={notes:'\r\n literal source \t '};assert.equal(physical.fieldsFromValues('service',{size:'125'},retained).notes,retained.notes);assert.equal(physical.fieldsFromValues('service',{notes:''},retained).notes,undefined,'An explicit existing bulk/API clear remains available');
   });
-  await check('Physical markup menu passes each export scope and the actual clicked progress control',async()=>{
-    const sent=[],h=component(graph(),{downloadMarkup:async(kind,control)=>{assert.equal(h.controller.hasUnfinishedChanges(),false,'Shared downloader preflight sees only genuine edits, not its own bridge lock');sent.push({kind,control});}});await flush();const before=copy(h.current);
-    for(const[kind,label]of[['current-all','Download Full Markup'],['current-marked','Download Markups Only'],['all-all','Download All Markups'],['all-marked','Download Full Markups Only']]){const control=h.button(label);await h.click(label);assert.deepEqual(sent.at(-1),{kind,control});}assert.deepEqual(h.current,before);h.controller.destroy();
+  await check('Physical Document omits markup and matrix choices without altering retained records',async()=>{
+    for(const scope of ['defect_reports','service_plans']){
+      const h=component(scope==='service_plans'?servicePlanGraph():graph(),{scope:()=>scope});await flush();const before=copy(h.current);
+      const toggle=h.button('Document'),list=h.all().find(element=>element.id===toggle.attributes['aria-controls']);
+      assert.equal(list.children.length,4);assert.ok(list.children.every(control=>!/Matrix|Download/i.test(control.attributes['aria-label'])));assert.equal(h.button('Markups').parentElement,list);
+      assert.deepEqual(h.current,before);h.controller.destroy();
+    }
   });
-  await check('Physical markup download locks all physical actions after clean preflight and preserves pending-field guards',async()=>{
-    const gate=defer(),sent=[],h=component(graph(),{downloadMarkup:(kind,control)=>{assert.equal(h.controller.hasUnfinishedChanges(),false);sent.push({kind,control});return gate.promise;}});await flush();const before=copy(h.current);
-    h.button('Download Full Markup').emit('click');await flush();assert.equal(sent.length,1);assert.equal(h.controller.hasUnfinishedChanges(),true);assert.equal(h.button('Document').disabled,true);
-    h.button('Download All Markups').emit('click');await flush();assert.equal(sent.length,1);gate.resolve();await flush();assert.equal(h.controller.hasUnfinishedChanges(),false);assert.equal(h.button('Document').disabled,false);
-    await h.controller.select(uuid(5));const field=h.input('Explicit service quantity');field.value='-1';field.emit('input');await flush();assert.equal(h.controller.hasUnfinishedChanges(),true);
-    h.button('Download Full Markup').emit('click');await flush();assert.equal(sent.length,1);assert.equal(field.value,'-1');assert.ok(h.calls.notifications.some(value=>value.error&&/quantity/i.test(value.text)));assert.deepEqual(h.current,before);h.controller.destroy();
-  });
-  await check('Physical Document menu exposes three scoped XLSX exports and the existing matrix PDF without mutating records',async()=>{
-    const h=component(),before=copy(h.current);await flush();const toggle=h.button('Document'),list=h.all().find(element=>element.id===toggle.attributes['aria-controls']);
+  await check('Physical Document menu exposes only three scoped XLSX exports without mutating records',async()=>{
+    const markupCalls=[];const h=component(graph(),{documentationExport:async(spec)=>markupCalls.push(copy(spec))}),before=copy(h.current);await flush();const toggle=h.button('Document'),list=h.all().find(element=>element.id===toggle.attributes['aria-controls']);
     const icon=toggle.children[0];assert.equal(icon.tagName,'IMG');assert.equal(icon.src,'/icons/document.png');assert.equal(icon.alt,'');assert.equal(icon.attributes['aria-hidden'],'true');
     const tools=h.input('Filter physical hierarchy').parentElement,actions=toggle.parentElement.parentElement;assert.notEqual(actions,tools);assert.equal(h.button('Select filtered records').parentElement,tools);assert.equal(h.button('Undo last edit').parentElement,tools);assert.equal(tools.children[tools.children.indexOf(h.button('Undo last edit'))+1].textContent,'Show deleted records');assert.equal(tools.parentElement.children[tools.parentElement.children.indexOf(tools)+1],actions);assert.deepEqual(actions.children.map(control=>control.attributes['aria-label']||control.className),['Transfer to Firestopping Schedule','Update linked rows','Unlink from Firestopping Schedule','calculator-document-menu takeoff-document-menu takeoff-physical-document-menu']);
     assert.ok(list.hidden);toggle.emit('click');assert.equal(list.hidden,false);assert.equal(toggle.attributes['aria-expanded'],'true');
-    for(const [label,format,confirmation] of [['Download confirmed items','xlsx','confirmed'],['Download unconfirmed items','xlsx','unconfirmed'],['Download all items','xlsx','all'],['Download Passive Fire Matrix PDF','pdf',null]]){
+    for(const [label,format,confirmation] of [['Confirmed items','xlsx','confirmed'],['Unconfirmed items','xlsx','unconfirmed'],['All items','xlsx','all']]){
       assert.equal(h.button(label).parentElement,list);await h.click(label);assert.ok(list.hidden);assert.deepEqual(h.calls.exports.at(-1),{format,confirmation});
     }
+    await h.click('Markups');assert.deepEqual(markupCalls,[{action:'markups'}]);assert.ok(list.hidden);
     assert.deepEqual(h.current,before);assert.equal(h.calls.previews.length,0);assert.equal(h.calls.applied.length,0);h.controller.destroy();assert.equal(h.dom.container.ownerDocument.body.events.pointerdown.length,0);
   });
   await check('Physical Document in a separate heading closes on graph changes and removes its node and listener on destroy',async()=>{
@@ -201,9 +212,9 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
   });
   await check('Relocated physical Document participates in busy locking and its existing export guard prevents a second request',async()=>{
     const pending=defer(),requests=[],h=component(graph(),{documentMenuContainer:true,export:async(format,confirmation)=>{requests.push({format,confirmation});return pending.promise;}});await flush();const before=copy(h.current),toggle=h.button('Document');
-    await h.click('Download confirmed items');assert.deepEqual(requests,[{format:'xlsx',confirmation:'confirmed'}]);assert.equal(toggle.disabled,true);assert.equal(toggle.parentElement.attributes['aria-busy'],'true');for(const name of ['Download confirmed items','Download unconfirmed items','Download all items','Download Passive Fire Matrix PDF'])assert.equal(h.button(name).disabled,true);
+    await h.click('Confirmed items');assert.deepEqual(requests,[{format:'xlsx',confirmation:'confirmed'}]);assert.equal(toggle.disabled,true);assert.equal(toggle.parentElement.attributes['aria-busy'],'true');for(const name of ['Confirmed items','Unconfirmed items','All items'])assert.equal(h.button(name).disabled,true);
     // A scripted invocation still cannot bypass the component's settled-work guard.
-    await h.click('Download all items');assert.equal(requests.length,1);assert.match(h.calls.notifications.at(-1).text,/Finish the current physical edit first/);
+    await h.click('All items');assert.equal(requests.length,1);assert.match(h.calls.notifications.at(-1).text,/Finish the current physical edit first/);
     pending.resolve();await flush();assert.equal(toggle.disabled,false);assert.equal(toggle.parentElement.attributes['aria-busy'],'false');assert.deepEqual(h.current,before);assert.equal(h.calls.previews.length,0);assert.equal(h.calls.applied.length,0);h.controller.destroy();
   });
   await check('Manual Defect creation first offers Search Item or New Item without consuming its field answer',async()=>{
@@ -315,7 +326,7 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
     const disclosure=h.button('Collapse D-0001');assert.equal(disclosure.textContent,'<');assert.equal(disclosure.attributes['aria-expanded'],'true');await h.click('Collapse D-0001');assert.equal(h.button('Expand D-0001').textContent,'>');assert.equal(h.button('Expand D-0001').attributes['aria-expanded'],'false');
     for(const label of ['Discard unfinished physical edits','Select filtered records','Update linked rows','Unlink from Firestopping Schedule']){const button=h.button(label);assert.equal(button.textContent,'');assert.equal(button.children[0].tagName,'SVG');assert.equal(button.children[0].attributes['aria-hidden'],'true');assert.equal(button.attributes['aria-label'],label);}
     const undo=h.button('Undo last edit');assert.equal(undo.children[0].tagName,'SPAN');assert.equal(undo.children[0].className,'button-symbol');assert.equal(undo.children[0].textContent,'↶');assert.equal(undo.children[0].attributes['aria-hidden'],'true');assert.equal(undo.children[1].className,'sr-only');assert.equal(undo.attributes['aria-label'],'Undo last edit');assert.equal(undo.title,'Undo last edit');assert.ok(undo.className.includes('button secondary icon-only takeoff-undo-button'));
-    const transfer=h.button('Transfer to Firestopping Schedule');assert.equal(transfer.textContent,'');assert.equal(transfer.children[0].tagName,'IMG');assert.equal(transfer.children[0].src,'/icons/takeoff-transfer.png');assert.equal(transfer.children[0].className,'takeoff-transfer-icon');assert.equal(transfer.children[0].alt,'');assert.equal(transfer.title,'Transfer to Firestopping Schedule');assert.equal(transfer.children[0].attributes['aria-hidden'],'true');assert.ok(h.button('Undo last edit').className.includes('takeoff-undo-button'));
+    const transfer=h.button('Transfer to Firestopping Schedule');assert.equal(transfer.textContent,'');assert.equal(transfer.children[0].tagName,'IMG');assert.equal(transfer.children[0].src,'/icons/takeoff-transfer.png');assert.equal(transfer.children[0].className,'takeoff-transfer-icon');assert.equal(transfer.children[0].alt,'');assert.equal(transfer.title,'Add to Firestopping Schedule');assert.equal(transfer.children[0].attributes['aria-hidden'],'true');assert.ok(h.button('Undo last edit').className.includes('takeoff-undo-button'));
     assert.ok(!h.all().some(node=>node.attributes['aria-label']==='Bulk edit same-type records'));
     assert.equal(siblings[index+1].hidden,true);assert.deepEqual(siblings[index+1].children,[h.button('Add defect')]);const bulk=h.button('Delete selected records').parentElement;assert.ok(bulk.className.includes('takeoff-physical-bulk'));assert.equal(bulk.hidden,true);assert.equal(h.button('Delete selected records').textContent,'Delete');await h.controller.select(uuid(5));assert.equal(bulk.hidden,false);assert.equal(h.input('Bulk physical edit field').value,'quantity');
     assert.equal(h.button('Discard unfinished physical edits').parentElement.className,'takeoff-physical-inspector-actions');
@@ -502,6 +513,19 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
       assert.equal(physical.changedFields(physical.indexGraph(graph()).get(uuid(1)),'substrate',value).fields.orientation,orientation);
     }
     assert.equal(physical.fieldsFromValues('barrier',{substrate:'Historic board',orientation:'Historic orientation'},{}).orientation,'Historic orientation');h.controller.destroy();
+  });
+  await check('A refreshed or empty Technical Library facet keeps retained values and leaves other draft fields usable', async () => {
+    const choices = {...copy(fieldChoices), substrate: []};
+    let revision = 0;
+    const h = component(graph(), {fieldOptionsRevision: () => revision, fieldOptions: async () => copy(choices)});
+    await flush(); await h.select(1);
+    assert.deepEqual(optionsOf(h.input('Substrate')), ['Concrete']);
+    assert.equal(h.input('Substrate orientation').disabled, false);
+    choices.substrate.push('CLT floor'); ++revision;
+    h.controller.render(copy(h.current)); await flush();
+    assert.deepEqual(optionsOf(h.input('Substrate')), ['CLT floor', 'Concrete']);
+    assert.equal(h.current.physical.barriers[0].fields.substrate, 'Concrete');
+    h.controller.destroy();
   });
   await check('Hidden labels and barrier thickness survive visible-field edits and old dropdown values remain explicit',async()=>{
     const value=graph();Object.assign(value.barriers[0].fields,{thickness_mm:175,substrate:' Historic substrate ',orientation:'Historic orientation',barrier_type:'Historic barrier',future_property:'retained barrier data',location:'Retained old child location'});Object.assign(value.services[0].fields,{service:'Historic category',service_type:'Historic type',future_property:'retained service data'});
@@ -749,6 +773,29 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
   await check('Count creation preserves pending input, cancelled parent choice and project replacement guards',async()=>{
     const h=component();await flush();await h.controller.select(uuid(1));const notes=h.editInput();notes.value='Oversized';notes.emit('input');assert.throws(()=>h.controller.createFromSelection('service'),/unfinished/);assert.equal(h.calls.asks.length,0);assert.equal(notes.value,'Oversized');await h.click('Discard unfinished physical edits');await h.controller.clearSelection();assert.equal(await h.controller.createFromSelection('service'),undefined);assert.equal(h.calls.asks.at(-1).title,'Choose parent barrier');assert.equal(h.calls.previews.length,0);
     await h.controller.select(uuid(1));const creating=h.controller.createFromSelection('service'),replacement=copy(h.current);replacement.project_id=uuid(500);replacement.physical.project_id=uuid(500);replacement.physical.id=uuid(501);h.controller.render(replacement);await assert.rejects(creating,/draft changed/);assert.equal(h.calls.previews.length,0);assert.equal(h.calls.applied.length,0);assert.equal(h.controller.inspectedId(),null);h.controller.destroy();
+  });
+  await check('New services choose from every active barrier in one dropdown and show only their draft details', async () => {
+    for (const scope of ['defect_reports', 'service_plans']) {
+      const value = scope === 'defect_reports' ? graph() : servicePlanGraph();
+      const template = value.barriers[0];
+      value.barriers = Array.from({length: 105}, (_, i) => ({
+        ...copy(template), id: uuid(200 + i), display_id: `B-${String(i + 1).padStart(4, '0')}`, deleted: i === 0
+      }));
+      value.services = [];
+      const h = component(value, {scope: () => scope});
+      await flush();
+      h.answers.push({parent_id: value.barriers.at(-1).id}, {quantity: 2, service_type: 'Copper pipe'});
+      await h.controller.createFromSelection('service');
+      const chooser = h.calls.asks[0].definitions;
+      assert.equal(chooser.length, 1);
+      assert.equal(chooser[0][0], 'parent_id');
+      assert.deepEqual(definitionOptions(chooser[0]), value.barriers.slice(1).map(barrier => barrier.id));
+      assert.equal(h.calls.previews[0][0].entity.barrier_id, value.barriers.at(-1).id);
+      assert.match(h.calls.confirmations[0].text, /Copper pipe/);
+      assert.match(h.calls.confirmations[0].text, /Explicit service quantity: 2/);
+      assert.doesNotMatch(h.calls.confirmations[0].text, /not_assessed|affected physical IDs|relationship impacts/);
+      h.controller.destroy();
+    }
   });
   await check('Placed Defect creation binds its copied source annotation without creating a barrier or quantity',async()=>{
     const h=component();await flush();const reference={document_id:uuid(80),document_sha256:'d'.repeat(64),page:2,region:[[10,20],[11,20],[11,21],[10,21]],note:'Defect source-location annotation at PDF point [10.5,20.5].'},before=copy(h.current.physical);
@@ -1107,6 +1154,8 @@ async function check(label,test){await test();passed++;console.log(`ok - ${label
     assert.equal(physical.fieldValue('service','notes','🙂'.repeat(3000)), '🙂'.repeat(3000));
     assert.throws(()=>physical.fieldValue('service','notes','a'.repeat(128001)),/128,000/);
     assert.throws(()=>physical.fieldValue('service','size','a'.repeat(2001)),/2,000/);
+    assert.equal(physical.fieldValue('defect','location','🙂'.repeat(2000)), '🙂'.repeat(2000));
+    assert.throws(()=>physical.fieldValue('defect','location','🙂'.repeat(2001)),/2,000/);
     assert.throws(()=>physical.fieldValue('service','quantity','999999999999.999999999999'),/whole quantity/);
     assert.throws(()=>physical.fieldValue('service','quantity','1.000000000000000001'),/whole quantity/);
   });

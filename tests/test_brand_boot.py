@@ -5,6 +5,7 @@ from ctypes import wintypes
 from hashlib import sha256
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -56,7 +57,7 @@ class BrandBootTests(unittest.TestCase):
         self.assertEqual(TITLE, 'CLASSIFIRE | Passive Fire Intelligence')
         self.assertEqual(desktop.TITLE, TITLE)
         html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
-        self.assertIn('<title>' + TITLE + '</title>', html)
+        self.assertRegex(html, r'<title(?:\s[^>]*)?>' + re.escape(TITLE) + r'</title>')
         installer = (ROOT / 'packaging/windows/installer.iss').read_text(encoding='utf-8')
         for field in ('AppName', 'UninstallDisplayName', 'VersionInfoDescription', 'VersionInfoProductName'):
             self.assertIn(field + '=' + TITLE, installer)

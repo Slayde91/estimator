@@ -4,18 +4,29 @@
   const names = {
     quote: "Quote",
     work_order: "Work Order",
-    purchase_order: "Purchase Order"
+    purchase_order: "Purchase Order",
+    invoice: "Invoice"
   };
   const roots = {
     quote: "commercial-quote-root",
     work_order: "commercial-work-order-root",
-    purchase_order: "commercial-purchase-order-root"
+    purchase_order: "commercial-purchase-order-root",
+    invoice: "commercial-invoice-root"
   };
+  const registerPagers = new Map();
+  const summaryItemLimit = 500;
+  const summaryItemLimitMessage = "A commercial document supports up to 500 summary items.";
+  const invoiceSelection = new Set();
+  const registerKeys = {quote: "quotes", work_order: "work-orders", purchase_order: "purchase-orders", invoice: "invoices"};
+  function resetRegisterPages() {
+    for (const pager of registerPagers.values()) pager.reset();
+  }
   const state = {
     workspace: null,
     kind: "quote",
     model: null,
     savedCards: [],
+    boardScope: null,
     editor: null,
     cardIntent: null,
     busy: false,
@@ -27,16 +38,30 @@
     revision: 0
   };
   const copy = value => JSON.parse(JSON.stringify(value));
-  const trackingMoney = new Intl.NumberFormat('en-AU', {style:'currency',currency:'AUD'});
   const rateKeys = ["ordinary_time", "time_and_half", "double_time", "site_remobilisation", "access_equipment_transport", "equipment", "materials"];
   const rateDefaults = {version:null, rates:null, pending:new Map(), saving:null, loading:null, timer:null, error:null, remembered:false};
   const currentWorkspace = () => window.CeasefireCertification?.sessionId?.();
+  function boardScope(workspace) {
+    const user = window.ClassifireAccess?.user, project = window.CeasefireProject;
+    return JSON.stringify([workspace, project?.runtimeContext?.(), project?.linkedFolder?.(),
+      project?.context?.().project_path, user?.id, user?.role, user?.account_type]);
+  }
   const root = () => document.getElementById(roots[state.kind]);
+  function uiNode(tag, className, label) {
+    const element = node(tag, className, label);
+    window.CeasefireI18n?.text(element, label);
+    return element;
+  }
   function node(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
     if (text !== undefined) element.textContent = String(text);
     return element;
+  }
+  function uiButton(label, ...options) {
+    const control = button(label, ...options);
+    window.CeasefireI18n?.text(control, label);
+    return control;
   }
   function button(label, action, primary = false) {
     const element = node("button", primary ? "button primary" : "button secondary", label);
@@ -44,13 +69,32 @@
     element.addEventListener("click", action);
     return element;
   }
+  function resetIcon() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [name, value] of Object.entries({
+      viewBox: "0 0 24 24", width: "24", height: "24", fill: "none", stroke: "currentColor",
+      "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round",
+      "aria-hidden": "true", focusable: "false"
+    })) svg.setAttribute(name, value);
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", "M20 7v5h-5 M4 17v-5h5 M6.1 8.4A7.5 7.5 0 0 1 19.2 10L20 12 M17.9 15.6A7.5 7.5 0 0 1 4.8 14L4 12");
+    svg.append(path);
+    return svg;
+  }
   function statusLabel(tag, status) {
-    const element = node(tag, "", status);
-    window.CeasefireI18n?.text(element, status);
+    const label = stageName(status);
+    const element = node(tag, "", label);
+    window.CeasefireI18n?.text(element, label);
     return element;
   }
+  function stageName(status) {
+    return state.kind === 'work_order' ? window.ClassifireDocumentBoard.workOrderStageLabel(status) : status;
+  }
   function bindStatusOptions(control) {
-    for (const option of control.options) window.CeasefireI18n?.text(option, option.value);
+    for (const option of control.options) {
+      option.textContent = stageName(option.value);
+      window.CeasefireI18n?.text(option, option.textContent);
+    }
   }
   function pdfDownloadButton(action) {
     const control = button("", action, true);
@@ -74,19 +118,23 @@
   function field(label, control) {
     const wrapper = node("label", "field");
     control.setAttribute("aria-label", label);
-    wrapper.append(node("span", "", label), control);
+    const caption = uiNode("span", "", label);
+    window.CeasefireI18n?.attr(control, "aria-label", label);
+    wrapper.append(caption, control);
     return wrapper;
   }
+  function orderFieldset(label) {
+    const group = node("fieldset", "contacts-group commercial-order-group");
+    group.append(statusLabel("legend", label));
+    return group;
+  }
   function backButton(label, action) {
-    const control = button("", action);
-    control.classList.add("icon-only");
+    const control = button("←", action);
+    control.classList.add("icon-only", "app-back-button");
     control.title = label;
     control.setAttribute("aria-label", label);
     window.CeasefireI18n?.attr(control, "title", label);
     window.CeasefireI18n?.attr(control, "aria-label", label);
-    const icon = node("span", "button-symbol", "←");
-    icon.setAttribute("aria-hidden", "true");
-    control.append(icon);
     return control;
   }
   function addButton(label, action) {
@@ -141,21 +189,22 @@
     });
     return element;
   }
-  function message(text, error = false) {
+  function message(text, error = false, {silent = false, scrollToMessage = false} = {}) {
     const element = root()?.querySelector(".commercial-message");
     if (element) {
+      element.toggleAttribute("data-notification-silent", silent);
       if (window.CeasefireI18n?.text) window.CeasefireI18n.text(element, text);
       else element.textContent = text;
       element.hidden = !text;
       element.classList.toggle("error", error);
+      if (scrollToMessage) window.CeasefireNotifications.show(element, {scrollToMessage: true});
     }
   }
-  function markDirty({billingChoice = false} = {}) {
+  function markDirty() {
     state.dirty = true;
     if (state.editor) {
       state.editor.pendingIssue = null;
       state.editor.pendingProjectDetails = null;
-      if(!billingChoice)state.editor.pendingBillingSignature = null;
     }
     window.CeasefireProject?.changed?.();
     if(state.editor) updateRequiredFields();
@@ -195,7 +244,7 @@
         assignDocumentRecipient(fields, values, project);
         for (const [key, control] of controls) control.value = details[key];
         company.refresh(); contact.refresh(); company.input.setCustomValidity(''); message('');
-      }, {companyLabel:'Client', contactLabel:'Client contact', isCurrent:() => host.isConnected, message});
+      }, {companyLabel:'Client', contactLabel:'Client contact', requireSavedSelection:true, isCurrent:() => host.isConnected, message});
     company.input.required = contact.input.required = true;
     host.append(company.element, contact.element);
     for (const [key,label] of [['phone','Client phone'], ['email','Client email']]) {
@@ -247,7 +296,7 @@
     }
     instruction('Complete {0} in the owning Project before signing.', missingProject.map(spec => spec.label));
     instruction('Sign the preceding sections first.', missingSigners.map(prior => prior.label));
-    if (prerequisites.some(prior => prior.key === 'reviewed_by') && fields.order.approval !== 'Approved') {
+    if (draft.kind !== 'quote' && prerequisites.some(prior => prior.key === 'reviewed_by') && fields.order.approval !== 'Approved') {
       instruction('An approved review is required before signing this section.', ['Approval']);
     }
     let validateRecipient = () => true;
@@ -301,9 +350,21 @@
     }
   }
   function validateReadiness(action) {
+    const price = root()?.querySelector('[data-invoice-price]:invalid');
+    if (price) {
+      price.focus();
+      throw new Error('Enter a valid invoice unit price.');
+    }
     // Work Order completeness governs signing. Saving or exporting a partial
     // order uses the stage confirmed by the server.
-    if (state.editor.document.kind === 'work_order') return;
+    if (state.editor.document.kind === 'work_order') {
+      const cost = root()?.querySelector('[data-order-cost]');
+      if (cost?.validity.patternMismatch) {
+        cost.focus();
+        throw new Error('Enter a valid estimated cost with up to two decimal places.');
+      }
+      return;
+    }
     const missing=readinessSpecs(action).filter(spec=>!requirementPresent(spec));
     if(!missing.length)return;
     for(const spec of missing) {
@@ -343,7 +404,7 @@
     const result = await response.json();
     if (!response.ok) {
       const error = new Error(result.error || "The commercial document request failed.");
-      error.status = response.status; error.code = result.code; error.billingReview=result.billing_review; throw error;
+      error.status = response.status; error.code = result.code; throw error;
     }
     return result;
   }
@@ -417,7 +478,7 @@
     const {workspace_id, estimates, active_estimate_id, ...fields} = body;
     if (source.file_id.startsWith("local-") && source.documentId) fields.context_id = source.documentId;
     const response = await request("saved-" + action, {...fields, source: {file_id: source.file_id, revision: source.revision}});
-    if (!["derive", "defaults", "purchase-order-defaults"].includes(action)) source.revision = response.revision;
+    if (!["derive", "defaults", "purchase-order-defaults", "invoice-defaults"].includes(action)) source.revision = response.revision;
     return response.result;
   }
   function today() {
@@ -446,26 +507,34 @@
     return negative ? -rounded : rounded;
   }
   function summary(fields) {
-    const rows = fields.lines.map(line => roundFraction(scaledDecimal(line.quantity) * scaledDecimal(line.unit_price), 10000000000n));
+    const rows = fields.invoice ? fields.invoice.rows.map(row => {
+      const base = scaledDecimal(row.quantity) * scaledDecimal(row.unit_price);
+      if (!Object.hasOwn(row, "claimed_percent")) return roundFraction(base, 10000000000n);
+      const prior = scaledDecimal(row.previous_percent);
+      return roundFraction(base * (prior + scaledDecimal(row.claimed_percent)), 10n ** 18n)
+        - roundFraction(base * prior, 10n ** 18n);
+    }) : fields.lines.map(line => roundFraction(scaledDecimal(line.quantity) * scaledDecimal(line.unit_price), 10000000000n));
     const subtotal = rows.reduce((sum, value) => sum + value, 0n);
-    const gst = roundFraction(subtotal, 10n);
-    const money = value => {
-      const amount = value < 0n ? -value : value;
-      return `${value < 0n ? "-" : ""}$${(amount / 100n).toLocaleString("en-AU")}.${String(amount % 100n).padStart(2, "0")}`;
-    };
+    const gstPercent = Math.round(window.ClassifireCurrency.gstRate(fields.currency || 'AUD') * 100);
+    const gst = roundFraction(subtotal * BigInt(gstPercent), 100n);
     return {
       rows,
       subtotal,
       gst,
       total: subtotal + gst,
-      money
+      gstPercent,
+      money: value => money(value, fields.currency)
     };
   }
-  function shell(title, isRegistry = false) {
+  function money(value, currency = "AUD") {
+    const amount = value < 0n ? -value : value;
+    return `${value < 0n ? "-" : ""}${currency === 'NZD' ? 'NZ$' : '$'}${(amount / 100n).toLocaleString("en-AU")}.${String(amount % 100n).padStart(2, "0")}`;
+  }
+  function shell(title) {
     const host = root();
     host.replaceChildren();
     const heading = node("div", "page-heading workspace-title-row");
-    heading.append(node("h1", isRegistry ? "workspace-title-accent" : "", title));
+    heading.append(uiNode("h1", "workspace-title-accent", title));
     host.append(heading);
     const notice = node("p", "commercial-message message");
     notice.setAttribute("role", "status");
@@ -476,8 +545,8 @@
   }
   async function load(revision = ++state.revision, refresh = false, workspaceOnly = false) {
     const workspace = state.workspace;
-    const context = window.CeasefireProject?.runtimeContext?.();
-    const current = () => revision === state.revision && workspace === state.workspace && workspace === currentWorkspace() && context === window.CeasefireProject?.runtimeContext?.();
+    const scope = boardScope(workspace);
+    const current = () => revision === state.revision && workspace === state.workspace && workspace === currentWorkspace() && scope === boardScope(workspace);
     async function readRegister(scope) {
       const query = new URLSearchParams();
       if (scope) query.set("workspace", scope);
@@ -496,13 +565,16 @@
       try {
         result = await request(`state?workspace=${encodeURIComponent(workspace)}&compact=1`);
         if (!current()) return false;
-        result.snapshot.documents = result.documents;
+        result.snapshot.documents = result.documents.map(doc => {
+          if (!Object.hasOwn(doc, "grand_total")) return doc;
+          const {grand_total, workflow_status, ...record} = doc;
+          if (workflow_status) record.status = workflow_status;
+          return record;
+        });
         if (workspaceOnly) {
           Object.assign(state.model, result);
           return true;
         }
-        if (state.kind === "purchase_order") result.products = (await request(`supplier-products?workspace=${encodeURIComponent(workspace)}`)).products;
-        if (!current()) return false;
         register = await readRegister(workspace);
       } catch (error) {
         if (!current()) return false;
@@ -530,12 +602,14 @@
       state.savedCards = register.documents.filter(card => card.source_path
         ? card.source_path !== active?.project_path || result.activeFileChanged
         : !card.current_workspace);
-      result.localBillingSources = new Map(register.documents.filter(card=>card.unfiled && card.current_workspace && card.kind==='work_order')
+      result.localBillingSources = new Map(register.documents.filter(card=>card.unfiled && card.current_workspace && ['work_order','invoice'].includes(card.kind))
                                             .map(card=>[card.id,sourceFor(card)]));
     }
     result.unavailableProjects = register.error_count;
     result.unavailableSources = register.unavailable_sources || [];
     state.model = result;
+    if (scope !== state.boardScope) invoiceSelection.clear();
+    state.boardScope = scope;
     return true;
   }
   let leavingEditor = null, linkedNavigation = false;
@@ -565,6 +639,19 @@
       finally { state.busy = false; setDisabled(false); }
     }
     if (editor?.refreshBoard) {
+      // A saved-file edit changes its revision for every card from that file.
+      // Read the register before exposing actions bound to an outdated revision.
+      const source = editor.source;
+      const hasCurrentSource = !source || state.savedCards.some(card =>
+        card.source_file === source.file_id && card.source_revision === source.revision);
+      if (hasCurrentSource && state.model && state.boardScope === boardScope(currentWorkspace())) {
+        // Discard, if needed, has already been confirmed. Show the board
+        // immediately while its owner-file revisions are rechecked.
+        state.dirty = false;
+        const opening = activate(state.kind);
+        window.CeasefireProject?.changed?.();
+        return opening;
+      }
       const host = root();
       state.busy = true;
       host.inert = true;
@@ -590,18 +677,33 @@
     state.kind = kind;
     if (!root()) return false;
     if (kind === "quote" || kind === "work_order") window.CeasefireButtonSounds?.prepareQuote?.();
-    shell(names[kind] + "s", true);
+    shell(names[kind] + "s");
+    let cached = false;
     try {
       const workspace = currentWorkspace() || (await window.CeasefireCertification.projectWorkspace()).workspace_id;
       if (revision !== state.revision || context !== window.CeasefireProject?.runtimeContext?.() || workspace !== currentWorkspace()) return false;
       if (workspace !== state.workspace) {
+        resetRegisterPages();
         state.workspace = workspace;
         state.model = null;
         state.editor = null;
         state.changed = false;
       }
-      if (await load(revision,true)) {
-        renderBoard();
+      cached = Boolean(state.model) && state.boardScope === boardScope(workspace)
+        && (!window.ClassifireAccess?.enabled || window.ClassifireAccess.can("view"));
+      if (cached) renderBoard();
+      else {
+        if (state.editor) window.ClassifireDashboardNavigation?.recordClosed(...dashboardRecord(state.editor));
+        clearPricingPickers();
+        state.editor = null; state.model = null; state.savedCards = [];
+      }
+      message(cached ? "Refreshing records…" : "Loading records…", false, {silent:true});
+      if (await load(revision, !cached)) {
+        if (!cached || !state.editor) {
+          if (cached && root().querySelector(".commercial-list")) {
+            renderCards({refreshNotices:true});
+          } else renderBoard();
+        }
         if (draftOwner) {
           await window.ClassifireAccess?.ready;
           if (draftOwner.context === window.CeasefireProject?.runtimeContext?.() && draftOwner.workspace === currentWorkspace()
@@ -612,30 +714,53 @@
       }
       return false;
     } catch (error) {
-      if (revision === state.revision && context === window.CeasefireProject?.runtimeContext?.()) message(error.message, true);
+      if (revision === state.revision && context === window.CeasefireProject?.runtimeContext?.()) {
+        const denied = [401, 403].includes(error.status);
+        if (denied) {
+          ++state.revision;
+          clearPricingPickers();
+          if (state.editor) window.ClassifireDashboardNavigation?.recordClosed(...dashboardRecord(state.editor));
+          state.editor = null;
+          state.model = null; state.savedCards = []; state.boardScope = null;
+          shell(names[kind] + "s");
+          cached = false;
+        } else if (state.editor) return false;
+        const detail = cached ? window.CeasefireI18n?.translate("Showing the last available records. {0}", [error.message])
+          || "Showing the last available records. " + error.message : error.message;
+        message(detail, true);
+      }
       return false;
     }
   }
+  const dashboardSources = {quote:"quotes",work_order:"work_orders",purchase_order:"purchase_orders",invoice:"invoices"};
+  function dashboardRecord(editor) {
+    return [dashboardSources[editor.document.kind],editor.document.id,editor.source?.file_id];
+  }
   function renderBoard() {
+    if (state.editor) window.ClassifireDashboardNavigation?.recordClosed(...dashboardRecord(state.editor));
     clearPricingPickers();
     state.editor = null;
     state.dirty = false;
-    const host = shell(names[state.kind] + "s", true),
+    const host = shell(names[state.kind] + "s"),
       controls = node("div", "commercial-controls");
     const search = node("input");
     search.type = "search";
     search.value = state.search;
     search.addEventListener("input", () => {
       state.search = search.value;
+      resetRegisterPages();
       renderCards();
     });
     search.placeholder = "Document, client, project or reference…";
+    window.CeasefireI18n?.attr(search, "placeholder", "Document, client, project or reference…");
     controls.append(field("Search documents", search));
-    const sort = select(["Most recently saved", "Oldest saved first", "Document name A–Z"], state.sort, value => {
+    const sort = select(["Most recently saved", "Oldest saved first", "Document name A–Z", "Follow up due"], state.sort, value => {
       state.sort = value;
+      resetRegisterPages();
       state.dirty = false;
       renderCards();
     }, false);
+    for (const option of sort.options) window.CeasefireI18n?.text(option, option.value);
     const sortField = field("Sort by", sort);
     sort.addEventListener("change", () => { state.dirty = false; });
     sortField.classList.add("commercial-sort");
@@ -644,7 +769,7 @@
     if(access){create.disabled=true;void access.ready.then(()=>{if(create.isConnected)create.disabled=state.busy || !access.can('edit');});}
     controls.append(sortField, create);
     const columns = node("details", "commercial-columns-menu");
-    columns.append(node("summary", "button secondary", "Columns ▾"));
+    columns.append(uiNode("summary", "button secondary", "Columns ▾"));
     const columnOptions = node("div", "commercial-menu-options");
     for (const status of state.model.statuses[state.kind]) {
       const label = node("label", "commercial-check"),
@@ -653,6 +778,7 @@
       checkbox.checked = !state.hidden.has(status);
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) state.hidden.delete(status);else state.hidden.add(status);
+        resetRegisterPages();
         renderCards();
       });
       label.append(checkbox, statusLabel("span", status));
@@ -660,11 +786,29 @@
     }
     columns.append(columnOptions);
     controls.append(window.ClassifireDocumentBoard.viewPicker(state.kind, renderCards), columns);
-    const list = node("section", "card commercial-list");
-    list.append(controls, node("p", "helper commercial-match-count"), node("div", "commercial-board project-kanban"));
+    const list = node("section", "card commercial-list"), board = node("div", "commercial-board project-kanban");
+    board.addEventListener("pointerdown", holdCardForGesture);
+    list.append(controls, node("p", "helper commercial-match-count"), board,
+      node("div", "commercial-list-pagination"));
+    if (state.kind === "invoice") {
+      const selected = node("output", "commercial-invoice-selected-total");
+      selected.hidden = true;
+      list.querySelector(".commercial-board").before(selected);
+    }
+    refreshSourceNotice(list);
+    host.append(list);
+    renderCards();
+    window.CeasefireProject?.refreshPages?.();
+    boardMessage();
+  }
+  function boardMessage() {
+    message(state.model.unavailableProjects ? "Some linked project files could not be read. See Projects for details." : "", Boolean(state.model.unavailableProjects));
+  }
+  function refreshSourceNotice(list) {
+    list.querySelector(".commercial-source-notice")?.remove();
     if (state.model.unavailableSources?.length) {
       const notice = node("section","commercial-source-notice");
-      notice.append(node("h2","","Unavailable project files"));
+      notice.append(uiNode("h2","","Unavailable project files"));
       const missing = node("ul");
       for (const source of state.model.unavailableSources) {
         const description = source.path
@@ -672,7 +816,7 @@
           : `${source.title} — CLASSIFIRE has issued document history for this project but has no current saved file for it.`;
         const item = node("li", "", description);
         if (source.id && !state.model.registerOnly) {
-          const ignore = button("Ignore deleted project", async () => {
+          const ignore = uiButton("Ignore deleted project", async () => {
           if (state.busy) return;
           const accepted = await window.CeasefireDialogs.confirm("Ignore project source", "Stop looking for this project's saved file and hide its unavailable-file notice? Issued document history is retained.", "Yes", "Cancel");
           if (!accepted) return;
@@ -683,7 +827,7 @@
               renderBoard(); message("Project source ignored.");
               const notice = root().querySelector(".commercial-message");
               if (notice?.firstChild) window.CeasefireI18n?.text(notice.firstChild, "Project source ignored.");
-              const undo = button("Undo", async () => {
+              const undo = uiButton("Undo", async () => {
                 try {
                   await request("restore-source", {workspace_id: state.workspace, id: source.id});
                   if (await load()) renderBoard();
@@ -700,13 +844,9 @@
         }
         missing.append(item);
       }
-      notice.append(missing,node("p","","To show its current documents, use Projects → Load to open the project's .cf.json file, or link the folder containing it."));
+      notice.append(missing,uiNode("p","","To show its current documents, use Projects → Load to open the project's .cf.json file, or link the folder containing it."));
       list.insertBefore(notice,list.querySelector(".commercial-board"));
     }
-    host.append(list);
-    renderCards();
-    window.CeasefireProject?.refreshPages?.();
-    if (state.model.unavailableProjects) message("Some linked project files could not be read. See Projects for details.", true);
   }
   function projectDetailsSnapshot(source = null) {
     return copy(source ? source.projectDetails || {} : window.CeasefireProject?.details?.() || {});
@@ -735,9 +875,14 @@
   const recipientNames = ["client", "contact", "phone", "email"];
   const recipientDirectory = ["account_id", "contact_id", "billing_address", "abn_acn"];
   function copyQuoteRecipient(fields, quote) {
+    fields.currency = quote.fields.currency || "AUD";
     for (const key of [...recipientNames, ...recipientDirectory]) fields.details[key] = quote.fields.details[key] || "";
   }
-  function applyProjectDetails(fields, details) {
+  function invoiceDetailsLocked(doc) {
+    return doc.kind === "invoice" && (doc.workflow_status || doc.status) !== "Draft";
+  }
+  function applyProjectDetails(fields, details, doc) {
+    if (invoiceDetailsLocked(doc)) return;
     const keep = Object.hasOwn(fields.details, "account_id") ? recipientNames : fields.detail_overrides || [];
     for (const [key, value] of Object.entries(details)) {
       if (key === "site_address" || !keep.includes(key)) fields.details[key] = value;
@@ -746,7 +891,7 @@
   function refreshEditorProjectDetails() {
     const editor=state.editor;if(!editor)return;
     const lockedNumber=boundWorkOrderProjectNumber(editor);
-    applyProjectDetails(editor.document.fields,commercialProjectDetails(editor.source));
+    applyProjectDetails(editor.document.fields,commercialProjectDetails(editor.source),editor.document);
     if(lockedNumber)editor.document.fields.details.project_no=lockedNumber;
     root()?.querySelectorAll('[data-project-detail]').forEach(control=>control.value=editor.document.fields.details[control.dataset.projectDetail] || '');
     refreshQuoteIdentifiers();
@@ -822,16 +967,67 @@
       }
     });
   }
-  function renderCards() {
+  function pendingFollowUpDate(doc) {
+    return doc.pending_follow_up_date ?? doc.follow_up?.actions?.reduce((earliest, action) =>
+      !action.status && action.follow_up_date && (!earliest || action.follow_up_date < earliest) ? action.follow_up_date : earliest, '');
+  }
+  window.addEventListener('classifire:currency-changed', () => { if (state.model && !state.editor) renderCards(); });
+  window.addEventListener('classifire:follow-up-day-changed', async () => {
+    if (!state.model || state.editor || !root()?.querySelector(".commercial-board")) return;
+    if (state.kind === 'invoice' && !state.busy && !state.cardIntent) {
+      try { if (await load() && !state.editor) renderCards(); }
+      catch (error) { message(error.message, true); }
+    } else if (state.sort === "Follow up due") renderCards();
+  });
+  let cardGesture = null;
+  function holdCardForGesture(event) {
+    if (event.button !== 0 || !event.isPrimary || !event.target.closest(".commercial-card[draggable=true]")) return;
+    cardGesture?.finish();
+    const board = event.currentTarget, pointerId = event.pointerId;
+    const listeners = new AbortController(), options = {signal:listeners.signal};
+    const gesture = {board, redraw:false, refreshNotices:false, finish};
+    cardGesture = gesture;
+    let dragging = false;
+    // Native drag sends pointercancel after dragstart. The source and the drop
+    // column must both stay attached until the subsequent drop and dragend.
+    board.addEventListener("dragstart", e => { dragging = !e.defaultPrevented; }, options);
+    window.addEventListener("pointercancel", e => { if (e.pointerId === pointerId && !dragging) finish(); }, options);
+    window.addEventListener("pointerup", e => { if (e.pointerId === pointerId) finish(); }, options);
+    window.addEventListener("dragend", finish, options);
+    window.addEventListener("blur", finish, options);
+    function finish() {
+      listeners.abort();
+      cardGesture = null;
+      if (gesture.redraw) requestAnimationFrame(() => {
+        if (board === root()?.querySelector(".commercial-board")) renderCards({refreshNotices:gesture.refreshNotices});
+      });
+    }
+  }
+  function renderCards({refreshNotices = false} = {}) {
     const board = root()?.querySelector(".commercial-board");
     if (!board) return;
+    if (cardGesture?.board === board) {
+      cardGesture.redraw = true;
+      cardGesture.refreshNotices ||= refreshNotices;
+      return;
+    }
+    if (refreshNotices) {
+      // Both notices are above the columns and can move the drop target.
+      refreshSourceNotice(board.closest(".commercial-list"));
+      // A move can report its outcome while the cached board refreshes.
+      if (root().querySelector(".commercial-message")?.hasAttribute("data-notification-silent")) boardMessage();
+    }
+    // A cached register can refresh while its user is choosing a card action.
+    const openMenu = refreshNotices ? board.querySelector('.commercial-card-menu[open]') : null;
+    const openCardKey = openMenu?.closest('[data-card-key]')?.dataset.cardKey;
+    const restoreMenuFocus = openMenu && openMenu.querySelector('summary') === document.activeElement;
     board.replaceChildren();
     let all = state.model.documents.filter(document => document.kind === state.kind);
     {
       const details = commercialProjectDetails();
       const local = state.model.activeFileChanged ? [] : all.map(card => {
         const fields = {...card.fields, details: {...card.fields.details}};
-        applyProjectDetails(fields, details);
+        applyProjectDetails(fields, details, card);
         return {...card, fields};
       });
       all = local.concat(state.savedCards.filter(card => card.kind === state.kind));
@@ -840,32 +1036,75 @@
       const fields = doc.fields, details = fields.details, order = fields.order;
       const po = doc.kind === "purchase_order", wo = doc.kind === "work_order";
       const number = documentReference(doc);
-      const latest = doc.latest_follow_up || doc.follow_up?.actions?.at(-1);
+      const latest = doc.latest_follow_up || doc.follow_up?.actions?.findLast(row => !row.removed && row.status !== "Canceled");
       const cost = wo ? order.estimated_cost || (fields.estimated_cost_cleared ? '' : doc.grand_total || state.model.quote_totals?.[order.quote_id]?.[order.quote_reference]) || "" : doc.grand_total;
-      const grand = cost === undefined ? summary(fields).money(summary(fields).total)
-        : cost && Number.isFinite(Number(cost)) ? new Intl.NumberFormat("en-AU", {style:"currency",currency:"AUD"}).format(Number(cost)) : cost;
+      const grand = cost == null ? money(summary(fields).total, fields.currency)
+        : cost && Number.isFinite(Number(cost)) ? window.ClassifireCurrency.format(Number(cost), fields.currency || "AUD") : cost;
       return [
         [po ? "Supplier" : "Client", po ? order.supplier : details.client],
         ...(wo ? [["Subject", order.subject]] : []),
         ["Contact", po ? order.supplier_contact : details.contact],
         ["Address", details.site_address],
-        [po ? "PO No." : wo ? "WO No." : "Quote No.", number], ["Total", grand],
+        [po ? "PO No." : wo ? "WO No." : doc.kind === "invoice" ? "Invoice No." : "Quote No.", number], ["Total", grand],
+        ...(doc.kind === "invoice" ? [["Total Due", money(invoiceBalance(doc), doc.fields.currency)]] : []),
         ...(latest ? [["Next action",latest.next_action],["Follow-up date",window.ClassifireDates.date(latest.follow_up_date)]] : []),
         ["Updated", window.ClassifireDates.dateTime(doc.updated_at,{seconds:false})]
       ];
     };
-    const documents = all.filter(doc => [documentTitle(doc), doc.fields.title, doc.fields.details.project_no, ...cardInfo(doc).map(pair=>pair[1])].join(" ").toLowerCase().includes(state.search.toLowerCase()));
-    documents.sort((a, b) => state.sort === "Document name A–Z"
+    const search = state.search.toLowerCase();
+    const documents = search ? all.filter(doc =>
+      [documentTitle(doc), doc.fields.title, doc.fields.details.project_no, ...cardInfo(doc).map(pair=>pair[1])]
+        .join(" ").toLowerCase().includes(search)
+    ) : all;
+    const dueOnly = state.sort === "Follow up due";
+    root().querySelector(".commercial-columns-menu").hidden = dueOnly;
+    const visible = dueOnly ? window.ClassifireDocumentBoard.followUpsDue(documents, pendingFollowUpDate)
+      : documents.filter(doc => !state.hidden.has(doc.status)).sort((a, b) => state.sort === "Document name A–Z"
       ? documentTitle(a).localeCompare(documentTitle(b), "en", {numeric:true}) || a.id.localeCompare(b.id)
       : (state.sort === "Oldest saved first" ? 1 : -1) * a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id));
-    root().querySelector(".commercial-match-count").textContent = `${documents.length} matching documents · ${all.length} found`;
+    if (!registerPagers.has(state.kind)) {
+      registerPagers.set(state.kind, window.ClassifirePagination.create(registerKeys[state.kind]));
+    }
+    const pager = registerPagers.get(state.kind);
+    const {start, end} = pager.range(visible.length);
+    const page = visible.slice(start, end);
+    root().querySelector(".commercial-list-pagination").replaceChildren(pager.render(visible.length, renderCards));
+    const matchCount = root().querySelector(".commercial-match-count");
+    if (window.CeasefireI18n) window.CeasefireI18n.text(matchCount, "{0} matching documents · {1} found", [visible.length, all.length]);
+    else matchCount.textContent = `${visible.length} matching documents · ${all.length} found`;
     const layouts = window.ClassifireDocumentBoard, table = layouts.viewFor(state.kind) === 'table';
     board.classList.toggle('project-kanban', !table);
+    const selectedTotal = root().querySelector(".commercial-invoice-selected-total");
+    function invoiceBalance(doc) {
+      const total = doc.grand_total == null ? summary(doc.fields).total : roundFraction(scaledDecimal(doc.grand_total), 10000n);
+      const payments = doc.fields.invoice?.payments ?? doc.statement?.payments ?? [];
+      const paid = payments.reduce((sum, payment) => sum + scaledDecimal(payment.amount) / 10000n, 0n);
+      return window.ClassifireInvoices.amountDue(doc.status, total, paid);
+    }
+    function writeInvoiceTotal(output, docs, selected) {
+      const balances = new Map();
+      for (const doc of docs) {
+        const currency = doc.fields.currency || "AUD";
+        balances.set(currency, (balances.get(currency) || 0n) + invoiceBalance(doc));
+      }
+      if (!balances.size) balances.set(window.ClassifireCurrency.code, 0n);
+      const value = [...balances].sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, total]) => money(total, currency)).join(" · ");
+      const caption = selected ? "Selected total {0}" : "Total {0}";
+      output.textContent = caption.replace("{0}",value);
+      window.CeasefireI18n?.text(output,caption,[value]);
+    }
+    function updateSelectedTotal() {
+      if (!selectedTotal) return;
+      const selected = table ? [] : visible.filter(doc => invoiceSelection.has(cardKey(doc)));
+      selectedTotal.hidden = !selected.length;
+      if (selected.length) writeInvoiceTotal(selectedTotal, selected, true);
+    }
+    updateSelectedTotal();
     if (table) {
-      const visible = documents.filter(doc => !state.hidden.has(doc.status));
       const headings = [names[state.kind], 'Status', ...(state.kind === 'work_order' ? ['Subject'] : []),
-        state.kind === 'purchase_order' ? 'Supplier' : 'Client', 'Address', 'Total', 'Next action', 'Follow-up date', 'Updated'];
-      board.append(layouts.recordTable(headings, visible, (doc, row) => {
+        state.kind === 'purchase_order' ? 'Supplier' : 'Client', 'Address', 'Total', ...(state.kind === 'invoice' ? ['Total Due'] : []), 'Next action', 'Follow-up date', 'Updated'];
+      board.append(layouts.recordTable(headings, page, (doc, row) => {
         row.className = 'commercial-card';
         const info = new Map(cardInfo(doc)), heading = documentHeading(doc, row);
         return [heading, statusLabel('span',doc.status), ...headings.slice(2).map(key => info.get(key))];
@@ -874,14 +1113,27 @@
       return;
     }
     for (const status of state.model.statuses[state.kind]) {
-      if (state.hidden.has(status)) continue;
+      if (!dueOnly && state.hidden.has(status)) continue;
       const column = node("section", "commercial-column project-kanban-column");
       column.dataset.status = status;
-      column.setAttribute("aria-label", status);
-      const matches = documents.filter(document => document.status === status);
+      column.setAttribute("aria-label", stageName(status));
+      window.CeasefireI18n?.attr(column, "aria-label", stageName(status));
+      const matches = page.filter(document => document.status === status);
+      const total = visible.filter(document => document.status === status).length;
       const columnHeading = node("div", "project-column-heading");
-      columnHeading.append(statusLabel("h2", status), node("span", "status-label", matches.length));
+      columnHeading.append(statusLabel("h2", status), node("span", "status-label", total));
       column.append(columnHeading);
+      let updateInvoiceTotal;
+      if (state.kind === "invoice") {
+        const amount = node("output", "commercial-invoice-column-total");
+        const invoices = visible.filter(doc => doc.status === status);
+        updateInvoiceTotal = () => {
+          const checked = invoices.filter(doc => invoiceSelection.has(cardKey(doc)));
+          writeInvoiceTotal(amount, checked.length ? checked : invoices, Boolean(checked.length));
+        };
+        updateInvoiceTotal();
+        column.append(amount);
+      }
       column.addEventListener("dragover", event => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
@@ -901,6 +1153,21 @@
           event.dataTransfer.effectAllowed = "move";
         });
         const heading = documentHeading(document, card);
+        if (updateInvoiceTotal) {
+          const checkbox = node("input", "commercial-invoice-select");
+          checkbox.type = "checkbox";
+          const key = cardKey(document);
+          checkbox.checked = invoiceSelection.has(key);
+          checkbox.setAttribute("aria-label", "Include " + documentTitle(document) + " in selected total");
+          window.CeasefireI18n?.attr(checkbox,"aria-label","Include {0} in selected total",[documentTitle(document)]);
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) invoiceSelection.add(key);
+            else invoiceSelection.delete(key);
+            updateInvoiceTotal();
+            updateSelectedTotal();
+          });
+          heading.prepend(checkbox);
+        }
         const information = node("dl", "commercial-card-info");
         for (const [label, value] of cardInfo(document)) {
           const term = node("dt", "", label);
@@ -910,33 +1177,42 @@
         card.append(heading, information);
         column.append(card);
       }
-      if (!matches.length) column.append(node("p", "project-column-empty", "No documents"));
+      if (!matches.length) {
+        const text = total ? "No documents on this page" : "No documents";
+        const empty = node("p", "project-column-empty", text);
+        window.CeasefireI18n?.text(empty, text);
+        column.append(empty);
+      }
       board.append(column);
     }
     layouts.refreshFollowUps();
-    if (!board.children.length) board.append(node("p", "empty-state", "Choose a column from Columns to show documents."));
+    if (!board.children.length) board.append(uiNode("p", "empty-state", "Choose a column from Columns to show documents."));
     function documentHeading(document, card) {
       card.dataset.documentId = document.id;
       card.dataset.cardKey = cardKey(document);
       const menu = node("details", "commercial-card-menu");
       const toggle = node("summary", "", "▾");
       toggle.setAttribute("aria-label", `Actions for ${documentTitle(document)}`);
+      window.CeasefireI18n?.attr(toggle, "aria-label", "Actions for {0}", [documentTitle(document)]);
       const actions = node("div", "commercial-menu-options");
       const options = [["Open", () => openCard(document)], ["Edit", () => openCard(document)], ["Delete", () => remove(document)]];
       if (state.kind === "quote") options.splice(2, 0, ["Create WO", () => openCard(document, true)]);
+      if (state.kind === "work_order") options.splice(2, 0, ["Create PO", () => openCard(document, true)]);
       options.push(["Add follow-up", () => openFollowUp(document, toggle)]);
       for (const [label, action] of options) {
         const control = button(label, () => { menu.open = false; if (!state.busy) action(); });
+        window.CeasefireI18n?.text(control, label);
         control.className = "text-button";
         if (label === "Add follow-up") control.disabled = Boolean(window.ClassifireAccess && !window.ClassifireAccess.can("edit"));
         actions.append(control);
       }
       const step = signingStep(document);
-      const destinations = signingSteps[document.kind]
+      const destinations = document.kind === 'quote' ? quoteDestinations(document) : document.kind === 'invoice' ? invoiceDestinations(document) : signingSteps[document.kind]
         ? [...purchaseRollbackSteps(document.kind,document.status).map(item=>item.from), document.status, ...signingDestinations(step)]
         : state.model.statuses[state.kind];
       const statusSelect = select(destinations, document.status, value => void move(document, value), false);
       bindStatusOptions(statusSelect);
+      for (const option of statusSelect.options) option.dataset.status = option.value;
       statusSelect.addEventListener("change", () => {
         statusSelect.value = document.status;
         menu.open = false;
@@ -944,20 +1220,27 @@
       actions.append(field("Move to", statusSelect));
       menu.append(toggle, actions);
       menu.addEventListener("toggle", () => positionCardMenu(menu));
+      if (openCardKey === card.dataset.cardKey) {
+        menu.open = true;
+        if (restoreMenuFocus) requestAnimationFrame(() => {
+          if (menu.open && menu.isConnected && menu.ownerDocument.activeElement === menu.ownerDocument.body)
+            toggle.focus({preventScroll:true});
+        });
+      }
       const title = button(documentTitle(document), () => { if (!state.busy) void openCard(document); });
       title.className = "project-title-button";
       const heading = node("div", "project-card-heading");
       heading.append(title);
-      const earliest = document.pending_follow_up_date || document.follow_up?.actions?.reduce((date,row)=>
-        !row.status && row.follow_up_date && (!date || row.follow_up_date<date) ? row.follow_up_date : date,'');
+      const earliest = pendingFollowUpDate(document);
       if (earliest) window.ClassifireDocumentBoard.addFollowUpMarker(heading,earliest,event=>openFollowUp(document,event.currentTarget));
       heading.append(menu);
       return heading;
     }
   }
-  async function openCard(card, createWorkOrder = false, signingTarget = null) {
+  async function openCard(card, createLinkedOrder = false, signingTarget = null) {
     if (state.busy || state.cardIntent) return;
-    const source = sourceFor(card);
+    const openDocument = card === state.editor?.document;
+    const source = openDocument ? state.editor.source : sourceFor(card);
     const revision = state.revision;
     const workspace=state.workspace,context=window.CeasefireProject?.runtimeContext?.(),kind=state.kind,editor=state.editor;
     const documentFingerprint=JSON.stringify(editor?.document),projectFingerprint=JSON.stringify(projectDetailsSnapshot(editor?.source));
@@ -973,10 +1256,11 @@
     state.busy=true;setDisabled(true);
     try {
       let document = card;
-      if (source) {
+      if (source && !openDocument) {
         const opened = await request("saved-open", {source, id: card.id});
         if (!current()) return;
         document = opened.document;
+        source.path = card.source_path;
         source.documentId = document.id;
         source.projectId = card.project_id;
         source.estimates = opened.estimates;
@@ -988,33 +1272,48 @@
           contact_name:document.fields.details.contact,contact_phone:document.fields.details.phone,contact_email:document.fields.details.email
         };
         source.createdProject = opened.created_project === true;
+        source.linkedProject = opened.linked_project;
       }
       if (signingTarget) {
-        if (card.status !== document.status || card.version !== document.version)
+        if ((card.workflow_status || card.status) !== (document.workflow_status || document.status) || card.version !== document.version)
           throw new Error("This commercial document changed. Reopen it before saving.");
-        await signBoardMove(document, source, signingTarget, current);
+        await signBoardMove(workflowDocument(document), source, signingTarget, current);
         return;
       }
-      if (!createWorkOrder) { openEditor(document, source); return; }
-      if (!requireProject(source)) return;
-      if (!document.last_number) {
-        message("Download the Quote PDF before creating a Work Order.", true);
-        return;
+      if (!createLinkedOrder) { openEditor(document, source); return; }
+      if (createLinkedOrder !== "invoice" && !requireProject(source)) return;
+      const fromQuote = document.kind === "quote";
+      const childKind = fromQuote ? "work_order" : createLinkedOrder === "invoice" ? "invoice" : "purchase_order";
+      let fields;
+      if (fromQuote) {
+        if (!document.last_number) { message("Download the Quote PDF before creating a Work Order.", true); return; }
+        const details = {...commercialProjectDetails(source), date: today()};
+        ({fields} = await documentRequest("defaults", {workspace_id:workspace, kind:childKind, details}, source));
+        copyQuoteRecipient(fields, document);
+        fields.order.quote_id = document.id;
+        fields.order.quote_reference = document.last_number;
+        fields.order.description = document.fields.lines.map(line => line.description).join("\n");
+      } else {
+        if (!document.version || !document.fields.order.work_order_reference) {
+          message("Save this Work Order before creating the linked document.", true); return;
+        }
+        ({fields} = await documentRequest(childKind === "invoice" ? "invoice-defaults" : "purchase-order-defaults", {workspace_id:workspace,
+          work_order_id:document.id, work_order_version:document.version}, source));
+        if (!current()) return;
+        if (childKind === "purchase_order") {
+          fields.details.date = today();
+          fields.order.ship_to_address = commercialProjectDetails(source).site_address || "";
+        }
       }
-      const details = {...commercialProjectDetails(source), date: today()};
-      const {fields} = await documentRequest("defaults", {workspace_id: state.workspace, kind: "work_order", details}, source);
       if (!current()) return;
       // Navigation must be allowed to leave this clean editor. Keep its controls
       // disabled and the intent reserved until the deliberate transition ends.
       state.busy=false;ownsBusy=false;
-      if (!await window.CeasefireProject.openCommercial("work_order") || !sameScope()
-          || state.kind!=="work_order" || state.editor) return;
-      copyQuoteRecipient(fields, document);
-      fields.order.quote_id = document.id;
-      fields.order.quote_reference = document.last_number;
-      fields.order.description = document.fields.lines.map(line => line.description).join("\n");
-      openEditor({id: crypto.randomUUID(), version: 0, kind: "work_order", status: "Draft", fields, last_number: ""}, source, document);
+      if (!await window.CeasefireProject.openCommercial(childKind) || !sameScope()
+          || state.kind!==childKind || state.editor) return;
+      openEditor({id:crypto.randomUUID(), version:0, kind:childKind, status:"Draft", fields, last_number:""}, source, fromQuote ? document : null);
       markDirty();
+      if (childKind === "purchase_order" && fields.lines.length) message("Enter supplier prices before issuing this Purchase Order.");
     } catch (error) {
       if(sameScope() && state.editor===editor)message(error.message, true);
     } finally {
@@ -1038,7 +1337,19 @@
   }
   async function move(document, status) {
     if (state.busy || state.cardIntent || document.status === status) return;
-    if (signingSteps[document.kind]) {
+    if (document.kind === 'quote') {
+      if (!quoteDestinations(document).includes(status)) {
+        message('Move the Quote forward one status at a time.', true);
+        return;
+      }
+      await openCard(document, false, status);
+      return;
+    }
+    if (document.kind === 'invoice' && !invoiceDestinations(document).includes(status)) {
+      message('Choose a valid next status for this invoice.', true);
+      return;
+    }
+    if (signingSteps[document.kind] && !(document.kind === 'invoice' && ['Paid','Retention','Canceled','Void'].includes(status))) {
       if (!signingDestinations(signingStep(document)).includes(status) && !purchaseRollbackSteps(document.kind,document.status).some(step=>step.from===status)) {
         message("Choose a valid next status for this order.", true);
         return;
@@ -1085,7 +1396,8 @@
     }
   }
   async function openNew(fromEstimate = false) {
-    if (state.busy || (window.ClassifireAccess && !window.ClassifireAccess.can('edit')) || !requireProject()) return;
+    if (state.busy || (window.ClassifireAccess && !window.ClassifireAccess.can('edit'))) return;
+    if ((state.kind !== "invoice" || state.model?.registerOnly) && !requireProject()) return;
     const revision=state.revision,workspace=state.workspace,kind=state.kind,context=window.CeasefireProject?.runtimeContext?.(),
       projectDetails=projectDetailsSnapshot(),projectFingerprint=JSON.stringify(projectDetails);
     const current=()=>revision===state.revision && workspace===state.workspace && workspace===currentWorkspace() && kind===state.kind
@@ -1142,6 +1454,7 @@
           fields.order.ship_to_address = fields.details.site_address;
           const workOrders = state.model.documents.filter(item => item.kind === "work_order" && item.fields.order.work_order_reference && eligible.some(quote => quote.id === item.fields.order.quote_id));
           if (workOrders.length === 1) {
+            fields.currency = workOrders[0].fields.currency || "AUD";
             fields.order.work_order_id = workOrders[0].id;
             fields.order.work_order_reference = workOrders[0].fields.order.work_order_reference;
           }
@@ -1165,11 +1478,13 @@
     editor.setAttribute("role", "textbox");
     editor.setAttribute("aria-multiline", "true");
     editor.setAttribute("aria-label", label);
+    window.CeasefireI18n?.attr(editor, "aria-label", label);
     if(label==='Allowances')editor.dataset.requiredPath='allowances';
     if(label==='Terms & Conditions')editor.dataset.requiredPath='terms';
     editor.innerHTML = value;
     toolbar.setAttribute("role", "group");
     toolbar.setAttribute("aria-label", `${label} formatting`);
+    window.CeasefireI18n?.attr(toolbar, "aria-label", "{0} formatting", [window.CeasefireI18n.term(label)]);
     const formats = [
       ["Bold", "bold", "M6 4h8a4 4 0 0 1 0 8H6z M6 12h9a4 4 0 0 1 0 8H6z"],
       ["Italic", "italic", "M19 4h-9 M14 20H5 M15 4 9 20"],
@@ -1188,6 +1503,8 @@
       control.classList.add("commercial-format-button");
       control.setAttribute("aria-label", text);
       control.title = text;
+      window.CeasefireI18n?.attr(control, "aria-label", text);
+      window.CeasefireI18n?.attr(control, "title", text);
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       icon.setAttribute("viewBox", "0 0 24 24");
       icon.setAttribute("aria-hidden", "true");
@@ -1207,11 +1524,51 @@
       event.preventDefault();
       document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
     });
-    section.append(node(collapsed ? "summary" : "h2", "", label), toolbar, editor);
+    if (label === "Terms & Conditions") {
+      const owner = state.editor;
+      const reset = button("", async () => {
+        if (state.busy || state.editor !== owner) return;
+        state.busy = true;
+        setDisabled(true);
+        try {
+          const {terms} = await request("factory-terms?currency=" + encodeURIComponent(owner.document.fields.currency || "AUD"));
+          if (state.editor !== owner) return;
+          editor.innerHTML = terms;
+          owner.resetTerms = editor.innerHTML;
+          changedValue(owner.resetTerms);
+          trackDirty();
+        } catch (error) {
+          if (state.editor === owner) message(error.message, true);
+        } finally {
+          if (state.editor === owner) { state.busy = false; setDisabled(false); }
+        }
+      });
+      reset.classList.add("icon-only", "commercial-rich-reset");
+      reset.append(resetIcon());
+      for (const attribute of ["title", "aria-label"]) {
+        reset.setAttribute(attribute, "Reset Terms & Conditions");
+        window.CeasefireI18n?.attr(reset, attribute, "Reset Terms & Conditions");
+      }
+      toolbar.append(reset);
+    }
+    section.append(uiNode(collapsed ? "summary" : "h2", "", label), toolbar, editor);
     return section;
   }
-  function displayTerms(value) {
-    const parsed = document.createElement("div"); parsed.innerHTML = value;
+  function displayTerms(fields) {
+    const parsed = document.createElement("div"); parsed.innerHTML = fields.terms;
+    const registration = fields.currency === 'NZD' || document.documentElement.dataset.currency === 'NZD' ? 'NZBN' : 'ABN';
+    const previous = registration === 'NZBN' ? 'ABN' : 'NZBN';
+    const reference = fields.company_reference;
+    const nodes = document.createTreeWalker(parsed, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const text = nodes.currentNode;
+      text.data = text.data.replace(`it holds a valid ${previous} which has been advised to the other Party`,
+                                    `it holds a valid ${registration} which has been advised to the other Party`);
+      if (reference) {
+        text.data = text.data.replaceAll(`${reference.name} (${previous} ${reference.abn})`,
+                                         () => `${reference.name} (${registration} ${reference.abn})`);
+      }
+    }
     const canonical = /^These terms and conditions are between .+, \(we, us or our\) and you, the person or entity stated in the Quote \(you or your\), together the Parties and each a Party\. Together, these terms and conditions and the Quote \(attached to these Terms or the Quote\) form the entire agreement under which we will provide the Goods and Services to you \(Terms\)\.$/;
     for (const block of parsed.querySelectorAll("p,div,li")) {
       if (!canonical.test(block.textContent.replace(/\s+/g, " ").trim()) || block.querySelector("p,div,li")) continue;
@@ -1229,37 +1586,21 @@
     if (state.dirty || !editor.document.version) {
       message("Save this Quote before creating a Work Order.", true); return;
     }
-    const card = {...editor.document, ...(editor.source ? {
-      source_file:editor.source.file_id, source_revision:editor.source.revision
-    } : {})};
-    await openCard(card, true);
+    await openCard(editor.document, true);
   }
-  async function createPurchaseOrder() {
+  async function createLinkedFromWorkOrder(kind) {
     if (state.busy || state.kind !== "work_order") return;
     const editor = state.editor;
-    if (!requireProject(editor?.source)) return;
-    if (!editor || state.dirty || !editor.document.version || !editor.document.fields.order.work_order_reference) {
-      message("Save this Work Order before creating a Purchase Order.", true); return;
+    if (kind !== "invoice" && !requireProject(editor?.source)) return;
+    if (!editor || state.dirty || !editor.document.version) {
+      message("Save this Work Order before creating the linked document.", true); return;
     }
-    const workspace = state.workspace, context = window.CeasefireProject?.runtimeContext?.();
-    const current = () => state.editor === editor && state.workspace === workspace && workspace === currentWorkspace()
-      && context === window.CeasefireProject?.runtimeContext?.();
-    state.busy = true; setDisabled(true);
-    try {
-      const result = await documentRequest("purchase-order-defaults", {workspace_id: workspace,
-        work_order_id: editor.document.id, work_order_version: editor.document.version}, editor.source);
-      if (!current()) return;
-      state.busy = false; setDisabled(false);
-      if (!await window.CeasefireProject.openCommercial("purchase_order")) return;
-      if (context !== window.CeasefireProject?.runtimeContext?.() || workspace !== state.workspace || state.kind !== "purchase_order") return;
-      result.fields.details.date = today();
-      // A new PO starts at its linked Project's current site; later edits belong to the PO.
-      result.fields.order.ship_to_address = commercialProjectDetails(editor.source).site_address || "";
-      openEditor({id: crypto.randomUUID(), version: 0, kind: "purchase_order", status: "Draft", fields: result.fields, last_number: ""}, editor.source);
-      markDirty();
-      if (result.fields.lines.length) message("Enter supplier prices before issuing this Purchase Order.");
-    } catch (error) { if (current()) message(error.message, true); }
-    finally { if (state.editor === editor) { state.busy = false; setDisabled(false); } }
+    await openCard(editor.document, kind);
+  }
+  function createInvoiceButton() {
+    const control = uiButton("Create Invoice", () => void createLinkedFromWorkOrder("invoice"), true);
+    window.CeasefireI18n?.text(control, "Create Invoice");
+    return control;
   }
   function isLegacyWorkOrder(document) {
     return document.kind === "work_order" && document.version > 0 &&
@@ -1281,28 +1622,83 @@
   }
   function editorActions(editor, className) {
     const kind = editor.document.kind, actions = node("div", className);
+    const fromDashboard=()=>window.ClassifireHomeDashboards?.isReturnRecord(...dashboardRecord(editor));
     const refresh = button("", () => void refreshEditorRecords(editor));
-    refresh.classList.add("icon-only", "commercial-editor-refresh");
-    refresh.append(window.document.querySelector("#reset-pricing .pricing-reset-symbol").cloneNode(true));
+    refresh.classList.add("icon-only", "app-refresh-button", "commercial-editor-refresh");
+    const refreshSymbol = node("span", "button-symbol", "↻");
+    refreshSymbol.setAttribute("aria-hidden", "true");
+    refresh.append(refreshSymbol);
     for (const attribute of ["aria-label", "title"]) {
       refresh.setAttribute(attribute, "Refresh Records");
       window.CeasefireI18n?.attr(refresh, attribute, "Refresh Records");
     }
     actions.append(
-      backButton("Back to " + names[kind] + "s", () => void leaveEditor()),
-      button("Save", () => void saveEditor(), true),
+      backButton(fromDashboard()?"Back to dashboard":"Back to " + names[kind] + "s",
+        () => fromDashboard()?window.ClassifireDashboardNavigation.returnToDashboard():leaveEditor()),
+      uiButton("Save", () => void saveEditor(), true),
       pdfDownloadButton(event => void downloadEditor(event.currentTarget))
     );
-    if (kind === "quote") actions.append(button("Create WO", () => void createWorkOrder(), true));
-    if (kind === "work_order") actions.append(button("Create PO", () => void createPurchaseOrder(), true));
+    if (kind === "quote") actions.append(uiButton("Create WO", () => void createWorkOrder(), true));
+    if (kind === "work_order") actions.append(
+      createInvoiceButton(),
+      uiButton("Create PO", () => void createLinkedFromWorkOrder("purchase_order"), true)
+    );
     actions.append(refresh);
     return actions;
   }
+  function renderInvoiceEditor(form, fields) {
+    const section = node("section", "card commercial-invoice-fields");
+    const totalsCard = node("section", "commercial-totals commercial-invoice-totals");
+    totalsCard.setAttribute("aria-label", "Invoice totals"); window.CeasefireI18n?.attr(totalsCard, "aria-label", "Invoice totals");
+    const owner = state.editor;
+    const payments = node("section", "card commercial-invoice-payments");
+    const updatePayment = window.ClassifireInvoices.paymentPanel(payments, {
+      node, field, today, formatAmount:amountNumberFormat.format, record: payment => saveEditor(null, payment)
+    });
+    owner.repaintInvoice = () => window.ClassifireInvoices.mount(section, fields, owner.document.status,
+      {node,input,field,button,clearPricingPickers,markDirty,textarea,money:value=>money(value,fields.currency),formatPrice:amountNumberFormat.format,scaledDecimal,summary,owner,message,updatePayment,
+        totalsCard, changeRecipient:values=>editDocumentDetails(fields,values),
+        registrationEditable:()=>!invoiceDetailsLocked(owner.document) && (!window.ClassifireAccess || window.ClassifireAccess.can('edit')),
+        removePayment:async payment=>{
+          if (state.editor !== owner || state.busy) return;
+          const confirmed = await window.CeasefireDialogs.confirm("Remove payment?",
+            "The invoice balance will be recalculated.", "Remove", "Cancel");
+          if (confirmed && state.editor === owner && !state.busy) await saveEditor(null, {removeId:payment.id});
+        },
+        project:()=>projectDetailsSnapshot(owner.source),current:()=>state.editor===owner && !state.busy});
+    owner.repaintInvoice();
+    const signatures = node("section", "card commercial-invoice-signatures");
+    for (const step of signingSteps.invoice) {
+      const row = node("div", "commercial-signer-row"), pair = node("div","commercial-field-pair");
+      for (const [key,label,type] of [[step.key,"Name","text"],[signatureDates[step.key],"Date","date"]]) {
+        const control = node("input");
+        control.type = type; control.readOnly = true; control.dataset.orderField = key;
+        control.value = fields.order[key] || "";
+        pair.append(field(label,control));
+      }
+      row.append(signatureField(fields,step.key,step.label),pair);
+      signatures.append(row);
+    }
+    form.append(section,totalsCard,signatures,payments);
+  }
+  function quoteWording(fields) {
+    return {introduction: fields.introduction, rate_introduction: fields.rate_schedule?.introduction, terms: fields.terms};
+  }
+  function workflowDocument(document) {
+    if (!document.workflow_status) return document;
+    const {workflow_status, ...record} = document;
+    return {...record, status:workflow_status};
+  }
   function openEditor(document, source = null, linkedQuote = null) {
     if (state.dirty) return;
+    document = workflowDocument(document);
+    if (state.editor && (state.editor.document.id!==document.id || state.editor.source?.file_id!==source?.file_id)) {
+      window.ClassifireDashboardNavigation?.recordClosed(...dashboardRecord(state.editor));
+    }
     clearPricingPickers();
     state.editor = {
       document: copy(document),
+      originalWording: document.kind === "quote" ? quoteWording(document.fields) : null,
       savedStatus: document.version ? document.status : 'Draft',
       quoteLinkLocked: Boolean(linkedQuote || (document.version && document.fields.order.quote_id)),
       projectContext:window.CeasefireProject?.runtimeContext?.(),
@@ -1322,17 +1718,17 @@
       fields = state.editor.document.fields;
     const lockedNumber=boundWorkOrderProjectNumber(state.editor);
     if (!source || !source.file_id.startsWith('local-')) {
-      applyProjectDetails(fields, commercialProjectDetails(source));
+      applyProjectDetails(fields, commercialProjectDetails(source),document);
     }
     if (lockedNumber) fields.details.project_no = lockedNumber;
     const owner = state.editor;
     form.append(editorActions(owner, "commercial-editor-actions"));
     const details = node("section", "card commercial-details");
-    details.append(node("h2", "", "Project details"));
+    details.append(uiNode("h2", "", "Project details"));
     const detailField = (key, label) => {
       const control = input(fields.details[key], value => fields.details[key] = value, key === "date" ? "date" : "text");
       control.dataset.projectDetail=key;
-      if (key !== "date") control.readOnly = true;
+      if (key !== "date" || state.kind === "invoice") control.readOnly = true;
       return field(label, control);
     };
     const detailPair = pairs => {
@@ -1340,7 +1736,7 @@
       pairs.forEach(([key,label]) => pair.append(detailField(key,label)));
       return pair;
     };
-    const projectIdentifiers = detailPair([["date", "Document date"], ["project_no", "Project number"]]);
+    const projectIdentifiers = detailPair([["date", state.kind === "invoice" ? "Invoice date" : "Document date"], ["project_no", "Project number"]]);
     details.append(projectIdentifiers);
     if (state.kind === "quote") {
       const identifiers = node("div", "commercial-quote-identifiers");
@@ -1365,6 +1761,9 @@
       details.append(detailPair([["client", "Client"], ["contact", "Client contact"]]));
       details.append(detailPair([["phone", "Client phone"], ["email", "Client email"]]));
     }
+    const siteAddress=detailField("site_address","Site address");
+    siteAddress.classList.add("commercial-site-address");
+    details.append(siteAddress);
     const reminders=node("div","commercial-follow-ups");
     function mountFollowUps() {
       const editor=window.ClassifireFollowUpActions.mount(reminders,{actions:owner.document.follow_up?.actions || [],
@@ -1372,26 +1771,27 @@
           owner.document.follow_up={...owner.document.follow_up,actions:editor.value()};
           markDirty();
         }});
+      owner.followUpEditor=editor;
     }
     mountFollowUps();
     owner.mountFollowUps=mountFollowUps;
-    details.append(reminders);
+    if (state.kind === 'purchase_order') {
+      const group = orderFieldset('Follow-up');
+      group.append(reminders); details.append(group);
+    } else details.append(reminders);
     form.append(details);
     if (state.kind === "quote") {
       form.append(field("Introduction", textarea(fields.introduction, value => fields.introduction = value)));
       const estimateControls = node("div", "commercial-estimate-controls");
       const chooser = node("details", "commercial-estimate-picker");
-      chooser.append(node("summary", "button secondary", "Select estimates"), node("div", "commercial-estimate-options"));
+      chooser.append(uiNode("summary", "button secondary", "Select estimates"), node("div", "commercial-estimate-options"));
       const addCustomRow = addButton("Add custom row", () => {
-        fields.lines.push({estimate_id: "", description: "", quantity: "1", unit_price: "0", size: "", comments: ""});
-        markDirty();
-        renderLines();
-        form.querySelector(".commercial-lines tbody tr:last-child textarea")?.focus();
+        if (addCustomLine(fields)) form.querySelector(".commercial-lines tbody tr:last-child textarea")?.focus();
       });
       addCustomRow.classList.add("commercial-add-custom-row");
       estimateControls.append(addCustomRow, chooser);
       form.append(estimateControls);
-      form.append(node("section", "commercial-lines"), node("div", "commercial-totals"), rateSchedule(fields), node("section", "commercial-scope"), richEditor("Allowances", fields.allowances, value => fields.allowances = value, markDirty, true), richEditor("Terms & Conditions", displayTerms(fields.terms), value => fields.terms = value, markDirty, true));
+      form.append(node("section", "commercial-lines"), node("div", "commercial-totals"), rateSchedule(fields), node("section", "commercial-scope"), richEditor("Allowances", fields.allowances, value => fields.allowances = value, markDirty, true), richEditor("Terms & Conditions", displayTerms(fields), value => fields.terms = value, markDirty, true));
       for(const [key,label] of [['quoted_by','Quoted by'],['reviewed_by','Reviewed by']]){
         const row=node('section','commercial-signer-row'), pair=node('div','commercial-field-pair commercial-review-person-details');
         row.setAttribute('aria-label',label);window.CeasefireI18n?.attr(row,'aria-label',label);
@@ -1402,6 +1802,17 @@
         }
         row.append(signatureField(fields,key,label),pair);form.append(row);
       }
+    } else if (state.kind === "invoice") {
+      const number = node("input"), linked = node("input");
+      number.readOnly = linked.readOnly = true;
+      number.dataset.orderReference = "invoice";
+      number.value = document.reference || document.last_number || "";
+      number.placeholder = "Assigned on Save";
+      window.CeasefireI18n?.attr(number, "placeholder", "Assigned on Save");
+      linked.value = fields.order.work_order_reference || "";
+      projectIdentifiers.classList.add("commercial-purchase-identifiers");
+      projectIdentifiers.append(field("Invoice No.", number), field("Linked Work Order", linked));
+      renderInvoiceEditor(form, fields);
     } else {
       const [linkedOrder, reference] = renderOrderFields(form, fields);
       if (state.kind === "purchase_order") {
@@ -1428,7 +1839,7 @@
     window.CeasefireProject?.refreshPages?.();
     if (state.kind === "quote" && document.version > 0) void refreshScopePreview();
   }
-  const signatureDates = {quoted_by:"quoted_date",details_by:"details_date",requested_by:"requested_date",reviewed_by:"review_date",prepared_by:"prepared_date",client_approved_by:"client_approval_date",progress_by:"progress_date",closed_by:"closed_date",claimed_by:"claim_date",sent_by:"sent_date",verified_by:"verified_date"};
+  const signatureDates = {quoted_by:"quoted_date",details_by:"details_date",requested_by:"requested_date",approved_by:"approval_date",reviewed_by:"review_date",prepared_by:"prepared_date",progress_by:"progress_date",closed_by:"closed_date",claimed_by:"claim_date",sent_by:"sent_date",verified_by:"verified_date"};
   const workOrderUrgencies = ["High Priority","Medium Priority","Low Priority"];
   const certificationChoices = ["Certification issued","Certification not issued"];
   const reviewOutcomes = {
@@ -1447,11 +1858,20 @@
     return hint;
   }
   const signingSteps = {
+    invoice: [
+      {from:"Draft",key:"requested_by",label:"Request Approval",next:["Awaiting Approval"]},
+      {from:"Awaiting Approval",key:"approved_by",label:"Approval",next:["Approved"]},
+      {from:"Approved",key:"sent_by",label:"Sent",next:["Sent"]}
+    ],
+    quote: [
+      {from:'Draft', key:'quoted_by', label:'Quoted by', next:['Review']},
+      {from:'Review', key:'reviewed_by', label:'Reviewed by', next:['Presented']},
+      {from:'Presented', key:'accepted_by', label:'Client acceptance', next:['Accepted']}
+    ],
     work_order: [
-      {from:"Draft", key:"details_by", label:"Work order details reviewed by", next:["Review"]},
+      {from:"Draft", key:"details_by", label:"Requested by", next:["Review"]},
       {from:"Review", key:"reviewed_by", label:"Reviewed by", decision:"approval", outcomes:reviewOutcomes.work_order},
-      {from:"OHS Docs", key:"prepared_by", label:"Prepared by", next:["Client Approval"]},
-      {from:"Client Approval", key:"client_approved_by", label:"Approved by", next:["In progress"]},
+      {from:"OHS Docs", key:"prepared_by", label:"Prepared by", next:["In progress"]},
       {from:"In progress", key:"progress_by", label:"Progress signed by", next:["Claim"]},
       {from:"Claim", key:"claimed_by", label:"Claim signed by", next:["Certify"]},
       {from:"Certify", key:"closed_by", label:"Closed by", decision:"completion", outcomes:completionOutcomes}
@@ -1464,7 +1884,18 @@
     ]
   };
   function signingStep(document) {
-    return signingSteps[document.kind]?.find(step => step.from === document.status);
+    return signingSteps[document.kind]?.find(step => step.from === (document.workflow_status || document.status));
+  }
+  function quoteDestinations(draft) {
+    const stages = state.model.statuses.quote;
+    return stages.slice(0, stages.indexOf(draft.status) + 2);
+  }
+  function invoiceDestinations(doc) {
+    if (['Paid','Canceled','Void'].includes(doc.status)) return [doc.status];
+    const stage = doc.workflow_status || doc.status;
+    const next = ['Sent','Retention'].includes(stage) ? ['Paid'] : [...signingDestinations(signingStep(doc))];
+    if (['Approved','Sent'].includes(stage)) next.push('Retention');
+    return [doc.status, ...next, 'Canceled', 'Void'];
   }
   function signingDestinations(step) {
     if (!step) return [];
@@ -1491,7 +1922,7 @@
       if (name) row.append(" · ",name);
       list.append(row);
     }
-    const actions=node("div","actions"), cancel=button("Cancel",()=>dialog.close()), clear=button("Clear section",()=>dialog.close("clear"),true);
+    const actions=node("div","actions"), cancel=uiButton("Cancel",()=>dialog.close()), clear=uiButton("Clear section",()=>dialog.close("clear"),true);
     window.CeasefireI18n.text(cancel,"Cancel");window.CeasefireI18n.text(clear,"Clear section");
     actions.append(cancel,clear);dialog.append(heading,node("strong","",documentTitle(draft)),stages,hint,list,actions);
     document.body.append(dialog);intent.dismiss=()=>dialog.close();
@@ -1509,7 +1940,7 @@
       requirementPresent({path:'signatures.'+key,type:'signature'}, fields) &&
       requirementPresent({path:'order.'+key}, fields);
   }
-  function validateSigningStep(editor, key) {
+  function validateSigningStep(editor, key, boardTarget=null) {
     const {kind,fields}=editor.document, steps=signingSteps[kind].map(step=>step.key), index=steps.indexOf(key);
     const signed=step=>Boolean(fields.signatures?.[step]);
     if (signed(key) && steps.slice(index+1).some(signed))
@@ -1517,6 +1948,18 @@
     const predecessors=steps.slice(0,index).filter(step=>step!=='details_by' || !editor.legacyDetailsSignoff);
     if (predecessors.some(step=>!signerComplete(fields,step)))
       throw new Error('Sign the preceding sections first.');
+    if (kind === 'quote') {
+      if (state.model.statuses.quote.indexOf(editor.document.status) < index)
+        throw new Error('Sign the preceding sections first.');
+      if (state.model.statuses.quote.indexOf(editor.document.status) > index + 1 &&
+          !(key === 'accepted_by' && boardTarget === 'Accepted'))
+        throw new Error('Clear the later signatures before changing this signature.');
+      return;
+    }
+    if (kind === 'invoice') {
+      if (signingStep(editor.document)?.key !== key) throw new Error('This invoice is not at this approval stage.');
+      return;
+    }
     if (index>steps.indexOf('reviewed_by') && fields.order.approval!=='Approved')
       throw new Error('An approved review is required before signing this section.');
     if (key==='reviewed_by' && !['Approved',kind==='work_order'?'Denied':'Rejected'].includes(fields.order.approval))
@@ -1544,18 +1987,23 @@
     const parts = new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
     return ['year','month','day'].map(type=>parts.find(part=>part.type===type).value).join('-');
   }
-  async function signingDefaults(order, key) {
-    const profile = await signatureProfile();
-    const personalName = (await signerName()).trim();
+  async function signingDefaults(order, key, useSettingsSignature = false) {
+    const [profile, name] = await Promise.all([signatureProfile(), signerName()]);
+    const personalName = name.trim();
+    if (key === 'accepted_by') {
+      return {profile, name:personalName || profile.user?.name?.trim() || '', date:signedDate(profile.timezone)};
+    }
+    const signature = useSettingsSignature ? await window.ClassifirePersonalSignature.saved(profile) : null;
+    if (signature) return {profile, signature, name:personalName, date:signedDate(profile.timezone)};
     return {
       profile,
       name: order[key]?.trim() || personalName,
       date: order[signatureDates[key]] || (personalName && signedDate(profile.timezone))
     };
   }
-  async function chooseSigningAction(fields, key, {profile, name, date}, current) {
+  async function chooseSigningAction(fields, key, {profile, name, date, signature:settingsSignature}, current) {
     if (!name || !date) throw new Error("Enter the signer name and date before signing.");
-    const signature = await window.ClassifirePersonalSignature.choose(fields.signatures?.[key] || null);
+    const signature = settingsSignature || await window.ClassifirePersonalSignature.choose(fields.signatures?.[key] || null, "document", profile);
     if (!signature || !current()) return null;
     const after = await signatureProfile();
     if (!current()) return null;
@@ -1595,8 +2043,8 @@
     }
     function refreshRequirements() {
       const target = step.outcomes?.[order[step.decision]] || requested;
-      destination.textContent = target;
-      window.CeasefireI18n?.text(destination, target);
+      destination.textContent = stageName(target);
+      window.CeasefireI18n?.text(destination, destination.textContent);
       if (reasonField) reasonField.hidden = order.approval !== "Denied" && order.approval !== "Rejected";
       if (certification) certification.required = order.completion === "Completed";
       requiredFields = boardRequiredFields(detailsHost, draft, source, step, target, initialFields);
@@ -1615,17 +2063,15 @@
       decision.required = true;
       bindStatusOptions(decision);
       form.append(field(key === "approval" ? "Approval" : "Completion", decision));
-      if (key === "approval") {
-        const purchase = draft.kind === "purchase_order";
-        const reasonKey = purchase ? "rejection_reason" : "justification";
+      if (key === "approval" && draft.kind === "purchase_order") {
         const reason = node("textarea");
         reason.rows = 2;
-        reason.value = order[reasonKey] || "";
-        if (purchase) reason.maxLength = 1000;
-        reason.addEventListener("input", () => { order[reasonKey] = reason.value; });
-        reasonField = field(purchase ? "Rejection reason" : "Justification", reason);
+        reason.value = order.rejection_reason || "";
+        reason.maxLength = 1000;
+        reason.addEventListener("input", () => { order.rejection_reason = reason.value; });
+        reasonField = field("Rejection reason", reason);
         form.append(reasonField);
-      } else {
+      } else if (key === "completion") {
         const choices = ["", ...certificationChoices];
         if (order.certification && !choices.includes(order.certification)) choices.push(order.certification);
         certification = select(choices, order.certification, value => { order.certification = value; }, false);
@@ -1648,16 +2094,17 @@
     const name = node("input"), date = node("input");
     name.required = date.required = true;
     name.value = defaults.name;
-    name.maxLength = 6000;
+    if (draft.kind === 'invoice') name.readOnly = date.readOnly = true;
+    name.maxLength = step.key === 'accepted_by' ? 1000 : 6000;
     date.type = "date";
     date.value = defaults.date;
     const signer = node("div","commercial-field-pair");
     signer.append(field("Name",name), field("Date",date));
     form.append(signer, failure);
     let result = null;
-    const cancel = button("Cancel", () => dialog.close());
+    const cancel = uiButton("Cancel", () => dialog.close());
     window.CeasefireI18n?.text(cancel, "Cancel");
-    const submit = node("button","button primary","Sign and move");
+    const submit = uiNode("button","button primary","Sign and move");
     submit.type = "submit";
     window.CeasefireI18n?.text(submit, "Sign and move");
     const actions = node("div","actions");
@@ -1669,7 +2116,7 @@
       if (!name.value.trim()) { name.value = ""; name.reportValidity(); return; }
       if (!requiredFields.validate() || !validateTracking()) return;
       try {
-        validateSigningStep({document:draft, legacyDetailsSignoff:isLegacyWorkOrder(draft)}, step.key);
+        validateSigningStep({document:draft, legacyDetailsSignoff:isLegacyWorkOrder(draft)}, step.key, requested);
       } catch (error) {
         failure.textContent = error.message;
         window.CeasefireI18n?.text(failure, error.message);
@@ -1695,29 +2142,47 @@
   async function signBoardMove(document, source, target, current) {
     const rollback = purchaseRollbackSteps(document.kind,document.status).find(step=>step.from===target);
     const proposed = copy(document), fields = proposed.fields;
-    if (!source || !source.file_id.startsWith("local-")) applyProjectDetails(fields, commercialProjectDetails(source));
+    if (!source || !source.file_id.startsWith("local-")) applyProjectDetails(fields, commercialProjectDetails(source),proposed);
     const projectNo = boundWorkOrderProjectNumber({document:proposed, source});
     if (projectNo) fields.details.project_no = projectNo;
     if (proposed.kind === 'work_order' && !fields.order.estimated_cost && !fields.estimated_cost_cleared) {
       fields.order.estimated_cost = issuedQuoteCost(fields.order, source);
     }
     let action;
-    if (rollback) {
+    if (document.kind === 'quote' && target !== 'Accepted' && (target === 'Lost' ||
+        state.model.statuses.quote.indexOf(target) < state.model.statuses.quote.indexOf(document.status))) {
+      if (target === 'Lost') {
+        if (!await window.CeasefireDialogs.confirm('Mark Quote as Lost',
+              'Clear the client acceptance and mark this Quote as Lost?', 'Mark as Lost', 'Cancel')) return;
+      } else {
+        const step = signingSteps.quote.find(item => item.from === target);
+        const affected = signingSteps.quote.slice(signingSteps.quote.indexOf(step)).map(item => window.CeasefireI18n.translate(item.label));
+        if (!await window.CeasefireDialogs.confirm('Clear signatures', {
+          i18nSource:'Clear the signatures, names and dates for {0} and move this Quote to {1}?',
+          i18nArgs:[affected.join(', '), window.CeasefireI18n.term(target)]
+        }, 'Clear and move', 'Cancel')) return;
+        action = {key:step.key, clear:true};
+      }
+    } else if (rollback) {
       if (!await confirmPurchaseRollback(proposed,rollback,state.cardIntent)) return;
       action={key:rollback.key,clear:true};
     } else {
-      const step = signingStep(document), defaults = await signingDefaults(fields.order, step.key);
+      // A Lost quote can also be accepted, using the same client signing step as a Presented quote.
+      const step = document.kind === 'quote' ? signingSteps.quote.find(item => item.next.includes(target)) : signingStep(document);
+      const isInvoice = document.kind === 'invoice';
+      const defaults = await signingDefaults(isInvoice ? {} : fields.order, step.key, isInvoice);
+      if (isInvoice && !defaults.signature) throw new Error('Save your personal signature in Settings before signing an invoice.');
       if (!current()) return;
       const values = await boardSigningDialog(proposed, source, step, target, defaults, state.cardIntent);
       if (!values || !current()) return;
-      fields.order[step.key] = values.name;
-      fields.order[signatureDates[step.key]] = values.date;
       action = await chooseSigningAction(fields, step.key, {...defaults, ...values}, current);
+      if (action && step.key === 'accepted_by') action.title = fields.rate_schedule.acceptance.title;
     }
-    if (!action || !current()) return;
+    if ((!action && !(document.kind === 'quote' && target === 'Lost')) || !current()) return;
     if (!source) await window.CeasefireProjectPane?.beforeProjectSave?.();
     if (!current()) return;
-    const saved = await saveDocumentFields(proposed, fields, source, {workspace:state.workspace, signatureAction:action, explicitlySaved:true});
+    const saved = await saveDocumentFields(proposed, fields, source, {workspace:state.workspace, signatureAction:action, explicitlySaved:true,
+      quoteBoardTarget:document.kind === 'quote' ? target : null});
     if (!current()) return;
     try {
       if (!source) {
@@ -1726,6 +2191,7 @@
         await saveActiveProject();
       }
       linkedQuoteFeedback(saved.linked_quote_transition);
+      acceptedQuoteFeedback(document.status, saved);
     } finally {
       // Refresh the register in place, including when saving the owner file needs a retry.
       if (current() && await load()) renderCards();
@@ -1734,9 +2200,17 @@
   function resetSectionFields(fields, kind, first) {
     const steps = signingSteps[kind];
     const order = {...fields.order}, signatures = {...fields.signatures};
+    if (kind==='invoice') {
+      delete signatures[first];
+      order[first]=''; order[signatureDates[first]]='';
+      return {...fields, order, signatures};
+    }
     if(kind==='quote'){
-      delete signatures[first];order[first]='';order[signatureDates[first]]='';
-      return {...fields,order,signatures};
+      for(const step of steps.slice(steps.findIndex(item=>item.key===first))) {
+        if(step.key==='accepted_by')continue;
+        delete signatures[step.key];order[step.key]='';order[signatureDates[step.key]]='';
+      }
+      return {...fields,order,signatures,rate_schedule:{...fields.rate_schedule,acceptance:{accepted_by:'',title:'',signature:'',date:''}}};
     }
     for (const {key} of steps.slice(steps.findIndex(step => step.key === first))) {
       delete signatures[key];
@@ -1752,16 +2226,13 @@
     }
     const reason = root().querySelector('[data-order-field="rejection_reason"]')?.closest('label');
     if (reason) reason.hidden = fields.order.approval !== 'Rejected';
-    if (!fields.order.attachments) root().querySelector('.commercial-work-cost-files label small')?.remove();
+    if (!fields.order.attachments) root().querySelector('.commercial-legacy-file-references')?.remove();
     for (const disclosure of root().querySelectorAll('.commercial-tracking-legacy')) {
       if (!fields.order[disclosure.dataset.legacyField]) disclosure.remove();
     }
   }
-  function signatureField(fields, key, label) {
-    const wrap = node("div","field commercial-signature"), buttonRow = node("div","commercial-signature-actions"), preview=node("div","commercial-signature-preview");
-    wrap.dataset.signatureField=key;
-    wrap.dataset.signatureLabel=label;
-    const value = fields.signatures?.[key];
+  function paintSignature(preview, value, label) {
+    preview.replaceChildren();
     if (value) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", `0 0 ${value.ratio * 100} 100`);
@@ -1772,33 +2243,54 @@
         path.setAttribute("fill","none"); path.setAttribute("stroke","currentColor"); path.setAttribute("stroke-width","1.5"); svg.append(path);
       }
       preview.append(svg);
-    } else preview.append(node("span","helper","Not signed"));
+    } else preview.append(uiNode("span","helper","Not signed"));
+  }
+  function signatureField(fields, key, label) {
+    const wrap = node("div","field commercial-signature"), buttonRow = node("div","commercial-signature-actions"), preview=node("div","commercial-signature-preview");
+    wrap.dataset.signatureField=key;
+    wrap.dataset.signatureLabel=label;
+    const value = fields.signatures?.[key];
+    paintSignature(preview, value, label);
     const selected = state.editor;
     const sign = button("", async () => {
       if (state.busy || state.editor!==selected) return;
       const isQuote=selected.document.kind==='quote';
-      if(!isQuote)try {validateSigningStep(selected,key);}catch(error){message(error.message,true);return;}
+      try {validateSigningStep(selected,key);}catch(error){message(error.message,true);return;}
       state.busy=true;setDisabled(true);
       try {
-        const defaults=await signingDefaults(isQuote ? {} : fields.order,key);
+        const isInvoice = selected.document.kind === 'invoice';
+        const defaults=await signingDefaults(isQuote || isInvoice ? {} : fields.order,key,isQuote || isInvoice || selected.document.kind==='work_order');
+        if (isInvoice && !defaults.signature) throw new Error('Save your personal signature in Settings before signing an invoice.');
         if(state.editor !== selected)return;
         const action=await chooseSigningAction(fields,key,defaults,()=>state.editor===selected);
-        if (action && state.editor === selected) await saveEditor(action);
+        if (action && state.editor === selected) {
+          paintSignature(preview, action.signature, label);
+          const pending = statusLabel("span", "Saving…");
+          pending.className = "commercial-signature-saving";
+          pending.setAttribute("role", "status");
+          preview.append(pending);
+          try { await saveEditor(action); }
+          finally { if (preview.isConnected) paintSignature(preview, fields.signatures?.[key], label); }
+        }
       } catch (error) { message(error.message,true); }
       finally {if(state.editor === selected){state.busy=false;setDisabled(false);}}
     });
     sign.classList.add("icon-only","personal-signature-button");
     sign.title = (value ? "Change " : "Sign ") + label;sign.setAttribute("aria-label",sign.title);
-    window.CeasefireI18n?.attr(sign,'title',sign.title);window.CeasefireI18n?.attr(sign,'aria-label',sign.title);
+    const signatureAction = value ? "Change {0}" : "Sign {0}";
+    for (const attribute of ["title", "aria-label"]) window.CeasefireI18n?.attr(sign, attribute, signatureAction, [window.CeasefireI18n.term(label)]);
     sign.append(node("span"));
     async function reset() {
       if(state.busy || state.editor!==selected)return;
-      if(selected.document.kind==='quote'){
+      if(selected.document.kind==='quote' || selected.document.kind==='invoice'){
         if(!value)return;
         const version=selected.document.version;
-        const destination = key === 'quoted_by' ? 'Draft' : 'Review';
-        const detail = {i18nSource:'Clear the {0} signature and move this Quote to {1}?',
-          i18nArgs:[window.CeasefireI18n.term(label), window.CeasefireI18n.term(destination)]};
+        const isInvoice=selected.document.kind==='invoice';
+        const steps=signingSteps[selected.document.kind], index=steps.findIndex(step=>step.key===key);
+        if(isInvoice && selected.document.status!==steps[index].next[0])return;
+        const affected=isInvoice ? [steps[index]] : steps.slice(index);
+        const detail = {i18nSource:isInvoice ? 'Clear the {0} signature and return this invoice to {1}?' : 'Clear the signatures, names and dates for {0} and move this Quote to {1}?',
+          i18nArgs:[affected.map(step=>window.CeasefireI18n.translate(step.label)).join(', '), window.CeasefireI18n.term(steps[index].from)]};
         state.busy=true;setDisabled(true);
         try{
           if(await window.CeasefireDialogs.confirm("Clear signature",detail,"Clear","Cancel") &&
@@ -1828,22 +2320,29 @@
           Object.assign(fields, resetSectionFields(fields,doc.kind,key));
           refreshClearedSection(fields);
           const cost = root().querySelector('[data-order-cost]');
-          if (cost) cost.value = fields.order.estimated_cost;
+          if (cost) cost.value = formatEstimatedCost(fields.order.estimated_cost);
           markDirty();
         }
       } finally {
         if (state.editor === selected) {state.busy = false; setDisabled(false);}
       }
     }
-    function resetButton(action,path) {
-      const control=button('',reset);control.classList.add('icon-only');control.title=action+' '+label;control.setAttribute('aria-label',control.title);
-      window.CeasefireI18n?.attr(control,'title',control.title);window.CeasefireI18n?.attr(control,'aria-label',control.title);
-      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','24');icon.setAttribute('height','24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.8');icon.setAttribute('stroke-linecap','round');icon.setAttribute('stroke-linejoin','round');icon.setAttribute('aria-hidden','true');
-      for(const d of path){const stroke=document.createElementNS(icon.namespaceURI,'path');stroke.setAttribute('d',d);icon.append(stroke);}control.append(icon);return control;
+    const clear = button("", reset);
+    clear.classList.add("icon-only");
+    clear.title = "Clear " + label;
+    clear.setAttribute("aria-label", clear.title);
+    window.CeasefireI18n?.attr(clear, "title", clear.title);
+    window.CeasefireI18n?.attr(clear, "aria-label", clear.title);
+    clear.append(resetIcon());
+    buttonRow.append(preview,sign,clear);
+    if (selected.document.kind === 'invoice') {
+      const step=signingSteps.invoice.find(step=>step.key===key);
+      sign.disabled=selected.document.status!==step.from;
+      clear.disabled=!value || selected.document.status!==step.next[0];
+      sign.toggleAttribute('data-inactive-invoice-step',sign.disabled);
+      clear.toggleAttribute('data-inactive-invoice-step',clear.disabled);
     }
-    buttonRow.append(preview,sign,resetButton('Clear',['M20 7v5h-5','M4 17v-5h5','M6.1 8.4A7.5 7.5 0 0 1 19.2 10L20 12','M17.9 15.6A7.5 7.5 0 0 1 4.8 14L4 12']));
-    const headingLabel=key==='details_by'?'Reviewed by':label;
-    const heading=node('span','',headingLabel);window.CeasefireI18n?.text(heading,headingLabel);
+    const heading=node('span','',label);window.CeasefireI18n?.text(heading,label);
     wrap.append(heading,buttonRow);
     if (key === 'details_by' && hasLinkedQuote(selected.document, selected.source)) {
       const hint = linkedQuoteSigningHint();
@@ -1897,6 +2396,7 @@
         editor.source.quoteTotals=latest.quote_totals; editor.source.quoteRows=latest.quote_rows;
         editor.source.related=latest.related;
       } else {
+        state.model.documents=latest.documents;
         state.model.quote_totals=latest.quote_totals; state.model.quote_rows=latest.quote_rows;
       }
       if(editor.refreshLinkOptions) editor.refreshLinkOptions(editor.relatedRecords);
@@ -1909,8 +2409,15 @@
     editor.panels=window.ClassifireWorkOrderPanels.attach(form, {
       fields, kind:doc.kind, id:doc.id, readRelated, visibleFiles, message, richEditor, isCurrent:current,
       canEdit:()=>current() && !state.busy && (!window.ClassifireAccess || window.ClassifireAccess.can('edit')),
+      recipientLocked:()=>invoiceDetailsLocked(doc),
+      registrationForClient:doc.kind==='invoice' ? ()=>editor.registrationForClient?.() : undefined,
+      onRegistration:doc.kind==='invoice' ? (record,account)=>editor.selectInvoiceRegistration(record,account) : undefined,
+      registrationInput:()=>editor.invoiceRegistrationInput,
       changeDetails:values=>{if(current() && !state.busy)editDocumentDetails(fields,values);}, projectDetails:projectDetailsSnapshot(editor.source), isSaved:()=>Boolean(doc.version),
       readProjectDetails:()=>projectDetailsSnapshot(editor.source),
+      linkedProjectId:()=>editor.source
+        ? editor.source.createdProject && editor.source.projectId
+        : window.CeasefireProject?.hasCreatedProject?.() && state.model.project_id,
       purchaseOrderCost() {
         return readRelated().filter(row => row.kind === 'purchase_order' && row.status !== 'Cancelled'
             && row.fields.order.work_order_id === doc.id)
@@ -1934,6 +2441,15 @@
           query.set('file',editor.source.file_id); query.set('revision',readSource().revision);
         } else query.set('workspace',panelWorkspace);
         return request('activity?' + query);
+      },
+      async readRevisions() {
+        if (!doc.version) return [];
+        const query = new URLSearchParams({document:doc.id});
+        if (editor.source) {
+          query.set('file',editor.source.file_id); query.set('revision',readSource().revision);
+        } else query.set('workspace',panelWorkspace);
+        const {items} = await request('revisions?' + query);
+        return items.map(({id,filename}) => ({filename, url:'/api/commercial/revisions?' + query + '&pdf=' + encodeURIComponent(id)}));
       },
       async writeActivity(activity) {
         if (!doc.version || !current() || state.busy) throw new Error("Finish the current document operation first.");
@@ -1971,6 +2487,7 @@
       async upload(files) {
         if (!current() || state.busy) throw new Error("Finish the current document operation first.");
         state.busy=true;
+        setDisabled(true);
         try {
           const existing=visibleFiles();
           if(existing.length+files.length>16 || files.some(f=>f.size>12*1024*1024) ||
@@ -1985,7 +2502,7 @@
             staged.set(record.id,file);
           }
           if(incoming.length) {fields.files=[...(fields.files || []),...incoming];markDirty();}
-        } finally {state.busy=false;}
+        } finally {state.busy=false;if(current())setDisabled(false);}
       },
       async download(file) {
         const fileOwner = (fields.files || []).some(item => item.id === file.id) ? doc.id : fields.order.quote_id;
@@ -2006,8 +2523,19 @@
         fields.files=(fields.files || []).filter(f=>f.id!==file.id); staged.delete(file.id); markDirty();
       },
       async openRelated(card) {
-        if (!current() || state.busy || (state.dirty && !await leaveEditor())) return;
+        if (!current() || state.busy) return;
+        const actor=window.ClassifireAccess?.user?.id;
+        const source=editor.source && readSource();
+        if ((state.dirty || editor.panels.activityDirty()) && !await leaveEditor()) return;
         if (!await window.CeasefireProject.openCommercial(card.kind)) return;
+        if (panelWorkspace!==currentWorkspace() || panelContext!==window.CeasefireProject?.runtimeContext?.() ||
+            actor!==window.ClassifireAccess?.user?.id || state.kind!==card.kind || state.busy || state.dirty) return;
+        // Same-board navigation does not reload the board. Use the peer from the
+        // refreshed editor snapshot, including the exact file revision for saved cards.
+        if (card.kind===doc.kind) {
+          await openCard(source ? {...card,source_file:source.file_id,source_revision:source.revision} : card);
+          return;
+        }
         const actual=editor.source ? state.savedCards.find(item=>item.source_file===editor.source.file_id && item.id===card.id)
           : state.model.documents.find(item=>item.id===card.id);
         if(actual) await openCard(actual); else message("The linked document is unavailable. Refresh its board.",true);
@@ -2016,7 +2544,7 @@
   }
   function rateSchedule(fields) {
     const section = node("section", "card commercial-rate-schedule"), schedule = fields.rate_schedule;
-    section.append(node("h2", "", "Schedule of Rates"), field("Schedule of Rates introduction", textarea(schedule.introduction, value => fields.rate_schedule.introduction = value)));
+    section.append(uiNode("h2", "", "Schedule of Rates"), field("Schedule of Rates introduction", textarea(schedule.introduction, value => fields.rate_schedule.introduction = value)));
     const rates = node("div", "commercial-rate-grid");
     for (const [key, label, unit] of [
       ["ordinary_time", "Ordinary time", "per hour · 7:00am to 3:30pm"],
@@ -2033,14 +2561,14 @@
       control.step = "any";
       control.addEventListener("change", () => { if (control.dataset.rateInvalid !== "true") void flushRateDefaults().catch(() => {}); });
       const row = field(label, control);
-      row.append(node("span", "helper", (key === "equipment" || key === "materials" ? "" : "AUD ") + unit));
+      row.append(node("span", "helper", (key === "equipment" || key === "materials" ? "" : (fields.currency || "AUD") + " ") + unit));
       rates.append(row);
     }
     // Acceptance remains in the saved document and PDF, not the quote editor.
     section.append(rates);
     const remembered = node("div", "commercial-rate-defaults-notice"), status = node("p", "helper commercial-rate-defaults-status");
     status.setAttribute("role", "status");
-    const retry = button("Retry remembering rates", () => void flushRateDefaults({retry:true}).catch(() => {}));
+    const retry = uiButton("Retry remembering rates", () => void flushRateDefaults({retry:true}).catch(() => {}));
     retry.classList.add("commercial-rate-defaults-retry"); retry.hidden = true;
     window.CeasefireI18n?.text(retry, "Retry remembering rates");
     remembered.append(status, retry); section.append(remembered);
@@ -2050,194 +2578,6 @@
     section.querySelectorAll("h2,.field>span").forEach(element => window.CeasefireI18n?.text(element, element.textContent));
     section.querySelectorAll("input,textarea").forEach(element => window.CeasefireI18n?.attr(element, "aria-label", element.getAttribute("aria-label")));
     return section;
-  }
-  function claimBilling(section, fields) {
-    const editor=state.editor, panel=node('div','commercial-claim-billing'), status=node('p','helper'), review=node('div','actions');
-    panel.dataset.claimBilling=''; status.setAttribute('role','status');status.hidden=true;review.hidden=true;
-    const controls={},project=()=>projectDetailsSnapshot(editor.source);
-    const current=()=>state.editor===editor && !state.busy && panel.isConnected;
-    const clientId=()=>Object.hasOwn(fields.details,'account_id') ? fields.details.account_id : project().account_id;
-    const ownerId=()=>fields.billing?.account_id || clientId() || '';
-    const defaults=()=>editor.document.version===0 || editor.billingRebound ? {
-      address:fields.details.billing_address || (clientId()===project().account_id && project().billing_address) || '',
-      abn_acn:fields.details.abn_acn || (clientId()===project().account_id && project().abn_acn) || ''} : {};
-    let directoryDefaults = {};
-    const value=key=>(fields.billing || defaults())[key] || (editor.billingEdits?.has(key) ? '' : directoryDefaults[key]) || '';
-    const notice=text=>{status.hidden=!text;status.textContent=text; if(text)window.CeasefireI18n?.text(status,text);};
-    function repaint(){for(const [key,control] of Object.entries(controls))control.value=value(key);}
-    function set(values, keys=Object.keys(values).filter(key=>Object.hasOwn(controls,key)), billingChoice=false) {
-      fields.billing={...(fields.billing || defaults()),...values};
-      const account=ownerId();
-      if(account) {
-        fields.billing.account_id=account;
-        editor.billingEdits ||= new Set();
-        keys.forEach(key=>editor.billingEdits.add(key));
-        fields.billing.sync_fields=[...editor.billingEdits];
-        fields.billing.sync_key=crypto.randomUUID();
-        editor.billingPendingKey=fields.billing.sync_key;
-      }
-      delete editor.billingReview;review.hidden=true; status.hidden=true;markDirty({billingChoice});
-    }
-    function edit(key,text) {
-      if(key==='name') {
-        if(text.trim() && fields.billing?.contact_id)set({name:text});
-        else set({name:text,contact_id:'',new_contact_key:text.trim()?crypto.randomUUID():'',email:'',phone:''});
-        controls.email.value=value('email');controls.phone.value=value('phone');
-      } else set({[key]:text});
-    }
-    function choose(person,billingChoice=false) {
-      set({name:person.name,email:person.email || '',phone:person.phone || '',contact_id:person.id,new_contact_key:'',
-        account_id:ownerId()},['name','email','phone'],billingChoice===true);
-      for(const key of ['name','email','phone'])controls[key].value=value(key);
-    }
-    for(const [key,label,type,max] of [['address','Billing address','text',1200],['abn_acn','ABN/ACN','text',80],
-      ['name','Accounts name','text',160],['email','Accounts email','email',254],['phone','Accounts phone','tel',60]]) {
-      if(key==='name'){
-        const belongsToCompany = (person, dir) => !!ownerId() && person.account_id === (dir.identity_aliases?.accounts?.[ownerId()] || ownerId());
-        const picker=window.ClassifireCommercialDirectory.field(label,{kind:'contacts',value:value(key),read:()=>value(key),
-          account:dir=>{
-            const id=ownerId();
-            if(!id)throw new Error('Choose a Company before adding a Contact.');
-            return {id:dir.identity_aliases?.accounts?.[id] || id};
-          },
-          isCurrent:current,message,filter:belongsToCompany,onInput:text=>edit(key,text),
-          onSelect:(person,dir)=>{if(belongsToCompany(person,dir))choose(person);}
-        });
-        controls[key]=picker.input;panel.append(picker.element);
-      }else{
-        const control=key==='address'?textarea(value(key),text=>edit(key,text)):input(value(key),text=>edit(key,text),type);
-        if(key==='address')control.rows=1;
-        const item=field(label,control);
-        window.CeasefireI18n?.text(item.querySelector('span'),label);window.CeasefireI18n?.attr(control,'aria-label',label);
-        controls[key]=control;panel.append(item);
-      }
-      controls[key].maxLength=max;
-    }
-    if(!fields.billing && editor.document.version===0 && (value('address') || value('abn_acn')))fields.billing=defaults();
-    panel.append(status,review);section.append(panel);
-    editor.showBillingReview=async decision=>{
-      let directory;
-      try{directory=await window.ClassifireCommercialDirectory.load();}catch{directory={};}
-      if(!panel.isConnected || state.editor!==editor)return;
-      review.replaceChildren();review.hidden=false;
-      review.scrollIntoView({block:'center'});
-      if(decision.kind==='claim'){
-        const tr=source=>window.CeasefireI18n?.translate(source) || source;
-        const changes={},labels={address:'Billing address',abn_acn:'ABN/ACN',name:'Accounts name',email:'Accounts email',phone:'Accounts phone',billing_contact:'Billing contact'};
-        review.append(node('strong','',decision.company));
-        for(const [key,pair] of Object.entries(decision.conflicts)){
-          const select=node('select');
-          for(const [value,label] of [['','Choose a value'],['saved','Directory'],['entered','Work Order']]){
-            const option=node('option','',value ? tr(label)+' · '+pair[value] : tr(label));option.value=value;select.append(option);
-          }
-          changes[key]=select;review.append(field(labels[key],select));
-        }
-        review.append(button('Apply billing choices',()=>{
-          if(Object.values(changes).some(select=>!select.value)){notice('Choose which billing details to keep.');return;}
-          const replace={};
-          for(const [key,select] of Object.entries(changes)){
-            if(select.value==='saved' && key==='billing_contact'){
-              const person=decision.conflicts[key].saved_contact;
-              Object.assign(fields.billing,{name:person.name,email:person.email,phone:person.phone,contact_id:person.id,new_contact_key:''});
-            }
-            else if(select.value==='saved')fields.billing[key]=decision.conflicts[key].saved;
-            else replace[key]=decision.conflicts[key].token;
-          }
-          editor.billingReview={...editor.billingReview,replace};repaint();review.hidden=true;notice('Save the Work Order to apply these choices.');markDirty({billingChoice:true});
-        }));
-        const companyName=node('input');companyName.maxLength=240;
-        review.append(field('New company name',companyName),button('Create a new Company',()=>{
-          if(!companyName.value.trim()){companyName.focus();return;}
-          const previousKey=fields.billing.sync_key, name=value('name');
-          set({company_key:previousKey,company_name:companyName.value.trim(),account_id:decision.new_account_id,
-            contact_id:'',new_contact_key:name?crypto.randomUUID():''},Object.keys(controls),true);
-          notice('Save the Work Order to create the billing Company.');repaint();
-        }));
-        if(decision.conflicts.name)review.append(button('Create a separate Contact',()=>{
-          set({contact_id:'',new_contact_key:crypto.randomUUID()},['name','email','phone'],true);
-          notice('Save the Work Order to create this contact.');
-        }));
-        review.querySelectorAll('button,label.field>span').forEach(el=>window.CeasefireI18n?.text(el,el.textContent));
-        review.querySelectorAll('[aria-label]').forEach(el=>window.CeasefireI18n?.attr(el,'aria-label',el.getAttribute('aria-label')));
-        return;
-      }
-      for(const match of decision.matches.filter(item=>item.strong)){
-        if(decision.kind==='accounts'){review.append(node('span','helper',match.fields.company));continue;}
-        const person=match.fields;
-        const text=[person.name,person.email,person.phone].filter(Boolean).join(' · ');
-        const active=(directory.contacts || []).find(row=>row.id===person.id), owner=ownerId();
-        if(active && active.account_id===(directory.identity_aliases?.accounts?.[owner] || owner))review.append(button(text,()=>choose(active,true)));
-        else review.append(node('span','helper',text));
-      }
-      const separateLabel=decision.kind==='accounts'?'Keep this Company':'Create a separate Contact';
-      const separate=button(separateLabel,()=>{
-        editor.billingReview=fields.billing?.sync_key ? {...editor.billingReview,duplicates:{
-          ...editor.billingReview?.duplicates,[decision.kind]:decision.review_token}} : decision.review_token;
-        review.hidden=true;notice('Save the Work Order to apply these choices.');
-      });
-      window.CeasefireI18n?.text(separate,separateLabel);review.append(separate);
-    };
-    editor.billingNotice=notice;
-    function rebindHistoricalClient(dir){
-      const owner=fields.billing?.account_id,client=clientId(),aliases=dir.identity_aliases?.accounts || {};
-      if(!owner || !client || fields.billing.company_key || (aliases[owner] || owner)===(aliases[client] || client))return false;
-      lastClient=owner;editor.refreshClaimClient();return true;
-    }
-    if(fields.billing?.sync_key || fields.billing?.new_contact_key){
-      const id=fields.billing.contact_id;
-      notice('Accounts contact link pending. Save the Work Order to finish.');
-      editor.billingDirectory=window.ClassifireCommercialDirectory.load().then(dir=>{
-        if(!panel.isConnected || fields.billing?.contact_id!==id || editor.billingEdits?.size || rebindHistoricalClient(dir))return;
-        const owners=[ownerId(),clientId()].map(id=>dir.identity_aliases?.accounts?.[id] || id);
-        const company=dir.accounts.find(account=>account.id===owners[0]);
-        if(company){
-          directoryDefaults={address:company.billing_address,abn_acn:company.abn_acn};
-          repaint();
-        }
-        if(fields.billing?.sync_key && dir.accounts.some(a=>owners.includes(a.id))){
-          editor.billingPendingKey=fields.billing.sync_key;notice('');
-        }else if(dir.contacts.some(person=>person.id===(dir.identity_aliases?.contacts?.[id] || id))){
-          editor.billingLinked=id;editor.billingPendingKey='';notice('');
-        }else if(dir.accounts.some(account=>account.id===(dir.identity_aliases?.accounts?.[fields.billing.account_id] || fields.billing.account_id))){
-          editor.billingPendingKey=fields.billing.new_contact_key;
-        }else{
-          editor.billingPendingKey='';notice('The billing Company is unavailable in this directory. Saved claim details are retained.');
-        }
-      }).catch(()=>{if(panel.isConnected)notice('The billing contact directory is unavailable.');});
-    }else loadDefaults();
-    function loadDefaults(){
-      if(!clientId())return;
-      const account=clientId(),initial=fields.billing;
-      editor.billingDirectory=window.ClassifireCommercialDirectory.load().then(dir=>{
-        if(!panel.isConnected || state.editor!==editor || clientId()!==account || fields.billing!==initial || editor.billingEdits?.size || rebindHistoricalClient(dir))return;
-        const canonical=(kind,id)=>dir.identity_aliases?.[kind]?.[id] || id;
-        const company=dir.accounts.find(a=>a.id===canonical('accounts',account));
-        if(!company)return;
-        const billing={...(fields.billing || {})}, person=dir.contacts.find(p=>
-          p.id===canonical('contacts',billing.contact_id || company.billing_contact_id) && p.account_id===company.id);
-        for(const [key,x] of [['address',company.billing_address],['abn_acn',company.abn_acn]]){
-          if(x && (editor.document.version===0 || editor.billingRebound || !billing[key]))billing[key]=x;
-        }
-        if(person && (!billing.name || billing.contact_id===person.id)){
-          for(const key of ['name','email','phone'])if(!billing[key] && person[key])billing[key]=person[key];
-          Object.assign(billing,{contact_id:person.id,account_id:company.id});
-        }
-        if(Object.keys(billing).length){fields.billing=billing;repaint();}
-      }).catch(()=>{});
-    }
-    let lastClient=clientId();
-    editor.refreshClaimClient=()=>{
-      if(lastClient===clientId())return;
-      if(!clientId() && fields.details.client)return; // Wait for the Company lookup selection.
-      lastClient=clientId();
-      directoryDefaults={};
-      if(fields.billing?.company_key)return; // The user explicitly chose a separate bill-to Company.
-      editor.billingRebound=true;editor.billingPendingKey='';delete editor.billingEdits;delete editor.billingReview;
-      delete fields.billing;
-      if(editor.document.version)fields.billing={...defaults()};
-      review.hidden=true;notice('');
-      repaint();loadDefaults();
-    };
   }
   function issuedQuoteCost(order, source, linkedQuote) {
     if (!order.quote_id) return '';
@@ -2251,6 +2591,12 @@
     const totals = source ? source.quoteTotals : state.model.quote_totals;
     return totals?.[order.quote_id]?.[reference] ?? '';
   }
+  const amountNumberFormat = new Intl.NumberFormat('en-AU', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const quotePriceFormat = new Intl.NumberFormat('en-AU', {minimumFractionDigits:2, maximumFractionDigits:6});
+  const purchasePriceFormat = new Intl.NumberFormat('en-AU', {useGrouping:false, maximumFractionDigits:2});
+  function formatEstimatedCost(value) {
+    return value && Number.isFinite(Number(value)) ? amountNumberFormat.format(value) : value;
+  }
   function renderOrderFields(form, fields) {
     const isWorkOrder = state.kind === "work_order";
     const linkKey = isWorkOrder ? "quote_id" : "work_order_id";
@@ -2259,23 +2605,23 @@
     let choices;
     let costControl;
     let costEdited = Boolean(fields.order.estimated_cost);
-    const trackingHosts = [];
+    let progressTable;
     const applyQuoteCost = () => {
       if (costEdited || fields.estimated_cost_cleared) return;
       fields.order.estimated_cost = issuedQuoteCost(fields.order, state.editor.source, state.editor.linkedQuote);
-      if (costControl) costControl.value = fields.order.estimated_cost;
+      if (costControl) costControl.value = formatEstimatedCost(fields.order.estimated_cost);
     };
     if (isWorkOrder) {
       applyQuoteCost();
       initializeWorkTracking(fields,state.editor.source);
     }
     const linked = node("select");
-    const blank = node("option", "", isWorkOrder ? "Select an issued Quote…" : "No Work Order linked");
+    const blank = uiNode("option", "", isWorkOrder ? "Select an issued Quote…" : "No Work Order linked");
     blank.value = "";
     owner.refreshLinkOptions = records => {
       choices = (owner.linkedQuote ? [records.find(item=>item.id===owner.linkedQuote.id) || owner.linkedQuote] : records).filter(item => isWorkOrder
         ? item.kind === "quote" && item.last_number && (!projectNo || item.fields.details.project_no.trim()===projectNo)
-        : item.kind === "work_order" && item.fields.order.work_order_reference);
+        : item.kind === "work_order" && item.fields.order.work_order_reference).filter(item => !owner.document.version || (item.fields.currency || "AUD") === (fields.currency || "AUD"));
       linked.replaceChildren(blank);
       for (const item of choices) {
         const quoteNumber = owner.document.version > 0 && fields.order.quote_id === item.id && fields.order.work_order_reference ? fields.order.quote_reference : item.last_number;
@@ -2301,6 +2647,10 @@
     linked.addEventListener("change", () => {
       fields.order[linkKey] = linked.value;
       const selected = choices.find(item => item.id === linked.value);
+      if (!owner.document.version) {
+        fields.currency = selected ? selected.fields.currency || "AUD" : window.ClassifireCurrency.code;
+        renderTotals();
+      }
       if (isWorkOrder) {
         fields.order.quote_reference = selected?.last_number || "";
         delete fields.excluded_quote_files;
@@ -2315,8 +2665,8 @@
           fields.order[key]='';fields.order[signatureDates[key]]='';
         }
         initializeWorkTracking(fields,state.editor.source);
-        trackingHosts.forEach(([host,key,label])=>renderTracking(host,fields,key,label));
-        for(const [key,label] of [['details_by','Work order details reviewed by'],['progress_by','Progress signed by'],['claimed_by','Claim signed by']]) {
+        if(progressTable)renderWorkProgress(progressTable,fields);
+        for(const [key,label] of [['details_by','Requested by'],['progress_by','Progress signed by'],['claimed_by','Claim signed by']]) {
           const signature=form.querySelector(`[data-signature-field="${key}"]`);
           if(signature)signature.replaceWith(signatureField(fields,key,label));
         }
@@ -2332,22 +2682,59 @@
       markDirty();
     });
     const groups = isWorkOrder ? [
-      ["Work order details", [["start_date","Proposed start date"],["end_date","Proposed end date"],["urgency","Category / urgency"],["subject","Subject"],["description","Description of works"],["estimated_cost","Estimated cost (AUD)"],["details_by","Work order details reviewed by"],["details_date","Details review date"]]],
-      ["Work order review", [["approval","Approval"],["justification","Justification"],["reviewed_by","Reviewed by"],["review_date","Review date"]]],
-      ["OHS documentation", [["prepared_by","Prepared by"],["prepared_date","Date"]]],
-      ["Client approval", [["client_approved_by","Approved by"],["client_approval_date","Approval date"]]],
+      ["Work order details", [["start_date","Proposed start date"],["end_date","Proposed end date"],["urgency","Category / urgency"],["subject","Subject"],["description","Description of works"],["estimated_cost","Estimated cost (including GST)"],["details_by","Requested by"],["details_date","Details review date"]]],
+      ["Work order review", [["approval","Approval"],["reviewed_by","Reviewed by"],["review_date","Review date"]]],
+      ["Safety / Insurance Documents", [["prepared_by","Prepared by"],["prepared_date","Date"]]],
       ["Works in Progress", [["completed_percent","% completed"],["progress_by","Progress signed by"],["progress_date","Date"]]],
-      ["Work Order Claim", [["claimed_percent","% claimed"],["claimed_by","Claim signed by"],["claim_date","Date"]]],
+      ["Work Order Claim", [["claimed_by","Claim signed by"],["claim_date","Date"]]],
       ["Work Order Completion", [["certification","Certification details"],["completion","Completion"],["closed_by","Closed by"],["closed_date","Date"]]]
-    ] : [["Purchase order information", [["work_order_reference", "Work order reference"], ["supplier", "Supplier company"], ["payment_terms", "Payment terms"], ["supplier_contact", "Supplier contact"], ["supplier_email", "Supplier email"], ["ship_to_name", "Site contact"], ["site_contact_number", "Site contact number"], ["delivery_method", "Delivery or pickup"], ["ship_to_address", "Ship to address"], ["delivery_date", "Delivery date and time"], ["expense_type", "Type of expense"]]], ["Request", [["requested_by", "Requested by"], ["requested_date", "Request date"]]], ["Approval", [["approval", "Approval"], ["rejection_reason", "Rejection reason"], ["reviewed_by", "Approved by"], ["review_date", "Approval date"]]], ["Sent by", [["sent_by", "Sent by"], ["sent_date", "Sent date"]]], ["Procurement verification", [["verification", "Verification method, specification, result and actions"], ["verified_by", "Verified by"], ["verified_date", "Verification date"]]]];
+    ] : [["Purchase order information", [["work_order_reference", "WO Reference"], ["supplier", "Supplier company"], ["payment_terms", "Payment terms"], ["supplier_contact", "Supplier contact"], ["supplier_email", "Supplier email"], ["ship_to_name", "Site contact"], ["site_contact_number", "Site contact number"], ["delivery_method", "Delivery or pickup"], ["ship_to_address", "Ship to address"], ["delivery_date", "Delivery date and time"], ["expense_type", "Type of expense"]]], ["Request", [["requested_by", "Requested by"], ["requested_date", "Request date"]]], ["Approval", [["approval", "Approval"], ["rejection_reason", "Rejection reason"], ["reviewed_by", "Approved by"], ["review_date", "Approval date"]]], ["Sent by", [["sent_by", "Sent by"], ["sent_date", "Sent date"]]], ["Procurement verification", [["verification", "Verification method, specification, result and actions"], ["verified_by", "Verified by"], ["verified_date", "Verification date"]]]];
     for (const [title, items] of groups) {
       const section = node("section", "card commercial-order-fields");
       if(!isWorkOrder && title==='Purchase order information')section.classList.add('commercial-purchase-information');
       if(isWorkOrder && title==='Work order details')section.classList.add('commercial-work-details');
-      section.append(node("h2", "", title));
-      if(isWorkOrder && title==='Work Order Claim')claimBilling(section,fields);
+      section.append(uiNode("h2", "", title));
+      if (isWorkOrder && title === "Safety / Insurance Documents") {
+        const create = uiButton("Create SWMS", async () => {
+          if (owner !== state.editor || state.busy || linkedNavigation || !requireProject(owner.source)) return;
+          const context = window.CeasefireProject.runtimeContext(), actor = window.ClassifireAccess?.user?.id;
+          linkedNavigation = true;
+          try {
+            if ((state.dirty || owner.panels?.activityDirty()) && !await leaveEditor()) return;
+            if (context !== window.CeasefireProject.runtimeContext() || actor !== window.ClassifireAccess?.user?.id) return;
+            await window.CeasefireProject.createWorkOrderSWMS(owner.source, create);
+          } finally { linkedNavigation = false; }
+        }, true);
+        create.classList.add("commercial-create-swms");
+        window.CeasefireI18n?.text(create, "Create SWMS");
+        section.append(create);
+      }
+      if (isWorkOrder && title === 'Work Order Claim') {
+        const create = createInvoiceButton();
+        create.classList.add('commercial-create-invoice');
+        section.append(create);
+        if (fields.order.claim) {
+          const history = node('details','commercial-tracking-legacy');
+          history.dataset.legacyField = 'claim';
+          history.append(statusLabel('summary','Previous notes'),node('p','',fields.order.claim));
+          section.append(history);
+        }
+      }
+      const purchaseGroups = new Map();
+      if (section.classList.contains('commercial-purchase-information')) {
+        for (const [label, keys] of [
+          ['Supplier details', ['supplier','payment_terms','supplier_contact','supplier_email']],
+          ['Site contact', ['ship_to_name','site_contact_number']],
+          ['Delivery details', ['delivery_method','ship_to_address','delivery_date']]
+        ]) {
+          const group = orderFieldset(label);
+          for (const key of keys) purchaseGroups.set(key, group);
+          section.append(group);
+        }
+      }
       let dates,personPair,personDate,rejectionField,workScope;
       for (const [key, label] of items) {
+        const fieldHost = purchaseGroups.get(key) || section;
         if (key === 'subject') {
           workScope = node('div','commercial-work-scope');
           const control = input(fields.order.subject, value => fields.order.subject = value);
@@ -2358,30 +2745,38 @@
           workScope.append(subject); section.append(workScope);
           continue;
         }
-        if(['completed_percent','claimed_percent'].includes(key)) {
-          const tracking=node('div','commercial-work-tracking');tracking.dataset.trackingField=key;
-          trackingHosts.push([tracking,key,label]);renderTracking(tracking,fields,key,label);section.append(tracking);
-          const legacy=fields.order[key==='completed_percent'?'progress':'claim'];
+        if(key==='completed_percent') {
+          progressTable=node('div','commercial-work-tracking');progressTable.dataset.trackingField=key;
+          renderWorkProgress(progressTable,fields);section.append(progressTable);
+          const legacy=fields.order.progress;
           if(legacy) {
             const disclosure=node('details','commercial-tracking-legacy');
-            disclosure.dataset.legacyField = key === 'completed_percent' ? 'progress' : 'claim';
-            const summary=node('summary','','Previous notes');window.CeasefireI18n?.text(summary,'Previous notes');
+            disclosure.dataset.legacyField = 'progress';
+            const summary=uiNode('summary','','Previous notes');window.CeasefireI18n?.text(summary,'Previous notes');
             disclosure.append(summary,node('p','',legacy));section.append(disclosure);
           }
           continue;
         }
         if (["quote_reference", "work_order_reference"].includes(key)) continue;
         if (key === "estimated_cost") {
-          costControl = input(fields.order.estimated_cost, value => {
+          costControl = input(formatEstimatedCost(fields.order.estimated_cost), value => {
             if (value === '' && fields.order.estimated_cost) fields.estimated_cost_cleared = true;
             else if (value !== '') delete fields.estimated_cost_cleared;
-            fields.order.estimated_cost = value;
+            fields.order.estimated_cost = costControl.validity.patternMismatch ? value : value.replaceAll(',', '');
             costEdited = value !== '';
-          }, "number");
-          costControl.step = "0.01";
+          });
+          costControl.inputMode = "decimal";
+          costControl.pattern = String.raw`-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})`;
+          costControl.addEventListener("blur", () => {
+            if (!costControl.validity.patternMismatch) costControl.value = formatEstimatedCost(fields.order.estimated_cost);
+          });
           costControl.dataset.orderCost = "true";
           costControl.setAttribute("aria-label", label);
-          const costFiles=node('div','commercial-work-cost-files');costFiles.append(field(label,costControl));section.append(costFiles);
+          const costFiles=node('div','commercial-work-cost-files');
+          const clientPO=input(fields.order.client_po_no || '',value=>fields.order.client_po_no=value);
+          clientPO.maxLength=1000;clientPO.dataset.orderField='client_po_no';
+          costFiles.append(field('Client PO No.',clientPO),field(label,costControl));section.append(costFiles);
+          window.CeasefireI18n?.attr(clientPO,'aria-label','Client PO No.');
           continue;
         }
         if (Object.hasOwn(signatureDates,key)) {
@@ -2408,7 +2803,7 @@
           for(const control of [date,time])window.CeasefireI18n?.attr(control,'aria-label',control.getAttribute('aria-label'));
           controls.append(date,time);group.append(caption,controls);
           group.hidden=fields.order.delivery_method!=='Delivery';
-          section.append(group);continue;
+          fieldHost.append(group);continue;
         }
         if(!isWorkOrder && ['supplier','supplier_contact','ship_to_name'].includes(key)) {
           const owner=state.editor, workspace=state.workspace, context=window.CeasefireProject?.runtimeContext?.();
@@ -2421,6 +2816,7 @@
           };
           function update(values){if(!current())return;Object.assign(fields.order,values);root().querySelectorAll('[data-order-field]').forEach(control=>control.value=fields.order[control.dataset.orderField] || '');markDirty();owner.panels?.refreshProjectDetails(projectDetailsSnapshot(owner.source));}
           const search=window.ClassifireCommercialDirectory.field(label,{kind:key==='supplier'?'accounts':'contacts',value:fields.order[key],read:()=>fields.order[key],isCurrent:current,message,
+            country:()=>fields.currency==='NZD'?'NZ':'AU',
             account:key==='ship_to_name' ? undefined : account,onDirectory:data=>void owner.panels?.refreshDirectory(data),filter: key==='supplier_contact' ? (contact,data)=>!fields.order.supplier || !!account(data) && (contact.account_id===account(data).id || contact.account_id===undefined && window.ClassifireCommercialDirectory.fold(contact.company)===window.ClassifireCommercialDirectory.fold(fields.order.supplier)) : undefined,
             onInput(value){
               if(value===fields.order[key])return;
@@ -2437,7 +2833,8 @@
                 update({supplier_contact:item.name,supplier_contact_id:item.id,supplier_email:item.email || '',supplier_account_id:item.account_id || '',supplier:company?.company || item.company || ''});
               }
             }});
-          search.input.dataset.orderField=key;section.append(search.element);continue;
+          if (key==='supplier') owner.supplierSearch=search;
+          search.input.dataset.orderField=key;fieldHost.append(search.element);continue;
         }
         const choices = isWorkOrder ? (key === "urgency" ? workOrderUrgencies : key === "approval" ? Object.keys(reviewOutcomes.work_order) : key==='certification' ? certificationChoices : key==='completion' ? Object.keys(completionOutcomes) : null)
           : key === "approval" ? Object.keys(reviewOutcomes.purchase_order) : key === "expense_type" ? ["Labour", "Materials", "Services", "Hire", "Other"] : key === "delivery_method" ? ["Delivery", "Pickup"] : null;
@@ -2457,21 +2854,23 @@
         } else control = key.endsWith("_date") ? input(fields.order[key], value => fields.order[key] = value, "date")
           : key==='site_contact_number' ? input(fields.order[key], value => fields.order[key]=value, 'tel') : textarea(fields.order[key], value => fields.order[key] = value);
         if(key==='site_contact_number')control.maxLength=60;
+        if (key === 'ship_to_address') {
+          control.dataset.addressSearch = '';
+          control.autocomplete = 'shipping street-address';
+        }
         if(!isWorkOrder && key==='rejection_reason')control.maxLength=1000;
-        if(isWorkOrder && key==='justification')control.rows=1;
         if(!isWorkOrder && title==='Purchase order information' && control.tagName==='TEXTAREA')control.rows=1;
         control.dataset.orderField=key;
         if (key===personDate || key==='approval' || key==='completion')control.dataset.signingRequired='';
         const item = field(label, control);
         if(!isWorkOrder && key==='rejection_reason'){rejectionField=item;item.hidden=fields.order.approval!=='Rejected';}
         if(isWorkOrder && key==='description')item.classList.add('commercial-work-description');
-        if(isWorkOrder && key==='justification')item.classList.add('commercial-work-justification');
         if (isWorkOrder && ["start_date","end_date"].includes(key)) {
           if (!dates) { dates = node("div", "commercial-field-pair commercial-proposed-dates"); section.append(dates); }
           dates.append(item);
         } else if(isWorkOrder && key==='description')workScope.append(item);
         else if(key===personDate && personPair)personPair.append(item);
-        else section.append(item);
+        else fieldHost.append(item);
       }
       if (!isWorkOrder && title === "Request") {
         const summary = node("div", "commercial-purchase-summary");
@@ -2482,15 +2881,13 @@
       } else form.append(section);
       section.querySelectorAll('h2,.field>span').forEach(element=>window.CeasefireI18n?.text(element,window.CeasefireI18n.source(element)));
       if (!isWorkOrder && title === "Purchase order information") {
-        form.append(node("section", "commercial-lines"), button("Add line item", () => {
-          fields.lines.push({estimate_id: "", description: "", quantity: "1", unit_price: "0", size: "", comments: ""});
-          markDirty(); renderLines();
-        }), node("div", "commercial-totals"));
+        form.append(node("section", "commercial-lines"), uiButton("Add line item", () => addCustomLine(fields)),
+          node("div", "commercial-totals"));
       }
     }
     updateOrderSectionVisibility(form);
     return [field(isWorkOrder ? "Linked Quote" : "Linked Work Order", linked),
-            field(isWorkOrder ? "Work order reference" : "Purchase Order No.", reference)];
+            field(isWorkOrder ? "WO Reference" : "Purchase Order No.", reference)];
   }
   function updateOrderSectionVisibility(host) {
     const editor = state.editor;
@@ -2511,7 +2908,7 @@
     const template = quoteRows?.[fields.order.quote_id]?.[fields.order.quote_reference];
     if (template) fields.work_tracking = copy(template);
   }
-  function renderTracking(host, fields, key, label, dirty = true) {
+  function renderWorkProgress(host, fields, dirty = true) {
     host.replaceChildren();
     if (!fields.work_tracking) {
       const text = fields.order.quote_id ? 'The original issued Quote rows are unavailable.' : 'Select an issued Quote to track work.';
@@ -2520,8 +2917,7 @@
       return;
     }
     const table = node('table'), head = node('thead'), headers = node('tr'), body = node('tbody');
-    const progress = key === 'completed_percent';
-    for (const title of ['Product / Service','Quantity',progress ? 'Notes' : 'Unit price',label])
+    for (const title of ['Product / Service','Quantity','Notes','% completed'])
       headers.append(statusLabel('th',title));
     head.append(headers);
     fields.work_tracking.rows.forEach((row,index) => {
@@ -2533,21 +2929,19 @@
         const current = fields.work_tracking.rows.find(item => item.line_id === row.line_id);
         if (current) current[key] = value;
       };
-      if (progress) {
-        const note = textarea(row.notes || '',value => write('notes',value),dirty);
-        note.rows = 1;
-        note.maxLength = 2000;
-        note.dataset.trackingNotes = row.line_id;
-        note.setAttribute('aria-label',`Notes ${index+1}`);
-        window.CeasefireI18n?.attr(note,'aria-label','Notes {0}',[index+1]);
-        noteCell.append(note);
-      } else noteCell.textContent = trackingMoney.format(Number(row.unit_price));
-      const control = input(row[key],value => write(key,value),'number',dirty);
+      const note = textarea(row.notes || '',value => write('notes',value),dirty);
+      note.rows = 1;
+      note.maxLength = 2000;
+      note.dataset.trackingNotes = row.line_id;
+      note.setAttribute('aria-label',`Notes ${index+1}`);
+      window.CeasefireI18n?.attr(note,'aria-label','Notes {0}',[index+1]);
+      noteCell.append(note);
+      const control = input(row.completed_percent,value => write('completed_percent',value),'number',dirty);
       control.min = '1';
       control.max = '100';
       control.step = '0.000001';
-      control.setAttribute('aria-label',`${label} ${index+1}`);
-      window.CeasefireI18n?.attr(control,'aria-label',label+' {0}',[index+1]);
+      control.setAttribute('aria-label',`% completed ${index+1}`);
+      window.CeasefireI18n?.attr(control,'aria-label','% completed {0}',[index+1]);
       cell.append(control);
       tr.append(node('td','',row.description), node('td','',row.quantity), noteCell, cell);
       body.append(tr);
@@ -2559,15 +2953,14 @@
     host.replaceChildren();
     if (draft.kind !== 'work_order') return () => true;
     const requirements = state.model.requirements.save.work_order[target] || [];
-    const specs = requirements.filter(spec => spec.type === 'completed' || spec.type === 'claimed');
-    if (!specs.length) return () => true;
+    const progress = requirements.find(spec => spec.type === 'completed');
+    if (!progress) return () => true;
     const fields = draft.fields;
     initializeWorkTracking(fields, source);
     const rows = fields.work_tracking?.rows || [];
-    const hasValue = key => rows.some(row => Number(row[key]) >= 1 && Number(row[key]) <= 100);
-    const tables = specs.filter(spec =>
-      stepKey === (spec.type === 'completed' ? 'progress_by' : 'claimed_by') || !hasValue(spec.type + '_percent'));
-    if (!tables.length && fields.order.quote_id) return () => true;
+    const editProgress = stepKey === 'progress_by' || !requirementPresent(progress,fields);
+    const needsInvoice = requirements.some(spec => spec.type === 'claimed' && !requirementPresent(spec,fields));
+    if (!editProgress && !needsInvoice && fields.order.quote_id) return () => true;
 
     const linked = node('input');
     linked.readOnly = true;
@@ -2590,20 +2983,20 @@
         'Select an issued Quote to track work.');
       return () => { notice.focus(); return false; };
     }
-    explain('');
-    for (const spec of tables) {
-      const table = node('div','commercial-work-tracking');
-      table.dataset.trackingField = spec.type + '_percent';
-      renderTracking(table,fields,table.dataset.trackingField,spec.label,false);
-      table.addEventListener('input', () => explain(''));
-      host.append(table);
+    if (needsInvoice) {
+      explain('Record a progress claim on a linked invoice before signing this claim.');
+      return () => { notice.focus(); return false; };
     }
+    explain('');
+    const table = node('div','commercial-work-tracking');
+    table.dataset.trackingField = 'completed_percent';
+    renderWorkProgress(table,fields,false);
+    table.addEventListener('input', () => explain(''));
+    host.append(table);
     return () => {
-      const missing = tables.find(spec => !hasValue(spec.type + '_percent'));
-      if (!missing) return true;
-      explain(missing.type === 'completed' ? 'Record a completed percentage before signing work progress.' :
-        'Enter a claimed percentage for at least one Quote row.');
-      host.querySelector(`[data-tracking-field="${missing.type}_percent"] input`)?.focus();
+      if (requirementPresent(progress,fields)) return true;
+      explain('Record a completed percentage before signing work progress.');
+      table.querySelector('input')?.focus();
       return false;
     };
   }
@@ -2637,12 +3030,13 @@
     // One result per exact captured estimate, confined to this editor. Sharing
     // in-flight work also prevents the read-only preview and a selection change
     // recalculating the same large schedule. Save and issue always revalidate.
+    const currency = editor.document.fields.currency || "AUD";
     const available = new Map(captured.estimates.map(item => [item.id, item]));
     const missing = [];
     for (const id of selectedIds) {
       const item = available.get(id);
       if (!item) throw new Error("Choose estimates from the current project.");
-      const fingerprint = JSON.stringify(item);
+      const fingerprint = JSON.stringify([currency, item]);
       let cached = editor.derivedEstimates.get(id);
       if (cached?.fingerprint !== fingerprint) {
         cached = {fingerprint, captured}; editor.derivedEstimates.set(id, cached);
@@ -2651,7 +3045,7 @@
     }
     if (missing.length) {
       const needed = new Set(missing.map(item => item.id));
-      const pending = documentRequest("derive", {workspace_id: workspace, ...captured,
+      const pending = documentRequest("derive", {workspace_id: workspace, ...captured, fields:{currency},
         estimates:captured.estimates.filter(item => needed.has(item.id)), selected_ids: [...needed],
         ...(!full ? {include_scope_tables:false} : {})}, editor.source);
       for (const {id, cached} of missing) {
@@ -2740,6 +3134,7 @@
       const fields = editor.document.fields,
         previous = new Map(fields.lines.map(line => [line.estimate_id, line]));
       const customLines = fields.lines.filter(line => !line.estimate_id);
+      if (derived.lines.length + customLines.length > summaryItemLimit) throw Error(summaryItemLimitMessage);
       fields.lines = derived.lines.map(line => ({
         ...line,
         size: "",
@@ -2773,18 +3168,28 @@
       }
     }
   }
+  function addCustomLine(fields) {
+    if (fields.lines.length >= summaryItemLimit) {
+      message(summaryItemLimitMessage, true);
+      return false;
+    }
+    fields.lines.push({estimate_id: "", description: "", quantity: "1", unit_price: "0", size: "", comments: ""});
+    markDirty();
+    renderLines();
+    return true;
+  }
   function renderLines() {
     const host = root()?.querySelector(".commercial-lines");
     if (!host || !state.editor) return;
     clearPricingPickers();
-    host.replaceChildren(node("h2", "", state.kind === "quote" ? "Quote summary" : "Request summary"));
+    host.replaceChildren(uiNode("h2", "", state.kind === "quote" ? "Quote summary" : "Request summary"));
     const owner=state.editor,workspace=state.workspace,context=window.CeasefireProject?.runtimeContext?.();
     const fields = state.editor.document.fields,
       table = node("table"),
       head = node("thead"),
       header = node("tr");
     if(state.kind==='purchase_order')table.classList.add('commercial-po-lines');
-    for (const label of ["Product / Service", "Quantity", "Unit price", "Total", ...(state.kind === "purchase_order" ? ["Size", "Comments", "Actions"] : [])]) header.append(node("th", "", label));
+    for (const label of ["Product / Service", "Quantity", "Unit price", "Total", ...(state.kind === "purchase_order" ? ["Size", "Comments", "Actions"] : [])]) header.append(uiNode("th", "", label));
     head.append(header);
     table.append(head);
     const body = node("tbody");
@@ -2798,29 +3203,60 @@
       if(state.kind==='purchase_order')descriptionInput.type='search';
       descriptionInput.rows = 1;
       descriptionInput.classList.add("commercial-line-description");
-      descriptionInput.setAttribute("aria-label", `Product / Service ${index + 1}`);
       const resize = () => { if (descriptionInput.tagName === "TEXTAREA") resizeDescription(descriptionInput); };
       descriptionInput.addEventListener("input", resize);
       const descriptionControls = node("div", "commercial-line-description-controls");
       descriptionControls.append(descriptionInput);
       description.append(descriptionControls);
-      requestAnimationFrame(resize);
-      quantity.append(input(line.quantity, value => {
+      const quantityInput = input(line.quantity, value => {
         line.quantity = value;
         renderTotals();
-      }, "number"));
-      quantity.querySelector("input").min = "0";
-      quantity.querySelector("input").step = "any";
-      const price = input(line.unit_price, value => {
-        line.unit_price = value;
-        renderTotals();
       }, "number");
-      price.min = "-1000000000";
-      price.step = "any";
-      price.readOnly = state.kind === "quote" && !!line.estimate_id;
+      quantityInput.min = "0";
+      quantityInput.step = "any";
+      quantity.append(quantityInput);
+      const purchasePrice = state.kind === 'purchase_order';
+      const isQuote = state.kind === "quote";
+      function displayedPrice() {
+        const value = line.unit_price;
+        if (!/^[+-]?(?:\d+(?:\.\d{0,6})?|\.\d{1,6})(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value))) return value;
+        if (isQuote) {
+          const symbol = fields.currency === 'NZD' ? 'NZ$' : '$';
+          return (Number(value) < 0 ? '-' : '') + symbol + quotePriceFormat.format(Math.abs(Number(value)));
+        }
+        return purchasePrice ? purchasePriceFormat.format(value) : value;
+      }
+      const price = input(displayedPrice(), value => {
+        if (isQuote) {
+          const pastedAmount = value.trim().match(/^([+-]?)(?:(?:(?:NZ|AU)?\$|AUD|NZD)\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d*)?$/i);
+          if (pastedAmount) value = pastedAmount[1] + pastedAmount[2].replaceAll(",", "") + (pastedAmount[3] || "");
+        }
+        line.unit_price = purchasePrice && value !== '' ? purchasePriceFormat.format(value) : value;
+        if (purchasePrice && (/\.\d{3}/.test(value) || /e/i.test(value))) price.value = line.unit_price;
+        renderTotals();
+      }, isQuote ? "text" : "number");
+      if (isQuote) {
+        price.inputMode = "decimal";
+        price.readOnly = !!line.estimate_id;
+        if (!price.readOnly) {
+          price.addEventListener("focus", () => {
+            price.value = line.unit_price;
+            price.select();
+          });
+          price.addEventListener("blur", () => { price.value = displayedPrice(); });
+        }
+      } else {
+        price.min = "-1000000000";
+        price.step = purchasePrice ? "0.01" : "any";
+      }
+      for (const [control, label] of [[descriptionInput,"Product / Service"],[quantityInput,"Quantity"],[price,"Unit price"]]) {
+        control.setAttribute("aria-label", label + " " + (index + 1));
+        if (window.CeasefireI18n) window.CeasefireI18n.attr(control, "aria-label", "{0} {1}", [window.CeasefireI18n.term(label), index + 1]);
+      }
       unit.append(price);
       if(state.kind==='purchase_order' || state.kind==='quote' && !line.estimate_id){
         const cleanup=window.ClassifireCommercialPricing?.attach(descriptionInput,{
+        currency:()=>fields.currency || "AUD",
         ...(state.kind==='purchase_order' ? {searchItems:async query=>{
           const data=await request(owner.source ? 'supplier-products' : 'supplier-products?workspace='+encodeURIComponent(workspace));
           const needle=query.trim().toLocaleLowerCase();
@@ -2829,9 +3265,11 @@
         isCurrent:()=>!state.busy && state.editor===owner && workspace===state.workspace && workspace===currentWorkspace()
           && context===window.CeasefireProject?.runtimeContext?.() && row.isConnected && fields.lines.includes(line),
         onSelect(item){
-          line.description=item.description;line.unit_price=state.kind==='purchase_order' && item.supplierPrice==null ? '' : String(Number(Number(item.unit_price).toFixed(6)));
+          line.description = item.description;
+          line.unit_price = purchasePrice ? (item.supplierPrice == null ? '' : purchasePriceFormat.format(item.unit_price))
+            : String(Number(Number(item.unit_price).toFixed(6)));
           if(state.kind==='purchase_order' && item.supplierPrice==null)message('No supplier price is recorded for this item. Enter its purchase price.');
-          descriptionInput.value=line.description;price.value=line.unit_price;
+          descriptionInput.value=line.description;price.value=displayedPrice();
           resize();markDirty();renderTotals();
         }
         });
@@ -2860,7 +3298,7 @@
         comment.rows = 1; comment.classList.add("commercial-line-comments");
         comment.setAttribute("aria-label", `Comments ${index+1}`);
         comment.addEventListener("input", () => resizeDescription(comment));
-        requestAnimationFrame(() => resizeDescription(comment)); comments.append(comment);
+        comments.append(comment);
         const remove = button("", () => {
           fields.lines.splice(index, 1);
           markDirty();
@@ -2878,6 +3316,15 @@
     const scroll = node("div", "table-scroll");
     scroll.append(table);
     host.append(scroll);
+    requestAnimationFrame(() => {
+      if (!body.isConnected || !body.getBoundingClientRect().width) return;
+      // New textareas share a table. Read all heights together so opening a
+      // 500-line quote does not force the whole table to lay out for every row.
+      const controls = [...body.querySelectorAll("textarea")];
+      controls.forEach(control => { control.style.height = "auto"; });
+      const heights = controls.map(control => Math.max(42, control.scrollHeight + 2));
+      controls.forEach((control, index) => { control.style.height = heights[index] + "px"; });
+    });
     renderTotals();
   }
   function resizeDescription(control) {
@@ -2886,15 +3333,17 @@
     control.style.height = `${Math.max(42, control.scrollHeight + 2)}px`;
   }
   function renderTotals() {
-    if (!state.editor) return;
+    if (!state.editor || state.editor.document.kind === "invoice") return;
     const totals = summary(state.editor.document.fields),
       host = root()?.querySelector(".commercial-totals");
     root()?.querySelectorAll(".commercial-line-total").forEach((cell, index) => cell.textContent = totals.money(totals.rows[index]));
     if (host) {
       host.replaceChildren();
-      for (const [label, value] of [["Subtotal", totals.subtotal], ["GST (10%)", totals.gst], ["Grand total", totals.total]]) {
+      for (const [label, value] of [["Subtotal", totals.subtotal], ["GST ({0}%)", totals.gst], ["Grand total", totals.total]]) {
         const line = node("p");
-        line.append(node("strong", "", label), node("span", "", totals.money(value)));
+        const caption = node("strong", "", label.replace("{0}", totals.gstPercent));
+        window.CeasefireI18n?.text(caption, label, [totals.gstPercent]);
+        line.append(caption, node("span", "", totals.money(value)));
         host.append(line);
       }
     }
@@ -2903,8 +3352,8 @@
     const host = root()?.querySelector(".commercial-scope");
     if (!host) return;
     const opened = new Set([...host.querySelectorAll("details[open]")].map(item => item.dataset.scopeKey));
-    host.replaceChildren(node("h2", "", "Scope of Works"));
-    host.append(node("p", "helper", "The PDF includes the complete Full Schedule for every selected estimate."));
+    host.replaceChildren(uiNode("h2", "", "Scope of Works"));
+    host.append(uiNode("p", "helper", "The PDF includes the complete Full Schedule for every selected estimate."));
     for (const [index, scope] of state.editor.scopeTables.entries()) {
       const details = node("details"),
         table = node("table"),
@@ -2916,7 +3365,7 @@
       if (scope.pending) {
         const editor = state.editor, cached = editor.derivedEstimates.get(scope.estimate_id);
         const notice = node("p", "helper", cached?.fullError ? "The schedule could not be loaded. Retry to view its rows." : "Expand to load the complete schedule.");
-        const retry = button("Retry loading schedule", () => void load()); retry.hidden = !cached?.fullError;
+        const retry = uiButton("Retry loading schedule", () => void load()); retry.hidden = !cached?.fullError;
         let loading = false;
         const load = async () => {
           if (loading) return; loading = true; retry.disabled = true; details.setAttribute("aria-busy", "true");
@@ -2957,7 +3406,8 @@
     if(disabled)state.editor?.panels?.closeSearches();
     root()?.querySelectorAll(".commercial-work-layout button,.commercial-work-layout input,.commercial-work-layout textarea,.commercial-work-layout select").forEach(control => {
       if (control.closest(".commercial-follow-ups")) return;
-      control.disabled = disabled || (control.classList.contains("commercial-editor-refresh") && Boolean(state.editor?.refreshingRecords));
+      control.disabled = disabled || control.matches('[data-inactive-invoice-step],[data-inactive-invoice-control]') ||
+        (control.classList.contains("commercial-editor-refresh") && Boolean(state.editor?.refreshingRecords));
     });
     root()?.querySelectorAll(".commercial-rich-input").forEach(control => control.contentEditable = String(!disabled));
     const followUpHost=root()?.querySelector(".commercial-follow-ups");
@@ -2986,24 +3436,34 @@
     if (editor.recipientEdited && recipient.client && !recipient.account_id)
       throw new Error("Choose an existing Company for this Client, or add a new Company.");
   }
-  async function persist(captured, explicitlySaved, operation, signatureAction = null) {
+  async function persist(captured, explicitlySaved, operation, signatureAction = null, payment = null) {
     assertDocumentOperation(operation);
     validateRecipient(operation.editor);
+    operation.editor.followUpEditor?.validate();
     const {editor,workspace,projectDetails}=operation, document=editor.document;
     if(editor.billingDirectory)await editor.billingDirectory;
     assertDocumentOperation(operation);
-    const billingKey=document.fields.billing?.sync_key || document.fields.billing?.new_contact_key;
-    if(!explicitlySaved && document.kind==='work_order' && billingKey && billingKey===editor.billingPendingKey && editor.billingEdits?.size)
-      throw new Error('Save the Work Order before issuing it with a new accounts contact.');
+    if(explicitlySaved && document.kind==='invoice' && document.status==='Draft')editor.prepareInvoiceBilling?.();
     const lockedNumber=boundWorkOrderProjectNumber(editor);
-    if(!editor.source)applyProjectDetails(document.fields,commercialProjectDetails());
+    if(!editor.source)applyProjectDetails(document.fields,commercialProjectDetails(),document);
     if(lockedNumber)document.fields.details.project_no=lockedNumber;
     // Quote saves regenerate schedules and source hashes from the captured
     // estimates on the server. Old generated tables can be several MiB.
-    const fields = document.kind === 'quote' ? {...document.fields, scope_tables: [], sources: []} : document.fields;
+    let fields = document.kind === 'quote' ? {...document.fields, scope_tables: [], sources: []} : document.fields;
+    if (payment && !payment.removeId) {
+      const invoice = fields.invoice;
+      fields = {...fields, invoice:{...invoice, payments:[...(invoice.payments || []), payment]}};
+    }
+    const wordingChanges = [];
+    if (editor.originalWording) {
+      for (const [key, value] of Object.entries(quoteWording(fields))) {
+        if (key === "terms" && editor.resetTerms !== undefined && value === editor.resetTerms) wordingChanges.push("reset_terms");
+        else if (value !== editor.originalWording[key]) wordingChanges.push(key);
+      }
+    }
     const saved = await saveDocumentFields(document, fields, editor.source, {
-      workspace, signatureAction, explicitlySaved, projectDetails, captured,
-      billingReview:editor.billingReview, followUpActions:document.follow_up?.actions
+      workspace, signatureAction, explicitlySaved, projectDetails, captured, wordingChanges,
+      followUpActions:document.follow_up?.actions, removePaymentId:payment?.removeId
     });
     assertDocumentOperation(operation);
     const {linked_quote_transition, ...stored} = saved;
@@ -3022,10 +3482,10 @@
     assertDocumentOperation(operation);
     return saved;
   }
-  function saveDocumentFields(document, fields, source, {workspace, signatureAction, explicitlySaved, projectDetails, captured, billingReview, followUpActions}) {
+  function saveDocumentFields(document, fields, source, {workspace, signatureAction, explicitlySaved, projectDetails, captured, followUpActions, quoteBoardTarget, wordingChanges, removePaymentId}) {
     if (signatureAction?.clear) {
       fields = resetSectionFields(fields, document.kind, signatureAction.key);
-    } else if (signatureAction) {
+    } else if (signatureAction && signatureAction.key !== 'accepted_by') {
       const {key,signature,name,date}=signatureAction;
       fields={...fields, signatures:{...fields.signatures,[key]:signature},
         order:{...fields.order,[key]:name,[signatureDates[key]]:date}};
@@ -3036,12 +3496,14 @@
       version: document.version,
       kind: document.kind,
       status: document.status,
+      ...(removePaymentId ? {remove_payment_id:removePaymentId} : {}),
       fields,
+      ...(wordingChanges?.length ? {quote_wording: wordingChanges} : {}),
       ...(followUpActions ? {follow_up_actions:followUpActions} : {}),
       ...(signatureAction ? {signature_actions:[signatureAction]} : {}),
-      ...(billingReview ? {billing_review:billingReview} : {}),
+      ...(quoteBoardTarget ? {quote_board_target:quoteBoardTarget} : {}),
       ...(!source ? {project_details:projectDetails || projectDetailsSnapshot()} : {}),
-      ...(explicitlySaved && !source && !window.CeasefireProject.context().project_token ? {retain_unfiled:true} : {}),
+      ...(explicitlySaved && !quoteBoardTarget && !source && !window.CeasefireProject.context().project_token ? {retain_unfiled:true} : {}),
       ...captured
     }, source);
   }
@@ -3054,10 +3516,15 @@
       window.CeasefireButtonSounds?.quoteAccepted?.();
   }
   function adoptSaved(saved) {
+    saved = workflowDocument(saved);
     const fields = state.editor.document.fields;
     state.editor.derivedEstimates.clear();
     ++state.editor.scopeRevision;
     Object.assign(fields, saved.fields);
+    if (saved.kind === "quote") {
+      state.editor.originalWording = quoteWording(fields);
+      delete state.editor.resetTerms;
+    }
     if (!saved.fields.signatures) delete fields.signatures;
     if (!saved.fields.estimated_cost_cleared) delete fields.estimated_cost_cleared;
     state.editor.savedStatus = saved.status;
@@ -3067,7 +3534,8 @@
       fields
     });
     state.editor.mountFollowUps?.();
-    state.editor.pendingBillingSignature=null;
+    state.editor.repaintInvoice?.();
+    state.editor.panels?.repaintFiles();
     state.editor.pendingIssue=null;
     state.editor.pendingProjectDetails=null;
     state.editor.legacyDetailsSignoff=isLegacyWorkOrder(saved);
@@ -3086,66 +3554,66 @@
     const reference = root()?.querySelector("[data-order-reference]");
     if (reference) reference.value = saved.reference || "";
     const cost = root()?.querySelector("[data-order-cost]");
-    if (cost) cost.value = fields.order.estimated_cost;
+    if (cost) cost.value = formatEstimatedCost(fields.order.estimated_cost);
     void state.editor.panels?.refreshCosts?.();
+    void state.editor.panels?.refreshRevisions?.();
     root()?.querySelectorAll('[data-project-detail]').forEach(control=>{control.value=fields.details[control.dataset.projectDetail] || '';});
     refreshQuoteIdentifiers();
     state.editor.panels?.refreshProjectDetails(projectDetailsSnapshot(state.editor.source));
     // Rebuilt controls must stay locked while the owning project file is being written.
     if(state.busy)setDisabled(true);
   }
-  async function saveEditor(signatureAction = null) {
+  async function prepareCompanySelection(editor) {
+    if (await window.ClassifireBusinessNumbers?.waitForSelection?.(root()) === false || state.editor !== editor) return false;
+    try {
+      if (editor.registrationForClient?.()) return await editor.linkRegisteredCompany();
+      const picker=editor.supplierSearch || editor.panels?.recipientSearch;
+      return !picker?.registrationForClient() || await picker.linkRegisteredCompany();
+    }
+    catch (error) { message(error.message,true); return false; }
+  }
+  async function saveEditor(signatureAction = null, payment = null) {
     if (!state.editor || (state.busy && !signatureAction)) return;
-    signatureAction ||= state.editor.pendingBillingSignature;
+    if (!await prepareCompanySelection(state.editor) || (state.busy && !signatureAction)) return;
     // The server validates the resulting signed stage with its new ink and metadata.
-    if(!signatureAction)try {validateReadiness('save');} catch(error) {message(error.message,true);return;}
+    if(!signatureAction || state.editor.document.kind !== 'quote')try {validateReadiness('save');} catch(error) {message(error.message,true);return;}
     const operation=captureDocumentOperation();
-    let draftSaved=false;
     state.busy = true;
     setDisabled(true);
     try {
       if(!operation.editor.source) {
+        // Let an invoice PDF finish its in-flight project snapshot before recording a receipt.
+        if (payment) {
+          state.syncingProject = true;
+          try { await window.CeasefireDownloads?.finishCurrentProjectSave?.(); }
+          finally { state.syncingProject = false; }
+          assertDocumentOperation(operation);
+        }
         validateRecipient(operation.editor);
         await window.CeasefireProjectPane?.beforeProjectSave?.();
       }
       await flushRateDefaults();
       assertDocumentOperation(operation);
       const captured = state.kind === "quote" ? await capturedEstimates() : {};
-      const saved = await persist(captured, true, operation, signatureAction);
-      draftSaved=true;
+      const saved = await persist(captured, true, operation, signatureAction, payment);
       const source = state.editor.source;
       const inFile = source ? !source.file_id.startsWith("local-") : await saveActiveProject();
       linkedQuoteFeedback(saved.linked_quote_transition);
-      const document=operation.editor.document,billing=document.fields.billing;
-      const billingKey=billing?.sync_key || billing?.new_contact_key;
-      if(document.kind==='work_order' && billingKey && billingKey===operation.editor.billingPendingKey) {
+      const document=operation.editor.document;
+      const invoiceSync=document.fields.invoice?.company_sync;
+      if(document.kind==='invoice' && invoiceSync && invoiceSync.id!==operation.editor.completedInvoiceSync) {
         const active=window.CeasefireProject.context(),owner=source ? {file_id:source.file_id,revision:source.revision} :
           inFile ? {project_token:active.project_token,revision:active.project_revision} : state.model.localBillingSources?.get(document.id);
-        try {
-          if(!owner)throw new Error('Reopen the saved Work Order to finish linking its accounts contact.');
-          const result=await request('complete-billing',{source:owner,id:document.id,version:document.version,
-            ...(billing.sync_key?{sync_key:billing.sync_key}:{new_contact_key:billing.new_contact_key}),
-            ...(operation.editor.billingReview?{review_token:operation.editor.billingReview}:{})});
-          if(state.editor!==operation.editor)return;
-          operation.editor.billingLinked=result.contact_id;operation.editor.billingPendingKey='';operation.editor.billingNotice?.('');
-          delete operation.editor.billingReview;delete operation.editor.billingEdits;
-          void window.ClassifireCommercialDirectory.load(true).then(data=>{
-            if(state.editor===operation.editor)return operation.editor.panels?.refreshDirectory(data);
-          }).catch(()=>{});
-        } catch(error) {
-          if(state.editor===operation.editor)operation.editor.billingNotice?.('Accounts contact link pending. Save the Work Order to finish.');
-          throw error;
-        }
+        if(!owner)throw new Error('Reopen the saved invoice before updating the billing Company.');
+        await request('complete-invoice-billing',{source:owner,id:document.id,version:document.version,sync_key:invoiceSync.id});
+        operation.editor.completedInvoiceSync=invoiceSync.id;
+        operation.editor.billingPendingKey='';
+        if(state.editor===operation.editor)await operation.editor.refreshInvoiceCompany?.();
       }
       message(inFile
         ? "Document saved. Its linked project file is updated." : "Document saved. It is available on the board.");
       return true;
     } catch (error) {
-      if(draftSaved && operation.editor.billingPendingKey)operation.editor.billingNotice?.('Accounts contact link pending. Save the Work Order to finish.');
-      if(error.billingReview && state.editor===operation.editor) {
-        if(!draftSaved)operation.editor.pendingBillingSignature=signatureAction;
-        operation.editor.showBillingReview?.(error.billingReview);
-      }
       message(error.message, true);
     } finally {
       state.busy = false;
@@ -3154,6 +3622,7 @@
   }
   async function downloadEditor(button = root()?.querySelector(".commercial-download-pdf")) {
     if (state.busy || !state.editor) return;
+    if (!await prepareCompanySelection(state.editor) || state.busy) return;
     try {validateReadiness('issue');} catch(error) {message(error.message,true);return;}
     const operation=captureDocumentOperation();
     state.busy = true;
@@ -3197,7 +3666,8 @@
       if (latest) adoptSaved(copy(latest));
       else renderBoard();
       window.CeasefireNotifications?.rememberDownload?.(result);
-      message(`PDF saved as ${result?.filename || latest?.last_number || "the numbered document"}.`);
+      message(`PDF saved as ${result?.filename || latest?.last_number || "the numbered document"}.`, false,
+        {scrollToMessage: operation.editor === state.editor && state.kind === "invoice"});
     } catch (error) {
       const text = error.message.includes("document workspace belongs to a different project")
         ? "Save the project, then download this document again. " + error.message
@@ -3230,7 +3700,7 @@
         return true;
       } finally { linkedNavigation=false; }
     },
-    async openLinkedCard(card) {
+    async openLinkedCard(card, expectedRevision) {
       if (!card || !names[card.kind] || typeof card.id !== "string" || !card.source_file || state.busy || linkedNavigation) return false;
       linkedNavigation=true;
       try {
@@ -3239,7 +3709,8 @@
         if (context!==window.CeasefireProject?.runtimeContext?.() || !await window.CeasefireProject.openCommercial(card.kind)) return false;
         if (context!==window.CeasefireProject?.runtimeContext?.() || actor!==window.ClassifireAccess?.user?.id || state.kind!==card.kind || state.busy || state.dirty) return false;
         const actual=state.savedCards.find(item=>item.id===card.id && item.source_file===card.source_file);
-        await openCard(actual || card);
+        const target = actual || card;
+        await openCard(expectedRevision ? {...target,source_revision:expectedRevision} : target);
         return state.editor?.document?.id===card.id && state.editor?.source?.file_id===card.source_file;
       } finally { linkedNavigation=false; }
     },
@@ -3276,6 +3747,8 @@
       state.cardIntent?.dismiss?.();
       state.workspace = prepared?.workspace_id || null;
       state.model = null;
+      state.boardScope = null;
+      state.savedCards = [];
       state.editor = null;
       state.cardIntent = null;
       state.dirty = false;

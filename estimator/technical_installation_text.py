@@ -271,3 +271,13 @@ def present_installation_fields(fields):
             field['value'] = _SEALS[value]
     if updated_scope != siblings.get('Assessment Scope', ''):
         next(field for field in fields if field['label'] == 'Assessment Scope')['value'] = updated_scope
+
+
+def ryanfire_editor_fields(fields):
+    """Use the same installation wording in the form and its unchanged-value check."""
+    procedure = next((f.get('value', '') for f in fields if f['label'] == 'Installation Details'), '')
+    if (procedure.startswith(_RYANFIRE) or procedure.startswith('Use an overall wall thickness of at least ')
+            or procedure.startswith('Use a concrete or masonry wall at least 116 mm thick')):
+        fields = [dict(f) for f in fields]
+        present_installation_fields(fields)
+    return fields

@@ -416,6 +416,9 @@ class DesktopPackagingTests(unittest.TestCase):
             'sounds/mgs1-menu-move.mp3': (8313, 'ac2d686c78fa5dabc2415a0f3b39f4ced124f5fc1613ba3918e06daa7b47f8d0'),
             'sounds/mgs-confirm2.mp3': (32391, 'e9e7e156e24a4fde706f922ee135e88df51dc5ba94eed6344e66bbd6298e3e86'),
             'sounds/shutter.mp3': (21733, '09d62171adf3e5286acfdcd9e290ebd746af4f5ffa13817276c9b87001d5f0e6'),
+            'sounds/can.mp3': (12960, '995f7d846dc49b999171bff9abbc9c51fc941617e07e5511eeac5e841f7d9c55'),
+            'sounds/swipe.mp3': (4608, '9f0cd4d1dedc8d4de9c33bf5587ae3137d5949de5652f43fdaa6bfd55e97f399'),
+            'sounds/card.mp3': (19968, '8f7ee00b651b1e2aea89d191d8a01d03697b283bb667b440a939e877d6ebaef6'),
             # The retained logo URL serves the supplied flame_whoosh.mp3 bytes.
             'sounds/new-explosion.mp3': (161332, '42de6e27397a942bda71b98b9b564c6a4543ebe88473fac35c10e1335099a1b4'),
             'sounds/money.mp3': (71424, '6264bcc7b20d6282775c28bc8bc36cea7110c99b10d4c8602a69ff571b46a95b'),
@@ -443,7 +446,12 @@ class DesktopPackagingTests(unittest.TestCase):
             def __init__(self): super().__init__(); self.paths = set()
             def handle_starttag(self, tag, attributes):
                 attributes = dict(attributes)
-                path = attributes.get('src') if tag == 'script' else attributes.get('href') if tag == 'link' and attributes.get('rel') == 'stylesheet' else None
+                if tag == 'script':
+                    path = attributes.get('src') or attributes.get('data-src')
+                elif tag == 'link' and attributes.get('rel') == 'stylesheet':
+                    path = attributes.get('href')
+                else:
+                    return
                 if path and path.startswith('/'):
                     self.paths.add(path.lstrip('/'))
 

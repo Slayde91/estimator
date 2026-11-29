@@ -2,6 +2,9 @@
   "name": "ceasefire-estimator-browser-tests",
   "private": true,
   "scripts": {
+    "test:business-numbers": "node tests/browser/business_number_selection.cjs && node tests/browser/business_number_fields.cjs",
+    "test:invoices": "node tests/browser/invoices.cjs",
+    "test:home-dashboards": "node tests/browser/home_dashboards.cjs && node tests/browser/dashboard_reopen.cjs",
     "test:play": "node --test tests/test_play_host.cjs tests/test_fireline_game.cjs",
     "test:play-browser": "node tests/browser/play_arcade.cjs",
     "test:annotation-controls": "node tests/browser/annotation_controls.cjs",

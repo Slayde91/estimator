@@ -1,0 +1,16 @@
+{
+  "Choose a nonempty .cf.json project file.": [
+    "请选择非空的 .cf.json 项目文件。",
+    "एक गैर-रिक्त .cf.json प्रोजेक्ट फ़ाइल चुनें।",
+    "Selecciona un archivo de proyecto .cf.json que contenga datos.",
+    "اختر ملف مشروع ‎.cf.json غير فارغ.",
+    "เลือกไฟล์โครงการ .cf.json ที่มีข้อมูล"
+  ],
+  "Choose a .cf.json project file up to {0} MB.": [
+    "请选择不超过 {0} MB 的 .cf.json 项目文件。",
+    "{0} MB तक की .cf.json प्रोजेक्ट फ़ाइल चुनें।",
+    "Selecciona un archivo de proyecto .cf.json de hasta {0} MB.",
+    "اختر ملف مشروع ‎.cf.json بحجم لا يتجاوز {0} ميغابايت.",
+    "เลือกไฟล์โครงการ .cf.json ขนาดไม่เกิน {0} MB"
+  ]
+}

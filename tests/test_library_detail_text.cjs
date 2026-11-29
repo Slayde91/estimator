@@ -8,13 +8,13 @@ const report = { label: "Report Number", value: "FAS190235" };
 const barrier = { label: "Barrier Construction", value: "Structural concrete wall" };
 const originalFields = [service, size, report, barrier];
 assert.deepEqual(detailFields({ fields: originalFields }, "technical"), {
-  fields: [service, barrier, size, report], barrier, size,
+  fields: [service, size, report, barrier],
 });
 assert.deepEqual(originalFields, [service, size, report, barrier]);
 assert.deepEqual(detailFields({ fields: originalFields }, "penetration"), { fields: originalFields });
 const tableBarrier = { label: "Barrier Construction", table: { columns: ["Walls"], rows: [["Hebel"]] } };
-assert.deepEqual(detailFields({ fields: [service, size, report, tableBarrier] }, "technical").fields,
-  [service, tableBarrier, size, report]);
+assert.deepEqual(detailFields({ fields: [service, tableBarrier, size, report] }, "technical"),
+  {fields: [service, tableBarrier, size, report], barrier: tableBarrier, size});
 
 const item = (text, number) => ({ text, children: [], ...(number === undefined ? {} : { number }) });
 const paragraph = text => ({ type: "paragraph", text });
@@ -65,6 +65,12 @@ assert.deepEqual(parse(null), []);
 // Render as semantic safe DOM elements. Untrusted source markup stays text.
 const document = { createElement(tagName) { return { tagName, attributes: {}, children: [], textContent: "", setAttribute(name, value) { this.attributes[name] = value; }, append(...children) { this.children.push(...children); } }; } };
 const protection = { fieldLabel: "Local Protection" };
+const installation = { fieldLabel: "Installation Details", installation: true, sourceMarkers: true };
+assert.equal(render(document, "1. Seal the annular gap.", installation)[0].tagName, "ol");
+const optionsList = render(document, "1. Choose one arrangement.\n2. (A) Fit the collar.\n3. (B) Fit the wrap.", installation);
+assert.equal(optionsList.length, 1);
+assert.equal(optionsList[0].children[1].attributes.value, "2");
+assert.equal(optionsList[0].children[1].textContent, "(A) Fit the collar.");
 assert.equal(render(document, "1. Apply mastic between the cables.", protection)[0].tagName, "p");
 assert.equal(render(document, "2. Apply mastic between the cables.", protection)[0].tagName, "ol");
 assert.equal(render(document, "1. Apply mastic.\n2. Seal the batt.", protection)[0].tagName, "ol");

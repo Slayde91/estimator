@@ -13,6 +13,7 @@ from estimator.storage import Store
 from estimator.technical_item_exports import build_technical_item_xlsx, prepare_technical_item, render_technical_item_pdf
 from estimator.technical_library_edits import FACETS, ManualTechnicalLibrary
 from estimator.technical_prose import public_prose_fields
+from estimator.technical_public_ids import public_item
 from estimator.technical_service_instructions import present_service_instructions
 from scripts.import_boss_matrix import bind_review
 from test_firestopping_library import editable_library
@@ -47,6 +48,62 @@ def by_label(fields):
 
 
 class ServiceInstructionProjectionTests(unittest.TestCase):
+    def test_flange_options_join_the_matching_operations_and_keep_other_source_issues(self):
+        rockwool = ('The source marks the Rockwool-insulated configuration with an asterisk but provides no '
+                    'distinct Rockwool condition; the visible asterisk note only states that TWrap is required for full insulation.')
+        options = ('Use 8g x 50mm flange screws.\n\n'
+                   'The centrally installed SuperSTOPPER projects 30–90mm from each wall face.')
+        fields = [
+            {'label': INSTALL, 'value': '1. Cut the opening in the wall.\n2. Apply the seal.\n'
+             '3. Fit the FyreFLANGE using wall appropriate fixings at 400 mm centres.\n'
+             '4. Wrap the service for the full insulation rating.'},
+            {'label': 'Source Options', 'value': options, 'table_links': [{'field': SIZE, 'table_index': 0}]},
+            {'label': 'Source Issues', 'value': rockwool + '\n\nThe service has two different wrap-free ratings.'},
+        ]
+        original = deepcopy(fields)
+        result = public_item({}, 'sample', {'fields': fields})
+        display = by_label(result['fields'])
+        self.assertNotIn('Source Options', display)
+        self.assertEqual(display['Source Issues']['value'], 'The service has two different wrap-free ratings.')
+        steps = display[INSTALL]['value'].splitlines()
+        self.assertIn('30–90 mm from each wall face', steps[0])
+        self.assertIn('8g × 50 mm flange screws at 400 mm centres', steps[2])
+        self.assertEqual(display[INSTALL]['table_links'], fields[1]['table_links'])
+        self.assertEqual(public_item({}, 'sample', result), result)
+        self.assertEqual(fields, original)
+
+    def test_conditional_wrap_options_retain_their_scope_and_genuine_source_tables_survive(self):
+        note = '* Appendix D1: 600mm TWrap is required for the full -/120/120 rating.'
+        fields = [
+            {'label': INSTALL, 'value': '1. Wrap the service for the selected rating.'},
+            {'label': 'Service Wrap', 'value': '300 mm'},
+            {'label': 'Source Options', 'value': note, 'table': {'columns': ['Size'], 'rows': [['NB100']]}},
+        ]
+        result = by_label(public_item({}, 'sample', {'fields': fields})['fields'])
+        self.assertIn('starred D1 configuration', result['Service Wrap']['value'])
+        self.assertTrue(result['Service Wrap']['value'].startswith('300 mm'))
+        self.assertEqual(result[INSTALL]['value'], fields[0]['value'])
+        self.assertEqual(result['Source Options']['table'], fields[2]['table'])
+
+    def test_compound_wall_collar_note_keeps_ratings_and_referenced_step_numbers(self):
+        instructions = ('1. Seal the annular gap to the full depth of the wall.\n'
+                        '2. Measure and cut the collar with a 25 - 30mm overlap.\n'
+                        '3. Join the collar ends.\n4. Install the remaining mounting brackets using approved fixings.\n'
+                        '5. Repeat steps 2-4 on both sides of the penetration.')
+        note = ('The lowest service/wall FRL governs; required TWrap applies to the entire bundle. '
+                'Maximum 115mm opening; minimum 25mm collar overlap on both wall faces; full-depth wall and collar seal. '
+                'Use M6 x 50mm masonry anchors.')
+        result = by_label(public_item({}, 'sample', {'fields': [
+            {'label': INSTALL, 'value': instructions}, {'label': 'Source Options', 'value': note}
+        ]})['fields'])
+        steps = result[INSTALL]['value'].splitlines()
+        self.assertIn('115 mm', steps[1])
+        self.assertIn('M6 × 50 mm', steps[3])
+        self.assertEqual(steps[4], instructions.splitlines()[4])
+        self.assertIn('full depth of each collar', steps[5])
+        self.assertIn('If any service requires TWrap', steps[6])
+        self.assertEqual(result['Source Options']['value'], 'The lowest service/wall FRL governs.')
+
     def test_reviewed_blank_wall_batt_method_returns_to_installation_details(self):
         method = ('Two double-layer FyreBATT arrangements are shown for a blank wall opening. '
                   'In concrete or solid masonry, friction-fit both layers together anywhere within the wall thickness. '
@@ -190,7 +247,7 @@ class ServiceInstructionProjectionTests(unittest.TestCase):
                 self.assertNotIn('Source Options', fields)
                 self.assertNotIn('table', fields[SIZE])
                 self.assertFalse(any(f.get('table_links') for f in fields.values()))
-                self.assertRegex(fields[INSTALL]['value'], r'5\. [^\n]*300\s*mm')
+                self.assertRegex(fields[INSTALL]['value'], r'2\. [^\n]*300\s*mm')
             self.assertEqual(snapshot['tables'], [])
             pdf = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
             pdf_text = ' '.join(' '.join(page.extract_text() for page in pdf.pages).split())
@@ -202,7 +259,7 @@ class ServiceInstructionProjectionTests(unittest.TestCase):
                 workbook.close()
             for text in (pdf_text, book_text):
                 self.assertIn(SERVICE_TEXT.replace(' ', ''), text.replace(' ', ''))
-                self.assertRegex(text, r'5\. [^\n]*300\s*mm')
+                self.assertRegex(text, r'2\. [^\n]*300\s*mm')
                 for removed in ('Source Options', WRAP_NOTE, 'Where required', 'Service Size / Configuration table 1'):
                     self.assertNotIn(removed, text)
 

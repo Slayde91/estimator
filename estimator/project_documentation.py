@@ -19,8 +19,9 @@ import uuid
 
 from .catalog import ValidationError
 from .project_temp import open_project_temp
+from .download_filenames import document_filename
 from .evidence_files import _directory, _open_regular, _hash_stream
-from .revision_filenames import revision_filename
+from .revision_filenames import REVISION_FILENAME_KINDS, has_revision_filename, revision_filename
 
 MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
 MAX_REVISIONS = 1000
@@ -171,7 +172,7 @@ class ProjectDocumentation:
         self._lock = RLock()
         self._workspaces = {}
 
-    def _workspace(self, workspace):
+    def _workspace(self, workspace, *, create=True):
         _identity(workspace, 'Document workspace ID')
         project = self.certifications.project_id(workspace)
         with self._lock:
@@ -180,8 +181,13 @@ class ProjectDocumentation:
                 if current['project_id'] != project:
                     raise DocumentationConflict('The document workspace project identity changed.')
                 return current
-            folder = _directory(self.root / 'workspaces' / workspace, create=True)
+            folder = self.root / 'workspaces' / workspace
+            if not create and not (folder / 'revisions.sqlite3').is_file():
+                return None
+            folder = _directory(folder, create=create)
             current = {'project_id': project, 'path': folder / 'revisions.sqlite3'}
+            if not create:
+                return current
             with self._connect(current) as db:
                 db.execute('''CREATE TABLE IF NOT EXISTS documentation_revisions (
                     id TEXT PRIMARY KEY, document_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -266,7 +272,11 @@ class ProjectDocumentation:
 
     @staticmethod
     def _public(workspace, row, source='export'):
+        kind, filename, revision = row['kind'], row['filename'], row['revision']
+        if not has_revision_filename(kind, filename, revision):
+            filename = document_filename(kind, filename, revision)
         return {key: row[key] for key in FIELDS if key not in {'request_id', 'input_fingerprint'}} | {
+            'filename': filename,
             'source': source, 'url': '/api/documentation/' + row['id'] + '?workspace=' + workspace}
 
     def _certificate_items(self, workspace, project):
@@ -398,7 +408,10 @@ class ProjectDocumentation:
                        'sequence': len(rows) + 1, 'created_at': datetime.now(timezone.utc).isoformat(),
                        'filename': filename, 'media_type': media_type, 'size': size, 'sha256': digest,
                        'request_id': request_id, 'input_fingerprint': input_fingerprint}
-                row['filename'] = revision_filename(kind, filename, row['revision'])
+                if kind in REVISION_FILENAME_KINDS:
+                    row['filename'] = revision_filename(kind, filename, row['revision'])
+                else:
+                    row['filename'] = document_filename(kind, filename, row['revision'])
                 self._validate_rows(current['project_id'], rows + [row])
                 destination = self.root / 'blobs' / (digest + EXTENSIONS[media_type])
                 _publish_file(staged, destination, digest, size, MAX_ARTIFACT_BYTES)
@@ -422,13 +435,47 @@ class ProjectDocumentation:
             # Validate its binding and fixed metadata before deriving any path.
             self._validate_row(current['project_id'], row)
             item = self._public(workspace, row)
-            path = self.root / 'blobs' / (row['sha256'] + EXTENSIONS[row['media_type']])
-            with _open_regular(path, MAX_ARTIFACT_BYTES) as stream:
-                payload = stream.read(MAX_ARTIFACT_BYTES + 1)
+            return {'item': item, 'payload': self.read_blob(self.root / 'blobs', row)}
+        self._check_payload(payload, item)
+        return {'item': item, 'payload': payload}
+
+    @staticmethod
+    def _check_payload(payload, item):
         if len(payload) != item['size'] or sha256(payload).hexdigest() != item['sha256']:
             raise ValidationError('The immutable project document failed its size or SHA-256 check.')
         _signature(payload[:8], item['media_type'])
-        return {'item': item, 'payload': payload}
+
+    def read_blob(self, directory, row):
+        """Read only the selected file from a previously validated revision manifest."""
+        path = directory / (_digest(row['sha256']) + EXTENSIONS[row['media_type']])
+        with _open_regular(path, MAX_ARTIFACT_BYTES) as stream:
+            payload = stream.read(row['size'] + 1)
+        self._check_payload(payload, row)
+        return payload
+
+    def document_history(self, workspace, kind, identity):
+        current = self._workspace(workspace, create=False)
+        if current is None:
+            return [], None
+        with self._connect(current) as db:
+            rows = [dict(zip(FIELDS, values)) for values in db.execute(
+                'SELECT ' + ','.join(FIELDS) + ' FROM documentation_revisions WHERE document_id=? ORDER BY revision DESC',
+                (_document_id(current['project_id'], kind, identity, PDF),))]
+        for row in rows:
+            self._validate_row(current['project_id'], row)
+        return rows, self.root / 'blobs'
+
+    def saved_document_history(self, snapshot, project, project_path, kind, identity):
+        """A board editor reads its exact saved manifest, without copying unrelated PDF files."""
+        if snapshot is None:
+            return [], None
+        manifest = validate_manifest(snapshot)
+        if manifest['project_id'] != project:
+            raise DocumentationConflict('This document history belongs to another project identity.')
+        folder = _directory(project_path.absolute().parent) / '.ceasefire-evidence' / project / 'documentation'
+        metadata, _ = self._manifest(manifest, folder / (manifest['manifest_sha256'] + '.json'))
+        document = _document_id(project, kind, identity, PDF)
+        return [row for row in metadata['revisions'] if row['document_id'] == document], folder / 'blobs'
 
     def _history(self, current):
         with self._connect(current) as db:

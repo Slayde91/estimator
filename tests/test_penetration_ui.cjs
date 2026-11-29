@@ -77,8 +77,55 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
       h.audit.state.draft.rows[0].inputs={...Object.fromEntries(entryFields.map(([key,,value])=>[key,value])),O:1.23456789012345,[column]:null};h.audit.render();
       assert.equal(h.byId('penetration-add-to-schedule').disabled,true);assert.equal(h.byId('penetration-add-to-library').disabled,true);assert.match(h.byId('penetration-required-fields').textContent,new RegExp(`Complete ${label} before adding`));
       const before=copy(h.api.projectSnapshot()),calls=h.calls.length;await h.audit.addToSchedule();await h.audit.addToLibrary();assert.deepEqual(copy(h.api.projectSnapshot()),before);assert.equal(h.calls.length,calls);
-      assert.equal(notices.at(-1)[0],'Complete item details');assert.equal(h.context.document.activeElement.dataset.penetrationField,column);assert.equal(h.control(column).required,true);assert.equal(h.control(column).getAttribute('aria-required'),'true');
+      assert.deepEqual(notices,[]);assert.equal(h.context.document.activeElement.dataset.penetrationField,column);assert.equal(h.control(column).required,true);assert.equal(h.control(column).getAttribute('aria-required'),'true');
     }
+  });
+  await check('Additional material requires a positive quantity in new and reopened schedule items',async h=>{
+    const metadata = definition(), group = 'Additional Allowances';
+    metadata.row_fields.push(
+      {column:'AE',label:'Materials',type:'select',format:'text',group,options:['Seal strip']},
+      {column:'AF',label:'Material QTY',type:'number',group}
+    );
+    h.audit.state.definition = metadata;
+    h.audit.setRequest(async (path, payload) => result(payload.draft, metadata));
+    h.audit.state.group = group;
+    h.audit.render();
+    const issue = /Material QTY greater than zero/;
+    assert.equal(h.control('AF').required, false);
+    await composerField(h, 'AE', 'Seal strip');
+    for (const value of ['', '0', '-1']) {
+      await composerField(h, 'AF', value);
+      await h.control('AF').emit('blur');
+      assert.equal(h.control('AF').getAttribute('aria-required'), 'true');
+      assert.equal(h.control('AF').getAttribute('aria-invalid'), 'true');
+      assert.doesNotMatch(text(h.control('AF').parentNode), issue);
+      assert.equal(h.control('AF').getAttribute('aria-errormessage'),'penetration-required-fields');
+      assert.match(h.byId('penetration-required-fields').textContent, issue);
+      assert.equal(h.byId('penetration-add-to-library').disabled, true);
+      assert.equal(h.byId('penetration-add-to-schedule').disabled, true);
+    }
+    await h.audit.addToSchedule();
+    assert.equal(h.context.document.activeElement.dataset.penetrationField, 'AF');
+    assert.equal(h.api.projectSnapshot().draft.rows.length, 0);
+    await composerField(h, 'AE', '');
+    assert.equal(h.control('AF').getAttribute('aria-invalid'), 'false');
+    assert.equal(h.control('AF').required, false);
+    await composerField(h, 'AE', 'Seal strip');
+    await composerField(h, 'AF', '0.125');
+    await h.audit.addToSchedule();
+    const saved = copy(h.api.projectSnapshot());
+    assert.equal(saved.draft.rows[0].inputs.AF, .125);
+    saved.draft.rows[0].inputs.AF = null;
+    h.api.applyProject({definition:metadata, ...saved});
+    assert.match(h.api.scheduleProblem(), issue);
+    await h.audit.selectRow(saved.draft.rows[0].id);
+    assert.equal(h.byId('penetration-update-schedule').disabled, true);
+    await h.audit.updateSchedule();
+    assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.AF, null);
+    await composerField(h, 'AF', '2.5');
+    await h.audit.updateSchedule();
+    assert.equal(h.api.scheduleProblem(), '');
+    assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.AF, 2.5);
   });
   await check('Complete entry waits for server validation, blocks duplicate clicks and preserves unrounded inputs on append',async h=>{
     entryPolicy(h);const inputs={...Object.fromEntries(entryFields.map(([column,,value])=>[column,value])),O:1.23456789012345,AI:98.76543210987654};h.audit.state.draft.rows[0].inputs=inputs;h.audit.render();
@@ -134,20 +181,20 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     const state=h.audit.state, draft=copy(state.draft), response=result(state.draft);
     response.summary.labour=response.summary.grand_total=response.summary.total_days=response.summary.labour_hours='#VALUE!';
     response.errors=[{row_id:'line-1',cell:'pipe_labour_hours',message:'Enter Pipe Labour hours for the selected collar; a positive diameter up to 300 mm is required for automatic hours.'},{row_id:null,cell:'F2',message:'#VALUE!'}];
-    state.result=response;h.audit.render();assert.doesNotMatch(text(h.byId('penetration-summary')),/#VALUE!/);assert.match(h.byId('penetration-summary-notes').textContent,/Item 1: Enter Pipe Labour hours.*positive diameter/);assert.deepEqual(copy(state.draft),draft);assert.equal(state.result.summary.labour,'#VALUE!');
+    state.result=response;h.audit.render();assert.doesNotMatch(text(h.byId('penetration-summary')),/#VALUE!/);assert.match(h.byId('penetration-required-fields').textContent,/Item 1: Enter Pipe Labour hours.*positive diameter/);assert.deepEqual(copy(state.draft),draft);assert.equal(state.result.summary.labour,'#VALUE!');
   });
   await check('Unresolved item summary identifies selected missing quantities and crew inputs without exposing cell error codes',async h=>{
     const state=h.audit.state;state.draft.rows[0].inputs={Y:'Collar',O:null,AL:null,AN:null,W:null};const response=result(state.draft);
     response.summary.labour='#VALUE!';response.errors=[{row_id:'line-1',cell:'F4',message:'#VALUE!'}];state.result=response;h.audit.render();
-    const notes=h.byId('penetration-summary-notes').textContent;for(const name of ['Item QTY','Diameter','Pipe Labour','Collar Multiplier','Teams/Crews'])assert.ok(notes.includes(name));assert.ok(!notes.includes('#VALUE!'));
+    const notes=h.byId('penetration-required-fields').textContent;for(const name of ['Item QTY','Diameter','Pipe Labour','Collar Multiplier','Teams/Crews'])assert.ok(notes.includes(name));assert.ok(!notes.includes('#VALUE!'));
   });
   await check('Positive finite diameters above the final pipe band remain eligible for automatic hours without a false missing-diameter advisory',async h=>{
     const state=h.audit.state;for(const diameter of [300.00000000001,950.123456789]){
       state.draft.rows[0].inputs={Y:'Collar',O:1.23456789,AL:diameter,AN:1,W:'Installer'};const before=copy(state.draft),response=result(state.draft);
       response.summary.labour='#VALUE!';response.errors=[{row_id:'line-1',cell:'F4',message:'#VALUE!'}];state.result=response;h.audit.render();
-      assert.doesNotMatch(h.byId('penetration-summary-notes').textContent,/Diameter for automatic Pipe Labour/);assert.deepEqual(copy(state.draft),before);
+      assert.doesNotMatch(h.byId('penetration-required-fields').textContent,/Diameter for automatic Pipe Labour/);assert.deepEqual(copy(state.draft),before);
     }
-    state.draft.rows[0].inputs.AL=0;state.result=result(state.draft);state.result.summary.labour='#VALUE!';state.result.errors=[{row_id:'line-1',cell:'F4',message:'#VALUE!'}];h.audit.render();assert.match(h.byId('penetration-summary-notes').textContent,/Diameter for automatic Pipe Labour/);
+    state.draft.rows[0].inputs.AL=0;state.result=result(state.draft);state.result.summary.labour='#VALUE!';state.result.errors=[{row_id:'line-1',cell:'F4',message:'#VALUE!'}];h.audit.render();assert.match(h.byId('penetration-required-fields').textContent,/Diameter for automatic Pipe Labour/);
   });
   await check('Legacy workbook labels are presented as Category and Description',async h=>{
     assert.equal(h.control('J').getAttribute('aria-label'),'Item 1: Category');
@@ -188,14 +235,14 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     metadata.row_fields.push({column:'AM',label:'Wrap Length required',group:'Pipes',display_groups:['Unlagged Pipes','Lagged Pipes','Cables/Bundles'],type:'number',format:'number',units:'mm',options:[],default:null});
     metadata.row_fields.push({column:'AN',label:'Wrap Multiplier',group:'Pipes',display_groups:['Unlagged Pipes','Lagged Pipes','Plastic Pipes','Cables/Bundles'],type:'number',format:'number',units:'',options:[],default:null});
     h.audit.state.definition=metadata;h.audit.state.draft.globals.service_routes=copy(routes);h.audit.state.schedule.draft.globals.service_routes=copy(routes);h.audit.state.draft.rows[0].inputs={J:'HVAC',K:'Unlagged Pipes',T:'Long source description'};h.audit.renderFields();
-    assert.equal(h.byId('penetration-row-heading').textContent,'Current item · HVAC · Unlagged Pipes');
-    assert.match(text(h.byId('penetration-input-groups')),/DETAILS.*Unlagged Pipes.*OTHER/);assert.equal(h.byId('penetration-input-groups').children.at(-1).textContent,'OTHER');assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Plastic Pipes|Cables\/Bundles|CABLE TRAYS|Bulkhead/);
-    const service=h.control('K');service.value='Plastic Pipes';await service.emit('change');assert.match(text(h.byId('penetration-input-groups')),/Plastic Pipes/);assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Unlagged Pipes/);
+    assert.equal(h.byId('penetration-row-heading').textContent,'HVAC · Unlagged Pipes');
+    assert.match(text(h.byId('penetration-input-groups')),/Details.*Unlagged pipes.*Other/);assert.equal(h.byId('penetration-input-groups').children.at(-1).textContent,'Other');assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Plastic pipes|Bundles|Cable trays|Bulkhead/);
+    const service=h.control('K');service.value='Plastic Pipes';await service.emit('change');assert.match(text(h.byId('penetration-input-groups')),/Plastic pipes/);assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Unlagged pipes/);
     h.audit.state.group='Plastic Pipes';h.audit.renderFields();assert.ok(h.control('AL'));assert.ok(h.control('AN'));assert.equal(h.control('AN').parentNode.children[0].textContent,'Collar Multiplier');assert.equal(h.control('AM'),undefined);
-    h.audit.state.group='Penetration';h.audit.renderFields();const lagged=h.control('K');lagged.value='Lagged Pipes';await lagged.emit('change');assert.match(text(h.byId('penetration-input-groups')),/Lagged Pipes/);assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Unlagged Pipes/);
+    h.audit.state.group='Penetration';h.audit.renderFields();const lagged=h.control('K');lagged.value='Lagged Pipes';await lagged.emit('change');assert.match(text(h.byId('penetration-input-groups')),/Lagged pipes/);assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Unlagged pipes/);
     h.audit.state.group='Lagged Pipes';h.audit.renderFields();assert.ok(h.control('AL'));assert.ok(h.control('AM'));assert.ok(h.control('AN'));assert.equal(h.control('AN').parentNode.children[0].textContent,'Multiplier');
-    h.audit.state.draft.rows[0].inputs={J:'Bulkheads',K:'Cable Bundles'};h.audit.renderFields();assert.match(text(h.byId('penetration-input-groups')),/BUNDLES.*Bulkhead/);
-    h.audit.state.draft.rows[0].inputs={J:'Electrical',K:'D1 Power Cables'};h.audit.renderFields();assert.match(text(h.byId('penetration-input-groups')),/BUNDLES.*CABLE TRAYS/);
+    h.audit.state.draft.rows[0].inputs={J:'Bulkheads',K:'Cable Bundles'};h.audit.renderFields();assert.match(text(h.byId('penetration-input-groups')),/Bundles.*Bulkhead/);
+    h.audit.state.draft.rows[0].inputs={J:'Electrical',K:'D1 Power Cables'};h.audit.renderFields();assert.match(text(h.byId('penetration-input-groups')),/Bundles.*Cable trays/);
     assert.doesNotMatch(text(h.byId('penetration-input-groups')),/Substrate/);const penetrationType=h.control('L');penetrationType.value='Oversized core hole';await penetrationType.emit('change');assert.match(text(h.byId('penetration-input-groups')),/Substrate/);
     h.audit.state.draft.rows[0].inputs={J:'Electrical',K:'Blank Seal',L:'Core Hole'};h.audit.renderFields();assert.match(text(h.byId('penetration-input-groups')),/Substrate/);
     h.audit.state.edit={rowId:'line-1'};h.audit.renderFields();assert.equal(h.byId('penetration-row-heading').textContent,'Editing schedule item · Blank Seal · N/A');
@@ -210,10 +257,10 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     ];h.audit.state.definition=metadata;
     const notices=[];h.context.window.CeasefirePenetrationNavigation.notify=async(...args)=>notices.push(args);
     h.audit.state.draft.rows[0].inputs={X:'Board'};h.audit.state.group='Products and labour';h.audit.renderFields();
-    await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');assert.deepEqual(notices.pop(),['Selection required','Please select Teams/Crews','OK']);
+    await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select Teams/Crews'));assert.deepEqual(notices,[]);
     await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');
     h.audit.state.draft.rows[0].inputs={AH:1};h.audit.state.group='Additional Allowances';h.audit.renderFields();
-    await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');assert.deepEqual(notices.pop(),['Selection required','Please select Teams/Crews under Products and Labour','OK']);
+    await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select Teams/Crews under Products and Labour'));assert.deepEqual(notices,[]);
     await h.audit.selectGroup('Unlagged Pipes');assert.equal(h.audit.state.group,'Unlagged Pipes');
   });
   await check('Requested service multipliers default from orientation in either entry order and follow automatic orientation changes',async h=>{
@@ -256,14 +303,14 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     await h.byId('penetration-clear').emit('click');assert.deepEqual(copy(h.api.projectSnapshot().composer.rows[0].inputs),{});await composerField(h,'M','Vertical');await composerField(h,'K','PEX pipe');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.AN,2);
     await h.audit.addRow();assert.deepEqual(copy(h.api.projectSnapshot().composer.rows[0].inputs),metadata.defaults.rows[0].inputs);assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.AN,1.98765432109876);
   });
-  await check('Collar warnings open Details immediately even while a notification promise is pending and incomplete mutations remain rejected',async h=>{
+  await check('Collar warnings appear under Item Details and incomplete mutations remain rejected',async h=>{
     multiplierPolicy(h);h.audit.state.draft.rows[0].inputs={K:'PEX pipe',Y:'Collar',AL:null,AN:null};h.audit.state.group='Plastic Pipes';h.audit.renderFields();
-    const pending=deferred(),notices=[];h.context.window.CeasefirePenetrationNavigation.notify=(...args)=>{notices.push(args);return pending.promise;};const before=copy(h.api.projectSnapshot());
-    await h.audit.selectGroup('Penetration');assert.equal(h.audit.state.group,'Penetration');assert.deepEqual(notices,[['Selection required','Please enter collar Diameter and Multiplier','OK']]);assert.deepEqual(copy(h.api.projectSnapshot()),before);
-    h.audit.setValidationRequest(async()=>{throw new Error('Enter a positive diameter and multiplier.');});await h.audit.addToSchedule();assert.equal(h.api.projectSnapshot().draft.rows.length,0);assert.match(h.byId('penetration-message').textContent,/positive diameter and multiplier/);pending.resolve();
+    const notices=[];h.context.window.CeasefirePenetrationNavigation.notify=(...args)=>notices.push(args);const before=copy(h.api.projectSnapshot());
+    await h.audit.selectGroup('Penetration');assert.equal(h.audit.state.group,'Penetration');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please enter collar Diameter and Multiplier'));assert.deepEqual(notices,[]);assert.deepEqual(copy(h.api.projectSnapshot()),before);
+    h.audit.setValidationRequest(async()=>{throw new Error('Enter a positive diameter and multiplier.');});await h.audit.addToSchedule();assert.equal(h.api.projectSnapshot().draft.rows.length,0);assert.match(h.byId('penetration-message').textContent,/positive diameter and multiplier/);
   });
-  await check('Firestopping operation messages use the app top banner when its API is available',async h=>{
-    const messages=[];h.context.window.CeasefirePenetrationNavigation.message=(...args)=>messages.push(args);h.audit.setRequest(async()=>{throw new Error('Synthetic calculator failure');});await h.audit.calculate();assert.deepEqual(messages.at(-1),['Synthetic calculator failure',true]);assert.equal(h.byId('penetration-message').textContent,'');
+  await check('Current-item calculation failures appear under Item Details even when the app banner is available',async h=>{
+    const messages=[];h.context.window.CeasefirePenetrationNavigation.message=(...args)=>messages.push(args);h.audit.setRequest(async()=>{throw new Error('Synthetic calculator failure');});await h.audit.calculate();assert.match(h.byId('penetration-required-fields').textContent,/Synthetic calculator failure/);assert.deepEqual(messages,[]);assert.equal(h.byId('penetration-message').textContent,'');
   });
   await check('Entering Additional Labour immediately requests Teams/Crews once',async h=>{
     const metadata=definition();metadata.groups=['Additional Allowances','Products and labour'];metadata.row_fields=[
@@ -271,10 +318,12 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
       {column:'W',label:'Teams/Crews',group:'Products and labour',type:'select',format:'text',units:'',options:['Installer'],default:null},
     ];h.audit.state.definition=metadata;h.audit.state.group='Additional Allowances';h.audit.renderFields();
     const notices=[];h.context.window.CeasefirePenetrationNavigation.notify=async(...args)=>notices.push(args);
-    const additional=h.control('AH');additional.value='1.25';await additional.emit('input');assert.deepEqual(notices,[['Selection required','Please select Teams/Crews under Products and Labour','OK']]);
-    additional.value='2';await additional.emit('input');assert.equal(notices.length,1);
-    await h.audit.selectGroup('Products and labour');assert.equal(h.audit.state.group,'Products and labour');assert.equal(notices.length,1);
-    const team=h.control('W');team.value='Installer';await team.emit('change');team.value='';await team.emit('change');assert.equal(notices.length,2);
+    const additional=h.control('AH'), notice=h.byId('penetration-required-fields'), crewMessage='Please select Teams/Crews under Products and Labour';
+    additional.value='1.25';await additional.emit('input');assert.ok(notice.textContent.includes(crewMessage));
+    additional.value='2';await additional.emit('input');assert.equal(notice.textContent.split(crewMessage).length,2);
+    await h.audit.selectGroup('Products and labour');assert.equal(h.audit.state.group,'Products and labour');
+    const team=h.control('W');team.value='Installer';await team.emit('change');assert.ok(!notice.textContent.includes(crewMessage));
+    team.value='';await team.emit('change');assert.ok(notice.textContent.includes(crewMessage));assert.deepEqual(notices,[]);
   });
   await check('Bulkhead and collar requirements remain advisories and never trap the user in a tab',async h=>{
     const metadata=definition();metadata.groups=['Products and labour','Bulkhead','Plastic Pipes','Additional Allowances'];metadata.row_fields=[
@@ -288,12 +337,12 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     ];h.audit.state.definition=metadata;
     const notices=[];h.context.window.CeasefirePenetrationNavigation.notify=async(...args)=>notices.push(args);
     h.audit.state.draft.rows[0].inputs={BB:300};h.audit.state.group='Bulkhead';h.audit.renderFields();
-    await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.deepEqual(notices.pop(),['Selection required','Please select [Teams/Crews]; [Board/Batt Type]; [Framing Type] under Products and Labour.','OK']);
-    Object.assign(h.audit.state.draft.rows[0].inputs,{W:'Installer',X:'Board'});h.audit.state.group='Bulkhead';await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.deepEqual(notices.pop(),['Selection required','Please select [Framing Type] under Products and Labour.','OK']);
+    await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select [Teams/Crews]; [Board/Batt Type]; [Framing Type] under Products and Labour.'));assert.deepEqual(notices,[]);
+    Object.assign(h.audit.state.draft.rows[0].inputs,{W:'Installer',X:'Board'});h.audit.state.group='Bulkhead';await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select [Framing Type] under Products and Labour.'));assert.deepEqual(notices,[]);
     h.audit.state.draft.rows[0].inputs.Z='Frame';await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');
     h.audit.state.draft.rows[0].inputs={Y:'Collar'};h.audit.state.group='Plastic Pipes';h.audit.renderFields();
-    await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.deepEqual(notices.pop(),['Selection required','Please enter collar Diameter and Multiplier','OK']);
-    Object.assign(h.audit.state.draft.rows[0].inputs,{AL:100,AN:1});h.audit.state.group='Plastic Pipes';await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.deepEqual(notices.pop(),['Selection required','Please select Teams/Crews','OK']);
+    await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please enter collar Diameter and Multiplier'));assert.deepEqual(notices,[]);
+    Object.assign(h.audit.state.draft.rows[0].inputs,{AL:100,AN:1});h.audit.state.group='Plastic Pipes';await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select Teams/Crews'));assert.deepEqual(notices,[]);
     await h.audit.selectGroup('Additional Allowances');assert.equal(h.audit.state.group,'Additional Allowances');
   });
   await check('Combined dimension controls preserve source cells and hidden pipe labour stays out of the item form',async h=>{
@@ -325,7 +374,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     await control.focus();assert.equal(control.value,'0.3');await control.blur();assert.deepEqual(copy(h.api.projectSnapshot()),before);
     for(const value of [0,.123456789012345]){await control.focus();control.value=String(value);await control.emit('input');await control.blur();await h.audit.calculate();assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,value);await control.focus();assert.equal(control.value,String(value));await control.blur();assert.match(text(control.parentNode),/Manual allowance/);}
     control.value='-1';await control.emit('input');assert.match(h.api.inputProblem(),/invalid/);assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,.123456789012345);
-    await control.parentNode.children[3].children[1].emit('click');await h.audit.calculate();assert.equal(h.api.inputProblem(),'');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,null);assert.equal(control.value,'0.30');
+    await control.parentNode.children.find(el=>el.className==='penetration-automatic-tools').children[1].emit('click');await h.audit.calculate();assert.equal(h.api.inputProblem(),'');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,null);assert.equal(control.value,'0.30');
     await control.focus();control.value='';await control.emit('input');await control.blur();await h.audit.calculate();assert.equal(control.value,'0.30');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,null);
   });
   await check('Changed backend defaults refresh idle automatic fields without overwriting focused or manual values and stale responses stay rejected',async h=>{
@@ -335,7 +384,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     diameter.value='200';await diameter.emit('input');assert.equal(pipe.value,'');await h.audit.calculate();assert.equal(pipe.value,'0.71');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,undefined);
     pipe.value='0';await pipe.emit('input');automatic=null;await h.audit.calculate();assert.equal(pipe.value,'0.00');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,0);
     const pending=deferred(),captured=copy(h.audit.state.draft);h.audit.setRequest(()=>pending.promise);const calculating=h.audit.calculate();await flush();pipe.value='0.987654321';await pipe.emit('input');pending.resolve(allowanceResult(captured,metadata));await calculating;assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,.987654321);assert.equal(h.audit.state.result,null);
-    h.audit.setRequest(async(path,payload)=>allowanceResult(payload.draft,metadata,{pipe_labour_hours:null,register_allowance_hours:.25}));await pipe.parentNode.children[3].children[1].emit('click');await h.audit.calculate();assert.equal(pipe.value,'');assert.match(text(pipe.parentNode),/No automatic value/);assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,null);
+    h.audit.setRequest(async(path,payload)=>allowanceResult(payload.draft,metadata,{pipe_labour_hours:null,register_allowance_hours:.25}));await pipe.parentNode.children.find(el=>el.className==='penetration-automatic-tools').children[1].emit('click');await h.audit.calculate();assert.equal(pipe.value,'');assert.match(text(pipe.parentNode),/No automatic value/);assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.pipe_labour_hours,null);
   });
   await check('Named allowance overrides survive Add, explicit Update, Remove Undo and project Save Open without changing independent composer state',async h=>{
     const metadata=allowanceDefinition();h.audit.setRequest(async(path,payload)=>path.endsWith('/definition')?metadata:allowanceResult(payload.draft,metadata));h.audit.state.definition=metadata;Object.assign(h.audit.state.draft.globals,metadata.defaults.globals);Object.assign(h.audit.state.schedule.draft.globals,metadata.schedule_defaults.globals);
@@ -354,7 +403,10 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     assert.deepEqual(table.children[1].children[0].children.map(cell=>cell.textContent),['Item','Unit Prices','Material Quantities','Material Costs','Labour Costs','Task Hours']);
     assert.equal(body.children.flatMap(line=>line.children[2].children).length,5);assert.match(text(body),/Substrate.*1\.23.*Bulkhead.*2\.35/);assert.match(text(body),/Pipes.*4\.57.*Cabletrays.*5\.68/);
     for(const index of [0,1,3,4,7])assert.equal(body.children[index].children[2].textContent,'—');
-    assert.deepEqual(foot.children[0].children.map(cell=>cell.textContent),['Subtotal','$999.12','$888.23','777.34']);assert.doesNotMatch(text(rendered),/989898|878787|767676|656565/);
+    const subtotal=foot.children[0].children;
+    assert.deepEqual(subtotal.map(cell=>cell.textContent),['Subtotal','','$999.12','$888.23','777.34']);
+    assert.equal(subtotal[0].colSpan ?? 1,1);assert.equal(subtotal[1].colSpan,2);
+    assert.doesNotMatch(text(rendered),/989898|878787|767676|656565/);
     assert.equal(rendered.children[0].tabIndex,0);assert.equal(rendered.children[0].getAttribute('aria-label'),'Item cost breakdown');
   });
   await check('The shared breakdown exposes source errors, distinguishes zero and blank, and retains literal labels',async h=>{
@@ -421,7 +473,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
   });
   await check('Summary formula errors disclose the affected cell and message alongside unavailable totals',async h=>{
     h.audit.setRequest(async(path,payload)=>({...result(payload.draft),summary:{grand_total:'#VALUE!'},errors:[{row_id:null,cell:'H2',message:'A source formula returned #VALUE!'}]}));
-    await h.audit.calculate();assert.doesNotMatch(text(h.byId('penetration-summary')),/#VALUE!/);assert.match(h.byId('penetration-summary-notes').textContent,/A source formula returned an unavailable calculation value/);
+    await h.audit.calculate();assert.doesNotMatch(text(h.byId('penetration-summary')),/#VALUE!/);assert.match(h.byId('penetration-required-fields').textContent,/A source formula returned an unavailable calculation value/);
   });
 
   await check('Fresh projects have an empty schedule and one independent composer; opening schedule does not calculate composer',async h=>{
@@ -477,7 +529,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     assert.deepEqual(copy(h.api.projectSnapshot().composer.globals),snapshot.composer.globals);assert.deepEqual(copy(h.api.projectSnapshot().draft.globals),snapshot.draft.globals);
     const html=fs.readFileSync('static/index.html','utf8');for(const id of ['penetration-project-allowances','penetration-global-fields','penetration-schedule-global-fields'])assert.ok(!html.includes(`id="${id}"`),`${id} must not remain in HTML`);
   });
-  await check('SETTINGS synchronizes service routing, editable band units and hours, and Waste across composer and schedule',async h=>{
+  await check('SETTINGS retains saved service routing while synchronizing band units, hours and waste across composer and schedule',async h=>{
     const metadata=definition();metadata.groups.push('SETTINGS');
     metadata.global_fields=[
       {column:'register_allowance_hours',label:'Register Allowance',group:'SETTINGS',type:'number',format:'number',units:'hrs',options:[],default:.25,min:0,step:.05,help:'Register Allowance hours applied to every Firestopping item.'},
@@ -499,15 +551,16 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     h.audit.renderFields();assert.equal(h.byId('penetration-input-groups').children.at(-1),settingsTab);assert.ok(h.byId('penetration-input-groups').children.every(button=>button.getAttribute('role')==='tab'));
     await settingsTab.emit('click');assert.equal(h.audit.state.group,'SETTINGS');assert.equal(settingsTab.getAttribute('aria-selected'),'true');assert.equal(h.byId('penetration-row-fields').getAttribute('aria-labelledby'),settingsTab.id);
     const settingsRoot=h.byId('penetration-row-fields');
-    assert.match(text(settingsRoot),/Setting.*Applies to.*Value.*Labour allowances.*Every Firestopping item.*Material waste.*SERVICE-TAB ROUTING.*PRECALCULATED TASK-HOUR BANDS.*Board Task Hours.*Wrap Task Hours/);
+    assert.match(text(settingsRoot),/Setting.*Applies to.*Value.*Labour allowances.*Every Firestopping item.*Material waste.*PRECALCULATED TASK-HOUR BANDS.*Board Task Hours.*Wrap Task Hours/);
     assert.doesNotMatch(text(settingsRoot),/Separate service types with semicolons|Edit both thresholds and hours/);
-    const settingNodes=node=>[node,...node.children.flatMap(settingNodes)],settingsHeadings=settingNodes(settingsRoot).filter(node=>node.className==='penetration-settings-subheading');assert.deepEqual(settingsHeadings.map(node=>node.children[0].textContent),['Waste & Allowances','SERVICE-TAB ROUTING','PRECALCULATED TASK-HOUR BANDS']);
+    const settingNodes=node=>[node,...node.children.flatMap(settingNodes)],settingsHeadings=settingNodes(settingsRoot).filter(node=>node.className==='penetration-settings-subheading');assert.deepEqual(settingsHeadings.map(node=>node.children[0].textContent),['Waste & Allowances','PRECALCULATED TASK-HOUR BANDS']);
     const settingsCss=fs.readFileSync('static/penetration.css','utf8');assert.match(settingsCss,/\.penetration-settings-table\{[^}]*min-width:0[^}]*table-layout:fixed/);
     const waste=h.control('waste_lagged_pipes',null),register=h.control('register_allowance_hours',null);assert.ok(waste&&register);assert.equal(waste.parentNode.children[0].textContent,'Waste (%)');assert.match(waste.title,/Lagged Pipes/);assert.equal(register.parentNode.children[0].textContent,'Register Allowance (hrs)');
     for(const key of ['waste_unlagged_pipes','waste_lagged_pipes','waste_plastic_pipes','waste_bundles'])assert.ok(h.control(key,null));
     waste.value='12.5';await waste.emit('input');assert.equal(h.audit.state.schedule.draft.globals.waste_lagged_pipes,.125);assert.equal(h.audit.state.draft.globals.waste_lagged_pipes,.125);
     register.value='.15';await register.emit('input');assert.equal(h.audit.state.schedule.draft.globals.register_allowance_hours,.15);assert.equal(h.audit.state.draft.globals.register_allowance_hours,.15);
-    const root=h.byId('penetration-row-fields');let routeEditors=root.querySelectorAll('[data-penetration-service-route]'),bandEditors=root.querySelectorAll('[data-penetration-band]');assert.equal(routeEditors.length,2);assert.equal(bandEditors.length,12);assert.match(text(root),/Service Tab.*Service Types.*UNLAGGED PIPES.*LAGGED PIPES/);
+    const root=h.byId('penetration-row-fields');
+    assert.equal(root.querySelectorAll('[data-penetration-service-route]').length,0);
     const detailsIn=node=>[node,...node.children.flatMap(detailsIn)].filter(node=>node.className==='penetration-band-settings');
     let pipe=detailsIn(root).find(node=>/Pipe Labour/.test(text(node)));
     assert.equal(pipe.open,false,'Pipe Labour is initially collapsed');
@@ -517,10 +570,28 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     pipe.open=false;await pipe.emit('toggle');h.audit.renderFields();
     assert.equal(detailsIn(root).find(node=>/Pipe Labour/.test(text(node))).open,false,'Explicit collapse survives rerender');
     assert.deepEqual(copy(h.audit.state.schedule.draft.globals.labour_bands),unchangedBands,'View toggles do not alter band calculation inputs');
-    routeEditors=root.querySelectorAll('[data-penetration-service-route]');bandEditors=root.querySelectorAll('[data-penetration-band]');
-    const laggedRoute=routeEditors.find(editor=>editor.dataset.penetrationServiceRoute==='Lagged Pipes');laggedRoute.value='Lagged Pipes; Insulated Pipes';await laggedRoute.emit('input');assert.deepEqual(copy(h.audit.state.schedule.draft.globals.service_routes['Lagged Pipes']),['Lagged Pipes','Insulated Pipes']);assert.deepEqual(copy(h.audit.state.draft.globals.service_routes['Lagged Pipes']),['Lagged Pipes','Insulated Pipes']);
+    assert.deepEqual(copy(h.audit.state.schedule.draft.globals.service_routes),routes);
+    assert.deepEqual(copy(h.audit.state.draft.globals.service_routes),routes);
+    const bandEditors=root.querySelectorAll('[data-penetration-band]');
+    assert.equal(bandEditors.length,12);
     const maximum=bandEditors.find(editor=>editor.dataset.penetrationBand==='labour_bands.pipe.0.maximum'),hours=bandEditors.find(editor=>editor.dataset.penetrationBand==='labour_bands.pipe.0.hours');maximum.value='60';await maximum.emit('input');hours.value='.4';await hours.emit('input');assert.deepEqual(copy(h.audit.state.schedule.draft.globals.labour_bands.pipe[0]),{maximum:60,hours:.4});assert.deepEqual(copy(h.audit.state.draft.globals.labour_bands.pipe[0]),{maximum:60,hours:.4});
-    maximum.value='101';await maximum.emit('input');assert.match(h.api.inputProblem(),/invalid/);assert.equal(h.byId('penetration-recalculate').disabled,true);assert.equal(h.byId('penetration-schedule-recalculate').disabled,true);assert.equal(h.audit.state.schedule.draft.globals.labour_bands.pipe[0].maximum,60);maximum.value='60';await maximum.emit('input');assert.equal(h.api.inputProblem(),'');
+    const notice=h.byId('penetration-required-fields'), currentWaste=h.control('waste_lagged_pipes',null);
+    currentWaste.value='-1';await currentWaste.emit('input');
+    maximum.value='101';await maximum.emit('input');
+    assert.match(notice.textContent,/Waste · Lagged Pipes: Enter a value of at least 0/);
+    assert.match(notice.textContent,/Pipe Labour band 1 maximum mm: Enter a maximum below 100/);
+    for(const field of [currentWaste,maximum]){
+      assert.equal(field.getAttribute('aria-invalid'),'true');
+      assert.equal(field.getAttribute('aria-errormessage'),'penetration-required-fields');
+      assert.doesNotMatch(text(field.parentNode),/Enter a (value|maximum)/);
+    }
+    assert.match(h.api.inputProblem(),/invalid/);
+    assert.equal(h.byId('penetration-recalculate').disabled,true);assert.equal(h.byId('penetration-schedule-recalculate').disabled,true);
+    assert.equal(h.audit.state.schedule.draft.globals.labour_bands.pipe[0].maximum,60);
+    maximum.value='60';await maximum.emit('input');
+    assert.doesNotMatch(notice.textContent,/Enter a maximum/);assert.match(notice.textContent,/Lagged Pipes/);
+    currentWaste.value='12.5';await currentWaste.emit('input');
+    assert.doesNotMatch(notice.textContent,/Enter a value/);assert.equal(h.api.inputProblem(),'');
     const descendants=node=>[node,...node.children.flatMap(descendants)];
     const add=descendants(root).find(node=>node.getAttribute('aria-label')==='Add band');
     assert.equal(add.children[0].textContent, '+');
@@ -582,8 +653,8 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
   });
   await check('Add to Schedule requires quantity and meaningful item input before adding a row',async h=>{
     const notices=[];h.context.window.CeasefirePenetrationNavigation.notify=async(...args)=>notices.push(args);
-    await h.byId('penetration-add-to-schedule').emit('click');assert.deepEqual(notices,[['Selection required','Please select a quantity.','OK']]);assert.equal(h.api.projectSnapshot().draft.rows.length,0);
-    h.audit.state.draft.rows[0].inputs.O=2;h.audit.renderFields();await h.byId('penetration-add-to-schedule').emit('click');assert.deepEqual(notices.at(-1),['Selection required','Please enter details, products, and/or labour.','OK']);assert.equal(h.api.projectSnapshot().draft.rows.length,0);
+    await h.byId('penetration-add-to-schedule').emit('click');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please select a quantity.'));assert.deepEqual(notices,[]);assert.equal(h.api.projectSnapshot().draft.rows.length,0);
+    h.audit.state.draft.rows[0].inputs.O=2;h.audit.renderFields();await h.byId('penetration-add-to-schedule').emit('click');assert.ok(h.byId('penetration-required-fields').textContent.includes('Please enter details, products, and/or labour.'));assert.deepEqual(notices,[]);assert.equal(h.api.projectSnapshot().draft.rows.length,0);
     h.audit.state.draft.rows[0].inputs.T='Test item';h.audit.renderFields();await h.byId('penetration-add-to-schedule').emit('click');assert.equal(h.api.projectSnapshot().draft.rows.length,1);assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.O,2);
   });
   await check('Edit creates a copy; Update is explicit and Cancel restores the previous composer including raw invalid input',async h=>{
@@ -722,7 +793,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
   });
   await check('The composer Firestopping Schedule action exports the independent schedule even with invalid composer fields',async h=>{
     h.audit.state.draft.rows[0].inputs.T='SCHEDULE ONLY';h.audit.state.draft.rows[0].inputs.O=4.123456789012345;await h.audit.addToSchedule();
-    h.audit.state.draft.rows[0].inputs.T='COMPOSER ONLY';h.audit.state.invalid.set('composer-only','invalid');h.audit.queueDiagram('composer.png','Y29tcG9zZXI=');h.audit.render();
+    h.audit.state.draft.rows[0].inputs.T='COMPOSER ONLY';h.control('O').value='1e-';await h.control('O').emit('input');h.audit.queueDiagram('composer.png','Y29tcG9zZXI=');h.audit.render();
     assert.equal(h.byId('penetration-item-pdf').disabled,true);assert.equal(h.byId('penetration-pdf').disabled,false);
     const before=copy(h.api.projectSnapshot());let sent;h.context.fetch=async(path,options)=>{sent={path,body:JSON.parse(options.body)};return{ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:'C:/Fixture/schedule.pdf',filename:'schedule.pdf',destination:'project'})};};
     await h.byId('penetration-pdf').emit('click');assert.equal(sent.path,'/api/penetration/report.pdf');
@@ -731,16 +802,20 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     h.audit.state.schedule.invalid.set(JSON.stringify([h.audit.state.schedule.draft.rows[0].id,'O']),'invalid');h.audit.render();assert.equal(h.byId('penetration-pdf').disabled,true);
   });
   await check('Calculator Schedule and Breakdown tabs retain exact results, controls, drafts and prices without calculating',async h=>{
+    const sounds=[];
+    h.context.window.CeasefireButtonSounds={navigationOpened:kind=>sounds.push(kind)};
     h.control('O').value='4.123456789012345';await h.control('O').emit('input');await h.audit.addToSchedule();
     const before=copy(h.api.projectSnapshot()),fingerprint=h.api.projectFingerprint(),dirty=h.api.hasUnsavedChanges(),prices=copy(h.pricing),calls=h.calls.length;
     const resultBefore=copy(h.audit.state.schedule.result),breakdown=h.byId('penetration-schedule-breakdown'),original=[...breakdown.children];
     const schedule=h.byId('penetration-schedule-tab-schedule'),detail=h.byId('penetration-schedule-tab-breakdown');
     const assertView=view=>{for(const key of ['schedule','breakdown']){assert.equal(h.byId('penetration-schedule-panel-'+key).hidden,key!==view);assert.equal(h.byId('penetration-schedule-tab-'+key).getAttribute('aria-selected'),String(key===view));assert.equal(h.byId('penetration-schedule-tab-'+key).tabIndex,key===view?0:-1);}};
     assertView('schedule');await detail.emit('click');assertView('breakdown');
+    await detail.emit('click');await detail.emit('keydown',{key:'End',preventDefault(){}});
     for(const [tab,key,view] of [[detail,'ArrowRight','schedule'],[schedule,'ArrowLeft','breakdown'],[detail,'Home','schedule'],[schedule,'End','breakdown']]){let prevented=false;await tab.emit('keydown',{key,preventDefault(){prevented=true;}});assert.equal(prevented,true);assertView(view);assert.equal(h.context.document.activeElement,h.byId('penetration-schedule-tab-'+view));}
     assert.deepEqual(breakdown.children,original,'Tabs preserve the rendered table nodes');assert.deepEqual(copy(h.audit.state.schedule.result),resultBefore);assert.deepEqual(copy(h.api.projectSnapshot()),before);assert.equal(h.api.projectFingerprint(),fingerprint);assert.equal(h.api.hasUnsavedChanges(),dirty);assert.deepEqual(h.pricing,prices);assert.equal(h.calls.length,calls);
     await h.audit.calculateSchedule();assertView('breakdown');assert.deepEqual(copy(h.api.projectSnapshot()),before);assert.deepEqual(copy(h.audit.state.schedule.result),resultBefore);
     h.api.applyProject(await h.api.prepareProject(before));assertView('schedule');assert.deepEqual(copy(h.api.projectSnapshot()),before);
+    assert.deepEqual(sounds,Array(5).fill('cardTab'),'Only the click and four keyboard selections play, even after recalculation and project restore');
   });
   for(const kind of ['pdf','xlsx'])await check(`Current Item ${kind.toUpperCase()} captures only the unsaved composer and diagram, never Schedule rows`,async h=>{
     h.audit.state.draft.rows[0].inputs.T='SCHEDULE ONLY';await h.audit.addToSchedule();
@@ -765,7 +840,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
   await check('Current-item export validity is independent of Schedule invalid fields',async h=>{
     h.audit.state.schedule.invalid.set('schedule-only','invalid');h.audit.render();
     assert.equal(h.byId('penetration-pdf').disabled,true);assert.equal(h.byId('penetration-item-pdf').disabled,false);
-    h.audit.state.invalid.set('composer-only','invalid');h.audit.render();assert.equal(h.byId('penetration-item-pdf').disabled,true);
+    h.control('O').value='1e-';await h.control('O').emit('input');h.audit.render();assert.equal(h.byId('penetration-item-pdf').disabled,true);
     let calls=0;h.context.fetch=async()=>{calls++;throw new Error('must not export');};await h.audit.downloadItem('pdf');
     assert.equal(calls,0);assert.match(h.byId('penetration-message').textContent,/Finish the current item input/);
   });
@@ -870,8 +945,10 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     h.audit.setRequest(async(path,payload)=>{if(path.endsWith('/edit')){reads++;return copy(item);}const response=result(payload.draft);response.rows[0].outputs.H=payload.draft.rows[0].inputs.O*10;return response;});
     assert.equal(h.api.libraryQuantity('pkb-002'),undefined);
     for(let qty=1;qty<=4;qty++){const receipt=await h.api.addLibraryItem('pkb-002');assert.equal(receipt.quantity,qty);assert.equal(receipt.total,qty*10);assert.equal(h.api.libraryQuantity('pkb-002'),qty);assert.equal(h.api.projectSnapshot().draft.rows.length,1);}
-    const thumbnail=h.byId('penetration-schedule-body').children[0].children[8].children[0];assert.equal(thumbnail.tagName,'img');assert.equal(thumbnail.src,'/api/libraries/penetration/pkb-002/thumbnail');assert.match(thumbnail.alt,/Library pipe image\/diagram/);
-    h.api.libraryDiagramChanged('pkb-002');const refreshed=h.byId('penetration-schedule-body').children[0].children[8].children[0];assert.notEqual(refreshed,thumbnail);assert.equal(refreshed.src,'/api/libraries/penetration/pkb-002/thumbnail?v=1');
+    const diagram=h.byId('penetration-schedule-body').children[0].children[8],thumbnail=diagram.children[0];assert.equal(diagram.children.length,1);assert.equal(thumbnail.tagName,'img');assert.equal(thumbnail.src,'/api/libraries/penetration/pkb-002/thumbnail');assert.match(thumbnail.alt,/Library pipe image\/diagram/);
+    h.api.libraryDiagramChanged('pkb-002');const refreshed=diagram.children[0];assert.notEqual(refreshed,thumbnail);assert.equal(refreshed.src,'/api/libraries/penetration/pkb-002/thumbnail?v=1');
+    await thumbnail.emit('error');assert.equal(diagram.children[0],refreshed);
+    await refreshed.emit('error');assert.equal(diagram.children.length,0);
     assert.equal(reads,1);assert.equal(item.draft.rows[0].inputs.O,8);assert.equal(h.api.projectSnapshot().draft.globals.L,.17);assert.equal(h.api.projectSnapshot().draft.rows[0].library_item_id,'pkb-002');
   });
   await check('Library identity survives calculate, Save and Open; Add preserves edited row inputs and the composer',async h=>{
@@ -902,19 +979,53 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     const draft={...definition().schedule_defaults,rows:[{id:'line-1',inputs:{O:1e12},library_item_id:'pkb-002'}]};h.api.applyProject(await h.api.prepareProject({draft}));await assert.rejects(h.api.addLibraryItem('pkb-002'),/supported range/);assert.equal(h.api.libraryQuantity('pkb-002'),1e12);
     await assert.rejects(h.api.prepareProject({draft:{...draft,rows:[...draft.rows,{...draft.rows[0],id:'other'}]}}),/repeated library/);await assert.rejects(h.api.addLibraryItem('../invalid'),/invalid/);
   });
+  await check('Manufacturer filters the five material groups, including saved and custom manufacturers',async h=>{
+    const metadata=definition(), state=h.audit.state;
+    const products=['first','second','custom','unassigned'];
+    const brands={first:'TBA Firefly',second:'Promat',custom:'Fixture brand',unassigned:''};
+    metadata.manufacturer_aliases={'tba firefly':'firefly'};
+    const field=(column,options,extra={})=>({column,label:column,type:'select',group:'Products and labour',options,...extra});
+    metadata.row_fields.push({...field('V',['Firefly','Promat']),group:'Penetration'});
+    const columns=['X','AA','AB','Y','AE'];
+    for(const column of columns)metadata.row_fields.push(field(column,products,{option_manufacturers:brands}));
+    metadata.row_fields.push(field('Z',products));
+    state.definition=metadata;
+    const inputs=state.draft.rows[0].inputs;
+    Object.assign(inputs,{V:'FIREFLY',X:'second',AA:'first',AB:'first',AC:2,AE:'CUSTOM',AF:4,W:'Installer',Z:'custom'});
+    const choices=column=>h.audit.makeControl(metadata.row_fields.find(item=>item.column===column),state.selected).children[1].children;
+    const enabled=column=>choices(column).filter(option=>option.value && !option.disabled).map(option=>option.value);
+    const before=copy(h.api.projectSnapshot()); h.audit.renderFields();
+    for(const column of columns)assert.deepEqual(enabled(column),['first']);
+    assert.deepEqual(enabled('Z'),products);assert.deepEqual(enabled('W'),['Installer']);
+    assert.ok(choices('X').find(option=>option.value==='second').hidden);
+    assert.deepEqual(copy(h.api.projectSnapshot()),before);
+    const manufacturer=h.control('V');
+    assert.ok(manufacturer.children.some(option=>option.value==='Fixture brand'));
+    manufacturer.value='Fixture brand';await manufacturer.emit('change');
+    for(const column of columns)assert.deepEqual(enabled(column),['custom']);
+    assert.equal(inputs.AE,'CUSTOM');assert.equal(inputs.AF,4);
+    for(const column of ['X','AA','AB','AC'])assert.equal(inputs[column],undefined);
+    assert.equal(inputs.W,'Installer');assert.equal(inputs.Z,'custom');
+    manufacturer.value='';await manufacturer.emit('change');
+    for(const column of columns)assert.deepEqual(enabled(column),products);
+  });
   for(const [raw,label] of [['FIREFLY','Firefly'],['TRAFALGAR','Trafalgar']])await check(`Known manufacturer ${raw} has one clean label and preserves its stored value`,async h=>{
     h.audit.state.definition.row_fields.push({column:'V',label:'Manufacturer',type:'select',group:'Penetration',format:'text',options:['Firefly','Trafalgar','Promat']});h.audit.state.draft.rows[0].inputs.V=raw;h.audit.renderFields();const control=h.control('V');assert.equal(control.value,raw);assert.equal(control.children.filter(option=>option.textContent===label).length,1);assert.equal(control.children.find(option=>option.value===raw).textContent,label);await control.emit('change');assert.equal(h.audit.state.draft.rows[0].inputs.V,raw);assert.equal(h.api.inputProblem(),'');
   });
   await check('Adding an open library edit preserves its copy and prevents Update from overwriting the new quantity',async h=>{
     h.audit.setRequest(async(path,payload)=>path.endsWith('/edit')?{library_id:'FL-ID-002',definition:definition(),draft:{...definition().defaults,rows:[{id:'source',inputs:{T:'Original',O:1}}]}}:result(payload.draft));await h.api.addLibraryItem('pkb-002');await h.audit.selectRow('line-1');h.control('T').value='Unsaved edit';await h.control('T').emit('input');await h.api.addLibraryItem('pkb-002');assert.equal(h.control('T').value,'Unsaved edit');assert.equal(h.api.libraryQuantity('pkb-002'),2);assert.equal(h.byId('penetration-update-schedule').disabled,true);await h.audit.updateSchedule();assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.T,'Original');assert.equal(h.api.libraryQuantity('pkb-002'),2);await h.audit.cancelEdit();await h.audit.selectRow('line-1');assert.equal(h.control('O').value,'2.00');
   });
-  await check('Prototype-key and ordinary unknown manufacturers remain disabled saved values without mapping or mutation',async h=>{
+  await check('Custom manufacturer names survive editing, calculation and reopening without changing library options',async h=>{
     const metadata=definition();metadata.row_fields.push({column:'V',label:'Manufacturer',type:'select',group:'Penetration',format:'text',options:['Firefly','Trafalgar'],default:null});
     for(const raw of ['constructor','toString','__proto__','Unlisted supplier']){
-      h.audit.state.definition=copy(metadata);h.audit.state.draft.rows[0].inputs.V=raw;const before=h.api.projectFingerprint();h.audit.renderFields();const control=h.control('V'),saved=control.children.find(option=>option.value===raw);
-      assert.equal(control.value,raw);assert.equal(saved.textContent,`Saved value: ${raw} (choose a listed value)`);assert.equal(saved.disabled,true);assert.equal(h.api.projectFingerprint(),before);assert.deepEqual(copy(h.audit.state.definition.row_fields.at(-1).options),['Firefly','Trafalgar']);
+      h.audit.state.definition=copy(metadata);h.audit.state.draft.rows[0].inputs.V=raw;const before=h.api.projectFingerprint();h.audit.renderFields();
+      const control=h.control('V'),other=control.children.find(option=>option.textContent==='Other'),custom=control.parentNode.parentNode.children[1].children[1];
+      assert.equal(control.value,other.value);assert.equal(custom.value,raw);assert.equal(h.api.projectFingerprint(),before);assert.deepEqual(copy(h.audit.state.definition.row_fields.at(-1).options),['Firefly','Trafalgar']);
       h.control('T').value='Unrelated edit';await h.control('T').emit('input');let captured;h.audit.setRequest(async(path,payload)=>{captured=copy(payload.draft);return result(payload.draft,metadata);});await h.audit.calculate();assert.equal(captured.rows[0].inputs.V,raw);assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.V,raw);
-      control.value=raw;await control.emit('change');assert.match(h.api.inputProblem(),/invalid/);assert.equal(h.audit.state.draft.rows[0].inputs.V,raw);control.value='Firefly';await control.emit('change');assert.equal(h.api.inputProblem(),'');assert.equal(h.audit.state.draft.rows[0].inputs.V,'Firefly');
+      control.value='Firefly';await control.emit('change');assert.equal(custom.parentNode.hidden,true);assert.equal(h.audit.state.draft.rows[0].inputs.V,'Firefly');
+      control.value=other.value;await control.emit('change');assert.equal(custom.parentNode.hidden,false);custom.value='Custom Co';await custom.emit('input');
+      assert.equal(h.api.inputProblem(),'');assert.equal(h.api.projectSnapshot().composer.rows[0].inputs.V,'Custom Co');
+      h.audit.renderFields();assert.equal(h.control('V').parentNode.parentNode.children[1].children[1].value,'Custom Co');
     }
   });
   await check('Retired service labels remain literal saved selections through unrelated edits and calculation',async h=>{
@@ -933,6 +1044,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
       {id:'row-two',inputs:{T:'Unselected item',O:2.234567891}},
       {id:'row-three',inputs:{T:'Third item',O:3.345678912}}];
     const before=copy(state.schedule.draft),pricing=copy(h.pricing),calls=[];
+    h.audit.renderSchedule();
     h.audit.setRequest(async(path,payload)=>{calls.push({path,payload:copy(payload)});return{row_references:Object.fromEntries(payload.draft.rows.map(row=>[row.id,{systems:(row.technical_reference_ids??['automatic-system']).map(id=>({id})),missing_ids:[]}]))};});
     const pending=h.api.applyTechnicalReference('chosen-system');await flush();
     const dialog=h.context.document.body.children.at(-1),choices=dialog.children[2],actions=dialog.children[4];
@@ -948,6 +1060,10 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     assert.equal(Object.hasOwn(state.schedule.draft.rows[1],'technical_reference_ids'),false);
     assert.deepEqual(copy(state.schedule.draft.rows[2].technical_reference_ids),['automatic-system','chosen-system']);
     assert.equal(calls.length,2);assert.ok(calls.every(call=>call.path==='/api/penetration/references'));assert.equal(dialog.open,false);
+    const quantity = h.byId('penetration-estimator-schedule-body').children[0].children[6].querySelectorAll('[data-penetration-field]')[0];
+    quantity.value = '9';
+    await quantity.emit('input');
+    assert.equal(h.api.projectSnapshot().draft.rows[0].inputs.O, 9, 'The visible quantity remains editable after reports are assigned');
   });
   await check('Technical assignment rejects a replaced schedule before any reference mutation',async h=>{
     h.audit.state.schedule.draft.rows=[{id:'one',inputs:{T:'Original',O:1}}];let calls=0;h.audit.setRequest(async()=>{calls++;throw new Error('Unexpected request');});
@@ -957,7 +1073,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     await actions.children[1].emit('click');assert.equal((await pending).applied,false);
   });
   await check('Documentation Schedule returns the real receipt and preserves an independently invalid composer',async h=>{
-    h.control('O').value='4.123456789012345';await h.control('O').emit('input');await h.audit.addToSchedule();h.audit.state.invalid.set('composer','Invalid composer');h.audit.render();
+    h.control('O').value='4.123456789012345';await h.control('O').emit('input');await h.audit.addToSchedule();h.control('O').value='1e-';await h.control('O').emit('input');h.audit.render();
     const before=copy(h.api.projectSnapshot()),receipt={saved:true,path:'C:/Fixture/schedule.xlsx',filename:'schedule.xlsx',destination:'project'},button=h.element('button');let captured;
     h.context.window.CeasefireDownloads.save=async(path,payload,options)=>{captured={path,payload:copy(payload),button:options.button};return receipt;};
     assert.equal(await h.api.documentationExport({scope:'schedule',format:'xlsx'},button),receipt);assert.equal(captured.path,'/api/penetration/register.xlsx');assert.equal(captured.button,button);assert.deepEqual(captured.payload.draft,before.draft);assert.deepEqual(copy(h.api.projectSnapshot()),before);

@@ -74,6 +74,11 @@ const errors=[],checks=[];
  for(const [kind,section,label,plural]of kinds){
   await openProjectSection(page,section);const host=page.locator('#commercial-'+kind.replaceAll('_','-')+'-root');await host.getByRole('button',{name:'New '+label,exact:true}).click();await expect(host.locator('.commercial-editor')).toBeVisible();const peers=host.locator('.commercial-linked-projects');await expandPanels(host,'Linked Projects');await expect(peers.locator(':scope>summary')).toHaveText('Linked Projects (1)');await expect(peers.getByRole('button',{name:/Header peer B/})).toHaveCount(1);await expect(peers.getByRole('button',{name:/Header peer B/})).toBeVisible();
   assert.equal(await page.evaluate(()=>window.CeasefireProject.context().project_path),info.project);
+  const sidebar=host.locator('.commercial-sidebar').first();
+  for(const [title,selector] of [['Linked Companies','.commercial-linked-company'],['Linked Contacts','.commercial-linked-contact']]){
+    const cards=await sidebar.locator(selector).count();
+    await expect(sidebar.locator('summary').filter({hasText:title})).toHaveText(title+' ('+cards+')');
+  }
   if(kind==='purchase_order'){await expect(host.locator('.commercial-sidebar').first().locator('.commercial-linked-company,.commercial-linked-contact')).toHaveCount(0);await expect(host.locator('.commercial-purchase-information').getByRole('combobox',{name:'Supplier company',exact:true})).toHaveValue('');await expect(host.locator('.commercial-purchase-information').getByRole('combobox',{name:'Supplier contact',exact:true})).toHaveValue('');}
   if(kind==='quote')await host.getByLabel('Introduction',{exact:true}).fill('Saved quotation text');
   const saved=page.waitForResponse(response=>/\/api\/commercial\/(?:saved-)?save$/.test(new URL(response.url()).pathname)&&response.request().method()==='POST');await host.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();const reply=await saved;assert.equal(reply.status(),200,await reply.text());const document=await reply.json();if(kind==='quote')quoteId=document.id;await idle();await page.screenshot({path:path.join(output,kind+'-linked-projects.png'),fullPage:true});await host.locator('.commercial-editor-actions').getByRole('button',{name:'Back to '+plural,exact:true}).click();await expect(host.locator('.commercial-list')).toBeVisible();

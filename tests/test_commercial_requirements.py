@@ -98,7 +98,7 @@ class CommercialReadinessTests(unittest.TestCase):
         fields, _ = self.work_fields()
         saved = self.save('work_order', fields)
         before = self.store.capture(self.workspace)
-        with self.assertRaisesRegex(ValidationError, 'Work order details reviewed by'):
+        with self.assertRaisesRegex(ValidationError, 'Requested by'):
             self.store.status(self.workspace, saved['id'], saved['version'], 'Review')
         self.assertEqual(self.store.capture(self.workspace), before)
         fields = deepcopy(saved['fields'])
@@ -107,8 +107,7 @@ class CommercialReadinessTests(unittest.TestCase):
         saved = self.store.status(self.workspace, saved['id'], saved['version'], 'Review')
         self.assertEqual(saved['status'], 'Review')
         for status, key, date in (('OHS Docs', 'reviewed_by', 'review_date'),
-                                  ('Client Approval', 'prepared_by', 'prepared_date'),
-                                  ('In progress', 'client_approved_by', 'client_approval_date')):
+                                  ('In progress', 'prepared_by', 'prepared_date')):
             before = self.store.capture(self.workspace)
             with self.subTest(status=status), self.assertRaises(ValidationError):
                 self.store.status(self.workspace, saved['id'], saved['version'], status)
@@ -122,7 +121,7 @@ class CommercialReadinessTests(unittest.TestCase):
         fields = deepcopy(saved['fields'])
         fields['order']['reviewed_by'] = ''
         with self.assertRaisesRegex(ValidationError, 'signing details'):
-            self.save('work_order', fields, saved, 'Client Approval')
+            self.save('work_order', fields, saved, 'In progress')
 
     def test_saving_incomplete_order_does_not_allow_a_signature_to_advance_it(self):
         fields, _ = self.work_fields()
@@ -142,15 +141,14 @@ class CommercialReadinessTests(unittest.TestCase):
     def test_progress_claim_and_completion_need_their_rows_and_signers(self):
         fields, quote = self.work_fields()
         fields['order']['approval'] = 'Approved'
-        for key, date in (('details_by','details_date'), ('reviewed_by', 'review_date'), ('prepared_by', 'prepared_date'),
-                          ('client_approved_by', 'client_approval_date')):
+        for key, date in (('details_by','details_date'), ('reviewed_by', 'review_date'), ('prepared_by', 'prepared_date')):
             self.sign(fields, key, date)
         fields['work_tracking'] = self.store.view(self.workspace, include_quote_totals=True)['quote_rows'][quote['id']][quote['last_number']]
         # A free Quote row remains eligible for progress and claims.
         fields['work_tracking']['rows'][1]['completed_percent'] = '1'
         self.sign(fields, 'progress_by', 'progress_date')
         saved = self.save('work_order', fields, status='Claim')
-        with self.assertRaisesRegex(ValidationError, '% claimed'):
+        with self.assertRaisesRegex(ValidationError, 'Progress claimed on a linked invoice'):
             self.store.status(self.workspace, saved['id'], saved['version'], 'Certify')
         fields = deepcopy(saved['fields'])
         fields['work_tracking']['rows'][1]['claimed_percent'] = '1'

@@ -138,17 +138,20 @@ class UnfiledCommercial:
             raise CommercialConflict(STALE)
         return row
 
+    def read_document(self, db, source, identity, ignored):
+        owner = self._owner(db, source, ignored)
+        self._check_pending(db, owner['workspace'])
+        row = db.execute('''SELECT d.data FROM local_commercial_documents m
+            JOIN commercial_drafts d USING(workspace,id) WHERE m.workspace=? AND m.id=?''',
+            (owner['workspace'], identity)).fetchone()
+        if not row:
+            raise CommercialConflict(STALE)
+        return owner, json.loads(row['data'])
+
     def activity(self, source, identity, *, ignored=(), follow_up=False):
         with self.service._connect() as db:
             db.execute('BEGIN')
-            owner = self._owner(db, source, ignored)
-            self._check_pending(db, owner['workspace'])
-            row = db.execute('''SELECT d.data FROM local_commercial_documents m
-                JOIN commercial_drafts d USING(workspace,id) WHERE m.workspace=? AND m.id=?''',
-                (owner['workspace'], identity)).fetchone()
-            if not row:
-                raise CommercialConflict(STALE)
-            document = json.loads(row['data'])
+            owner, document = self.read_document(db, source, identity, ignored)
             if follow_up:
                 return self.service.follow_up_details(document)
             return self.service._document_activity(db, owner['project_id'], document, 'workspace:'+owner['workspace'])
@@ -232,10 +235,9 @@ class UnfiledCommercial:
             records = {row['id']:row for row in db.execute(
                 'SELECT m.id,d.data FROM local_commercial_documents m JOIN commercial_drafts d USING(workspace,id) WHERE m.workspace=?',
                 (workspace,))}
-            anchor = body.pop('context_id', None) or body.get('id')
+            anchor = body.pop('context_id', None) or (body.get('work_order_id') if action=='invoice-defaults' else body.get('id'))
             document = _stored_document(records[anchor]['data']) if isinstance(anchor,str) and anchor in records else None
-            if action == 'attachment' and set(body) == {'name','content'} and document and (
-                    document['kind'] == 'work_order' or document['kind'] == 'quote' and document['last_number']):
+            if action == 'attachment' and set(body) == {'name','content'} and document:
                 return self.service.files.add(project, body['name'], body['content'])
             if not document:
                 raise CommercialConflict(STALE)
@@ -253,7 +255,9 @@ class UnfiledCommercial:
         linked_work_order = (action == 'save' and body.get('kind') == 'work_order' and body.get('version') == 0
                              and document['kind'] == 'quote' and document['last_number']
                              and isinstance(order,dict) and order.get('quote_id') == anchor)
-        if (action == 'save' or 'id' in body) and body.get('id') != anchor and not linked_work_order:
+        linked_invoice = (action=='save' and body.get('kind')=='invoice' and body.get('version')==0
+                          and document['kind']=='work_order' and isinstance(order,dict) and order.get('work_order_id')==anchor)
+        if (action == 'save' or 'id' in body) and body.get('id') != anchor and not (linked_work_order or linked_invoice):
             raise CommercialConflict(STALE)
         with self._authorized(source):
             if action == 'open' and set(body) == {'id'}:
@@ -282,17 +286,18 @@ class UnfiledCommercial:
                         and order['quote_id'] != document['fields']['order'].get('quote_id')
                         and (not isinstance(order['quote_id'], str) or order['quote_id'] not in records)):
                     raise ValidationError('Choose a saved Quote from this project.')
-                apply_project_document_details(body['fields'], details)
+                if document['kind']!='invoice' or document['status']=='Draft':
+                    apply_project_document_details(body['fields'], details)
                 if billing_project:
                     body['project_details'] = project_details
-                if (body.get('kind') == 'purchase_order' and isinstance(order,dict) and order.get('work_order_id')
+                if (body.get('kind') in ('purchase_order', 'invoice') and isinstance(order,dict) and order.get('work_order_id')
                         and order['work_order_id'] != document['fields']['order'].get('work_order_id')
                         and order['work_order_id'] not in records):
                     raise ValidationError('Choose a saved Work Order from this project.')
             if action == 'defaults':
                 body['details'] = {**body.get('details',{}), **details}
             result = execute(action, {**body, **captured, 'workspace_id':workspace,
-                                      **({'retain_unfiled':True} if linked_work_order else {})})
+                                      **({'retain_unfiled':True} if linked_work_order or linked_invoice else {})})
         with self.service._connect() as db:
             row = db.execute('SELECT * FROM local_commercial_owners WHERE token=? AND filed=0',(source['file_id'],)).fetchone()
             if not row:

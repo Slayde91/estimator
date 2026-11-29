@@ -20,7 +20,7 @@ async function noOverflow(context){const layout=await page.evaluate(()=>({docume
   const base=`http://127.0.0.1:${info.port}`;
   await page.goto(base+'/');await idle();
   await chooseCalculator(page,'Firestopping');await idle();
-  const inputTabs=page.locator('#penetration-input-groups'),settings=inputTabs.getByRole('tab',{name:'Settings',exact:true}),details=inputTabs.getByRole('tab',{name:'DETAILS',exact:true});
+  const inputTabs=page.locator('#penetration-input-groups'),settings=inputTabs.getByRole('tab',{name:'Settings',exact:true}),details=inputTabs.getByRole('tab',{name:'Details',exact:true});
   const fields=page.locator('#penetration-row-fields'),add=page.locator('#penetration-add-to-schedule');
   await expect(inputTabs.getByRole('tab').last()).toHaveId('penetration-settings');
   const gearArt=await settings.locator('svg').innerHTML();
@@ -36,7 +36,7 @@ async function noOverflow(context){const layout=await page.evaluate(()=>({docume
     await expect(settings).toBeFocused();
     if([1915,390].includes(width))await inputTabs.screenshot({path:path.join(output,'firestopping-settings-tab-'+width+'.png')});
     await settings.press('Home');await expect(details).toBeFocused();await details.press('Space');
-    await expect(fields).toHaveAccessibleName('DETAILS');await expect(settings).toHaveAttribute('aria-selected','false');
+    await expect(fields).toHaveAccessibleName('Details');await expect(settings).toHaveAttribute('aria-selected','false');
     await noOverflow('Firestopping/'+width);evidence.firestopping.push({width,gear,tabs});
   }
   await page.locator('#penetration-schedule-tab-breakdown').click();
@@ -45,7 +45,10 @@ async function noOverflow(context){const layout=await page.evaluate(()=>({docume
   await expect(breakdown.getByRole('heading',{name:'Firestopping Breakdown'})).toHaveCount(0);
   await page.setViewportSize({width:1915,height:884});
   for(const mode of ['Steel','Duct','Walls/Floors','Defect Reports','Service Plans']){
-    await chooseTakeoff(page,mode);await idle();
+    await chooseTakeoff(page,mode);
+    await expect(page.locator('.takeoff-workspace-title')).toHaveText(mode,{timeout:60000});
+    await expect(page.locator('.takeoff-workspace-heading')).toBeVisible({timeout:60000});
+    await expect(page.locator('#takeoffs-workspace')).not.toHaveAttribute('aria-busy','true');
     for(const width of [1915,631,390,320]){
       await page.setViewportSize({width,height:884});await page.evaluate(()=>scrollTo(0,0));
       const heading=await box('.takeoff-workspace-heading'),view=await box('#view-takeoffs'),tabs=await box('#takeoff-pages'),header=await box('.app-header');

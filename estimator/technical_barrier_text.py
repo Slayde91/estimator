@@ -1,6 +1,7 @@
 """Flow hard-wrapped construction descriptions on the public detail copy."""
 import re
 
+from .technical_configuration_text import concise_ceiling_description
 from .technical_table_navigation import field_tables
 
 
@@ -77,7 +78,7 @@ def barrier_construction_text(value):
             sections.append('')
     if lines:
         sections.append(_flow_section(lines))
-    return '\n'.join(sections).strip()
+    return concise_ceiling_description('\n'.join(sections).strip())
 
 
 def present_barrier_text(fields):

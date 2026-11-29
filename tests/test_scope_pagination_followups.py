@@ -42,11 +42,13 @@ def large_scope_request():
 
 def large_scope_quote(store):
     request = large_scope_request()
-    derived = derive_estimates(store, request, include_pdfs=True, company=DEFAULTS)
+    derived = derive_estimates(store, request, include_pdfs=True, flow_quote_opening=True, company=DEFAULTS)
     fields = default_fields('quote', {}, DEFAULTS)
-    fields.update(lines=derived['lines'], sources=derived['sources'], terms='<p>Synthetic QA terms.</p>')
+    fields.update(lines=derived['lines'], sources=derived['sources'], terms='<p>Synthetic QA terms.</p>',
+                  introduction='Introduction before the schedule.')
     payload = render_commercial_pdf({'kind': 'quote', 'fields': fields}, 'QU-SCOPE', company=DEFAULTS,
-                                   scope_documents=[item['pdf'] for item in derived['scope_documents']])
+                                   scope_documents=[item.get('opening_schedule') or item['pdf']
+                                                    for item in derived['scope_documents']])
     return payload, request
 
 
@@ -72,6 +74,8 @@ class ScopePaginationFollowupTests(unittest.TestCase):
             payload, request = large_scope_quote(store)
         pages = [' '.join(page.extract_text().split()) for page in PdfReader(BytesIO(payload)).pages]
         scope = next(page for page in pages if 'SCOPE OF WORKS' in page)
+        self.assertEqual(scope, pages[0])
+        self.assertLess(scope.index('Introduction before the schedule.'), scope.index('SCOPE OF WORKS'))
         for text in ('Large estimate fixture', 'STEEL | SPRAY', 'ScopeMember0000', 'Line', 'Report'):
             self.assertIn(text.replace(' ', ''), scope.replace(' ', ''))
         self.assertEqual(sum('SCOPE OF WORKS' in page for page in pages), 1)

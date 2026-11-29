@@ -447,7 +447,7 @@ def _standard_release_lineage_views(q, io, original):
     history = q['objects']['modern_retained_lineage']
     families = {a['receipt_family'] for e in history['entries'].values() for a in e['attempts']}
     if original['_NATIVE_GENERATION_FAMILY'] not in families:
-        return _native_generation_legacy_lineage_views(q, io)
+        return original['_native_generation_legacy_lineage_views'](q, io)
     h, c, context = (q['helpers'], q['context']['config'], q['context'])
     original['need'](families == {original['_NATIVE_GENERATION_FAMILY']} and (not original['amr_current'](c)), 'NATIVE_EXCLUSIVE_PENDING_FAMILY')
     original['need'](history['schema'] == original['LINEAGE_SCHEMA'] and history['targets'] == q['admission']['targets'] and (set(history['entries']) == set(map(str, history['targets']))), 'NATIVE_EXACT_LINEAGE_SCOPE')

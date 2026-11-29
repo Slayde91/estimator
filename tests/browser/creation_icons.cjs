@@ -16,6 +16,13 @@ const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()
 const checks=[],errors=[],exportReceipts=[],sha=value=>createHash('sha256').update(value).digest('hex');
 const owned=['contacts.js','commercial-documents.js','commercial-panels.js','swms.js','documentation.js'];
 const sources=Object.fromEntries(owned.map(file=>[file,sha(fs.readFileSync(path.join(root,'static',file)))]));
+const nativeDownloadSaves=[];
+function jsonDiffPaths(before,after,prefix=''){
+ if(JSON.stringify(before)===JSON.stringify(after))return [];
+ if(before&&after&&typeof before==='object'&&typeof after==='object'&&!Array.isArray(before)&&!Array.isArray(after))return [...new Set([...Object.keys(before),...Object.keys(after)])].sort().flatMap(key=>jsonDiffPaths(before[key],after[key],prefix+'/'+key));
+ return [prefix];
+}
+function savedManifest(project){const file=path.join(path.dirname(info.project),project.documentation.companion_folder,project.documentation.manifest_sha256+'.json'),bytes=fs.readFileSync(file);assert.equal(sha(bytes),project.documentation.manifest_sha256);assert.equal(bytes.length,project.documentation.manifest_size);return JSON.parse(bytes);}
 async function idle(target=page){await target.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready&&!window.CeasefireDesktop.status().busy);await target.evaluate(()=>window.ClassifireAccess.ready);}
 async function contacts(target,kind){await target.locator('#contacts-navigation-toggle').hover();await target.locator(`#contacts-navigation-menu [data-contacts-section="${kind}"]`).click();await expect(target.locator('#contacts-root .contacts-controls')).toBeVisible();}
 async function plus(control,name,{disabled=false,size=48}={}){
@@ -55,7 +62,7 @@ function libraryFiles(){const directory=path.dirname(path.dirname(info.diagram))
  async function post(route,data){const r=await context.request.post(base+route,{data,headers:{'X-CRM-Member':actor}});assert.equal(r.status(),200,await r.text());return r.json();}
  await page.goto(base);await idle();
  await chooseLibrary(page,'pricing');await plus(page.locator('#add-pricing-item'),'+ Add item',{size:42});
- await chooseLibrary(page,'technical');await plus(page.getByRole('button',{name:'Add Technical Library item',exact:true}),'Add Technical Library item',{size:42});
+ await chooseLibrary(page,'technical');await expect(page.getByRole('button',{name:'Add Technical Library item',exact:true})).toHaveCount(0);
  const originalDirectory=await read('/api/contacts/directory');
  for(const [kind,name] of [['leads','New Lead'],['contacts','New Contact'],['accounts','New Company']]){
   await contacts(page,kind);const control=page.locator('#contacts-root .contacts-controls .add-icon-action');await plus(control,name,{size:42});await control.click();
@@ -70,7 +77,7 @@ function libraryFiles(){const directory=path.dirname(path.dirname(info.diagram))
  let defaults=0;const countDefaults=request=>{if(request.method()==='POST'&&/\/api\/(?:commercial|swms)\/defaults$/.test(new URL(request.url()).pathname))defaults++;};page.on('request',countDefaults);
  for(const [section,name,selector] of sections){await openProjectSection(page,section);const host=page.locator(selector),control=host.getByRole('button',{name,exact:true});await plus(control,name,{size:42});
   const sort=host.getByLabel("Sort by",{exact:true});assert.equal((await sort.boundingBox()).height,(await control.boundingBox()).height);await control.click();await expect(page.locator('#app-message')).toContainText('Create or load a project');await expect(host.locator('.commercial-editor')).toHaveCount(0);}
- await openProjectSection(page,'swms');await plus(page.getByRole('button',{name:'New SWMS',exact:true}),'New SWMS');await page.getByRole('button',{name:'New SWMS',exact:true}).click();assert.equal(defaults,0);page.off('request',countDefaults);
+ await openProjectSection(page,'swms');await plus(page.getByRole('button',{name:'New SWMS',exact:true}),'New SWMS',{size:42});await page.getByRole('button',{name:'New SWMS',exact:true}).click();assert.equal(defaults,0);page.off('request',countDefaults);
  checks.push('Commercial and SWMS creation buttons retain their unsaved-project guard and start no defaults/export operation without a Project.');
  const create=async(kind,fields)=>post('/api/contacts/'+kind,{version:(await read('/api/contacts/directory')).version,fields});
  const company=(await create('accounts',{company:'Icon Fixture Builder',billing_address:'Private fixture office',abn_acn:'ICON'})).account;
@@ -85,38 +92,64 @@ function libraryFiles(){const directory=path.dirname(path.dirname(info.diagram))
  await openProjectSection(page,'certification');const certificate=page.locator('#certification-new');await expect(certificate).toHaveText('New');await expect(certificate).toHaveAccessibleName('New');await certificate.click();await expect(page.locator('#certification-editor')).toBeVisible();await page.locator('#certification-back').click();await expect(page.locator('#view-documentation')).toBeVisible();
  checks.push('New opens the certificate form. Back returns to Documentation.');
  for(const [section,name,selector,back] of sections){await openProjectSection(page,section);const host=page.locator(selector);await host.getByRole('button',{name,exact:true}).click();await expect(host.locator('.commercial-editor')).toBeVisible();await cancelDraft(host,back);}
- await openProjectSection(page,'swms');await page.getByRole('button',{name:'New SWMS',exact:true}).click();await expect(page.locator('#swms-root .swms-download').first()).toBeVisible();await cancelDraft(page.locator('#swms-root'),'Back to Documents');
+ await openProjectSection(page,'swms');await page.getByRole('button',{name:'New SWMS',exact:true}).click();await expect(page.locator('#swms-root .swms-download').first()).toBeVisible();
+ const peopleSections=page.locator('#swms-root .swms-section').filter({has:page.locator('.swms-people')});
+ await expect(peopleSections).toHaveCount(3);
+ for(const section of await peopleSections.all()){
+  if(!await section.evaluate(node=>node.open))await section.locator(':scope > summary').click();
+  await plus(section.getByRole('button',{name:'Add person',exact:true}),'Add person',{size:42});
+ }
+ await cancelDraft(page.locator('#swms-root'),'Back to Documents');
  checks.push('The same plus controls open and discard the correct Quote, Work Order, Purchase Order and SWMS editors after a real numbered Project exists.');
  await openProjectSection(page,'quote');const quote=page.locator('#commercial-quote-root');await quote.getByRole('button',{name:'New Quote',exact:true}).click();
  await expandPanels(quote,'Linked Contacts');
  const left=quote.locator('.commercial-sidebar').first();await left.getByRole('combobox',{name:'Name',exact:true}).fill(primary.name);await left.getByRole('option',{name:primary.name,exact:true}).click();
  const saved=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/commercial/save');await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();assert.equal((await saved).status(),200);await idle();
- const projectBefore=fs.readFileSync(info.project),directoryBefore=await read('/api/contacts/directory'),identity=await page.evaluate(()=>window.CeasefireProject.context()),selector='native:'+identity.project_token;
+ let projectBefore=fs.readFileSync(info.project);const directoryBefore=await read('/api/contacts/directory'),identity=await page.evaluate(()=>window.CeasefireProject.context()),selector='native:'+identity.project_token;
  const record=await read('/api/crm/project-participants?project='+encodeURIComponent(selector));await post('/api/crm/project-participants',{project:selector,project_revision:record.project_revision,version:record.version,site_id:null,participants:[{id:participant.id,kind:'contacts',role:'consultant'}]});
- const refresh=left.getByRole('button',{name:'Refresh linked contacts',exact:true});await expect(refresh).toHaveAttribute('title','Refresh linked contacts');
- const paths=await refresh.locator('svg path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('d'))),reference=await page.locator('#reset-pricing svg path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('d')));assert.deepEqual(paths,reference);assert.equal(paths.length,4);
+ const refresh=quote.locator('.commercial-editor-actions').getByRole('button',{name:'Refresh Records',exact:true});await expect(refresh).toHaveAttribute('title','Refresh Records');
+ await expect(left.getByRole('button',{name:'Refresh linked contacts',exact:true})).toHaveCount(0);await expect(refresh.locator('.button-symbol')).toHaveText('↻');
  await refresh.click();await expect(left.locator(`.commercial-linked-contact[data-contact-id="${participant.id}"]`)).toContainText(participant.name);
  assert.deepEqual(await read('/api/contacts/directory'),directoryBefore);assert.deepEqual(fs.readFileSync(info.project),projectBefore);
- checks.push('The outlined refresh SVG matches the existing reset icon; clicking it reads newly linked Contacts without changing directory records or the saved Project.');
- const quotePdf=await quote.locator('.commercial-download-pdf .download-format-icon').innerHTML();
+ checks.push('The main refresh button reads newly linked Contacts without changing directory records or the saved Project.');
+ const quotePdf=await quote.locator('.commercial-editor-actions .commercial-download-pdf .download-format-icon').innerHTML();
  await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();await openProjectSection(page,'documentation');
  const breakdown=page.locator('button[data-document-kind="estimate.summary.pdf"]');
  if(!await breakdown.isVisible())await page.locator('#documentation-pdf-rows').getByRole('button',{name:'Other documents',exact:true}).click();
  await breakdownButton(breakdown);
  assert.equal(await breakdown.locator('.download-format-icon').innerHTML(),quotePdf);
+ // Native downloads deliberately save their captured Project after every export.
+ // Seed a real older PDF so the next export must retain its immutable history.
+ const olderSave=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/project/save');
+ const olderExport=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/quote-report');await breakdown.click();const olderReply=await olderExport;assert.equal(olderReply.status(),200,await olderReply.text());const older=await olderReply.json();
+ const olderSaved=await olderSave;assert.equal(olderSaved.status(),200,await olderSaved.text());await page.waitForFunction(()=>!window.CeasefireDownloads.hasPendingOperation());await idle();
+ const olderPdf=fs.readFileSync(older.path);assert.equal(sha(olderPdf),older.documentation.item.sha256);projectBefore=fs.readFileSync(info.project);
+ const originalProject=JSON.parse(projectBefore),originalManifest=savedManifest(originalProject);assert.equal(originalProject.documentation.revision_count,1);
+ const downloadIdentity=await page.evaluate(()=>window.CeasefireProject.context());assert.equal(downloadIdentity.project_context,identity.project_context);assert.equal(downloadIdentity.project_path,identity.project_path);
  const snapshot=()=>page.evaluate(()=>({calculators:window.CeasefireCalculators.projectSnapshot(),penetration:window.CeasefirePenetrations.projectSnapshot(),configuration:window.CeasefireProject.configuration(),details:window.CeasefireProject.details()}));const before=await snapshot();
+ const automaticSave=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/project/save');
  const receipt=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/quote-report');await breakdown.click();const reply=await receipt;assert.equal(reply.status(),200,await reply.text());const result=await reply.json();assert.equal(result.saved,true);assert.equal(result.documentation.item.kind,'estimate.summary.pdf');
  const relative=path.relative(output,result.path);assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative));const bytes=fs.readFileSync(result.path);assert.equal(bytes.subarray(0,5).toString(),'%PDF-');assert.equal(sha(bytes),result.documentation.item.sha256);await idle();
- await expect(page.locator('button[data-revisions-kind="estimate.summary.pdf"]')).toHaveText('View Revisions (1)');assert.deepEqual(await snapshot(),before);assert.deepEqual(fs.readFileSync(info.project),projectBefore);exportReceipts.push({path:result.path,sha256:sha(bytes),kind:result.documentation.item.kind});
- checks.push('Download Breakdown keeps its accessible name and real PDF exporter/history while showing the Quote download icon; each table uses its matching format and all saved Project/input bytes stay unchanged.');
- for(const width of [1915,1101,390]){await page.setViewportSize({width,height:1000});await breakdownButton(breakdown);await breakdown.screenshot({path:path.join(output,'breakdown-icon-'+width+'.png')});}await page.setViewportSize({width:1915,height:1000});
+ const automatic=await automaticSave;assert.equal(automatic.status(),200,await automatic.text());const automaticReceipt=await automatic.json();await page.waitForFunction(()=>!window.CeasefireDownloads.hasPendingOperation());await idle();
+ assert.equal(automatic.request().postDataJSON().save_token,downloadIdentity.project_token);assert.equal(automatic.request().postDataJSON().documentation.workspace_id,result.documentation.workspace_id);assert.equal(automaticReceipt.file.project_no,originalProject.estimate.project_no);assert.equal(path.resolve(automaticReceipt.file.path),path.resolve(info.project));
+ await expect(page.locator('button[data-revisions-kind="estimate.summary.pdf"]')).toHaveText('View Revisions (2)');assert.deepEqual(await snapshot(),before);
+ const storedBytes=fs.readFileSync(info.project),storedProject=JSON.parse(storedBytes),diffPaths=jsonDiffPaths(originalProject,storedProject);
+ const allowedChanges=['/documentation/manifest_sha256','/documentation/manifest_size','/documentation/revision_count','/documentation/unique_bytes'];assert.ok(diffPaths.every(field=>allowedChanges.includes(field)),JSON.stringify(diffPaths));assert.ok(diffPaths.includes('/documentation/revision_count'));
+ for(const key of ['version','project_id','companion_folder'])assert.equal(storedProject.documentation[key],originalProject.documentation[key]);
+ assert.equal(storedProject.documentation.project_id,result.documentation.project_id);assert.equal(storedProject.documentation.revision_count,originalProject.documentation.revision_count+1);
+ const manifest=savedManifest(storedProject),current=manifest.revisions.find(item=>item.id===result.documentation.item.id);assert.ok(current);assert.equal(current.sha256,sha(bytes));assert.equal(current.size,bytes.length);assert.equal(storedProject.documentation.unique_bytes,[...new Map([[sha(olderPdf),olderPdf.length],[sha(bytes),bytes.length]]).values()].reduce((total,size)=>total+size,0));
+ for(const previous of originalManifest.revisions)assert.deepEqual(manifest.revisions.find(item=>item.id===previous.id),previous);assert.deepEqual(fs.readFileSync(older.path),olderPdf);
+ nativeDownloadSaves.push({status:automatic.status(),project:automaticReceipt.file.path,diffPaths,old_pdf_sha256:sha(olderPdf),old_pdf_size:olderPdf.length,new_pdf_sha256:sha(bytes),new_pdf_size:bytes.length,manifest_sha256:storedProject.documentation.manifest_sha256,manifest_size:storedProject.documentation.manifest_size});
+ projectBefore=storedBytes;exportReceipts.push({path:result.path,sha256:sha(bytes),kind:result.documentation.item.kind});
+ checks.push('Download Breakdown retains the native automatic Project Save and both immutable PDF revisions; every Project value outside the four exact Documentation manifest fields and all current inputs stay unchanged.');
+ await page.mouse.move(0,0);for(const width of [1915,1101,390]){await page.setViewportSize({width,height:1000});await breakdownButton(breakdown);await breakdown.screenshot({path:path.join(output,'breakdown-icon-'+width+'.png')});}await page.setViewportSize({width:1915,height:1000});
  const viewer=await post('/api/scheduler/members/save',{name:'Icon Viewer',email:'viewer@example.test',password:'Fixture-viewer-password',role:'worker',active:true,base_rate:'0'});
  await post('/api/access/roles',{member_id:viewer.id,role:'viewer',version:0});
  const masterLibraryBefore=libraryStorage(),sourceLibraryBefore=libraryFiles(),configurationBefore=(await read('/api/bootstrap')).configuration;
  const viewerContext=await browser.newContext({viewport:{width:1915,height:1000}}),view=await viewerContext.newPage();view.setDefaultTimeout(45000);view.on('pageerror',e=>errors.push(e.message));await view.goto(base);await view.getByLabel('Email',{exact:true}).fill('viewer@example.test');await view.getByLabel('Password',{exact:true}).fill('Fixture-viewer-password');await view.getByRole('button',{name:'Sign in',exact:true}).click();await idle(view);
  for(const [kind,name] of [['leads','New Lead'],['contacts','New Contact'],['accounts','New Company']]){await contacts(view,kind);await plus(view.locator('#contacts-root .contacts-controls .add-icon-action'),name,{disabled:true,size:42});}
  for(const [section,name,selector] of sections){await openProjectSection(view,section);await plus(view.locator(selector).getByRole('button',{name,exact:true}),name,{disabled:true,size:42});}
- await openProjectSection(view,'swms');await plus(view.getByRole('button',{name:'New SWMS',exact:true}),'New SWMS',{disabled:true});
+ await openProjectSection(view,'swms');await plus(view.getByRole('button',{name:'New SWMS',exact:true}),'New SWMS',{disabled:true,size:42});
  const load=view.waitForResponse(r=>new URL(r.url()).pathname==='/api/project/open');await clickProjectControl(view,'Load');assert.equal((await load).status(),200);
  const review=view.locator('#discard-dialog');await Promise.race([review.waitFor({state:'visible'}),view.waitForFunction(client=>window.CeasefireProject?.details?.().client===client,company.company)]);if(await review.isVisible())await review.locator('[value="confirm"]').click();await idle(view);assert.equal(await view.evaluate(()=>window.CeasefireProject.details().client),company.company);await openProjectSection(view,'documentation');
  assert.deepEqual(await view.evaluate(()=>window.CeasefireLibraryEditor.projectSnapshot()),localRecords);assert.deepEqual(libraryStorage(),masterLibraryBefore);assert.deepEqual(libraryFiles(),sourceLibraryBefore);assert.deepEqual((await read('/api/bootstrap')).configuration,configurationBefore);
@@ -128,5 +161,5 @@ function libraryFiles(){const directory=path.dirname(path.dirname(info.diagram))
  checks.push('Named viewers load the exact saved nonempty local Library record/PNG/pricing without changing source Library files, shared Library DB rows, master configuration or Project bytes; creation/generation stays disabled and writes are denied.');
  assert.deepEqual(Object.fromEntries(owned.map(file=>[file,sha(fs.readFileSync(path.join(root,'static',file)))])),sources);assert.deepEqual(errors,[]);
  const libraryPreservation={record_id:localRecords.records[0].id,project_sha256:sha(projectBefore),snapshot_sha256:sha(JSON.stringify(localRecords)),diagram_sha256:sha(Buffer.from(localRecords.records[0].diagram.content_base64,'base64')),captured_configuration_sha256:sha(JSON.stringify(localRecords.records[0].configuration)),master_library_tables:masterLibraryBefore,source_library_files:sourceLibraryBefore,master_configuration_sha256:sha(JSON.stringify(configurationBefore))};
- fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks,exports:exportReceipts,sourceHashes:sources,libraryPreservation,errors},null,2));console.log('PASS Creation action icons: '+output);
+ fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks,exports:exportReceipts,sourceHashes:sources,libraryPreservation,nativeDownloadSaves,errors},null,2));console.log('PASS Creation action icons: '+output);
 })().catch(async error=>{console.error(error);console.error(logs);await page?.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:false,error:String(error),checks,sourceHashes:sources,errors},null,2));process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(output,'server.log'),logs);await browser?.close();server.kill();});

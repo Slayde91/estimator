@@ -1,3 +1,4 @@
+const {previewTheme, modernThemes}=require('./theme_navigation.cjs');
 // CSS/icon acceptance on a static, disposable loopback server. No app/API/draft.
 const { chromium } = require('@playwright/test');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http'), crypto = require('node:crypto');
@@ -51,13 +52,18 @@ let browser;
   });
   assert.equal(artwork.suppliedIcon.visible,62291);assert.equal(artwork.suppliedIcon.nonBlack,0);assert.ok(artwork.suppliedIcon.transparent>190000);assert.equal(artwork.suppliedIcon.outerAlpha,0);
   assert.ok(artwork.signature.opaque>20);assert.ok(artwork.signature.transparent>400);assert.equal(artwork.signature.baselineDotRuns,8);
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']) {
-    await page.locator('html').evaluate((html,theme) => html.dataset.theme=theme,theme);
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes,'cyberpunk-classifire']) {
+    await page.evaluate(previewTheme,theme);
     const geometry=await page.locator('button').evaluateAll(buttons => buttons.map(button => {
       const box=button.getBoundingClientRect(),icon=button.querySelector('img,span'),r=icon.getBoundingClientRect(),css=getComputedStyle(icon);
       return {label:button.getAttribute('aria-label'),width:box.width,height:box.height,iconWidth:r.width,iconHeight:r.height,iconFilter:css.filter,iconColor:css.color,maskImage:css.maskImage,iconBackground:css.backgroundColor};
     }));
     for(const control of geometry){assert.equal(control.width,38);assert.equal(control.height,38);assert.equal(control.iconWidth,24);assert.equal(control.iconHeight,24);if(control.label!=='Visibility'){assert.equal(control.iconFilter,'none');assert.ok(control.maskImage.includes(control.label==='Signature'?'signature.svg':'takeoff-set-default.png'));if(theme==='midnight')assert.equal(control.iconBackground,'rgb(255, 255, 255)');}}
+    if (theme === 'cyberpunk-classifire') {
+      const icons = page.locator('.takeoff-appearance-actions .takeoff-visibility-button img');
+      assert.deepEqual(await icons.evaluateAll(images => images.map(image => getComputedStyle(image).filter)),
+        ['brightness(0) invert(1)', 'brightness(0) invert(1)']);
+    }
     const adjacency=await page.locator('.takeoff-appearance-actions').evaluateAll(rows => rows.map(row => {const buttons=[...row.children].map(el=>el.getBoundingClientRect());return {sameTop:buttons.every(box=>box.top===buttons[0].top),gap:buttons[1].left-buttons[0].right};}));
     for(const row of adjacency){assert.equal(row.sameTop,true);assert.equal(row.gap,8);}
     const pad=await page.locator('.takeoff-signature-pad').evaluate(el => {const css=getComputedStyle(el);return {filter:css.filter,background:css.backgroundColor,color:css.color,touchAction:css.touchAction};});
@@ -69,11 +75,11 @@ let browser;
     const elements=[viewport,...viewport.querySelectorAll('.takeoff-page,canvas,.takeoff-overlay,.takeoff-overlay *')];
     return ['select','signature','initial-pages','graphic-cloud','graphic-textbox','graphic-callout','graphic-stamp'].map(tool=>{viewport.dataset.tool=tool;return {tool,values:elements.map(el=>({tag:el.tagName,classes:el.className.baseVal??el.className,cursor:getComputedStyle(el).cursor}))};});
   });
-  for(const state of cursors){const role=state.tool==='select'?'pointer':state.tool==='signature'?'handwriting':'precision';for(const value of state.values)assert.match(value.cursor,new RegExp('cursors/'+role+'\\.png'),`${state.tool}: ${value.tag} ${value.classes}`);}
+  for(const state of cursors){const role=state.tool==='select'?'pointer':state.tool==='signature'?'handwriting':'precision';for(const value of state.values)assert.match(value.cursor,new RegExp('^'+(role==='pointer'?'default':'crosshair')+'$'),`${state.tool}: ${value.tag} ${value.classes}`);}
   await page.evaluate(()=>{const img=document.createElement('img');img.src='/icons/takeoff-set-default.png';img.width=256;img.height=256;img.style.background='white';img.setAttribute('aria-label','Original supplied Set as default icon on white');document.body.prepend(img);});
   await page.getByRole('img',{name:'Original supplied Set as default icon on white'}).evaluate(async img=>img.decode());
   const originalPreview=path.join(out,'original-supplied-set-default-on-white.png');await page.getByRole('img',{name:'Original supplied Set as default icon on white'}).screenshot({path:originalPreview});
   assert.deepEqual(hashes(),before);assert.equal(errors.length,0);assert.ok(requests.every(request=>['GET','HEAD'].includes(request.method)));
   fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:true,assetHashes:before,artwork,evidence,cursors,originalPreview,errors,staticFixture:true,browserVersion:browser.version(),port:server.address().port,requests},null,2));
-  console.log(JSON.stringify({passed:true,output:out,themes:5,controls:10,browserVersion:browser.version(),errors:0}));
+  console.log(JSON.stringify({passed:true,output:out,themes:evidence.length,controls:10,browserVersion:browser.version(),errors:0}));
 })().catch(error => { fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:false,error:String(error.stack||error),assetHashes:before,evidence,errors},null,2));console.error(error);process.exitCode=1; }).finally(async () => { if(browser)await browser.close();await new Promise(resolve=>server.close(resolve)); });

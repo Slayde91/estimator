@@ -1,7 +1,10 @@
 from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +19,62 @@ class StorageTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.store = Store(Path(self.temp.name) / "quotes.sqlite3")
+
+    def test_currency_preference_persists_only_supported_codes(self):
+        self.assertEqual(self.store.currency_settings(), {'currency': 'AUD'})
+        self.store.save_currency_settings({'currency': 'NZD'})
+        reopened = Store(Path(self.temp.name) / "quotes.sqlite3")
+        with self.assertRaises(ValidationError):
+            reopened.save_currency_settings({'currency': 'USD'})
+        self.assertEqual(reopened.currency_settings(), {'currency': 'NZD'})
+
+    @contextmanager
+    def pending_update(self, update):
+        """Release a competing transaction only once this writer reaches SQLite."""
+        attempted = threading.Event()
+        connect = self.store.connect
+
+        def note_write(sql):
+            if sql.startswith(('BEGIN IMMEDIATE', 'INSERT INTO', 'UPDATE ')):
+                attempted.set()
+
+        @contextmanager
+        def observed_connection():
+            with connect() as db:
+                db.set_trace_callback(note_write)
+                yield db
+
+        with ThreadPoolExecutor(max_workers=1) as pool, connect() as competing:
+            competing.execute("BEGIN IMMEDIATE")
+            yield competing
+            with patch.object(self.store, 'connect', observed_connection):
+                future = pool.submit(update)
+                try:
+                    self.assertTrue(attempted.wait(10), "Waiting writer did not reach SQLite")
+                finally:
+                    competing.commit()
+                future.result(timeout=10)
+
+    def test_overlapping_partial_quote_updates_preserve_both_changes(self):
+        initial = self.store.save_quote({"client": "Initial client"})
+        amended = self.store.prepare_quote({"client": "Revised client"}, initial['id'])
+        with self.pending_update(lambda: self.store.save_quote(
+                {"measurements": "Site visit complete"}, initial["id"])) as db:
+            db.execute("UPDATE quotes SET title=?,updated_at=?,data=? WHERE id=?",
+                       (amended['title'], amended['updated_at'], json.dumps(amended), initial['id']))
+        saved = self.store.quote(initial['id'])
+        self.assertEqual(saved['client'], 'Revised client')
+        self.assertEqual(saved['measurements'], 'Site visit complete')
+
+    def test_contact_only_save_preserves_concurrently_changed_cover(self):
+        from estimator.company_settings import DEFAULTS
+        from tests.test_pdf_cover import data_url, pdf_pages
+        company = self.store.save_company_settings({**DEFAULTS, 'logo': None})
+        with_cover = {**company, 'cover_pdf': data_url(pdf_pages('Revised cover')), 'cover_pdf_name': 'New.pdf'}
+        old_client = {key: value for key, value in company.items() if not key.startswith('cover_')}
+        with self.pending_update(lambda: self.store.save_company_settings({**old_client, 'phone': 'New phone'})) as db:
+            db.execute("UPDATE app_preferences SET value=? WHERE key='company_settings'", (json.dumps(with_cover),))
+        self.assertEqual(self.store.company_settings(), {**with_cover, 'phone': 'New phone'})
 
     def test_sc902_defaults_are_read_only_and_new_state_does_not_rewrite_old_saved_bytes(self):
         from estimator.schedule_rows import empty_schedule_inputs
@@ -192,7 +251,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual((quote["project_no"], quote["client"], quote["site_address"]), ("P-42", "Client Ltd", "12 Main Street"))
         self.assertEqual(quote["work_summary"], compile_work_summary(quote["workflow"], quote["result"]))
         self.assertIn("quantity 12.35", quote["work_summary"])
-        self.assertEqual(quote["result"], calculate_quote({"B15": 12.345}))
+        self.assertEqual(quote["result"], calculate_quote({"B15": 12.345}, self.store.shared_configuration()))
         self.assertEqual(Store(self.store.path).quote(quote["id"]), quote)
         self.assertEqual(self.store.list_quotes()[0]["title"], quote["title"])
 

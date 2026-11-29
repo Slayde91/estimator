@@ -38,7 +38,7 @@ class CompanySettingsTests(unittest.TestCase):
         self.assertLessEqual(logo_right, title_left - 9.9)
         canvas.drawCentredString.assert_called_once_with(width / 2, height - 43, title)
 
-    def test_every_authored_report_uses_the_company_header_and_ceasefire_rule(self):
+    def test_authored_reports_use_the_expected_header_and_ceasefire_rule(self):
         from estimator.calculator_report import build_calculator_report, build_calculator_summary_report
         from estimator.report import render_quote_pdf
         from estimator.penetration_calculator import calculate
@@ -72,9 +72,14 @@ class CompanySettingsTests(unittest.TestCase):
             painted_rectangles = []
             for page in PdfReader(BytesIO(payload)).pages:
                 with self.subTest(report=kind):
-                    self.assertIn(company['name'], page.extract_text())
-                    self.assertIn(company['email'], page.extract_text())
-                    self.assertNotIn(DEFAULTS['email'], page.extract_text())
+                    page_text = page.extract_text()
+                    if kind == 'technical':
+                        for key in ('name', 'abn', 'phone', 'email'):
+                            self.assertNotIn(company[key], page_text)
+                    else:
+                        self.assertIn(company['name'], page_text)
+                        self.assertIn(company['email'], page_text)
+                    self.assertNotIn(DEFAULTS['email'], page_text)
                     self.assertIn(b'.741176 0 .094118 RG', page.get_contents().get_data())
                     self.assertNotIn(b'.019608 .388235 .756863 rg', page.get_contents().get_data())
                     # Inspect painted cells rather than style declarations. Source
@@ -93,6 +98,18 @@ class CompanySettingsTests(unittest.TestCase):
             with self.subTest(report=kind, property='table palette'):
                 self.assertIn((.74118, 0., .09412), painted_rectangles)
                 self.assertTrue(set(painted_rectangles) <= {(1., 1., 1.), (0., 0., 0.), (.74118, 0., .09412)}, painted_rectangles)
+
+    def test_contact_addresses_and_website_survive_legacy_saves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'settings.sqlite3'
+            store = Store(path)
+            contact = {'business_address': '12 Main St\nSydney', 'postal_address': 'PO Box 83', 'website': 'example.test'}
+            old = {key: DEFAULTS[key] for key in ('name', 'abn', 'phone', 'email', 'logo')}
+            store.save_company_settings({**old, **contact})
+            store.save_company_settings({**old, 'phone': '1234'})
+            reopened = Store(path).company_settings()
+            self.assertEqual({key: reopened[key] for key in contact}, contact)
+            self.assertEqual(store.save_company_settings({**reopened, 'website': ''})['website'], '')
 
     def test_save_reopen_valid_logo_and_contact_header(self):
         image = BytesIO(); Image.new('RGB', (20, 10), 'red').save(image, 'PNG')

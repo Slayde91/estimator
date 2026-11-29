@@ -89,10 +89,10 @@ class EffectiveFirestoppingPolicyTests(unittest.TestCase):
             draft['globals'].update(J='Yes', K=7.234567890123, L=.234567890123, M=.345678901234)
             draft['rows'][0]['inputs'].update(Q='Historic access', R='Historic complexity')
             request = {'estimate': {}, 'penetration': {'draft': draft, 'composer': deepcopy(draft)}}
+            current = calculate(draft, store.shared_configuration())
             reopened = load_project_bytes(store, export_project(store, request))
             self.assertEqual(reopened['penetration']['draft'], normalize_draft(draft))
             self.assertEqual(reopened['penetration']['composer'], normalize_draft(draft))
-            current = calculate(draft)
             restored = calculate(reopened['penetration']['draft'], reopened['estimate']['configuration'])
             self.assertEqual(restored['summary'], current['summary'])
             self.assertEqual(restored['rows'], current['rows'])

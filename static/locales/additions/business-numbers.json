@@ -1,0 +1,7 @@
+{
+  "Search by business number or company name": ["사업자 번호 또는 회사명으로 검색", "Maghanap gamit ang numero ng negosyo o pangalan ng kumpanya", "Tìm theo mã số kinh doanh hoặc tên công ty"],
+  "Company suggestions": ["회사 검색 결과", "Mga mungkahing kumpanya", "Công ty gợi ý"],
+  "Loading company details…": ["회사 정보를 불러오는 중…", "Nilo-load ang mga detalye ng kumpanya…", "Đang tải thông tin công ty…"],
+  "Public lookup unavailable. You can enter company details manually.": ["공개 정보 조회를 이용할 수 없습니다. 회사 정보를 직접 입력할 수 있습니다.", "Hindi magamit ang paghahanap sa pampublikong datos. Maaari mong ilagay ang mga detalye ng kumpanya nang manu-mano.", "Hiện không thể tra cứu dữ liệu công khai. Bạn có thể nhập thông tin công ty theo cách thủ công."],
+  "No matching companies. You can enter the details manually.": ["일치하는 회사가 없습니다. 정보를 직접 입력할 수 있습니다.", "Walang tumutugmang kumpanya. Maaari mong ilagay ang mga detalye nang manu-mano.", "Không tìm thấy công ty phù hợp. Bạn có thể nhập thông tin theo cách thủ công."]
+}

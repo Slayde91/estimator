@@ -1,0 +1,37 @@
+{
+  "No projects on this page": [
+    "이 페이지에 프로젝트가 없습니다",
+    "Walang proyekto sa pahinang ito",
+    "Không có dự án trên trang này"
+  ],
+  "No documents on this page": [
+    "이 페이지에 문서가 없습니다",
+    "Walang dokumento sa pahinang ito",
+    "Không có tài liệu trên trang này"
+  ],
+  "No leads on this page": [
+    "이 페이지에 잠재 고객이 없습니다",
+    "Walang lead sa pahinang ito",
+    "Không có khách hàng tiềm năng trên trang này"
+  ],
+  "Page": [
+    "페이지",
+    "Pahina",
+    "Trang"
+  ],
+  "Items per page": [
+    "페이지당 항목 수",
+    "Mga item bawat pahina",
+    "Số mục mỗi trang"
+  ],
+  "of {0} ({1} total items)": [
+    "/ {0} (총 {1}개 항목)",
+    "sa {0} ({1} item sa kabuuan)",
+    "trên {0} (tổng cộng {1} mục)"
+  ],
+  "of {0} (1 total item)": [
+    "/ {0} (총 1개 항목)",
+    "sa {0} (1 item sa kabuuan)",
+    "trên {0} (tổng cộng 1 mục)"
+  ]
+}

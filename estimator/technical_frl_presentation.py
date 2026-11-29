@@ -1,9 +1,4 @@
-"""Remove redundant bare FRLs without combining source conditions.
-
-This is a presentation step after source-bound review validation. It does not
-change imported evidence, table cells, proof hashes, links or source qualifiers.
-The caller limits its use to the intended manufacturer's entries.
-"""
+"""Present reviewed ratings and their source conditions in library entries."""
 
 from copy import deepcopy
 import re
@@ -24,6 +19,56 @@ _GENERATED_SUMMARY = re.compile(
     re.IGNORECASE,
 )
 _PARAGRAPHS = re.compile(r'\r?\n[ \t]*\r?\n')
+
+_CONDITIONS_REMINDER = re.compile(
+    r'(?:Source configuration ratings remain subject to the stated|Source ratings subject to stated)'
+    r' barrier construction and installation conditions\.?', re.I)
+_SERVICE_FIELD = 'Service Size / Configuration'
+_RATING_NOTE = re.compile(
+    r'(?P<rating>[^\n]+?) — (?P<label>observed source service ratings|observed concrete-slab service ratings|'
+    r'matched source barrier row|source substrate alternatives) \((?P<scope>.+)\)\.'
+    r'(?P<separate> The entry selection remains separate\.)?', re.I)
+_UNRESOLVED_NOTE = re.compile(r'Observed source service ratings \((.+)\): (.+)', re.I)
+_SCOPE_LABELS = {
+    'observed concrete-slab service ratings': 'Concrete-slab service ratings',
+    'matched source barrier row': 'Selected barrier',
+    'source substrate alternatives': 'Alternative substrate',
+}
+
+
+def compact_frl_wording(value):
+    """Remove generated framing after selecting tables. Keep each rating in its original order and scope."""
+    if 'source' not in value.casefold() and 'observed' not in value.casefold():
+        return value
+    competing = 'selector / previously recorded rating:' in value.casefold()
+    original = _PARAGRAPHS.split(value)
+    kept = []
+    for paragraph in original:
+        body = paragraph.strip()
+        if _CONDITIONS_REMINDER.fullmatch(body):
+            continue
+        unresolved = _UNRESOLVED_NOTE.fullmatch(body)
+        if unresolved:
+            kept.append(f'{unresolved[1]}: {unresolved[2]}')
+            continue
+        note = _RATING_NOTE.fullmatch(body)
+        if note:
+            rating, label, scope = note['rating'], note['label'].casefold(), note['scope']
+            if label == 'observed source service ratings':
+                if competing:
+                    rating = 'Service rating: ' + rating
+                if scope.casefold() == _SERVICE_FIELD.casefold():
+                    paragraph = rating
+                elif column := re.fullmatch(re.escape(_SERVICE_FIELD) + r' \(([^()]+)\)', scope, re.I):
+                    paragraph = f'{rating} ({column[1]})'
+                else:
+                    paragraph = f'{rating} ({scope})'
+            else:
+                paragraph = f"{rating} — {_SCOPE_LABELS[label]} ({scope})."
+            if note['separate'] and label != 'source substrate alternatives':
+                paragraph += note['separate']
+        kept.append(paragraph)
+    return value if kept == original else '\n\n'.join(kept)
 
 
 def _bare_rating(value):

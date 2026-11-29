@@ -1,7 +1,27 @@
 {
+  "Estimated cost (including GST)": [
+    "예상 비용(GST 포함)",
+    "Tinatayang gastos (kasama ang GST)",
+    "Chi phí ước tính (gồm GST)"
+  ],
+  "Client PO No.": [
+    "고객 발주 번호",
+    "Blg. ng purchase order ng kliyente",
+    "Số đơn đặt hàng của khách hàng"
+  ],
+  "Supplier details": [
+    "공급업체 정보",
+    "Mga detalye ng supplier",
+    "Thông tin nhà cung cấp"
+  ],
+  "Delivery details": [
+    "납품 정보",
+    "Mga detalye ng paghahatid",
+    "Thông tin giao hàng"
+  ],
   "Supplier": [
     "공급업체",
-    "Supplier",
+    "Tagapagtustos",
     "Nhà cung cấp"
   ],
   "Supplier contact": [

@@ -11,9 +11,12 @@ import json
 from pathlib import Path
 import re
 
-from .firefly_reference_review import fingerprint as source_fingerprint
-from .library_facets import CATEGORIES, MOVED_SERVICE_CATEGORIES
-from .technical_discovery import canonical_frl, present_technical
+from .firefly_reference_review import canonical_json_bytes, fingerprint as source_fingerprint
+from .library_facets import CATEGORIES
+from .library_substrates import selector_construction_labels
+from .technical_service_classification import NON_SERVICE_CATEGORIES, project_classifications, with_related_cable_services
+from .technical_discovery import canonical_frl, present_technical, project_smoke_sampling_services
+from .technical_physical_fields import technical_browse_substrates
 from .technical_presentation import technical_title
 from .technical_service_options import TECHNICAL_SERVICES
 from .technical_table_navigation import field_tables, validate_table_navigation
@@ -67,6 +70,24 @@ def projection_fingerprint(record):
 
 def discovery_fingerprint(facets):
     return source_fingerprint(facets)
+
+
+def _variant_fingerprint(item, facets, base, shared_members):
+    """Hash the same canonical [record, facets] bytes, reusing immutable family metadata."""
+    digest = hashlib.sha256(b'[{')
+    for index, key in enumerate(sorted(item)):
+        if index:
+            digest.update(b',')
+        # A sibling can override any member, including the source used by an
+        # existing variant. Only reuse bytes for the exact unchanged object.
+        if key in shared_members and item[key] is base[key]:
+            digest.update(shared_members[key])
+        else:
+            digest.update(canonical_json_bytes({key: item[key]})[1:-1])
+    digest.update(b'},')
+    digest.update(canonical_json_bytes(facets))
+    digest.update(b']')
+    return digest.hexdigest()
 
 
 def assets_fingerprint(record, assets):
@@ -189,7 +210,8 @@ def _shape(plan):
             raise ValueError('Repeated table variant source')
         seen.add(row['id'])
     for family in families:
-        if not isinstance(family, dict) or set(family) != _FAMILY:
+        if (not isinstance(family, dict) or not _FAMILY <= set(family) <= _FAMILY | {'inherit_related'}
+                or ('inherit_related' in family and family['inherit_related'] is not True)):
             raise ValueError('Invalid table variant family')
         _binding(family, 'source_id')
         parent = family['source_id']
@@ -235,8 +257,10 @@ def _shape(plan):
         variant_keys = set(); retained = 0
         for variant in variants:
             required_variant = {'key', 'existing_id', 'selections', 'fields', 'facets'}
-            if not isinstance(variant, dict) or not required_variant <= set(variant) <= required_variant | {'hold_reason'}:
+            if not isinstance(variant, dict) or not required_variant <= set(variant) <= required_variant | {'hold_reason', 'summary'}:
                 raise ValueError('Invalid table variant')
+            if 'summary' in variant:
+                _text(variant['summary'], 500)
             key = _text(variant['key'], 200)
             if key in variant_keys:
                 raise ValueError('Repeated table variant key')
@@ -552,18 +576,41 @@ def present_reviewed_table_captions(record, table_scopes):
     return result
 
 
-def project(public_records, discovery, review, *, source_records, assets):
+def _discovery_snapshots(record, values, source, selector_context, explicit_smoke_ids):
+    """Reproduce the complete parent facets at each supported review stage."""
+    yield values
+    key = record['id']
+    scoped = project_smoke_sampling_services({key: record}, {key: values},
+        explicit_ids=(key,) if key in explicit_smoke_ids else ())[key]
+    historical = project_classifications(record, scoped, {}, historical=True, include_related_cables=False)
+    yield historical
+    yield with_related_cable_services(historical)
+    current = project_classifications(record, scoped, {})
+    yield current
+    if 'substrate' in current:
+        labels = selector_construction_labels(source, selector_context)
+        yield {**current, 'substrate': technical_browse_substrates(record, current['substrate'], labels)}
+
+
+def project(public_records, discovery, review, *, source_records, assets, explicit_smoke_ids=(), selector_context=None):
     if review is None:
         return Projection(public_records, discovery, {}, {}, {}, {})
     if not isinstance(review, ValidatedReview) or hashlib.sha256(review.payload.encode()).hexdigest() != review.sha256:
         raise ValueError('Imported or changed variant review capability')
     plan = _decode(review.payload); _shape(plan)
     binding_ids = set()
+    discovery = dict(discovery)
     for binding in [*plan.get('existing_bindings', []), *[{**row, 'id': row['source_id']} for row in plan['families']]]:
         key = binding['id']; binding_ids.add(key)
         if (key not in public_records or key not in discovery
-                or projection_fingerprint(public_records[key]) != binding['projection_sha256']
-                or discovery_fingerprint(discovery[key]) != binding['discovery_sha256']):
+                or projection_fingerprint(public_records[key]) != binding['projection_sha256']):
+            raise ValueError('Variant public projection or discovery changed; review must be updated')
+        for snapshot in _discovery_snapshots(public_records[key], discovery[key], source_records[key],
+                                             selector_context, explicit_smoke_ids):
+            if discovery_fingerprint(snapshot) == binding['discovery_sha256']:
+                discovery[key] = snapshot
+                break
+        else:
             raise ValueError('Variant public projection or discovery changed; review must be updated')
     records, facets = dict(public_records), deepcopy(discovery)
     lineage, sources, assigned, table_scopes = {}, {}, set(), {}
@@ -593,6 +640,10 @@ def project(public_records, discovery, review, *, source_records, assets):
             if len(tables) > 1:
                 field['tables'] = tables[1:]
             field['table_row_ids'] = inventories
+        # Sibling variants retain the same potentially large source evidence.
+        # All in-place edits below operate on their own field copies.
+        shared_members = {key: canonical_json_bytes({key: value})[1:-1] for key, value in base.items()
+                          if key not in ('fields', 'filter_values') and isinstance(value, (dict, list))}
         for variant in family['variants']:
             key = variant['existing_id'] or variant_id(parent, variant['key'])
             if variant['existing_id'] is not None and (key not in binding_ids or key not in public_records):
@@ -644,8 +695,10 @@ def project(public_records, discovery, review, *, source_records, assets):
                 raise ValueError('Unapproved variant Category')
             if set(own_facets['services']) - (set(TECHNICAL_SERVICES) | set(discovery[parent].get('services', []))):
                 raise ValueError('Unapproved variant Services')
-            if set(own_facets['category']) & MOVED_SERVICE_CATEGORIES and own_facets['services'] != ['N/A']:
-                raise ValueError('Non-service categories require N/A')
+            if 'N/A' in own_facets['services'] and (
+                    own_facets['services'] != ['N/A'] or not own_facets['category']
+                    or not set(own_facets['category']) <= NON_SERVICE_CATEGORIES):
+                raise ValueError('N/A requires an opening or structural category and no named service')
             if not any(field['label'] in ('FRL', 'Blank Seal FRL') and field['value'] == own_facets['frl'][0] for field in item['fields']):
                 raise ValueError('Variant scalar FRL must equal its one assigned FRL')
             item['filter_values'] = {**item.get('filter_values', {}), **deepcopy(own_facets)}
@@ -663,6 +716,8 @@ def project(public_records, discovery, review, *, source_records, assets):
                 if value:
                     selected_summary.append(value if len(value) <= 140 else value[:137] + '…')
             item['subtitle'] = ' · '.join([*selected_summary, own_facets['frl'][0]])
+            if 'summary' in variant:
+                item['summary'] = variant['summary']
             if key in public_records and key != parent and technical_signature(item, own_facets, assets) != technical_signature(public_records[key], discovery[key], assets):
                 raise ValueError('Existing target does not match the complete variant facts')
             if key in public_records and key != parent:
@@ -677,9 +732,11 @@ def project(public_records, discovery, review, *, source_records, assets):
                 if index in remaps[label]:
                     selected_tables.setdefault(label, []).append(remaps[label][index])
             table_scopes[key] = selected_tables
-            record_hash = source_fingerprint([item, own_facets])
+            record_hash = _variant_fingerprint(item, own_facets, base, shared_members)
             lineage[key] = {'parent_id': parent, 'parent_sha256': family['item_sha256'],
                             'variant_key': variant['key'], 'variant_sha256': record_hash}
+            if family.get('inherit_related') and key not in source_records:
+                lineage[key]['inherit_related'] = True
             if key not in source_records:
                 sources[key] = {'id': key, 'sources': deepcopy(source_records[parent].get('sources', [])),
                                 'variant_source': deepcopy(lineage[key])}

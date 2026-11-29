@@ -12,7 +12,7 @@ import sys
 
 from .catalog import ROOT
 from .excel_engine import FormulaError, column_name, column_number
-from .perlifoc_assessment import PerlifocEngine
+from .steel_spray_engine import SprayResult, SteelSprayEngine as PromatSprayEngine
 
 DATASET_FILENAME = 'promat-steel-spray-reports-v1.json'
 DATASET_ID = 'promat-steel-spray-reports-v1'
@@ -182,21 +182,6 @@ def load_assessment():
         return Assessment('invalid', error='Reviewed Promat spray assessment data failed integrity validation. Thicknesses and quantities are withheld.')
 
 
-@dataclass(frozen=True)
-class SprayResult:
-    status: str
-    note: str
-    thickness: object = ''
-    actual_factor: object = ''
-    table_factor: object = ''
-    source: str = ''
-    exact: bool = False
-    page: object = ''
-    table: object = ''
-    input_temperature: object = ''
-    table_temperature: object = ''
-
-
 def lookup(assessment, product, factor, temperature, period, *, exposure, policy='Next higher (estimate)'):
     product = canonical_product(product)
     if not product:
@@ -271,27 +256,31 @@ _FLAG_COLUMNS = dict(zip(('BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BK'), _COMP
 _INTERCEPT_COLUMNS = frozenset(column_number(c) for c in (*_OUTPUT_COLUMNS, *_PERIOD_COLUMNS, *_FLAG_COLUMNS))
 
 
-class PromatSprayEngine(PerlifocEngine):
-    """Only the three Promat assessment result routes; quantities stay native."""
-    def __init__(self, model, inputs=None, formula_overrides=None, *, assessment, perlifoc_assessment, promat_assessment):
-        super().__init__(model, inputs, formula_overrides, assessment=assessment, perlifoc_assessment=perlifoc_assessment)
-        self.promat_assessment = promat_assessment
+class PromatProjection:
+    """Report-specific results for CAFCO 300, Mandolite CP2 and Fendolite MII."""
+    output_columns = _INTERCEPT_COLUMNS
+
+    def __init__(self, workbook, assessment):
+        self.workbook = workbook
+        self.promat_assessment = assessment
         self._promat_products, self._promat_bases, self._promat_results = {}, {}, {}
 
     def _promat_original(self, row, column):
-        return super().cell('ENGINE', row, column_number(column))
+        return self.workbook.source_cell('ENGINE', row, column_number(column))
 
-    def promat_scope_active(self, row):
-        if row not in self._promat_products:
-            self._promat_products[row] = canonical_product(self._promat_original(row, 'A'))
-        return self._promat_products[row] is not None
+    def matches(self, product, row):
+        name = canonical_product(product)
+        if name is None:
+            return False
+        self._promat_products[row] = name
+        return True
 
     def _retained_factor(self, sheet, row, factor_column, esa_column):
         def uses_density(column, number, seen):
             key = column, number
             if key in seen or len(seen) >= 16:
                 raise ValueError('Cyclic retained factor provenance.')
-            formula = self.sheets[sheet]['cells'].get(f'{column}{number}', {}).get('formula', '')
+            formula = self.workbook.sheets[sheet]['cells'].get(f'{column}{number}', {}).get('formula', '')
             formula = re.sub(r'\s+', '', formula.replace('$', '')).upper()
             if 'SETTINGS!D13' in formula or "'SETTINGS'!D13" in formula:
                 return True
@@ -302,9 +291,9 @@ class PromatSprayEngine(PerlifocEngine):
             return bool(alias and uses_density(alias[1], int(alias[2]), seen | {key}))
 
         if uses_density(factor_column, row, set()):
-            esa = super().cell(sheet, row, column_number(esa_column))
+            esa = self.workbook.source_cell(sheet, row, column_number(esa_column))
             return esa * 7.85 if _number(esa) and esa > 0 else '', 'Retained printed ESA/M converted with fixed report factor 7.85 (steel 7850 kg/m3); the editable global estimating density does not alter this report lookup. '
-        factor = super().cell(sheet, row, column_number(factor_column))
+        factor = self.workbook.source_cell(sheet, row, column_number(factor_column))
         return factor, 'Retained Hp/A section factor; verify the actual member, geometry and exposed faces. '
 
     def _promat_basis(self, row):
@@ -322,7 +311,7 @@ class PromatSprayEngine(PerlifocEngine):
             elif self._promat_original(row, 'N') > 1:
                 issue = ('HOLD - AMBIGUOUS MEMBER', 'More than one retained named factor matches this exact member.')
             else:
-                family = super().cell('SECTIONS', int(index) + 5, column_number('B'))
+                family = self.workbook.source_cell('SECTIONS', int(index) + 5, column_number('B'))
                 hollow = family in ('SHS', 'RHS', 'CHS')
                 if ((case == 'H3' and family not in ('SHS', 'RHS')) or (case == 'H4' and not hollow)
                         or (case in ('R3', 'R4', 'PFC3W') and hollow) or (case == 'PFC3W' and family != 'PFC')):
@@ -334,11 +323,11 @@ class PromatSprayEngine(PerlifocEngine):
                     shared = self._promat_original(row, 'P')
                     if _number(original) and original > 0:
                         factor, note = self._retained_factor('THICKNESS DATA', int(original) + 5, 'H', 'G')
-                        note += 'Factor provenance: ' + str(super().cell('THICKNESS DATA', int(original) + 5, column_number('Z'))) + '. '
+                        note += 'Factor provenance: ' + str(self.workbook.source_cell('THICKNESS DATA', int(original) + 5, column_number('Z'))) + '. '
                     elif _number(shared) and shared > 0:
                         factor, note = self._retained_factor('SECTIONS', int(shared) + 985, 'R', 'Q')
                     else:
-                        matches = self._factor_records()[0].get(f'{case}|{section}'.casefold(), [])
+                        matches = self.workbook.shared_factor_rows.get(f'{case}|{section}'.casefold(), [])
                         if len(matches) > 1:
                             issue = ('HOLD - AMBIGUOUS MEMBER', 'More than one retained geometry factor matches this member.')
                         elif matches:
@@ -397,8 +386,7 @@ class PromatSprayEngine(PerlifocEngine):
         return self._promat_results[key]
 
     def cell(self, sheet, row, column):
-        canonical = self.sheet_names.get(sheet.casefold(), sheet)
-        if canonical == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS and self.promat_scope_active(row):
+        if sheet == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS:
             name = column_name(column)
             if name in _PERIOD_COLUMNS or name in _FLAG_COLUMNS:
                 result = self._promat_result(row, (_PERIOD_COLUMNS | _FLAG_COLUMNS)[name])
@@ -422,14 +410,14 @@ class PromatSprayEngine(PerlifocEngine):
                 return result.note if _number(result.thickness) else result.status + '. ' + result.note
             if name == 'AS':
                 return result.page
-        if canonical == 'CALCULATOR' and ((row in (29, 30) and 2 <= column <= 9) or (row == 23 and column == 8)) and self.promat_scope_active(2):
+        if sheet == 'CALCULATOR' and ((row in (29, 30) and 2 <= column <= 9) or (row == 23 and column == 8)):
             result = self._promat_result(2, _COMPARISON_PERIODS[column - 2]) if row in (29, 30) else self._promat_result(2)
             if row == 29:
                 return result.thickness
             if row == 30:
                 return result.status if not _number(result.thickness) else ('ASSESSMENT' if result.exact else 'ESTIMATE')
             return result.note if _number(result.thickness) else result.status + '. ' + result.note
-        return super().cell(sheet, row, column)
+        return NotImplemented
 
 
 def apply_model_metadata(model):

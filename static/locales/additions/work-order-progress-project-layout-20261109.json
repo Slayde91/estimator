@@ -1,12 +1,15 @@
 {
+  "Safety / Insurance Documents": ["안전 및 보험 서류","Mga dokumento sa kaligtasan at seguro","Tài liệu an toàn và bảo hiểm"],
+  "Progress claimed on a linked invoice": ["연결된 송장으로 청구한 기성률","Progresong siningil sa naka-link na invoice","Tiến độ đã đề nghị thanh toán trên hóa đơn liên kết"],
+  "Record a progress claim on a linked invoice before signing this claim.": ["이 청구서에 서명하기 전에 연결된 송장에 기성 청구를 기록하세요.","Itala ang singil para sa natapos na trabaho sa naka-link na invoice bago lagdaan ang kahilingang ito.","Ghi nhận đề nghị thanh toán theo tiến độ trên hóa đơn liên kết trước khi ký đề nghị này."],
   "Complete Name, Phone, Company, Email and Site address before converting this Lead.": [
     "이 잠재 고객을 전환하기 전에 이름, 전화번호, 회사, 이메일 및 현장 주소를 입력하세요.",
     "Punan ang Pangalan, Telepono, Kumpanya, Email at Address ng lugar bago i-convert ang Lead na ito.",
     "Điền đầy đủ Tên, Điện thoại, Công ty, Email và Địa chỉ công trường trước khi chuyển đổi khách hàng tiềm năng này."
   ],
   "Quotes": [
-    "견적",
-    "Mga quote",
+    "견적서",
+    "Mga alok na presyo",
     "Báo giá"
   ],
   "Work Orders": [

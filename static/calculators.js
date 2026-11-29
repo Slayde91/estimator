@@ -148,14 +148,16 @@ window.CeasefireScheduleColumns = (() => {
       CALCULATOR: { hide: ["A1"], text: { A1: "" }, center: ["A6:F24", "H6:N24"], split_status: ["H9", "H20"] }, // 4–5
       BAGS: { center: ["A6:N15", "A19:I25"] }, // Manual quantities and all six product totals
       SETTINGS: {
-        omit: ["A1", "A10:N12", "A15:N15", "A27:N27", "A292:L295", "A308:L315", "A343"],
+        omit: ["A1", "A10:N12", "A15:N15", "A17:N30",
+          "A42:N63", "A74:N95", "A107:N172", "A184:N228", "A240:N269", "A567:N568",
+          "A292:L295", "A308:L315", "A343"],
         text: {
           A356: "HOLLOW SECTIONS",
           A273: "Select product, exposure, steel temperature and input method. Enter the exact section or verified factor. Lower-web input is only for Fendolite castellated beams.",
           A301: "Verify pack size, method and site yield for each product. The startup densities are estimating assumptions; verify product-specific site yield. Add waste separately. See the historical product yield-source records on SETTINGS.",
         },
         center: ["A10:L15", "A54:L58", "A86:L90", "A123:L167", "A196:L223", "A259:L264"], // 10–11, 17–20
-        left: ["D13:D14", "D36:F41", "D69:F74", "D101:F106", "D178:F183", "D234:F239", "D358:D362", "D561:F566"],
+        left: ["D13:D14", "D36:F41", "D69:F74", "D101:F106", "D178:F183", "D234:F239", "D358:D362", "D561:F566", "D573:F578"],
         field_width_groups: [["D14", "D13"], ["D358", "D359", "D360", "D361", "D362"]],
       },
     },
@@ -179,12 +181,11 @@ window.CeasefireScheduleColumns = (() => {
       SETTINGS: { center: ["A5:C34", "G5:N10"], text: { Q5: "Description" }, omit: ["A1", "A3"] }, // 23–25
     },
     ductwork: {
-      CALCULATOR: { column_order: ["A", "B", "D", "CM", "E", "H", "I", "F", "G", "C"], schedule_omit_columns: ["AP", "AQ"], omit: ["A3"], text: { A3: "For FyreWrap, Internal, External and Both use the exhaust application rules. Select pressurisation separately." } },
+      CALCULATOR: { column_order: ["A", "DA", "B", "D", "CM", "E", "H", "I", "F", "G", "C"], schedule_omit_columns: ["AP", "AQ"], omit: ["A3"], text: { A3: "For FyreWrap, Internal, External and Both use the exhaust application rules. Select pressurisation separately." } },
       SUMMARY: { center: ["A8:J11"], text: { A17: "PENETRATION ANGLES" }, omit: ["A4:L5", "A14:L15", "A17:L45"] }, // Retain source tables and notes in worksheet data and exports.
       "PRODUCT SETTINGS": {
-        omit: ["A1", "A8:H24", "A26:H34", "A36:H43", "A50:H64", "A66:H67", "A70:H72", "A74:H89", "A101:H110", "A113:H151", "J115:Q149"],
-        omit_section_notes: ["A6", "A48", "A94", "J115"],
-        omit_table_notes: ["J94"],
+        omit: ["A1", "A8:H24", "A26:H34", "A36:H43", "A50:H64", "A66:H67", "A70:H72", "A74:H89", "A101:H110", "A113:H151", "J94:Q113", "J115:Q149"],
+        omit_section_notes: ["A6", "A48", "A94"],
         left: ["B35", "B44:B46", "B161:B162", "B65", "B73", "B90:B92", "B163:B164", "B96:B100", "B111"],
         field_width_groups: [["B35", "B44", "B45", "B46", "B161", "B162"], ["B73", "B65", "B90", "B91", "B92", "B163", "B164"]],
         text: {
@@ -962,7 +963,7 @@ window.CeasefireScheduleColumns = (() => {
     ductwork: {
       CALCULATOR: {
         A3: [["Enter the schedule in blue cells.", "Enter values in the schedule input fields."], ["choose the duct use in column H", "choose the FyreWrap duct use"]],
-        A5: [["see the FRL header comment for FyreWrap applications.", "review the FyreWrap application notes in PRODUCT SETTINGS."]],
+        A5: [["see the FRL header comment for FyreWrap applications.", "see the FyreWrap manual for application details."]],
         A6: [["Comments explain inputs, limits and excluded items.", "Review the input labels, calculated notes and PRODUCT SETTINGS for limits and excluded items."]],
       },
       "PRODUCT SETTINGS": {
@@ -987,6 +988,11 @@ window.CeasefireScheduleColumns = (() => {
         A7: [["CALCULATOR = one member", "SCHEDULE = members"], ["  |  SCHEDULE = take-off", ""], ["BAGS = ordering", "SUMMARY = ordering"], ["Factor helper starts at row 341.", "Open FACTOR CALCS for the Section Factor Helper."]],
         G43: factorLookupDirections, G76: factorLookupDirections, G108: factorLookupDirections,
         G185: factorLookupDirections, G241: factorLookupDirections,
+        D42: [["Reviewed 14 Sep 2026: Promat Australia CAFCO 300 TDS, Feb 2025, p4: ", ""]],
+        D75: [["Reviewed 14 Sep 2026: Promat AU-hosted MANDOLITE CP2 PDS (Nov 2009), p2 coverage ", ""],
+          ["; p4 Australian bag mass", "; Australian bag mass"],
+          [" The Apr 2010 application guide gives conflicting higher coverage; retain this lower PDS basis provisionally and verify project/site yield. Wastage remains separate.", ""]],
+        D107: [["Reviewed 14 Sep 2026: Promat FENDOLITE MII application guide (Sep 2008), PDF p15/printed p13, hosted by Ceasefire Australia: theoretical", "Theoretical"]],
         G38: estimatingDensityDirections, G71: estimatingDensityDirections, G103: estimatingDensityDirections,
         G180: estimatingDensityDirections, G236: estimatingDensityDirections,
         BD7: [["Exact row sources are in SECTIONS AB:AC", "Exact row sources are retained in the steel-section source records"]],
@@ -1392,8 +1398,8 @@ window.CeasefireScheduleColumns = (() => {
   }
   function documentLabels(entry = current()) {
     const schedule = entry?.definition.id === "ductwork" ? "Duct Schedule" : "Steel Schedule";
-    return { "calculator-import": "Import Schedule", "calculator-excel": `${schedule} XLSX`,
-      "calculator-pdf": `${schedule} PDF`, "calculator-summary-pdf": "Product Summary PDF", "calculator-template": "Export Template" };
+    return { "calculator-import": "Import Schedule", "calculator-excel": schedule,
+      "calculator-pdf": schedule, "calculator-summary-pdf": "Product Summary", "calculator-template": "Export Template" };
   }
   function renderDocumentLabels(entry = current()) {
     for (const [id, label] of Object.entries(documentLabels(entry))) {
@@ -1433,6 +1439,17 @@ window.CeasefireScheduleColumns = (() => {
     if (state.takeoffReservation) { message(uiCopy("Wait for the takeoff transfer to finish before editing the schedule.")); return; }
     entry.inputs[sheet] ||= {};
     const schedule = entry.definition.schedule, position = parseAddress(address);
+    if (entry.definition.id === "steel_vermiculite" && (sheet === "SCHEDULE" || sheet === "CALCULATOR") && value) {
+      const quick = sheet === "CALCULATOR", row = position.row;
+      const product = quick ? "D6" : `B${row}`, section = quick ? "D10" : `F${row}`;
+      const method = quick ? "D9" : `E${row}`;
+      const currentValue = key => entry.inputs[sheet][key] ?? entry.latestCells?.get(`${sheet}!${key}`)?.value;
+      if ((address === section || address === product) && value !== currentValue(address)
+          && (address === product ? value : currentValue(product)) === "PYROCRETE 60"
+          && (address === section || currentValue(section))) {
+        entry.inputs[sheet][method] = "Section";
+      }
+    }
     if (sheet === schedule?.sheet && schedule.quantity_column && position
         && position.row >= schedule.first_row && position.row <= schedule.last_row
         && ![schedule.quantity_column, schedule.location_column, schedule.line_id_column].includes(columnName(position.column))
@@ -1470,6 +1487,11 @@ window.CeasefireScheduleColumns = (() => {
 
   function effectiveControlValue(entry, sheet, address, fallback) {
     const value = Object.prototype.hasOwnProperty.call(entry.inputs[sheet] || {}, address) ? entry.inputs[sheet][address] : fallback;
+    if (entry.definition.id === "steel_vermiculite") {
+      if (sheet === "SCHEDULE" && /^E\d+$/.test(address) && !value && fallback === "Section") return fallback;
+      const source = entry.latestCells?.get(`${sheet}!${address}`);
+      if (source?.legacy_value !== undefined && source.legacy_value === value) return fallback;
+    }
     // The new SC902 pack-volume input derives its blank value from the saved
     // component masses and density. Displaying it never rewrites those inputs.
     if (entry.definition.id === "steel_intumescent" && sheet === "SETTINGS" && address === "D24"
@@ -1777,16 +1799,19 @@ window.CeasefireScheduleColumns = (() => {
   });
 
   function updateOutputCell(element, cell) {
-    if (cell.display_value !== undefined) cell = { ...cell, value: cell.display_value, error: null };
     const address = cell.address || element.dataset.calculatorOutput, entry = current();
-    const value = sourceDisplayText(cell.value, entry, address), suffix = entry && (entry.result?.display_cells || sheetMetadata(entry).display_cells)?.[address]?.suffix;
+    const override = cell.display_value !== undefined;
+    const value = sourceDisplayText(override ? cell.display_value : cell.value, entry, address);
+    const numeric = override ? cell.display_type === "number" : isNumber(value);
+    const error = !override && cell.error;
+    const suffix = entry && (entry.result?.display_cells || sheetMetadata(entry).display_cells)?.[address]?.suffix;
     if (entry?.definition.id === "steel_board" && entry.sheet === "CALCULATOR" && address === "Y6") {
       element.hidden = value === "Enter a steel schedule. Review the selected report for installation details.";
     }
     const schedule = entry?.definition.schedule, position = parseAddress(address);
-    const basis = cell.display_value === undefined && scheduleBasis(entry, address, value);
+    const basis = !override && scheduleBasis(entry, address, value);
     const lineNumber = schedule && entry.sheet === schedule.sheet && position?.column === columnNumber(schedule.line_id_column) && position.row >= schedule.first_row && position.row <= schedule.last_row;
-    element.textContent = (lineNumber && Number.isInteger(value) ? String(value) : displayValue(value, cell)) + (isNumber(value) && !cell.error && typeof suffix === "string" ? suffix : "");
+    element.textContent = (lineNumber && Number.isInteger(value) ? String(value) : displayValue(value, cell)) + (numeric && !error && typeof suffix === "string" ? suffix : "");
     if (cell.calculated && browserPresentation[entry?.definition.id]?.[entry?.sheet]?.split_status?.includes(address)) {
       // Keep the status in its original merged output cell. The invisible
       // internal divider follows the label/value columns below (H:J / K:N).
@@ -1797,14 +1822,14 @@ window.CeasefireScheduleColumns = (() => {
     if (entry?.definition.id === "steel_vermiculite" && entry.sheet === "SETTINGS" && ["J32", "J65", "J97", "J174", "J230"].includes(address) && cell.value === "BACK TO TOP") {
       const link = uiNode("a", "calculator-inline-link", "Back to worksheet controls"); link.href = "#calculator-sheet-title"; element.replaceChildren(link);
     }
-    element.classList.toggle("calculator-number", isNumber(cell.value));
-    element.classList.toggle("calculator-error", Boolean(cell.error) || (typeof cell.value === "string" && /^#(?:N\/A|VALUE!|REF!|DIV\/0!|NUM!|NAME\?|CALC!)/.test(cell.value)));
+    element.classList.toggle("calculator-number", numeric);
+    element.classList.toggle("calculator-error", Boolean(error) || (typeof value === "string" && /^#(?:N\/A|VALUE!|REF!|DIV\/0!|NUM!|NAME\?|CALC!)/.test(value)));
     const highlight = entry && (entry.result?.display_cells || sheetMetadata(entry).display_cells)?.[address]?.highlight;
-    element.classList.toggle("calculator-published-thickness", highlight === "published-thickness" && isNumber(cell.value) && !cell.error);
+    element.classList.toggle("calculator-published-thickness", highlight === "published-thickness" && numeric && isNumber(cell.value) && !error);
     element.classList.toggle("calculator-row-status", Boolean(entry?.definition.id === "steel_board" && entry.sheet === schedule?.sheet && position?.column === 35 && position.row >= schedule.first_row && position.row <= schedule.last_row));
     if (element.dataset.calculatorValue === "true") {
-      outputState(element, cell.value);
-      if (element.calculatorValueCard) outputState(element.calculatorValueCard, cell.value);
+      outputState(element, value);
+      if (element.calculatorValueCard) outputState(element.calculatorValueCard, value);
     }
     const translatedLabel = bindCalculatorLabel(element, cell, entry, address, value);
     if (basis) {
@@ -1842,26 +1867,18 @@ window.CeasefireScheduleColumns = (() => {
     if (spraySummary) omittedRanges.push("A17:I25");
     let settingsSections = result?.settings_sections ?? metadata.settings_sections ?? [];
     if (entry.definition.id === "steel_vermiculite" && entry.sheet === "SETTINGS") {
-      const common = settingsSections.find(section => section.id === "A17");
-      settingsSections = settingsSections.filter(section => section.id !== "A17").map(section => section.id === "A9" && common ? { ...section, ranges: [...section.ranges, ...common.ranges] } : section.id === "A356" ? { ...section, label: "HOLLOW SECTIONS" } : section);
+      settingsSections = settingsSections.filter(section => section.id !== "A17")
+        .map(section => section.id === "A356" ? { ...section, label: "HOLLOW SECTIONS" } : section);
     }
     const ductSettings = entry.definition.id === "ductwork" && entry.sheet === "PRODUCT SETTINGS";
     const ductSummary = entry.definition.id === "ductwork" && entry.sheet === "SUMMARY";
-    if (ductSettings) {
-      const application = settingsSections.find(section => section.id === "J94");
-      settingsSections = settingsSections.filter(section => !["J94", "J115"].includes(section.id))
-        .map(section => section.id === "A94" && application ? { ...section,
-          ranges: [...section.ranges, ...application.ranges],
-          display_columns: [...new Set([...(section.display_columns?.length ? section.display_columns : [1, 2, 3, 4, 5, 6, 7, 8]), ...(application.display_columns?.length ? application.display_columns : [10, 13, 14, 15])])],
-        } : section);
-    }
+    if (ductSettings) settingsSections = settingsSections.filter(section => !["J94", "J115"].includes(section.id));
     // These are browser display copies; retained API metadata and source notes stay intact.
     settingsSections = settingsSections.map(section => browser.omit_section_notes?.includes(section.id) ? { ...section, note: "" } : section);
     const presentationTables = (result?.presentation_tables || metadata.presentation_tables || [])
       .filter(table => !spraySummary || table.title_address !== "A17")
       .filter(table => !ductSummary || table.first_row === 8)
-      .filter(table => !ductSettings || table.title_address !== "J115")
-      .map(table => browser.omit_table_notes?.includes(table.title_address) ? { ...table, note: "" } : table);
+      .filter(table => !ductSettings || !["J94", "J115"].includes(table.title_address));
     return { ...metadata, omitted_rows: result?.omitted_rows || metadata.omitted_rows || [], omitted_columns: omittedColumns, omitted_ranges: omittedRanges, hidden_addresses: browserPresentation[entry.definition.id]?.[entry.sheet]?.hide || [], presentation_tables: presentationTables, table_layout: result?.table_layout || metadata.table_layout, display_column_order: columnOrder, display_text: result?.display_text || metadata.display_text || {}, display_cells: result?.display_cells || metadata.display_cells || {}, navigation_mode: result?.navigation_mode ?? metadata.navigation_mode ?? "links", settings_sections: settingsSections, display_table_order: result?.display_table_order ?? metadata.display_table_order ?? [], schedule_heading: result?.schedule_heading ?? metadata.schedule_heading ?? "", expand_tables: result?.expand_tables ?? metadata.expand_tables ?? false };
   }
 
@@ -2106,7 +2123,7 @@ window.CeasefireScheduleColumns = (() => {
   }
 
   function settingsPanels(entry, definitions) {
-    const page = currentPage(entry), chooser = node("div", "calculator-settings-chooser"), panels = new Map(), buttons = new Map();
+    const page = currentPage(entry), chooser = node("div", "calculator-settings-chooser workspace-section-tabs"), panels = new Map(), buttons = new Map();
     chooser.setAttribute("role", "group"); window.CeasefireI18n.attr(chooser, "aria-label", "Settings sections");
     entry.settingsSelection ||= {};
     if (entry.definition.id === "steel_vermiculite" && page === "FACTOR CALCS" && !Object.hasOwn(entry.settingsSelection, page)) {
@@ -2120,7 +2137,7 @@ window.CeasefireScheduleColumns = (() => {
     };
     for (const [index, definition] of definitions.entries()) {
       const prefix = `calculator-settings-${entry.definition.id}-${page}-${definition.id}`.replace(/[^A-Za-z0-9_-]/g, "-");
-      const button = uiNode("button", `calculator-settings-choice calculator-section-theme-${index % 11}`, definition.label), panel = node("section", "calculator-settings-panel");
+      const button = uiNode("button", `calculator-settings-choice workspace-section-tab calculator-section-theme-${index % 11}`, definition.label), panel = node("section", "calculator-settings-panel");
       button.type = "button"; button.id = `${prefix}-button`; button.dataset.calculatorSettingsSection = definition.id; button.setAttribute("aria-controls", prefix);
       panel.id = prefix; panel.setAttribute("role", "region"); panel.setAttribute("aria-labelledby", button.id);
       if (entry.definition.id === "steel_intumescent" && page === "SETTINGS") {
@@ -2129,7 +2146,9 @@ window.CeasefireScheduleColumns = (() => {
       if (definition.note) panel.append(node("p", "calculator-technical-note calculator-settings-note", definition.note));
       button.addEventListener("click", () => {
         if (current() !== entry || currentPage(entry) !== page) return;
-        entry.settingsSelection[page] = entry.settingsSelection[page] === definition.id ? null : definition.id;
+        const opening = entry.settingsSelection[page] !== definition.id;
+        entry.settingsSelection[page] = opening ? definition.id : null;
+        if (opening) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
         if (entry.pendingResult && !entry.invalid.size) { entry.result = entry.pendingResult; entry.pendingResult = null; renderGrid(entry); }
         else update();
       });
@@ -2539,7 +2558,8 @@ window.CeasefireScheduleColumns = (() => {
     }
     for (const [group, renderedGroup] of displayGroups) {
       const { body, definition, columns: groupColumns } = renderedGroup;
-      const responsive = definition?.table_kind === "form" || matrix && group !== "matrix";
+      const responsive = definition?.table_kind === "form" || matrix && group !== "matrix"
+        || settingsDefinitions.some(section => section.id === renderedGroup.settingsSectionId && section.responsive_form);
       const table = node("table", schedule ? "calculator-schedule-table" : `calculator-form-table${responsive ? " calculator-responsive-form" : group === "matrix" || definition?.table_kind === "comparison" ? " calculator-comparison-table" : ""}`);
       if (!schedule && entry.sheet.endsWith("SETTINGS")) table.classList.add("calculator-settings-fields");
       if (virtualSchedule) table.classList.add("calculator-virtual-schedule");
@@ -2634,12 +2654,6 @@ window.CeasefireScheduleColumns = (() => {
         pages.replaceChildren(...settings.chooser.children);
         pages.hidden = false;
       } else {
-        if (entry.definition.id === "steel_intumescent") {
-          const productTabs = node("div", "calculator-product-tabs");
-          productTabs.append(...settings.chooser.children);
-          productTabs.addEventListener("focusin", event => event.target.scrollIntoView({block:"nearest", inline:"nearest"}));
-          settings.chooser.append(productTabs);
-        }
         content.push(settings.chooser);
       }
       content.push(...settings.panels.values());
@@ -2778,10 +2792,12 @@ window.CeasefireScheduleColumns = (() => {
 
   async function selectPage(id) {
     const entry = current(), page = entry && displayPages(entry.definition, entry.factorView).find((item) => item.id === id); if (!page) return;
-    if (id === currentPage(entry) && state.gridEntry === entry && entry.result && !entry.needsRender) return;
+    const changed = id !== currentPage(entry);
+    if (!changed && state.gridEntry === entry && entry.result && !entry.needsRender) return;
     if (entry.invalid.size) { message(uiCopy("Correct the invalid number before changing pages."), true); return; }
     retainPage(entry);
     entry.page = page.id; entry.sheet = page.sheet;
+    if (changed) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
     window.CeasefireI18n.text($("calculator-sheet-title"), page.label);
     // Keep the pressed tab under the pointer (and keyboard focus). Replacing
     // it creates a fresh hover that interrupts its selection sound.
@@ -2795,7 +2811,9 @@ window.CeasefireScheduleColumns = (() => {
     const buttons = entry.factorView ? [] : displayPages(entry.definition, false).map((page) => {
       const button = uiNode("button", "calculator-page", page.label); button.type = "button";
       button.dataset.calculatorPage = page.id;
-      button.setAttribute("aria-pressed", String(page.id === currentPage(entry))); button.addEventListener("click", () => selectPage(page.id)); return button;
+      button.setAttribute("aria-pressed", String(page.id === currentPage(entry)));
+      button.addEventListener("click", () => selectPage(page.id));
+      return button;
     });
     $("calculator-pages").replaceChildren(...buttons);
     window.CeasefireI18n.attr($("calculator-pages"), "aria-label", entry.factorView ? "Factor Calcs" : "Calculator pages");
@@ -2809,39 +2827,6 @@ window.CeasefireScheduleColumns = (() => {
       }
     }
     syncScheduleColumns(entry);
-  }
-
-  function safeDocumentUrl(value) {
-    if (typeof value !== "string" || !value.trim()) return null;
-    try { const url = new URL(value, window.location.origin); return ["https:", "http:"].includes(url.protocol) ? url.href : null; }
-    catch { return null; }
-  }
-
-  function renderDocuments(entry) {
-    const groups = new Map();
-    for (const document of entry.factorView ? [] : entry.definition.documents || []) {
-      const url = safeDocumentUrl(document.url);
-      if (!url || document.reference_only === true || !/^Public PDF\b/i.test(document.availability || "")
-          || new URL(url).origin === window.location.origin) continue;
-      const product = Array.isArray(document.products) && document.products.length ? document.products.join(" / ") : "Source information";
-      if (!groups.has(product)) groups.set(product, []);
-      const card = node("article", "calculator-document-card");
-      if (/request/i.test(`${document.kind || ""} ${document.availability || ""}`)) card.classList.add("calculator-document-request");
-      const metadata = [document.kind, document.availability].filter(Boolean).join(" · ");
-      if (metadata) card.append(node("p", "calculator-document-meta", metadata));
-      const link = node(url ? "a" : "p", "calculator-document-link", document.title || "Technical document");
-      if (url) { link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; }
-      card.append(link);
-      if (document.reference_coverage) card.append(node("p", "calculator-document-coverage", document.reference_coverage));
-      if (document.notes && document.notes !== document.reference_coverage) card.append(node("p", "calculator-document-notes", document.notes));
-      groups.get(product).push(card);
-    }
-    const sections = [];
-    for (const [product, cards] of groups) {
-      const section = node("section", "calculator-document-group"), grid = node("div", "calculator-document-cards");
-      section.append(node("h4", "", product)); grid.append(...cards); section.append(grid); sections.push(section);
-    }
-    $("calculator-document-list").replaceChildren(...sections); $("calculator-documents").hidden = !sections.length;
   }
 
   function renderChoices() {
@@ -2901,7 +2886,7 @@ window.CeasefireScheduleColumns = (() => {
       $("calculator-workspace").hidden = false; $("calculator-workspace").dataset.calculatorKind = entry.definition.id; $("calculator-workspace").dataset.factorView = String(factorView);
       window.CeasefireI18n.text($("calculator-title"), factorView ? "Factor Calcs" : entry.definition.id === "ductwork" ? "Duct" : entry.definition.title);
       window.CeasefireI18n.text($("calculator-sheet-title"), pageDefinition(entry).label);
-      renderChoices(); renderPages(entry); renderDocuments(entry); updateStatus(entry); message();
+      renderChoices(); renderPages(entry); updateStatus(entry); message();
       await navigateWorksheet(entry);
       return serial === state.loadRevision && state.gridEntry === entry;
     } catch (error) { if (serial === state.loadRevision && !window.CeasefireProposalCalculators?.isFirestopping?.()) message(uiCopy("Could not open the calculator. {0}", [error.message]), true); return false; }

@@ -49,13 +49,14 @@ async function discardQuote(host) {
   await page.getByRole('button',{name:'Estimates',exact:true}).click();
   await page.locator('[aria-controls="firestopping-document-actions"]').click();await page.locator('#estimate-open-quote').click();
   const quote=page.locator('#commercial-quote-root');
-  await expect(quote.getByLabel('Ordinary time',{exact:true})).toHaveValue('130');
+  const factoryRates={ordinary_time:'70',time_and_half:'100',double_time:'130',site_remobilisation:'500',equipment:'10',materials:'10'};
+  for(const [key,value] of Object.entries(factoryRates)) await expect(quote.locator(`[data-rate-key="${key}"]`)).toHaveValue(value);
   await expect(quote.getByLabel('Access Equipment Transport',{exact:true})).toHaveCount(0);
   assert.equal((await rates()).rates.access_equipment_transport,'400');
 
   // The trash icon sits at the right of the editable description, with no new column.
   const rows=quote.locator('.commercial-lines tbody tr');
-  const linkedDescription=await rows.first().getByRole('textbox').inputValue();
+  const linkedDescription=await rows.first().getByLabel('Product / Service 1',{exact:true}).inputValue();
   const linkedPrice=await rows.first().locator('input').last().inputValue();
   const originalTotals=await quote.locator('.commercial-totals').innerText();
   await expect(rows.first().getByRole('button',{name:'Remove row',exact:true})).toHaveCount(0);
@@ -78,7 +79,7 @@ async function discardQuote(host) {
   assert.ok(geometry.button.width>=40 && geometry.button.height>=40);
   await custom.screenshot({path:path.join(output,'custom-row-inline.png')});
   await remove.click(); await expect(rows).toHaveCount(1);
-  assert.equal(await rows.first().getByRole('textbox').inputValue(),linkedDescription);
+  assert.equal(await rows.first().getByLabel('Product / Service 1',{exact:true}).inputValue(),linkedDescription);
   assert.equal(await rows.first().locator('input').last().inputValue(),linkedPrice);
   assert.equal(await quote.locator('.commercial-totals').innerText(),originalTotals);
   checks.push('custom-row trash stays in description cell, removes its amount and preserves generated estimate line');
@@ -89,7 +90,7 @@ async function discardQuote(host) {
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();
   const card=quote.locator('.commercial-card[data-document-id="'+JSON.parse(originalFile).commercial_documents.documents.find(doc=>doc.kind==='quote').id+'"]');
   const updated=await card.locator('dt').filter({hasText:/^Updated$/}).locator('xpath=following-sibling::dd[1]').innerText();
-  assert.match(updated,/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/);
+  assert.match(updated,/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
   await card.locator('.project-title-button').click();
   const ordinary=quote.getByLabel('Ordinary time',{exact:true});
 
@@ -165,8 +166,7 @@ async function discardQuote(host) {
   await discardQuote(quote);
   assert.equal(fs.readFileSync(info.project,'utf8'),originalFile,'rate autosave never auto-writes the project file');
   await card.locator('.project-title-button').click();
-  await expect(ordinary).toHaveValue('130');
-  await expect(quote.getByLabel('Materials',{exact:true})).toHaveValue('20');
+  for(const [key,value] of Object.entries(factoryRates)) await expect(quote.locator(`[data-rate-key="${key}"]`)).toHaveValue(value);
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();
   await quote.getByRole('button',{name:'New Quote',exact:true}).click();
   for (const [key,value] of Object.entries(finalProfile.rates).filter(([key])=>key!=='access_equipment_transport')) await expect(quote.locator(`[data-rate-key="${key}"]`)).toHaveValue(value);

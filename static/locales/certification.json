@@ -1,10 +1,10 @@
 {
-  "PDF cover sheet (PDF, up to 10 MB and 25 pages)": [
-    "PDF封面（PDF，最大10 MB、25页）",
-    "PDF कवर शीट (PDF, अधिकतम 10 MB और 25 पृष्ठ)",
-    "Portada PDF (PDF, hasta 10 MB y 25 páginas)",
-    "صفحة غلاف PDF (حتى 10 ميغابايت و25 صفحة)",
-    "ใบปะหน้า PDF (PDF ขนาดไม่เกิน 10 MB และ 25 หน้า)"
+  "Main PDF cover sheet": [
+    "主 PDF 封面",
+    "मुख्य PDF कवर पृष्ठ",
+    "Portada principal de PDF",
+    "صفحة الغلاف الرئيسية لملفات PDF",
+    "ใบปะหน้า PDF หลัก"
   ],
   "Remove cover sheet": [
     "移除封面",
@@ -411,5 +411,33 @@
     "{0} cuenta con la aprobación de los fabricantes indicados anteriormente para suministrar e instalar productos de protección pasiva contra incendios conforme a sistemas ensayados y certificados. Soy una persona debidamente cualificada y tengo un buen conocimiento práctico de los códigos y normas pertinentes citados anteriormente. Según mi leal saber y entender, la información de esta declaración es verdadera y exacta.",
     "تحظى {0} بموافقة الشركات المصنّعة المذكورة أعلاه لتوريد منتجات الحماية السلبية من الحريق وتركيبها وفق أنظمة مختبرة ومعتمدة. أنا شخص مؤهل تأهيلاً مناسباً ولدي معرفة عملية جيدة بالأكواد والمعايير ذات الصلة المشار إليها أعلاه. المعلومات الواردة في هذا البيان صحيحة ودقيقة حسب علمي.",
     "{0} ได้รับการอนุมัติจากผู้ผลิตที่ระบุข้างต้นให้จัดหาและติดตั้งผลิตภัณฑ์ป้องกันอัคคีภัยเชิงรับตามระบบที่ผ่านการทดสอบและรับรองแล้ว ข้าพเจ้าเป็นผู้มีคุณสมบัติเหมาะสมและมีความรู้ในการปฏิบัติงานเกี่ยวกับข้อกำหนดและมาตรฐานที่เกี่ยวข้องซึ่งอ้างถึงข้างต้นเป็นอย่างดี ข้อมูลในคำแถลงนี้เป็นจริงและถูกต้องตามที่ข้าพเจ้าทราบ"
+  ],
+  "The relevant Standards listed in the NZBC as follows:": [
+    "NZBC列明的相关标准如下：",
+    "NZBC में सूचीबद्ध प्रासंगिक मानक इस प्रकार हैं:",
+    "Las normas pertinentes incluidas en el NZBC son las siguientes:",
+    "المعايير ذات الصلة المدرجة في NZBC كما يلي:",
+    "มาตรฐานที่เกี่ยวข้องซึ่งระบุไว้ใน NZBC มีดังต่อไปนี้:"
+  ],
+  "The relevant clauses of the NZBC as follows:": [
+    "NZBC的相关条款如下：",
+    "NZBC के प्रासंगिक खंड इस प्रकार हैं:",
+    "Las cláusulas pertinentes del NZBC son las siguientes:",
+    "بنود NZBC ذات الصلة كما يلي:",
+    "ข้อกำหนดของ NZBC ที่เกี่ยวข้องมีดังต่อไปนี้:"
+  ],
+  "The following additional Standards (if applicable)": [
+    "以下附加标准（如适用）",
+    "निम्नलिखित अतिरिक्त मानक (यदि लागू हों)",
+    "Las siguientes normas adicionales (si procede)",
+    "المعايير الإضافية التالية (إن انطبقت)",
+    "มาตรฐานเพิ่มเติมดังต่อไปนี้ (หากมี)"
+  ],
+  "Other practices, standards, or reports (such as Fire Safety or Disabled Access reports) relied upon or that modify the NZBC or Standards for this certification": [
+    "本认证所依据或用于修改NZBC或标准要求的其他惯例、标准或报告（如消防安全或无障碍通行报告）",
+    "इस प्रमाणन के लिए आधार बनाए गए या NZBC अथवा मानकों में संशोधन करने वाले अन्य अभ्यास, मानक या रिपोर्ट (जैसे अग्नि सुरक्षा या दिव्यांग पहुँच रिपोर्ट)",
+    "Otras prácticas, normas o informes (como informes de seguridad contra incendios o accesibilidad) utilizados como referencia o que modifican el NZBC o las normas para esta certificación",
+    "الممارسات أو المعايير أو التقارير الأخرى (مثل تقارير السلامة من الحريق أو إتاحة الوصول لذوي الإعاقة) المعتمد عليها أو التي تعدّل NZBC أو المعايير لهذه الشهادة",
+    "แนวปฏิบัติ มาตรฐาน หรือรายงานอื่น ๆ (เช่น รายงานความปลอดภัยจากอัคคีภัยหรือการเข้าถึงสำหรับผู้พิการ) ที่ใช้อ้างอิงหรือปรับเปลี่ยน NZBC หรือมาตรฐานสำหรับการรับรองนี้"
   ]
 }

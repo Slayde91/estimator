@@ -1,25 +1,28 @@
 "use strict";
+const {previewTheme, themeColors, modernThemes}=require('./theme_navigation.cjs');
 // All records, database files, chooser DOM and browser state are disposable.
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{createHash}=require('node:crypto');
 const {chooseLibrary}=require('./section_navigation.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`library-filter-groups-${Date.now()}`);
-const locales=['en','zh-Hans','hi','es','ar','th','ko','tl','vi'];
+const locales=['en','zh-Hans','hi','es','ar','th','ko','tl','vi','fr','bn','ur'];
 const base=JSON.parse(fs.readFileSync(path.join(root,'static/locales/library-filter-groups.json'),'utf8'));
 const extra=JSON.parse(fs.readFileSync(path.join(root,'static/locales/additions/library-filter-groups.json'),'utf8'));
-const translated=(source,locale,args=[])=>String(locale==='en'?source:[...base[source],...extra[source]][locales.indexOf(locale)-1]).replace(/\{(\d+)\}/g,(_,n)=>args[n]);
-// Independently specified contracts: Technical reference pickers expose the 45
+const byLocale=Object.fromEntries(['fr','bn','ur'].map(locale=>[locale,JSON.parse(fs.readFileSync(path.join(root,'static/locales/extra',locale+'.json'),'utf8'))]));
+const translated=(source,locale,args=[])=>String(locale==='en'?source:byLocale[locale]?.[source]??[...base[source],...extra[source]][locales.indexOf(locale)-1]).replace(/\{(\d+)\}/g,(_,n)=>args[n]);
+// Independently specified contracts: Technical reference pickers expose the
 // approved descriptions; the calculator's pricing inputs keep their original 30.
 const technicalServiceGroups = [
- ['Electrical & communications',['Busbar Trunking','Cable Bundles','Cable Trays','Coaxial Cables','Conduits','D1 Power Cables','D2 Comms Cables','Data Cables','Downlights','Fibre Optic','Fire Resistant Cables','Power Cables','Single Cables','TPS & Fire Alarm Cables','Communications Cables','Wall Sockets','Smoke Sampling Tubes']],
+ ['Electrical & communications',['Busbar Trunking','Cable Bundles','Cable Trays','Coaxial Cables','Conduits','D1 Power Cables','D2 Comms Cables','Data Cables','Downlights','Fibre Optic','Fire Resistant Cables','Power Cables','Single Cables','TPS & Fire Alarm Cables','Communications Cables','Wall Sockets','Smoke Sampling Tubes','Electrical Floorboxes','GPO']],
  ['HVAC & Mechanical', ['Fire Dampers', 'Flexible Ducts', 'Pair Coils', 'Air Transfer Grilles', 'Beverage / Beer Lines', 'Insulated Gas Lines']],
  ['Plastic pipes',['uPVC pipe','uPVC floorwaste','PEX pipe','HDPE pipe','PP pipe','CPVC pipe','Raupiano Plus pipe','dBlue pipe','PU air line','Concentric plastic pipe','ABS pipe','PB pipe','Kelox / KeKilit pipe']],
  ['Lagged metal pipes',['Lagged Copper Pipes','Lagged Steel Pipes','Lagged Iron Pipes']],
  ['Unlagged metal pipes',['Copper Pipes','Steel Pipes','Unlagged Iron Pipes','Unlagged Brass Pipes']],
+ ['Plumbing fixtures',['Water Valves and Tap Sets']],
 ];
 const technicalServices = ['N/A','Mixed Services',...technicalServiceGroups.flatMap(([,values])=>values)];
-const serviceGroups=['Electrical & communications','HVAC & Mechanical','Plastic pipes','Lagged metal pipes','Unlagged metal pipes'];
+const serviceGroups=technicalServiceGroups.map(([group])=>group);
 const sourceFiles=['estimator/library_filter_groups.py','estimator/reference_library.py','estimator/firestopping_library.py','estimator/technical_service_options.py','static/libraries.js','static/libraries.css','static/theme.css','static/laser.css','static/penetration-references.js','static/takeoff-library-links.js','static/language-catalog.js','static/locales/library-filter-groups.json','static/locales/additions/library-filter-groups.json','tests/browser/library_link_picker_fixture.py','tests/browser/library_filter_groups.cjs'];
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex'),bindings=()=>Object.fromEntries(sourceFiles.map(file=>[file,hash(path.join(root,file))]));
 const sourceBefore=bindings(),server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'library_link_picker_fixture.py'),'--directory',output,'--filter-groups'],{cwd:root,windowsHide:true});
@@ -35,7 +38,7 @@ async function checkGroups(scope,locale,attribute){
  assert.deepEqual(await groupLabels(scope,'frl',attribute),[30,60,90,120,180,240,300].map(value=>translated('{0} minutes',locale,[String(value)])));
  assert.deepEqual(await groupLabels(scope,'report',attribute),['BOSS','Firefly','Promat','Trafalgar']);
  const values=await scope.locator(`select[${attribute}="services"]`).evaluate(node=>[...node.options].map(option=>option.value));
- assert.equal(values.length,46);assert.equal(new Set(values).size,46);assert.deepEqual(values,['',...technicalServices]);
+ assert.deepEqual(values,['',...technicalServices]);
  const groups=await scope.locator(`select[${attribute}="services"] optgroup`).evaluateAll(nodes=>nodes.map(group=>[group.label,[...group.children].map(option=>option.value)]));
  assert.deepEqual(groups,technicalServiceGroups.map(([label,options])=>[translated(label,locale),options]));
  const standalone=await scope.locator(`select[${attribute}="services"] > option`).evaluateAll(nodes=>nodes.map(node=>node.value));assert.deepEqual(standalone,['','N/A','Mixed Services']);
@@ -55,17 +58,35 @@ async function setFilter(scope,key,value,attribute='data-library-filter',limit='
 async function activeFilterPaint(scope,key,attribute='data-library-filter'){
  const control=scope.locator(`select[${attribute}="${key}"]`),read=()=>control.evaluate(node=>{const s=getComputedStyle(node);return{border:s.borderColor,shadow:s.boxShadow,focused:document.activeElement===node};});
  const checks=[];
- for(const theme of [null,'ceasefire','midnight','ocean','forest','slate']){
-  await page.locator('html').evaluate((node,theme)=>{if(theme===null)node.removeAttribute('data-theme');else node.dataset.theme=theme;},theme);
-  await control.focus();await expect(control).toHaveCSS('border-color','rgb(241, 13, 27)');await expect(control).toHaveCSS('box-shadow',/241, 13, 27/);checks.push({theme,focused:await read()});
-  await control.press('Tab');await expect(control).not.toBeFocused();await expect(control).toHaveCSS('border-color','rgb(241, 13, 27)');await expect(control).toHaveCSS('box-shadow',/241, 13, 27/);checks.push({theme,unfocused:await read()});
+ for(const theme of [null,'ceasefire','midnight','ocean',...modernThemes]){
+  await page.evaluate(previewTheme,theme);
+  const themed = theme && theme !== 'ceasefire';
+  const colors = themed && await themeColors(page, ['theme-focus', 'theme-focus-ring']);
+  const border = themed ? colors['theme-focus'] : 'rgb(241, 13, 27)';
+  const ring = themed ? colors['theme-focus-ring'] : 'rgba(241, 13, 27, 0.333)';
+  await control.focus();
+  await expect(control).toHaveCSS('border-color', border);
+  await expect.poll(async () => (await read()).shadow.includes(ring)).toBe(true);
+  checks.push({theme,focused:await read()});
+  await control.press('Tab');
+  await expect(control).not.toBeFocused();
+  await expect(control).toHaveCSS('border-color', border);
+  await expect.poll(async () => (await read()).shadow.includes(ring)).toBe(true);
+  checks.push({theme,unfocused:await read()});
  }
- await page.locator('html').evaluate(node=>node.dataset.theme='ceasefire');return checks;
+ await page.evaluate(previewTheme,'ceasefire');return checks;
 }
 (async()=>{
  info=await ready;assert.notEqual(info.port,8765);assert.equal(path.resolve(info.directory),output);const index=path.join(info.library,'library.json'),indexBefore=hash(index),origin=`http://127.0.0.1:${info.port}`;
  browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1146,height:900},reducedMotion:'reduce'});page.setDefaultTimeout(60000);
- await page.route('**/*',route=>{const request=route.request(),url=new URL(request.url()),method=request.method(),pure=method==='POST'&&(['/api/calculate','/api/penetration/calculate','/api/penetration/definition','/api/penetration/references'].includes(url.pathname)||/^\/api\/calculators\/(?:steel_vermiculite|steel_board|steel_intumescent|ductwork)\/(?:worksheet|calculate)$/.test(url.pathname));if(url.origin===origin&&(['GET','HEAD'].includes(method)||pure))return route.continue();evidence.blocked_requests.push({method,path:url.pathname});return route.abort('blockedbyclient');});
+ await page.route('**/*',route=>{
+  const request=route.request(),url=new URL(request.url()),method=request.method();
+  // Home opens Dashboards at startup. Acknowledge its navigation preference locally.
+  if(url.origin===origin&&method==='POST'&&url.pathname==='/api/dashboards/resume')return route.fulfill({json:{saved:true}});
+  const pure=method==='POST'&&(['/api/calculate','/api/penetration/calculate','/api/penetration/definition','/api/penetration/references','/api/dashboards/query'].includes(url.pathname)||/^\/api\/calculators\/(?:steel_vermiculite|steel_board|steel_intumescent|ductwork)\/(?:worksheet|calculate)$/.test(url.pathname));
+  if(url.origin===origin&&(['GET','HEAD'].includes(method)||pure))return route.continue();
+  evidence.blocked_requests.push({method,path:url.pathname});return route.abort('blockedbyclient');
+ });
  page.on('pageerror',error=>evidence.page_errors.push(error.message));await page.goto(origin);await expect(page.locator('#view-home')).toBeVisible();await idle();await page.evaluate(async()=>{await window.CeasefireCalculators.completeProjectSnapshot();await window.CeasefirePenetrations.completeProjectSnapshot();});
  const before=await snapshot();await chooseLibrary(page,'technical');await expect(main().locator('[data-library-filter="report"]')).toBeVisible();
  for(const locale of locales){await page.evaluate(locale=>window.CeasefireI18n.setLanguage(locale,false),locale);await checkGroups(main(),locale,'data-library-filter');for(const width of [1146,390])await layout(main(),'main',locale,width);assert.deepEqual(await snapshot(),before);evidence.locales.push(locale);}
@@ -105,7 +126,8 @@ async function activeFilterPaint(scope,key,attribute='data-library-filter'){
   await page.evaluate(id=>window.CeasefireLibraries.open('technical',id),id);
   const expectedHeading = data.title.includes(expectedCode) ? data.title : `${expectedCode} — ${data.title}`;
   await expect(main().locator('h3')).toHaveText(expectedHeading);
-  const field=main().locator('.library-record-field').filter({has:page.locator('dt').filter({hasText:/^ID$/})});
+  assert.equal(data.system_id_label, 'CLASSIFIRE System ID');
+  const field=main().locator('.library-record-field').filter({has:page.locator('dt').filter({hasText:/^CLASSIFIRE System ID$/})});
   await expect(field).toHaveCount(1);await expect(field.locator('dd')).toHaveText(data.source_code);
  }
  evidence.managedAndNativePublicIdsVisible=true;
@@ -120,6 +142,9 @@ async function activeFilterPaint(scope,key,attribute='data-library-filter'){
  await picker().getByRole('button',{name:'Cancel',exact:true}).click();
  // Exercise the production shared Firestopping chooser renderer in an owned
  // DOM mount, cancelling without a Takeoff session or an import command.
+ if (!await page.evaluate(() => Boolean(window.CeasefireTakeoffLibraryLinks))) {
+  await page.addScriptTag({url: new URL('/takeoff-library-links.js', page.url()).href});
+ }
  await page.evaluate(()=>{
   window.__groupMount=document.createElement('section');window.__groupMount.id='synthetic-shared-chooser';document.querySelector('#penetration-library-workspace').append(window.__groupMount);
   window.__groupChooser=window.CeasefireTakeoffLibraryLinks.choose({ask:async(title,fields,message,submit,setup)=>{
@@ -129,7 +154,7 @@ async function activeFilterPaint(scope,key,attribute='data-library-filter'){
  });
  await page.waitForFunction(()=>window.__groupChooserReady===true);const shared=page.locator('#synthetic-shared-chooser');
  const response=await page.request.get(`${origin}/api/libraries/penetration`),data=await response.json(),apiOptions=data.filters.find(field=>field.key==='service_type').options;
- assert.deepEqual(apiOptions.map(option=>option.value).sort(),[...technicalServices].sort(),'Firestopping Library chooser matches the 45 approved Technical Library descriptions; calculator pricing routes remain separate');
+ assert.deepEqual(apiOptions.map(option=>option.value).sort(),[...technicalServices].sort(),'Firestopping Library chooser matches the approved Technical Library descriptions');
  assert.deepEqual(await shared.locator('[data-library-filter="service_type"]').evaluate(node=>[...node.options].slice(1).map(option=>({value:option.value,group:option.parentElement.tagName==='OPTGROUP'?option.parentElement.label:null}))),apiOptions.map(option=>({value:option.value,group:option.group||null})));
  for(const locale of locales){await page.evaluate(locale=>window.CeasefireI18n.setLanguage(locale,false),locale);assert.deepEqual(await groupLabels(shared,'service_type'),serviceGroups.map(name=>translated(name,locale)));}
  await page.evaluate(async()=>{window.__cancelGroupChooser();await window.__groupChooser;window.__groupMount.remove();window.CeasefireI18n.setLanguage('en',false);});evidence.sharedChooserGroupsAndLocaleRebinding=true;

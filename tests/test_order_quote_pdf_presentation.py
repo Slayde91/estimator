@@ -62,11 +62,13 @@ class OrderQuotePdfPresentationTests(unittest.TestCase):
         payload = render_commercial_pdf({'kind': 'work_order', 'fields': fields}, 'WO-CLAIM', company=DEFAULTS)
         with pdfplumber.open(BytesIO(payload)) as pdf:
             for title, signer in [('WORK ORDER REVIEW', 'Reviewer fixture'),
-                                  ('OHS DOCUMENTATION', 'Preparer fixture'),
-                                  ('CLIENT APPROVAL', 'Approver fixture'),
+                                  ('SAFETY / INSURANCE DOCUMENTS', 'Preparer fixture'),
                                   ('WORK ORDER COMPLETION', 'Closer fixture')]:
                 section_page = next(page for page in pdf.pages if title in page.extract_text())
                 self.assertIn(signer, section_page.extract_text(), title)
+            for page in pdf.pages:
+                self.assertNotIn('CLIENT APPROVAL', page.extract_text())
+                self.assertNotIn('Approver fixture', page.extract_text())
             page = next(page for page in pdf.pages if 'Claim signer fixture' in page.extract_text())
             for retained in ('Claim signed by', 'Claim signer fixture', '10/11/2026'):
                 self.assertIn(retained, page.extract_text())
@@ -90,9 +92,11 @@ class OrderQuotePdfPresentationTests(unittest.TestCase):
             self.assertAlmostEqual((title[0]['x0'] + title[-1]['x1']) / 2, A4[0] / 2, delta=1)
             all_text = '\n'.join(page.extract_text() for page in pdf.pages)
             self.assertNotIn('Field Details', all_text)
+            self.assertNotIn('Justification', all_text)
+            self.assertNotIn('Synthetic QA approval.', all_text)
             self.assertIn('Notes % completed', all_text)
-            self.assertIn('Unit price % claimed', all_text)
-            self.assertIn('$1,399,224.25', all_text)
+            self.assertNotIn('Unit price % claimed', all_text)
+            self.assertEqual(all_text.count('$1,399,224.25'), 1)  # Estimated cost only.
             for page in pdf.pages:
                 self.assertTrue(all(brand_red(line['stroking_color']) for line in page.lines))
                 for word in page.extract_words():
@@ -121,13 +125,13 @@ class OrderQuotePdfPresentationTests(unittest.TestCase):
         for index in range(90):
             self.assertEqual(combined.count(f'N{index:03}'), 1)
         for label in ('Paid item fixture', 'Free item fixture', 'Credit item fixture'):
-            self.assertEqual(combined.count(label), 2)
+            self.assertEqual(combined.count(label), 1)
         progress, claim = combined.split('WORKS IN PROGRESS', 1)[1].split('WORK ORDER CLAIM', 1)
         self.assertNotIn('Unit price', progress)
         self.assertNotIn('$1,399,224.25', progress)
-        self.assertIn('$1,399,224.25', claim)
-        self.assertIn('$0.00', claim)
-        self.assertIn('-$50.00', claim)
+        self.assertNotIn('Product / Service', claim)
+        self.assertNotIn('Unit price', claim)
+        self.assertIn('Claim signed by', claim)
         with pdfplumber.open(BytesIO(payload)) as pdf:
             note_pages = [page for page in pdf.pages if re.search(r'N\d{3}', page.extract_text())]
             self.assertGreater(len(note_pages), 1)

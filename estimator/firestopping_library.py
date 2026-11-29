@@ -25,8 +25,9 @@ from threading import Lock, Thread
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .catalog import ValidationError, configuration_catalog, validate_configuration
+from .currency import current_currency
 from .calculation_work import CalculationBusy, calculation_work
-from .penetration_entry import validate_item_for_add
+from .penetration_entry import validate_item_for_add, validate_material_quantity
 from .penetration_calculator import (CALCULATION_POLICY_VERSION, PRICE_COLUMNS, calculate, canonical_frl,
                                      canonical_service_type, canonical_substrate, definition,
                                      engine_for_draft, normalize_draft, source_model)
@@ -36,6 +37,7 @@ from .firestopping_taxonomy import canonical_opening_type, category_service, dis
 from .library_facets import CATEGORIES, SERVICES
 from .library_filter_groups import grouped_filter_options
 from .library_opening_types import OPENING_TYPES
+from .illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
 
 
 class LibraryConflict(ValidationError):
@@ -55,6 +57,7 @@ MAX_DIAGRAM_BYTES = 15 * 1_048_576
 MAX_DIAGRAM_PIXELS = 40_000_000
 DIAGRAM_SIZE = (2000, 2000)
 THUMBNAIL_SIZE = (240, 160)
+TECHNICAL_PREVIEW_SIZE = (900, 520)
 DIAGRAM_EXTENSIONS = {'.png': 'PNG', '.jpg': 'JPEG', '.jpeg': 'JPEG', '.webp': 'WEBP'}
 UNCHANGED = object()
 LOGGER = logging.getLogger(__name__)
@@ -76,11 +79,10 @@ def timestamp():
 def price(amount, label):
     if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount):
         raise ValidationError('The library item does not have a finite calculated price.')
-    return {'amount': amount, 'currency': 'AUD', 'label': label}
+    return {'amount': amount, 'currency': current_currency(), 'label': label}
 
 
-def _render_diagram(payload):
-    """Return bounded, browser-safe JPEG display and thumbnail versions."""
+def _diagram_image(payload):
     try:
         with Image.open(BytesIO(payload)) as opened:
             if opened.format not in {'PNG', 'JPEG', 'WEBP'}:
@@ -102,16 +104,25 @@ def _render_diagram(payload):
     else:
         image = image.convert('RGB')
     image.thumbnail(DIAGRAM_SIZE, Image.Resampling.LANCZOS)
+    return image
+
+
+def _thumbnail_bytes(image, size=THUMBNAIL_SIZE):
+    image.thumbnail(size, Image.Resampling.LANCZOS)
+    small = BytesIO()
+    image.save(small, format='JPEG', quality=86, optimize=True, progressive=True)
+    return small.getvalue()
+
+
+def _render_diagram(payload):
+    """Return bounded, browser-safe JPEG display and thumbnail versions."""
+    image = _diagram_image(payload)
     full = BytesIO()
     image.save(full, format='JPEG', quality=90, optimize=True, progressive=True)
-    thumbnail = image.copy()
-    thumbnail.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
-    small = BytesIO()
-    thumbnail.save(small, format='JPEG', quality=86, optimize=True, progressive=True)
     content = full.getvalue()
     return {'sha256': hashlib.sha256(content).hexdigest(), 'mime_type': 'image/jpeg',
             'width': image.width, 'height': image.height, 'image_data': content,
-            'thumbnail_data': small.getvalue()}
+            'thumbnail_data': _thumbnail_bytes(image)}
 
 
 def diagram_upload(value):
@@ -379,6 +390,7 @@ class FirestoppingLibrary(ReferenceLibrary):
         self._effective = None
         self._price_cache = OrderedDict()
         self._diagram_cache = OrderedDict()
+        self._thumbnail_lock = Lock()
         self._refresh_lock = Lock()
         self._refresh_running = False
         self._refresh_pending = False
@@ -721,6 +733,8 @@ class FirestoppingLibrary(ReferenceLibrary):
                 elif cache_key in self._price_cache:
                     self._price_cache.move_to_end(cache_key)
                     item['price'] = deepcopy(self._price_cache[cache_key])
+                    if item['price'] is not None:
+                        item['price']['currency'] = current_currency()
                     if item['price'] is None:
                         item['price_error'] = 'The current calculation does not have a finite item price.'
                     elif shared:
@@ -863,14 +877,25 @@ class FirestoppingLibrary(ReferenceLibrary):
         saved = self.edits.image(key)
         available = saved is not None or bool(item.get('images'))
         result = {'available': available, 'custom': saved is not None,
+                  'caption': CONTACT_CAPTION, 'caption_url': item.get('illustration_contact_url'),
                   'url': f'/api/libraries/penetration/{key}/image' if available else None,
                   'thumbnail_url': f'/api/libraries/penetration/{key}/thumbnail' if available else None}
         if saved:
             result.update({name: saved[name] for name in ('sha256', 'mime_type', 'width', 'height', 'updated_at')})
         return result
 
-    def diagram_asset(self, key, thumbnail=False):
-        """Serve a saved diagram or the first immutable source diagram."""
+    def diagram_contact(self, key):
+        """Resolve the owning entry without recalculating prices for an export."""
+        with self._lock:
+            identifier(key)
+            data = self._load()
+            item = data['_records']['penetration'].get(key) if data else None
+            if item is None:
+                raise ReferenceNotFound()
+            return manufacturer_contact_url(item)
+
+    def diagram_asset(self, key, thumbnail=False, *, allow_technical=True):
+        """Serve a saved diagram or the first current library illustration."""
         with self._lock:
             identifier(key)
             data = self._load()
@@ -883,24 +908,35 @@ class FirestoppingLibrary(ReferenceLibrary):
             images = data['_records']['penetration'][key].get('images', [])
             if not images:
                 raise ReferenceNotFound()
-            payload, mime, filename = super().asset(images[0]['id'], False)
-            if not thumbnail:
-                return payload, mime, filename
-            return self._source_thumbnail(images[0]['id'], payload), 'image/jpeg', f'{key}-thumbnail.jpg'
+            if not allow_technical and images[0]['id'] in data['_technical_image_ids']:
+                raise ReferenceNotFound()
+            payload, mime, filename = self.display_asset(images[0]['id'])
+        if not thumbnail:
+            return payload, mime, filename
+        return self._source_thumbnail(images[0]['id'], payload), 'image/jpeg', f'{key}-thumbnail.jpg'
 
-    def _source_thumbnail(self, image_id, payload):
-        cache_key = (image_id, hashlib.sha256(payload).hexdigest())
-        if cache_key not in self._diagram_cache:
-            self._diagram_cache[cache_key] = _render_diagram(payload)['thumbnail_data']
-            while len(self._diagram_cache) > 256:
-                self._diagram_cache.popitem(last=False)
-        self._diagram_cache.move_to_end(cache_key)
-        return self._diagram_cache[cache_key]
+    def _source_thumbnail(self, image_id, payload, size=THUMBNAIL_SIZE):
+        cache_key = (image_id, hashlib.sha256(payload).hexdigest(), size)
+        # Serialize image decoding without blocking catalogue searches and edits.
+        with self._thumbnail_lock:
+            if cache_key not in self._diagram_cache:
+                self._diagram_cache[cache_key] = _thumbnail_bytes(_diagram_image(payload), size)
+                while len(self._diagram_cache) > 256:
+                    self._diagram_cache.popitem(last=False)
+            self._diagram_cache.move_to_end(cache_key)
+            return self._diagram_cache[cache_key]
 
     def image_thumbnail(self, image_id):
-        with self._lock:
-            payload, _, _ = self.asset(image_id, pdf=False)
-            return self._source_thumbnail(image_id, payload)
+        payload, _, _ = self.display_asset(image_id)
+        return self._source_thumbnail(image_id, payload)
+
+    def technical_image_preview(self, image_id):
+        payload, _, _ = self.display_asset(image_id)
+        return self._source_thumbnail(image_id, payload, TECHNICAL_PREVIEW_SIZE)
+
+    def diagram_preview(self, key):
+        payload, _, _ = self.diagram_asset(key)
+        return self._source_thumbnail(key, payload, TECHNICAL_PREVIEW_SIZE)
 
     def _response(self, key, draft, revision, snapshot, token, result=None):
         draft = self._library_draft(draft)
@@ -1226,6 +1262,8 @@ class FirestoppingLibrary(ReferenceLibrary):
             draft = self._library_draft(body['draft'])
             if len(draft['rows']) != 1:
                 raise ValidationError('A Firestopping Library item must contain exactly one calculation row.')
+            if action == 'save':
+                validate_material_quantity(draft['rows'][0]['inputs'])
             diagram = diagram_upload(body['diagram']) if action == 'save' and 'diagram' in body else UNCHANGED
             if action == 'refresh-pricing':
                 token = self.edits.capture(snapshot)

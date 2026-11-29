@@ -40,8 +40,8 @@
       const desired = preferred === null ? Math.max(330, minimum) : available * preferred;
       const chosen = Math.max(range.minimum, Math.min(range.maximum, desired));
       layout.style.setProperty("--main-summary-width", `${chosen}px`);
-      const header = document.querySelector(".app-header");
-      if (header) layout.style.setProperty("--main-summary-sticky-top", `${Math.ceil(header.getBoundingClientRect().height + 16)}px`);
+      const header = document.querySelector(".app-top-bar");
+      layout.style.setProperty("--main-summary-sticky-top", `${Math.ceil((header?.getBoundingClientRect().height || 0) + 16)}px`);
       const percent = value => available ? Math.round(value / available * 100) : 0;
       divider.setAttribute("aria-valuemin", String(percent(range.minimum)));
       divider.setAttribute("aria-valuemax", String(percent(range.maximum)));

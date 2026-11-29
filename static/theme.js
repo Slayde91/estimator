@@ -20,6 +20,7 @@
     { id: 'midnight', name: 'Midnight' },
     { id: 'ocean', name: 'Ocean' },
     { id: 'modern-simple', name: 'Modern Simple', layout: 'sidebar', documentTheme: 'slate' },
+    { id: 'modern-simple-crimson', name: 'Modern Simple Crimson', layout: 'sidebar', documentTheme: 'ceasefire' },
     { id: 'modern-colour', name: 'Indigo', layout: 'sidebar', documentTheme: 'ocean' },
     { id: 'modern-plum', name: 'Deep Purple', layout: 'sidebar', documentTheme: 'slate' },
     { id: 'cyberpunk', name: 'Cyberpunk' },
@@ -27,7 +28,7 @@
   ];
   const key = 'ceasefire.ui.theme.v1';
   const documentThemes = [['ceasefire','CLASSIFIRE'], ['midnight','Midnight'], ['ocean','Ocean'],
-    ['forest','Forest'], ['slate','Slate'], ['cyberpunk','Cyberpunk']];
+    ['forest','Forest'], ['slate','Slate'], ['cyberpunk','Cyberpunk'], ['monochrome','Monochrome']];
   const documentKey = 'classifire.document.theme.v1';
   let preferredDocumentTheme = null;
   let current = 0;

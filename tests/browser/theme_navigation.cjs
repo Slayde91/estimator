@@ -1,4 +1,4 @@
-const modernThemes = ['modern-simple','modern-colour','modern-plum'];
+const modernThemes = ['modern-simple','modern-simple-crimson','modern-colour','modern-plum'];
 const themeIds = ['ceasefire','midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire'];
 
 // Exercise the visible Settings control, then return through the main navigation.

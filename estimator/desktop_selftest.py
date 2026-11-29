@@ -274,8 +274,8 @@ def self_test(data_directory, output_report):
                 probe.wait('!document.querySelector("#view-settings").hidden && !document.querySelector("#company-settings-save").disabled && '
                            + notification_text('#company-settings-status') + ' === "Saved" && document.querySelector("#theme-toggle").dataset.themeReady === "true"')
                 assert probe.script('!!document.querySelector("#company-name").value')
-                for theme in ('midnight', 'ocean', 'modern-simple', 'modern-colour', 'modern-plum',
-                              'cyberpunk', 'cyberpunk-classifire', 'ceasefire'):
+                for theme in ('midnight', 'ocean', 'modern-simple', 'modern-simple-crimson', 'modern-colour',
+                              'modern-plum', 'cyberpunk', 'cyberpunk-classifire', 'ceasefire'):
                     probe.click('#theme-toggle')
                     probe.wait(f'document.documentElement.dataset.theme === "{theme}"')
                 report['checks'].append('Native company settings loaded and packaged themes switched correctly')

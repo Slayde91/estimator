@@ -138,7 +138,7 @@ class WorkOrderFiles:
         from reportlab.lib.utils import ImageReader
         from reportlab.lib.styles import ParagraphStyle
         from reportlab.platypus import Paragraph
-        from reportlab.pdfgen.canvas import Canvas
+        from .document_theme import document_canvas
         from PIL import Image, ImageOps
         from .pdf_cover import _check_passive_content
         from .pdf_fonts import FONT_REGULAR, FONT_BOLD, register_pdf_fonts
@@ -170,7 +170,7 @@ class WorkOrderFiles:
                 except (OSError, ValueError, Image.DecompressionBombError):
                     pass
             buffer = BytesIO()
-            page = Canvas(buffer, pagesize=A4)
+            page = document_canvas(buffer, pagesize=A4)
             page.setFont(FONT_BOLD, 14)
             page.drawString(40, A4[1] - 54, 'Work order attachment')
             label = Paragraph(escape(item['name']), ParagraphStyle('FileName', fontName=FONT_REGULAR, fontSize=11, leading=14))

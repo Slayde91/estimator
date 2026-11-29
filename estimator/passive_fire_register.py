@@ -13,7 +13,7 @@ from .certification_signature import validate_signature as validate_signature_im
 from .company_settings import company_logo
 from .date_display import display_date
 from .documentation_catalog import register_options
-from .document_theme import brand_accent
+from .document_theme import document_canvas, brand_accent
 from .inspection_photo_layout import inspection_detail_width, inspection_photo_grid, inspection_photo_layout
 from .library_filter_groups import display_category
 from .pdf_fonts import FONT_REGULAR
@@ -435,7 +435,7 @@ def render_register_pdf(register, details, *, library=None, company, plan_append
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     if any(entry.get('plan_pins') for entry in entries):
         if plan_append is None:
             raise ValidationError('Open the project with its Takeoffs drawings to download the pinned plans.')

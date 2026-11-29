@@ -279,7 +279,7 @@
           try {
             const {kind,start,end,member,project,job}=state;
             const query=new URLSearchParams({kind,start,end,member,project,job,language:document.documentElement.lang});
-            const blob=await request('/reports.'+format+'?'+query,undefined,undefined,'blob');
+            const blob=await request('/reports.'+format+'?'+query,undefined,undefined,format);
             if (!button.isConnected) return;
             const url=URL.createObjectURL(blob), link=node('a');
             link.href=url; link.download=kind+'-'+start+'-'+end+'.'+format;

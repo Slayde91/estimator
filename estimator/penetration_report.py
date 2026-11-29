@@ -12,7 +12,7 @@ from reportlab.platypus import Image, SimpleDocTemplate, Spacer, TableStyle
 
 from .calculator_register import _sheet, _table
 from .date_display import pdf_download_date
-from .document_theme import brand_accent
+from .document_theme import document_canvas, brand_accent
 from .pricing_workbook import _serialize_exact
 from .pdf_fonts import FONT_REGULAR
 from .report import _Report, _company_header, _register_fonts, _number, _numeric, _LINE, _MUTED
@@ -248,7 +248,7 @@ def render_penetration_pdf(result, definition, project_details, *, library=None,
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()
 
 
@@ -301,7 +301,7 @@ def render_penetration_summary_pdf(result, definition, project_details, *, libra
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()
 
 

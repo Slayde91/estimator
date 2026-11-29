@@ -16,6 +16,7 @@ from reportlab.pdfgen import canvas
 
 from estimator.catalog import ValidationError
 from estimator.currency import use_currency
+from estimator.document_theme import document_theme
 from estimator.takeoff_exports import export_workspace, linked_register_results, linked_result_text
 from estimator.takeoff_markup_pdf_worker import page_transform, transform
 from tests import test_takeoff_workspace as fixtures
@@ -331,6 +332,20 @@ class TakeoffMarkedPDFTests(unittest.TestCase):
         self.assertNotIn('/Names', reader.trailer['/Root']); self.assertNotIn('/OpenAction', reader.trailer['/Root'])
         self.assertEqual(sha256(source.read_bytes()).hexdigest(), original_hash)
         self.assertEqual(self.case.service.get(self.case.session['session_id'])['snapshot'], before)
+
+    def test_monochrome_report_renders_marks_and_branding_but_preserves_source_ink(self):
+        ids = self.create_marks()
+        with document_theme('monochrome', custom_pdf_palette=True):
+            payload = self.export(ids)[0]
+        for page in PdfReader(BytesIO(payload)).pages:
+            self.assertIn('TAKEOFF LEGEND', page.extract_text())
+            colours = [tuple(map(float, values)) for values, op in page.get_contents().operations
+                       if op in (b'RG', b'rg')]
+            self.assertIn((.7, .7, .7), colours)  # Original drawing linework
+            self.assertTrue(all(r == g == b for r, g, b in colours), colours)
+            self.assertTrue(page.images)
+            for image in page.images:
+                self.assertEqual(image.image.convert('L').histogram()[1:255], [0] * 254)
 
     def test_selection_scope_is_explicit_and_other_pages_remain_unmarked(self):
         ids = self.create_marks(); payload = self.export([ids[1]])[0]; reader = PdfReader(BytesIO(payload))

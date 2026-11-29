@@ -1,7 +1,7 @@
 """Editable SWMS content rendered in the supplied landscape template's layout."""
 import base64
 from datetime import datetime
-from .document_theme import pdf_accent
+from .document_theme import document_canvas, is_monochrome, pdf_accent
 from .date_display import display_date
 from html import escape
 from io import BytesIO
@@ -11,7 +11,6 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.pdfgen import canvas
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, LongTable, PageBreak, PageTemplate, Paragraph, Spacer, TableStyle
@@ -186,7 +185,8 @@ def _matrix(styles):
     commands = [('BACKGROUND', (0, 0), (-1, 0), pdf_accent('D40000')), ('TEXTCOLOR', (0, 0), (-1, 0), colors.white), ('GRID', (0, 0), (-1, -1), .6, pdf_accent('D40000'))]
     for row, values in enumerate(rows, 1):
         for column in range(3, 6):
-            commands.extend([('BACKGROUND', (column, row), (column, row), colors.HexColor(colours[values[column]])), ('ALIGN', (column, row), (column, row), 'CENTER')])
+            background = colors.white if is_monochrome() else colors.HexColor(colours[values[column]])
+            commands.extend([('BACKGROUND', (column, row), (column, row), background), ('ALIGN', (column, row), (column, row), 'CENTER')])
     table.setStyle(TableStyle(commands))
     legend = _table(['Level', 'Likelihood / Probability'], [['Likely', 'Could happen frequently'], ['Moderate', 'Could happen occasionally'], ['Unlikely', 'May occur only in exceptional circumstances']], [WIDTH * .13, WIDTH * .87], styles)
     return [table, legend]
@@ -389,7 +389,7 @@ def render_swms_pdf(document, *, company):
         PageTemplate('SWMSFirst', frames=content_frame(first_top_margin), onPage=decorate, autoNextPageTemplate='SWMS'),
         PageTemplate('SWMS', frames=content_frame(76), onPage=decorate)
     ])
-    doc.build(story)
+    doc.build(story, canvasmaker=document_canvas)
     reader, writer = PdfReader(BytesIO(output.getvalue())), PdfWriter()
     pages = list(reader.pages)
     for attachment in fields['attachments']:
@@ -401,11 +401,11 @@ def render_swms_pdf(document, *, company):
                 source.transfer_rotation_to_content()
                 scale = min(WIDTH / float(source.mediabox.width), 430 / float(source.mediabox.height))
                 page.merge_transformed_page(source, Transformation().translate(-float(source.mediabox.left), -float(source.mediabox.bottom)).scale(scale).translate(MARGIN + (WIDTH - float(source.mediabox.width) * scale) / 2, 52 + (430 - float(source.mediabox.height) * scale) / 2))
-                header = BytesIO(); c = canvas.Canvas(header, pagesize=PAGE); decorate(c, doc)
+                header = BytesIO(); c = document_canvas(header, pagesize=PAGE); decorate(c, doc)
                 c.setFont(FONT_BOLD, 8); c.drawString(MARGIN, PAGE[1] - 75, attachment['name']); c.save()
                 page.merge_page(PdfReader(BytesIO(header.getvalue())).pages[0]); pages.append(page)
         else:
-            header = BytesIO(); c = canvas.Canvas(header, pagesize=PAGE); decorate(c, doc)
+            header = BytesIO(); c = document_canvas(header, pagesize=PAGE); decorate(c, doc)
             c.setFont(FONT_BOLD, 8); c.drawString(MARGIN, PAGE[1] - 75, attachment['name'])
             c.drawImage(ImageReader(BytesIO(data)), MARGIN, 52, width=WIDTH, height=430, preserveAspectRatio=True, anchor='c', mask='auto')
             c.save(); pages.extend(PdfReader(BytesIO(header.getvalue())).pages)

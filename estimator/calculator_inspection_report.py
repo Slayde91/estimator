@@ -16,7 +16,7 @@ from .date_display import display_date, pdf_download_date
 from .documentation_catalog import CALCULATORS, CALCULATOR_INSPECTIONS, CALCULATOR_REGISTERS
 from .inspection_photo_layout import inspection_detail_width, inspection_photo_layout
 from .inspection_register_report import register_photo_cells, render_register_table
-from .document_theme import brand_accent
+from .document_theme import document_canvas, brand_accent
 from .pdf_fonts import FONT_REGULAR
 from .register_plans import append_plan_pages
 from .report import _Report, _company_header, _register_fonts, _LINE, _MUTED
@@ -204,7 +204,7 @@ def render_calculator_inspections(register, details, kind, *, company, plan_sess
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     payload = output.getvalue()
     if any(entry['plan_pins'] for entry in entries):
         return append_plan_pages(payload, entries, plan_sessions, takeoffs, entry_label=inspection_number)

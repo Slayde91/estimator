@@ -1,5 +1,6 @@
 """Use the installed browser's text shaper for scripts outside the embedded PDF fonts."""
 import base64
+from io import BytesIO
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +12,7 @@ from xml.sax.saxutils import escape
 from reportlab.platypus import Image, PageBreak, Paragraph, Spacer
 
 from .catalog import ValidationError
+from .document_theme import is_monochrome
 
 _engines = BoundedSemaphore(2)
 
@@ -45,7 +47,15 @@ def _html(item):
         return (f'<p dir="auto" style="font-size:{style.fontSize}pt;color:{colour};font-weight:{weight};'
                 f'text-align:{align};margin:{style.spaceBefore}pt 0 {style.spaceAfter}pt">{markup}</p>')
     if isinstance(item,Image):
-        data = base64.b64encode(item.form_image.getvalue()).decode()
+        image_bytes = item.form_image.getvalue()
+        if is_monochrome():
+            from PIL import Image as PILImage
+            from .monochrome_pdf import monochrome_image
+            with PILImage.open(BytesIO(image_bytes)) as image:
+                printed = BytesIO()
+                monochrome_image(image).save(printed, format='PNG')
+                image_bytes = printed.getvalue()
+        data = base64.b64encode(image_bytes).decode()
         mime = 'image/png' if data.startswith('iVBOR') else 'image/jpeg'
         align = item.hAlign.lower()
         return f'<div style="text-align:{align}"><img width="{item.drawWidth*96/72:g}" src="data:{mime};base64,{data}"></div>'
@@ -74,6 +84,8 @@ def render_shaped_pdf(story, title, accent, orientation):
            'p{white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;table-layout:fixed;border-collapse:collapse}'
            'th,td{padding:3pt 6pt;vertical-align:top;border-bottom:.5pt solid #ccc}th{background:'+accent+'}'
            'img{max-width:100%;height:auto}.page-break{break-after:page}')
+    if is_monochrome():
+        css += 'body,p{color:#000!important}th p{color:#fff!important}th,td{border-color:#000}'
     document = ('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
                 'content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><title>'+escape(title)+
                 '</title><style>'+css+'</style>'+''.join(_html(item) for item in story))

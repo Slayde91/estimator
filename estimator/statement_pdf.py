@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, Frame, KeepInFrame, LongTable,
 from .company_settings import DEFAULTS, company_logo
 from .currency import CURRENCY_NAMES, business_number_label, document_currency
 from .date_display import display_date
-from .document_theme import CLASSIFIRE_RED, brand_accent, themed_label
+from .document_theme import document_canvas, CLASSIFIRE_RED, brand_accent, themed_label
 from .pdf_fonts import FONT_BOLD, FONT_REGULAR, register_pdf_fonts
 
 
@@ -160,5 +160,5 @@ def render_statements_pdf(statements, *, company, bank, statement_type, start_da
         if statement.get('notice'):
             story.extend([_text(statement['notice']), Spacer(1, 7)])
         story.append(_ledger(statement, activity))
-    doc.build(story)
+    doc.build(story, canvasmaker=document_canvas)
     return output.getvalue()

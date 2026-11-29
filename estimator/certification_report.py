@@ -1,7 +1,7 @@
 """Company-branded installation certificates from explicit user-entered text."""
 from datetime import datetime, timezone
 from .currency import current_currency
-from .document_theme import accent_hex, pdf_accent
+from .document_theme import document_canvas, accent_hex, pdf_accent
 from .date_display import display_date
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -164,6 +164,6 @@ def render_certificate_pdf(fields, *, company, certificate_id, revision, created
     # Keep ordinary signer details, artwork and their issue date together. A
     # genuinely page-long qualification can still split without losing text.
     story.append(KeepTogether([signatories]))
-    document.build(story, onFirstPage=page, onLaterPages=page)
+    document.build(story, onFirstPage=page, onLaterPages=page, canvasmaker=document_canvas)
     return output.getvalue()
 

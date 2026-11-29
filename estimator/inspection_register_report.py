@@ -10,7 +10,7 @@ from .catalog import ValidationError
 from .company_settings import company_logo
 from .date_display import pdf_download_date
 from .documentation_catalog import register_options
-from .document_theme import brand_accent
+from .document_theme import document_canvas, brand_accent
 from .passive_fire_register import JPEG_PREFIX, PHASES, _ready, normalize_register
 from .pdf_fonts import FONT_REGULAR
 from .reference_library import ReferenceNotFound
@@ -143,7 +143,7 @@ def render_register_table(title, details, company, headings, weights, rows):
         canvas.drawRightString(width - margin, 19, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()
 
 

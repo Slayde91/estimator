@@ -13,7 +13,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Frame, HRFlowable, KeepTogether, LongTable,
                                PageBreak, PageTemplate, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle)
 
-from .document_theme import accent_hex, brand_accent, pdf_accent
+from .document_theme import document_canvas, accent_hex, brand_accent, pdf_accent
 from .commercial_documents import KINDS, format_terms, registration_clause, totals, validate_fields
 from .currency import GST_RATES, business_number_label, document_currency, use_document_currency
 from .date_display import display_date
@@ -262,7 +262,7 @@ def _terms_pdf(text, document, number, company):
         _company_header(page, logo, A4[0], A4[1], 36, '', company=company)
     pdf = BaseDocTemplate(output, pagesize=A4, title='Terms and Conditions ' + number, author=company.get('name', ''))
     pdf.addPageTemplates(PageTemplate(id='trade-terms', frames=frames, onPage=header))
-    pdf.build(story)
+    pdf.build(story, canvasmaker=document_canvas)
     return output.getvalue()
 
 
@@ -311,7 +311,7 @@ def _build(story, document, number, company, *, first_part=False):
                 _company_header(page, logo, A4[0], A4[1], 36, '', company=company)
         else:
             _company_header(page, logo, A4[0], A4[1], 36, KINDS[document['kind']].upper() + ' ' + number, company=company)
-    pdf.build(story, onFirstPage=decorate, onLaterPages=decorate)
+    pdf.build(story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()
 
 

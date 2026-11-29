@@ -8,10 +8,11 @@ from uuid import UUID
 
 from .account_types import COORDINATOR, ESTIMATOR, TECHNICIAN_TYPES
 from .catalog import ValidationError
+from .document_theme import THEMES
 from .form_fields import approval_row_ids, is_person_group, validate_template, validate_values
 from .form_rich_text import plain_form_text
 
-FORM_PDF_THEMES = ('ceasefire', 'midnight', 'ocean', 'forest', 'slate', 'cyberpunk')
+FORM_PDF_THEMES = tuple(THEMES)
 
 
 class FormError(ValidationError):

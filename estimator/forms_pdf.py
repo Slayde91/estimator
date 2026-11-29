@@ -14,7 +14,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.platypus import Image, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
-from .document_theme import THEMES
+from .document_theme import THEMES, document_canvas, document_theme
 from .catalog import ROOT
 from .date_display import display_date
 from .pdf_fonts import FONT_BOLD, PdfParagraphStyle, register_pdf_fonts
@@ -111,16 +111,17 @@ def render_form_pdf(entry, theme, company, staff, reference):
             linked = lookup(record_id)
             if linked:
                 records.append(linked)
-    if len(records) == 1:
-        return _render_form_pdf(entry, theme, company, staff, lookup)
-    output = BytesIO()
-    with PdfWriter() as writer:
-        for record in records:
-            pdf = PdfReader(BytesIO(_render_form_pdf(record, theme, company, staff, lookup)))
-            writer.append(pdf, outline_item=record['template']['name'])
-        writer.add_metadata({'/Title': entry['template']['name'], '/Author': entry['created_by_name']})
-        writer.write(output)
-    return output.getvalue()
+    with document_theme(theme, custom_pdf_palette=True):
+        if len(records) == 1:
+            return _render_form_pdf(entry, theme, company, staff, lookup)
+        output = BytesIO()
+        with PdfWriter() as writer:
+            for record in records:
+                pdf = PdfReader(BytesIO(_render_form_pdf(record, theme, company, staff, lookup)))
+                writer.append(pdf, outline_item=record['template']['name'])
+            writer.add_metadata({'/Title': entry['template']['name'], '/Author': entry['created_by_name']})
+            writer.write(output)
+        return output.getvalue()
 
 
 def _render_form_pdf(entry, theme, company, staff, reference):
@@ -344,5 +345,5 @@ def _render_form_pdf(entry, theme, company, staff, reference):
         canvas.drawRightString(size[0]-15*mm,9*mm,str(document.page))
     if needs_shaping:
         return render_shaped_pdf(story,template['name'],THEMES[theme],settings.get('orientation','portrait'))
-    doc.build(story,onFirstPage=page_number,onLaterPages=page_number)
+    doc.build(story,onFirstPage=page_number,onLaterPages=page_number, canvasmaker=document_canvas)
     return output.getvalue()

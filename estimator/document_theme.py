@@ -8,7 +8,7 @@ from .catalog import ValidationError
 
 
 THEMES = {'ceasefire': '#bd0018', 'midnight': '#244a75', 'ocean': '#155e75',
-          'forest': '#166534', 'slate': '#334155', 'cyberpunk': '#006970'}
+          'forest': '#166534', 'slate': '#334155', 'cyberpunk': '#006970', 'monochrome': '#000000'}
 CLASSIFIRE_RED = colors.HexColor(THEMES['ceasefire'])
 _theme = ContextVar('document_theme', default=('ceasefire', False))
 
@@ -31,6 +31,19 @@ def accent_hex(default='BD0018'):
 
 def pdf_accent(default='BD0018'):
     return colors.HexColor('#' + accent_hex(default))
+
+
+def is_monochrome():
+    return _theme.get()[0] == 'monochrome'
+
+
+def document_canvas(*args, **kwargs):
+    """Choose the canvas while rendering authored pages, before merging source PDFs."""
+    from reportlab.pdfgen.canvas import Canvas
+    if is_monochrome():
+        from .monochrome_pdf import MonochromeCanvas
+        return MonochromeCanvas(*args, **kwargs)
+    return Canvas(*args, **kwargs)
 
 
 def brand_accent():

@@ -374,9 +374,11 @@ async function presentationNavigation(initial) {
     await page.setViewportSize({width: 320, height: 840});
     const paneToggle = page.locator('#modern-pane-toggle');
     await expect(paneToggle).toHaveAttribute('aria-expanded','false');
-    await expect(tagline).toBeHidden();
-    await paneToggle.click();
     await expect(tagline).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(tagline).not.toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(tagline).toBeInViewport();
     await page.emulateMedia({reducedMotion: 'no-preference'});
     const typing = await tagline.evaluate(node => {
       window.CeasefireHeaderTagline.next();
@@ -407,8 +409,6 @@ async function presentationNavigation(initial) {
         await page.setViewportSize({width, height: 840});
         if (width === 390) {
           await expect(paneToggle).toHaveAttribute('aria-expanded','false');
-          await expect(tagline).toBeHidden();
-          continue;
         }
         const position = await original.evaluate(node => {
           const bounds = node.getBoundingClientRect();
@@ -429,6 +429,21 @@ async function presentationNavigation(initial) {
     }
     await expect(page.locator('.header-status-row > #header-tagline')).toBeVisible();
     assert.ok(await original.evaluate(node => document.getElementById('header-tagline') === node));
+    await page.setViewportSize({width: 320, height: 840});
+    await paneToggle.click();
+    await expect(paneToggle).toHaveAttribute('aria-expanded', 'false');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.evaluate(() => window.CeasefireHeaderTagline.next());
+    const compactStart = await layout();
+    assert.notEqual(compactStart.typed, compactStart.accessible);
+    await expect(tagline.locator('#header-tagline-typed')).toHaveText(compactStart.accessible, {timeout: 20000});
+    const compactEnd = await layout();
+    sameHeader(compactStart, compactEnd);
+    assert.ok(compactEnd.textLines > 1 && compactEnd.nav.bottom <= compactEnd.tagline.y);
+    assert.equal(compactEnd.overflow, 0);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(tagline).toBeInViewport();
+    assert.ok(await page.evaluate(() => window.scrollY > 0));
     csp.push(...await page.evaluate(() => window.qaCsp));
     evidence.modernThemes = {themes: modernThemes, widths: [1280, 390], sameTaglineRestored: true};
     await context.close();

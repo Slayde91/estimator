@@ -98,6 +98,7 @@ def compose_retained_pages(selected, order, documents, *, register_pdf=None, pin
             spec = {'sources': sources, 'page_order': order}
             prefix = []
             if register_pdf is not None:
+                from .document_theme import is_monochrome
                 from .takeoff_pdf_worker import parse_pdf_stream
                 prefix = parse_pdf_stream(BytesIO(register_pdf))['pages']
                 if len(prefix) + len(order) > MAX_OUTPUT_PAGES:
@@ -105,6 +106,8 @@ def compose_retained_pages(selected, order, documents, *, register_pdf=None, pin
                 register_file = folder / 'register.pdf'
                 register_file.write_bytes(register_pdf)
                 spec.update(register=str(register_file), pins=pins)
+                if is_monochrome():
+                    spec['monochrome_pins'] = True
             payload = json.dumps(spec, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
             if len(payload) > MAX_SPEC_BYTES:
                 raise ValidationError('The PDF page selection exceeds its bounded request limit.')

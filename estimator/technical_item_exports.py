@@ -9,7 +9,7 @@ from copy import deepcopy
 from hashlib import sha256
 from html import escape
 from io import BytesIO
-from .document_theme import THEMES, accent_hex, pdf_accent
+from .document_theme import document_canvas, THEMES, accent_hex, pdf_accent
 from .company_settings import classifire_logo
 import json
 import re
@@ -448,5 +448,5 @@ def render_technical_item_pdf(snapshot, *, company=None):
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()

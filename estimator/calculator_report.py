@@ -28,7 +28,7 @@ from .workbook_calculators import FYREWRAP_DIRECTION_NOTE, calculator_session, s
 from .date_display import display_source_dates, pdf_download_date
 from .board_steel_area import board_net_steel_areas, steel_area_display
 from .download_disclosure import calculator_download_data, duct_schedule_outputs
-from .document_theme import brand_accent
+from .document_theme import document_canvas, brand_accent
 from .summary_quantities import mark_incomplete_quantities, QUANTITY_COLUMNS
 from . import pyrocrete60
 
@@ -842,5 +842,5 @@ def _build_calculator_pdf(calculator_id, inputs, *, materials, project_details=N
         canvas.drawRightString(width - _MARGIN, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()

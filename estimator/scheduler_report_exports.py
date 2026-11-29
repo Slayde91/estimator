@@ -7,6 +7,7 @@ from itertools import chain
 import json
 from pathlib import Path
 
+from .document_theme import document_canvas
 from .scheduler import SchedulerError
 
 
@@ -141,5 +142,5 @@ def export_report(store, token, options, extension):
         body = [[pdf.p(v, 'cell') for v in row[:6] + [hours(v) for v in row[offset:end]]] for row in values]
         widths = [57, 95, 110, 100, 111, 111] + [(document.width - 12 - 584) / (end - offset)] * (end - offset)
         pdf.story.append(pdf.table(header[:6] + header[offset:end], body, widths, compact=True))
-    document.build(pdf.story)
+    document.build(pdf.story, canvasmaker=document_canvas)
     return output.getvalue(), 'application/pdf'

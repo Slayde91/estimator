@@ -19,7 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from .document_theme import accent_hex
+from .document_theme import document_canvas, accent_hex
 from .catalog import ValidationError
 from .pricing_workbook import _serialize_exact
 from .takeoff_physical import (confirmation_owner, effective_confirmation, entity_references,
@@ -318,7 +318,7 @@ def export_matrix_pdf(graph, *, company=None):
         canvas.drawString(30,18,f"UNAPPROVED DRAFT | {('Service Plans' if graph['version'] == 3 else 'Defect Reports')} | Physical revision {graph['revision']}")
         canvas.drawRightString(doc.pagesize[0]-30,18,f'Page {doc.page}')
         canvas.restoreState()
-    document.build([title,Spacer(1,12),table],onFirstPage=footer,onLaterPages=footer)
+    document.build([title,Spacer(1,12),table],onFirstPage=footer,onLaterPages=footer, canvasmaker=document_canvas)
     return output.getvalue(), 'application/pdf', 'Passive_Fire_Matrix.pdf'
 
 

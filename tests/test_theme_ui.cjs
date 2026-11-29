@@ -30,14 +30,15 @@ test('theme choices cycle once per activation, wrap, announce and store only the
   assert.equal(h.buttonAttrs['aria-label'], 'Theme: Rouge et Noir. Next theme: Midnight.');
   const cycle = [
     ['midnight','Midnight','Ocean'], ['ocean','Ocean','Modern Simple'],
-    ['modern-simple','Modern Simple','Indigo'], ['modern-colour','Indigo','Deep Purple'],
+    ['modern-simple','Modern Simple','Modern Simple Crimson'], ['modern-simple-crimson','Modern Simple Crimson','Indigo'],
+    ['modern-colour','Indigo','Deep Purple'],
     ['modern-plum','Deep Purple','Cyberpunk'], ['cyberpunk','Cyberpunk','CLASSIFIRE'],
     ['cyberpunk-classifire','CLASSIFIRE','Rouge et Noir'], ['ceasefire','Rouge et Noir','Midnight']
   ];
   for (const [id, name, next] of cycle) {
     h.click(); assert.equal(h.attrs['data-theme'], id);
     assert.equal(h.attrs['data-theme-layout'], id.startsWith('modern-') ? 'sidebar' : undefined);
-    const documentThemes = {'cyberpunk-classifire':'ceasefire','modern-simple':'slate','modern-colour':'ocean','modern-plum':'slate'};
+    const documentThemes = {'cyberpunk-classifire':'ceasefire','modern-simple':'slate','modern-simple-crimson':'ceasefire','modern-colour':'ocean','modern-plum':'slate'};
     assert.equal(h.theme.downloadHeaders()['X-Estimator-Document-Theme'], documentThemes[id] || id);
     assert.equal(h.buttonAttrs['aria-label'], `Theme: ${name}. Next theme: ${next}.`);
     assert.equal(h.buttonAttrs.title, h.buttonAttrs['aria-label']); assert.equal(h.status.textContent, `${name} theme selected.`);
@@ -71,7 +72,7 @@ test('estimate input/output headings are labelled, translated and keep their exi
 test('document palette cycles independently, persists across reloads and applies only to PDFs', () => {
   const h = harness();
   assert.equal(h.theme.preferredDocumentTheme(), null);
-  for (const id of ['midnight','ocean','forest','slate','cyberpunk','ceasefire']) {
+  for (const id of ['midnight','ocean','forest','slate','cyberpunk','monochrome','ceasefire']) {
     h.printButton.click();
     assert.equal(h.attrs['data-theme'], 'ceasefire');
     assert.deepEqual(h.writes.at(-1), [printKey, id]);
@@ -80,11 +81,14 @@ test('document palette cycles independently, persists across reloads and applies
     assert.equal(h.theme.downloadHeaders('xlsx')['X-Estimator-PDF-Palette'], undefined);
     assert.equal(h.theme.downloadHeaders('xlsx')['X-Estimator-Document-Theme'], 'ceasefire');
   }
-  const reopened = harness({stored:'midnight', printStored:'forest'});
-  assert.equal(reopened.printLabel.textContent, 'Forest');
+  const reopened = harness({stored:'modern-simple', printStored:'monochrome'});
+  assert.equal(reopened.printLabel.textContent, 'Monochrome');
+  assert.equal(reopened.printButton['aria-label'], 'Document theme: Monochrome. Next theme: CLASSIFIRE.');
   reopened.click();
-  assert.equal(reopened.printButton.dataset.palette, 'forest');
-  assert.equal(reopened.theme.downloadHeaders('xlsx')['X-Estimator-Document-Theme'], 'ocean');
+  assert.equal(reopened.printButton.dataset.palette, 'monochrome');
+  assert.equal(reopened.attrs['data-theme'], 'modern-simple-crimson');
+  assert.equal(reopened.theme.downloadHeaders()['X-Estimator-Document-Theme'], 'monochrome');
+  assert.equal(reopened.theme.downloadHeaders('xlsx')['X-Estimator-Document-Theme'], 'ceasefire');
   const denied = harness({getDenied:true,setDenied:true});
   denied.printButton.click();
   assert.equal(denied.printLabel.textContent,'Midnight');
@@ -92,7 +96,7 @@ test('document palette cycles independently, persists across reloads and applies
   assert.equal(harness({printStored:'unknown'}).theme.preferredDocumentTheme(), null);
 });
 test('a recognized stored appearance restores without emitting writes or announcements', () => {
-  const modernCycle = ['modern-simple','modern-colour','modern-plum','cyberpunk'];
+  const modernCycle = ['modern-simple','modern-simple-crimson','modern-colour','modern-plum','cyberpunk'];
   for (const [index,stored] of modernCycle.slice(0,-1).entries()) {
     const h = harness({stored});
     assert.equal(h.attrs['data-theme'], stored);
@@ -117,7 +121,7 @@ test('unknown and hostile preference strings cannot become DOM attributes or CSS
   for (const stored of ['', 'dark', 'MIDNIGHT', '__proto__', 'midnight" style="color:red']) assert.equal(harness({ stored }).attrs['data-theme'], 'ceasefire');
 });
 test('denied reads and writes preserve session cycling', () => {
-  const h = harness({ getDenied: true, setDenied: true }); for (let i=0;i<8;i++) h.click(); assert.equal(h.attrs['data-theme'], 'ceasefire'); assert.equal(h.writes.length, 0);
+  const h = harness({ getDenied: true, setDenied: true }); for (let i=0;i<9;i++) h.click(); assert.equal(h.attrs['data-theme'], 'ceasefire'); assert.equal(h.writes.length, 0);
 });
 test('a blocked localStorage property itself is handled', () => {
   const context = { document: { documentElement: { setAttribute() {}, removeAttribute() {} }, getElementById(id) { return id === 'theme-toggle' ? { dataset: {}, setAttribute() {}, addEventListener(name, fn) { context.click = fn; } } : null; } }, window: {} };
@@ -129,8 +133,12 @@ function luminance(hex) { if(hex.length===4) hex='#'+[...hex.slice(1)].map(v=>v+
 function contrast(a,b) { const x=luminance(a),y=luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
 test('theme button colors and standard text meet 4.5:1 contrast, with filters scoped to chrome artwork', () => {
   assert.ok(contrast('#b90a15','#ffffff') >= 4.5);
-  for (const id of ['midnight','ocean','modern-simple','modern-colour','modern-plum']) {
-    const block = css.match(new RegExp(`:root\\[data-theme="${id}"\\] \\{([^}]+)\\}`))[1];
+  for (const id of ['midnight','ocean','modern-simple','modern-simple-crimson','modern-colour','modern-plum']) {
+    let block = css.match(new RegExp(`:root\\[data-theme="${id}"\\] \\{([^}]+)\\}`))[1];
+    if (id === 'modern-simple-crimson') {
+      const laser = fs.readFileSync(path.join(root, 'static/laser.css'), 'utf8');
+      block += laser.match(/:root:is\([^{}]*\[data-theme="modern-simple-crimson"\][^{}]*\)\s*\{([^{}]*)\}/)[1];
+    }
     const value = name => block.match(new RegExp(`--${name}:\\s*(#[a-f\\d]{3}(?:[a-f\\d]{3})?)\\b`, 'i'))[1];
     assert.ok(contrast(value('theme-button'),'#ffffff') >= 4.5, id+' button');
     assert.ok(contrast(value('ink'),value('paper')) >= 4.5, id+' text');

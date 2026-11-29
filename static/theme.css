@@ -412,6 +412,12 @@
     --theme-button:#222; --theme-button-hover:#424242; --theme-focus:#262626;
     --theme-navigation:#fff; --theme-nav-ink:#222; --theme-icon-surface:#303030;
   }
+  html:root[data-theme="modern-simple-crimson"] {
+    --modern-color-scheme:dark; --theme-header:#fff; --theme-nav-ink:var(--ink); --theme-border:#6c7685;
+    --theme-icon-surface:var(--theme-section); --modern-kpi-ink:var(--laser-yellow);
+    --modern-accent-surface:var(--theme-raised); --modern-accent-ink:var(--ink);
+    --modern-accent-border:var(--theme-border);
+  }
   html:root[data-theme="modern-colour"] {
     --ink:#202b47; --muted:#52617a; --line:#ccd6e8; --paper:#fff; --canvas:#f2f5fc;
     --accent:#10686b; --accent-dark:#114c59; --navy:#29316b;
@@ -431,7 +437,7 @@
     --modern-accent-surface:#f6e5e9; --modern-accent-ink:#64334a; --modern-accent-border:#c19ba8;
   }
   html:root[data-theme-layout="sidebar"]:not([data-theme="modern-simple"]) {
-    & #main .dash-kpi { color:var(--navy); }
+    & #main .dash-kpi { color:var(--modern-kpi-ink,var(--navy)); }
     & #main :is(.record-list-table,.contacts-table,.dash-data-table,.pricing-table,.forms-table) thead th {
       background:var(--modern-accent-surface); color:var(--modern-accent-ink);
     }
@@ -441,7 +447,7 @@
     & #view-settings input[type=checkbox] { accent-color:var(--accent); }
   }
   html:root[data-theme-layout="sidebar"] {
-    color-scheme:light; --radius:10px;
+    color-scheme:var(--modern-color-scheme,light); --radius:10px;
     font-family:Inter,"Segoe UI Variable","Segoe UI",Arial,sans-serif;
 
     & :is(button,input,select,textarea) { font-family:inherit; }

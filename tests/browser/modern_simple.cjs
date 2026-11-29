@@ -102,8 +102,9 @@ async function run() {
       await theme.click();
     } while (![initialTheme, 'modern-simple'].includes(await html.getAttribute('data-theme')));
     const paneToggle = page.locator('#modern-pane-toggle');
-    for (const [id, label, primary, pane, secondary] of [
+    for (const [id, label, primary, pane, secondary, card = 'rgb(255, 255, 255)'] of [
       ['modern-simple', 'Modern Simple', 'rgb(34, 34, 34)', 'rgb(255, 255, 255)'],
+      ['modern-simple-crimson', 'Modern Simple Crimson', 'rgb(205, 0, 25)', 'rgb(255, 255, 255)', null, 'rgb(21, 24, 30)'],
       ['modern-colour', 'Indigo', 'rgb(65, 69, 152)', 'rgb(240, 243, 255)', 'rgb(226, 241, 240)'],
       ['modern-plum', 'Deep Purple', 'rgb(121, 60, 114)', 'rgb(242, 231, 243)', 'rgb(246, 229, 233)'],
     ]) {
@@ -138,11 +139,16 @@ async function run() {
       await page.screenshot({path: path.join(output, id + '-home.png')});
       await settings.click();
       await page.mouse.move(0, 0);
-      await expect(page.locator('#view-settings > .card').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(page.locator('#view-settings > .card').first()).toHaveCSS('background-color', card);
       await expect(page.locator('#company-name')).toHaveCSS('border-radius', '6px');
       await expect(page.getByText('These details apply to new PDF exports across the application.', {exact: true})).toHaveCount(0);
       await expect(theme).toHaveCSS('background-color', primary);
       await expect(page.locator('.app-header')).toHaveCSS('background-color', pane);
+      if (id === 'modern-simple-crimson') {
+        await expect(settings).toHaveCSS('background-color', primary);
+        await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(9, 11, 14)');
+        await expect(page.locator('#company-name')).toHaveCSS('background-color', 'rgb(32, 37, 45)');
+      }
       if (secondary) {
         await expect(page.locator('#application-language-toggle')).toHaveCSS('background-color', secondary);
       }
@@ -187,8 +193,14 @@ async function run() {
         await expect(navigation).toBeVisible();
         await expect(navigation.locator('.nav-page-label:visible')).toHaveCount(0);
         await expect(navigation.locator('.nav-icon:visible svg')).toHaveCount(11);
-        await expect(header.locator('.brand, .header-project-identity, .header-status-row').filter({visible:true})).toHaveCount(0);
-        assert.ok((await header.boundingBox()).height < expanded.height - 20);
+        await expect(header.locator('.brand, .header-project-identity, .workspace-save-status').filter({visible:true})).toHaveCount(0);
+        const tagline = header.locator('.header-status-row > #header-tagline');
+        await expect(tagline).toBeVisible();
+        const compact = await header.boundingBox(), icons = await navigation.boundingBox(), line = await tagline.boundingBox();
+        assert.ok(compact.height < expanded.height - 20);
+        assert.ok(line.y >= icons.y + icons.height - 1 && line.y + line.height <= compact.y + compact.height + 1,
+          id + ' tagline should sit below the icons and inside the header at ' + width);
+        assert.ok(await tagline.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth));
         const covered = await navigation.locator('.nav-icon:visible').evaluateAll(buttons => buttons.flatMap(button => {
           const {x, y, width, height} = button.getBoundingClientRect();
           const hit = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -210,7 +222,7 @@ async function run() {
       await checkReload(page, 'modern-simple');
       await expect(paneToggle).toHaveAttribute('aria-expanded', 'false');
       await settings.click();
-      await expect(theme).toHaveAccessibleName('Theme: Modern Simple. Next theme: Indigo.');
+      await expect(theme).toHaveAccessibleName('Theme: Modern Simple. Next theme: Modern Simple Crimson.');
       assert.equal(await page.evaluate(() => localStorage.getItem('ceasefire.ui.theme.v1')), 'modern-simple');
     }
     assert.deepEqual(errors, []);

@@ -6,7 +6,7 @@ the report uses business labels and formatting never changes saved results.
 """
 
 from datetime import datetime, timezone
-from .document_theme import pdf_accent
+from .document_theme import document_canvas, pdf_accent
 from .currency import current_currency, dollar_symbol
 from .date_display import display_date
 from decimal import Decimal, ROUND_HALF_UP, localcontext
@@ -642,5 +642,5 @@ def render_quote_pdf(quote: dict, *, company=None) -> bytes:
         canvas.drawRightString(_PAGE_WIDTH - _MARGIN, 22, f"Page {doc.page}")
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return destination.getvalue()

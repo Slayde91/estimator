@@ -13,16 +13,21 @@ from xml.sax.saxutils import escape
 if __package__:
     from . import takeoff_pdf_worker as limits
     from . import pdf_fonts
+    from .monochrome_pdf import MonochromeCanvas
 else:
     import importlib.util
-    _spec = importlib.util.spec_from_file_location('_ceasefire_pdf_limits', Path(__file__).with_name('takeoff_pdf_worker.py'))
-    if _spec is None or _spec.loader is None:
-        raise ImportError('The bundled PDF worker limits could not be loaded.')
-    limits = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(limits)
-    _font_spec = importlib.util.spec_from_file_location('_ceasefire_pdf_fonts', Path(__file__).with_name('pdf_fonts.py'))
-    if _font_spec is None or _font_spec.loader is None:
-        raise ImportError('The bundled PDF fonts module could not be loaded.')
-    pdf_fonts = importlib.util.module_from_spec(_font_spec); _font_spec.loader.exec_module(pdf_fonts)
+
+    def _bundled_module(name):
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
+        if spec is None or spec.loader is None:
+            raise ImportError(f'Could not load the bundled {name} module.')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    limits = _bundled_module('takeoff_pdf_worker')
+    pdf_fonts = _bundled_module('pdf_fonts')
+    MonochromeCanvas = _bundled_module('monochrome_pdf').MonochromeCanvas
 
 FONT_REGULAR = pdf_fonts.FONT_REGULAR
 FONT_BOLD = pdf_fonts.FONT_BOLD
@@ -848,6 +853,9 @@ def render_document(source, spec, output, *, writer=None, progress=None):
     from reportlab.lib.colors import HexColor
     physical = bool(spec.get('physical_drawing'))
     viewer = 'viewer_rendering' in spec
+    # Viewer copies reproduce saved markup colours. Only the generated report
+    # and its legend use the document palette. Source pages are merged below.
+    canvas_type = MonochromeCanvas if spec.get('monochrome') and not (physical or viewer) else canvas.Canvas
     register_drawing_fonts(physical)
     style = ParagraphStyle('Legend', fontName=FONT_REGULAR, fontSize=8, leading=10, textColor=HexColor('#151515'))
     reader = PdfReader(source, strict=True); shared_writer = writer is not None
@@ -897,7 +905,7 @@ def render_document(source, spec, output, *, writer=None, progress=None):
         for key in ('/Annots', '/AA', '/OpenAction', '/Metadata', '/Rotate', '/UserUnit'):
             drawing.pop(NameObject(key), None)
         page.merge_transformed_page(drawing, matrix, over=True, expand=False)
-        overlay = BytesIO(); pdf = canvas.Canvas(overlay, pagesize=(width, height), pageCompression=1, invariant=True, initialFontName=FONT_REGULAR)
+        overlay = BytesIO(); pdf = canvas_type(overlay, pagesize=(width, height), pageCompression=1, invariant=True, initialFontName=FONT_REGULAR)
         drawing_left = (width-drawing_width)/2
         _paint_markups(pdf, page_items, matrix,
                        (drawing_left, legend_height, drawing_left+drawing_width, height),
@@ -919,7 +927,7 @@ def render_document(source, spec, output, *, writer=None, progress=None):
             while remaining and used+remaining[0][2] <= 810:
                 row = remaining.pop(0); group.append(row); used += row[2]
             if not group: raise ValueError('A markup legend row is too long to fit safely.')
-            overlay = BytesIO(); pdf = canvas.Canvas(overlay, pagesize=(width, 842), pageCompression=1, invariant=True, initialFontName=FONT_REGULAR)
+            overlay = BytesIO(); pdf = canvas_type(overlay, pagesize=(width, 842), pageCompression=1, invariant=True, initialFontName=FONT_REGULAR)
             _paint_legend(pdf, group, width, 842, spec, index+1, continuation=True); pdf.save(); overlay.seek(0)
             extra = writer.add_page(PdfReader(overlay).pages[0]); extra.compress_content_streams(level=9)
         if len(writer.pages) > 4000: raise ValueError('The marked PDF exceeds its output page limit.')

@@ -37,7 +37,9 @@ const ready=new Promise((resolve,reject)=>{let buffer='';server.on('exit',()=>re
   const credentials=person=>({email:person.email,password:person.password});
   await post(admin,'/api/access/login',credentials(manager));await post(admin,'/api/access/settings',{enabled:true,version:1},{'X-CRM-Member':user.id});
   await post(staff,'/api/access/login',credentials(worker));
-  const page=await staff.newPage();await page.goto(origin);
+  const page=await staff.newPage();
+  await page.addInitScript(()=>localStorage.setItem('classifire.document.theme.v1','monochrome'));
+  await page.goto(origin);
   await expect(page.locator('.scheduler-shift')).toHaveCount(1);
   assert.deepEqual(await page.locator('.scheduler-tabs button').evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().height)),[42,42,42]);
   const title=page.locator('#staff-scheduler-page .workspace-title-row h1');
@@ -61,6 +63,21 @@ const ready=new Promise((resolve,reject)=>{let buffer='';server.on('exit',()=>re
   await expect(page.locator('.scheduler-report-detail summary')).toContainText(member.name);
   await expect(page.locator('.scheduler-reports')).not.toContainText(user.name);
   const reports=page.locator('.scheduler-reports');
+  for(const format of ['pdf','xlsx']){
+    const [response,download]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/scheduler/reports.'+format),
+      page.waitForEvent('download'),
+      reports.getByRole('button',{name:'Download '+format.toUpperCase(),exact:true}).click()
+    ]);
+    assert.equal(response.status(),200);
+    const headers=response.request().headers();
+    assert.equal(headers['x-estimator-document-theme'],format==='pdf'?'monochrome':undefined);
+    assert.equal(headers['x-estimator-pdf-palette'],format==='pdf'?'selected':undefined);
+    const file=path.join(folder,download.suggestedFilename());
+    await download.saveAs(file);
+    const signature=format==='pdf'?'%PDF-':'PK';
+    assert.equal(fs.readFileSync(file).subarray(0,signature.length).toString(),signature);
+  }
   await reports.getByRole('button',{name:'Project Report',exact:true}).click();
   await reports.getByLabel('Job',{exact:true}).selectOption({label:order.reference});
   const jobsChart=reports.locator('.scheduler-report-chart').filter({has:page.getByRole('heading',{name:'Jobs',exact:true})});

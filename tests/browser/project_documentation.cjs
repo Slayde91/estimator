@@ -58,12 +58,17 @@ async function holdFinalHistory(trigger){
   }finally{clearTimeout(timer);release();await heldRequest;await page.unroute(matcher);}
   if(routeError)throw routeError;
 }
-async function download(kind,endpoint,{reviewPending=false}={}){await documentation();
+async function download(kind,endpoint,{reviewPending=false,expectedTheme}={}){await documentation();
   const tableColumns=await page.locator('.documentation-table').evaluateAll(tables=>tables.map(table=>[...table.querySelectorAll('thead th')].map(cell=>{const box=cell.getBoundingClientRect();return {left:box.left,width:box.width};})));
   assert.ok(Math.abs(tableColumns[0][2].left-tableColumns[1][2].left)<1,'PDF and XLSX downloads align');
   assert.ok(tableColumns[0].slice(1).every(column=>Math.abs(column.width-tableColumns[0][1].width)<1),'PDF action columns have equal widths');const before=await snapshots(),savedBefore=fs.readFileSync(info.project);
   const waiting=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===endpoint,{timeout:180000});waiting.catch(()=>{});
   await reveal(kind);const trigger=()=>page.locator(`button[data-document-kind="${kind}"]`).click();if(reviewPending)await holdFinalHistory(trigger);else await trigger();const response=await waiting;assert.equal(response.status(),200,await response.text());const saved=await response.json();
+  if(expectedTheme){
+    const headers=response.request().headers();
+    assert.equal(headers['x-estimator-document-theme'],expectedTheme);
+    assert.equal(headers['x-estimator-pdf-palette'],kind.endsWith('.pdf')?'selected':undefined);
+  }
   assert.equal(saved.saved,true);assert.ok(saved.documentation?.item,JSON.stringify(saved));assert.equal(saved.documentation.item.kind,kind);
   const relative=path.relative(output,saved.path);assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative),'Generated export stays inside private fixture');
   const bytes=fs.readFileSync(saved.path),item=saved.documentation.item;assert.equal(digest(bytes),item.sha256);
@@ -165,8 +170,12 @@ function checkCompanions(project,folder){
   await expect(page.locator('button[data-revisions-kind="estimate.summary.pdf"]')).toBeFocused();
   const a=await page.evaluate(()=>window.CeasefireCertification.sessionId());
   const estimateOne=await download('estimate.summary.pdf','/api/quote-report',{reviewPending:true});const firstBytes=await oldFile(estimateOne,a);
-  const estimateTwo=await download('estimate.summary.pdf','/api/quote-report');assert.equal(estimateOne.revision,1);assert.equal(estimateTwo.revision,2);assert.notEqual(estimateOne.id,estimateTwo.id);
-  const register=await download('calculator.steel_board.register.xlsx','/api/calculators/steel_board/register.xlsx');assert.equal(register.revision,1);assert.equal(register.filename,'STEEL_SCHEDULE_BOARD-R1.xlsx');
+  await page.locator('#settings-navigation-toggle').click();
+  const palette=page.locator('#document-theme-toggle');
+  for(let i=0;i<7&&await palette.getAttribute('data-palette')!=='monochrome';i++)await palette.click();
+  await expect(page.locator('#document-theme-name')).toHaveText('Monochrome');
+  const estimateTwo=await download('estimate.summary.pdf','/api/quote-report',{expectedTheme:'monochrome'});assert.equal(estimateOne.revision,1);assert.equal(estimateTwo.revision,2);assert.notEqual(estimateOne.id,estimateTwo.id);
+  const register=await download('calculator.steel_board.register.xlsx','/api/calculators/steel_board/register.xlsx',{expectedTheme:'ceasefire'});assert.equal(register.revision,1);assert.equal(register.filename,'STEEL_SCHEDULE_BOARD-R1.xlsx');
   assert.deepEqual(await snapshots(),baseline);checks.push('Two real PDF revisions and one real XLSX use original validated exporters with all calculation data unchanged');
 
   // Certification is an existing validated preparation workflow, not a second

@@ -281,7 +281,12 @@ async function readableMidnightIcon(control, transfer = false) {
     evidence.themes.push({id,button,card,input,readonlyInput,helper:text,footer});
     assert.deepEqual(await snapshot(),before,id+' must preserve draft/project/calculator snapshots');
   }
-  const originalPalettes = evidence.themes.filter(theme => theme.id !== 'cyberpunk-classifire');
+  const classifireVariants = ['cyberpunk-classifire', 'modern-simple-crimson'];
+  const classifireButton = evidence.themes.find(theme => theme.id === 'ceasefire').button.background;
+  for (const id of classifireVariants) {
+    assert.equal(evidence.themes.find(theme => theme.id === id).button.background, classifireButton);
+  }
+  const originalPalettes = evidence.themes.filter(theme => !classifireVariants.includes(theme.id));
   assert.equal(new Set(originalPalettes.map(theme => theme.button.background)).size, originalPalettes.length);
   assert.ok(mutationRequests.slice(requestCount).every(request => /\/api\/(?:penetration\/)?calculate$/.test(new URL(request.url).pathname)), 'Returning from Settings may only recalculate the retained estimate');
   await theme('midnight'); await page.emulateMedia({media:'print'}); const print=await colors('#view-estimate .card'); assert.equal(print.background,'rgb(255, 255, 255)'); assert.equal(print.color,'rgb(43, 37, 42)'); await expect(page.locator('#theme-toggle')).toBeHidden();await expect(page.locator('footer')).toBeHidden(); await page.emulateMedia({media:'screen'}); evidence.print=print;

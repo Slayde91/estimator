@@ -15,6 +15,7 @@ from estimator.catalog import ValidationError
 from estimator.company_settings import DEFAULTS
 from estimator.passive_fire_register import normalize_register, render_register_pdf
 from estimator.register_plans import append_plan_pages, normalize_pins
+from estimator.document_theme import document_theme
 from estimator.storage import Store
 from estimator.takeoff_documents import TakeoffDocuments
 from estimator.takeoff_pdf_worker import parse_pdf_stream
@@ -51,7 +52,8 @@ class RegisterPlansTests(unittest.TestCase):
             company=DEFAULTS, plan_append=lambda pdf, rows: append_plan_pages(pdf, rows, self.sessions, self.service))
 
     def test_only_pinned_sheets_follow_register_and_group_all_entry_side_ids(self):
-        output = self.export()
+        with document_theme('monochrome', custom_pdf_palette=True):
+            output = self.export()
         pdf = PdfReader(BytesIO(output))
         pages = parse_pdf_stream(BytesIO(output))['pages']
         texts = [page.extract_text() for page in pdf.pages]
@@ -65,6 +67,10 @@ class RegisterPlansTests(unittest.TestCase):
         self.assertNotIn('002', texts[-1])
         for index in (-2, -1):
             self.assertEqual(pages[index], {**pages[0], 'page':len(pages) + index + 1})
+            # The final stream is the generated pin overlay, separate from the drawing.
+            operations = pdf.pages[index].get_contents().operations
+            pin_strokes = [tuple(values) for values, operator in operations if operator == b'RG']
+            self.assertEqual(pin_strokes[-2:], [(0, 0, 0), (1, 1, 1)])
         self.assertEqual(self.service.documents.document_path(self.doc).read_bytes(), self.original)
 
     def test_unrelated_session_changed_sha_and_removed_source_do_not_export(self):

@@ -120,17 +120,23 @@ async function noHorizontalOverflow() {
   evidence.checks.settingsEntryAndFirelineOnly = true;
 
   await openGame("fireline");
+  // Let the running game paint a frame while the first language pack is in flight.
+  await page.route("**/locale-packs/zh-Hans.json", async route => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await route.continue();
+  }, {times: 1});
   const translations = await page.evaluate(async () => {
     const i18n = window.CeasefireI18n, rows = [];
     const canvas = document.getElementById("play-canvas").getContext("2d");
     const fillText = canvas.fillText;
-    const painted = new Set();
-    canvas.fillText = function(label, ...args) { painted.add(label); return fillText.call(this, label, ...args); };
     try {
       for (const locale of i18n.languages.filter(value => value !== "en")) {
-        painted.clear();
-        i18n.setLanguage(locale, false);
-        await i18n.ready;
+        const painted = new Set();
+        canvas.fillText = function(label, ...args) {
+          if (i18n.language === locale) painted.add(label);
+          return fillText.call(this, label, ...args);
+        };
+        await i18n.setLanguage(locale, false);
         rows.push({locale, start:document.querySelector('[data-game-action="start"]').textContent,
           health:document.querySelector('#play-stats dt').textContent,
           arena:document.querySelector('#play-canvas').getAttribute('aria-label'),

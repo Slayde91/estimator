@@ -292,6 +292,7 @@
   }
   async function request(path, payload, member = state.data?.user?.id, format = "json") {
     const headers = {"Content-Type":"application/json"};
+    if (format === "pdf") Object.assign(headers, window.CeasefireTheme?.downloadHeaders('pdf'));
     if (member && !["/login","/setup","/bootstrap","/state"].includes(path.split("?")[0])) headers["X-Scheduler-Member"] = member;
     const response = await fetch(`/api/scheduler${path}`, {credentials:"same-origin", cache:"no-store",headers,
       ...(payload === undefined ? {} : {method:"POST",body:JSON.stringify(payload)})});
@@ -299,7 +300,7 @@
       const data = await response.json();
       const error = new Error(data.error || "The Scheduler request could not be completed."); error.status = response.status; throw error;
     }
-    return format === "blob" ? response.blob() : response.json();
+    return format === "json" ? response.json() : response.blob();
   }
   const schedulerPages = [["schedule","Schedule"],["entries","Time entries"],["reports","Reports"]];
   function availablePage(page) {

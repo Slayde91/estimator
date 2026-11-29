@@ -1,8 +1,8 @@
 /* CLASSIFIRE laser appearance. Display only: no drawing, evidence or print filters.
    The existing theme preference remains the owner of the selected theme. */
 @media screen {
-  /* Both CLASSIFIRE appearances share the palette. Their component styles are independent. */
-  :root:is(:not([data-theme]), [data-theme="ceasefire"], [data-theme="cyberpunk-classifire"]) {
+  /* The CLASSIFIRE appearances share colours while retaining their own layouts. */
+  :root:is(:not([data-theme]), [data-theme="ceasefire"], [data-theme="cyberpunk-classifire"], [data-theme="modern-simple-crimson"]) {
     color-scheme: dark;
     --red: #ed001b;
     --accent: #ff6377;
@@ -28,6 +28,8 @@
     --theme-navigation: #0c0e12;
     --theme-section: #272e38;
     --laser-yellow: #ffd800;
+  }
+  :root:is(:not([data-theme]), [data-theme="ceasefire"], [data-theme="cyberpunk-classifire"]) {
     --laser-border: #363c46;
     --laser-shadow: 0 14px 32px #00000024;
     background: var(--canvas);

@@ -2,8 +2,8 @@
 from io import BytesIO
 
 from pypdf import PdfReader
-from reportlab.pdfgen.canvas import Canvas
 
+from .document_theme import document_canvas
 from .pdf_fonts import FONT_REGULAR
 
 
@@ -11,7 +11,7 @@ def add_page_numbers(writer, *, prefix, font_size, colour, y, left=None, exclude
     pages = writer.pages
     count = len(pages)
     stream = BytesIO()
-    overlay = Canvas(stream)
+    overlay = document_canvas(stream)
     numbered = []
     for index, page in enumerate(pages):
         if index in excluded:

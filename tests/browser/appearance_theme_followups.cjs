@@ -164,7 +164,7 @@ async function calculatorAppearance(id,name){
   item.save=await colors('#company-settings-save');assert.ok(contrast(item.save.color,item.save.background)>=4.5);const originalDisabled=await page.locator('#company-settings-save').isDisabled();await page.locator('#company-settings-save').evaluate(el=>el.disabled=true);await expect(page.locator('#company-settings-save')).toHaveCSS('background-color',themePalette.disabled);item.disabledSave=await colors('#company-settings-save');assert.ok(contrast(item.disabledSave.color,item.disabledSave.background)>=4.5);await page.locator('#company-settings-save').evaluate((el,value)=>el.disabled=value,originalDisabled);
   if(id!=='ceasefire'){
    await expect(page.locator('#header-project-actions .save-button')).toHaveCSS('background-color',themePalette.button);
-   const checkboxAccent=['modern-colour','modern-plum'].includes(id)?(await themeColors(page,['accent'])).accent:themePalette.edge;
+   const checkboxAccent=modernThemes.includes(id)&&id!=='modern-simple'?(await themeColors(page,['accent'])).accent:themePalette.edge;
    await expect(page.locator('#view-settings input[type=checkbox]').first()).toHaveCSS('accent-color',checkboxAccent);
   }
   await main();item.inputTabs=await tabs('#main-section-tabs [aria-selected=true]');item.outputTabs=await tabs('.main-output-tabs [aria-selected=true]');item.mainEstimate=await mainEstimateAppearance(mainDaysBefore);

@@ -142,7 +142,7 @@ def _content_streams(page):
     return list(resolved) if isinstance(resolved, ArrayObject) else [content]
 
 
-def _draw_pins(page, info, marks, *, turn_clockwise=False):
+def _draw_pins(page, info, marks, *, turn_clockwise=False, monochrome=False):
     """Lay out labels in the source viewer's orientation, then turn the whole overlay with the plan."""
     from pypdf import PdfReader
     from pypdf.generic import ArrayObject, NameObject
@@ -157,6 +157,7 @@ def _draw_pins(page, info, marks, *, turn_clockwise=False):
                   180: (-1, 0, 0, -1, x1, y1), 270: (0, -1, 1, 0, x0, y1)}
     stream = BytesIO()
     canvas = Canvas(stream, pagesize=(width, height), invariant=True)
+    ink = (0, 0, 0) if monochrome else (.78, 0, .12)
     if turn_clockwise:
         canvas.translate(0, height)
         canvas.rotate(-90)
@@ -205,10 +206,10 @@ def _draw_pins(page, info, marks, *, turn_clockwise=False):
         left_edge, bottom_edge = slot % columns * slot_width, slot // columns * slot_height
         left = max(left_edge, min(left_edge + slot_width - box_w, left))
         bottom = max(bottom_edge, min(bottom_edge + slot_height - box_h, y + 6 * scale))
-        canvas.setStrokeColorRGB(.78, 0, .12)
+        canvas.setStrokeColorRGB(*ink)
         canvas.setLineWidth(1.3 * scale)
         canvas.line(x, y, min(max(x, left), left + box_w), min(max(y, bottom), bottom + box_h))
-        canvas.setFillColorRGB(.78, 0, .12)
+        canvas.setFillColorRGB(*ink)
         canvas.setStrokeColorRGB(1, 1, 1)
         canvas.circle(x, y, 3.5 * scale, stroke=1, fill=1)
         canvas.roundRect(left, bottom, box_w, box_h, 2 * scale, fill=1, stroke=1)
@@ -271,7 +272,7 @@ def _fit_plan_annotations(writer, page, transform, rotation, scale, view):
             mark[NameObject('/Border')] = ArrayObject([*numbers(float(value) * scale for value in border[:3]), *border[3:]])
 
 
-def fit_report_page(writer, page, info, paper, pins=(), *, rotate_to_fit=True):
+def fit_report_page(writer, page, info, paper, pins=(), *, rotate_to_fit=True, monochrome_pins=False):
     """Centre the visible source crop on the report paper, optionally turning the drawing and its pins."""
     from pypdf import Transformation
     from pypdf.generic import (ArrayObject, ContentStream, DecodedStreamObject, FloatObject,
@@ -319,13 +320,16 @@ def fit_report_page(writer, page, info, paper, pins=(), *, rotate_to_fit=True):
         dx, dy = dy, dx
     fitted_pins = [{**pin, 'x': (dx + pin['x'] * fitted_w) / paper_w,
                           'y': (dy + pin['y'] * fitted_h) / paper_h} for pin in pins]
-    _draw_pins(page, paper, fitted_pins, turn_clockwise=turn_clockwise)
+    _draw_pins(page, paper, fitted_pins, turn_clockwise=turn_clockwise, monochrome=monochrome_pins)
 
 
 def compose(spec, output):
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import NameObject, NumberObject, FloatObject, RectangleObject
-    if not isinstance(spec, dict) or set(spec) not in ({'sources', 'page_order'}, {'sources', 'page_order', 'register', 'pins'}):
+    base = {'sources', 'page_order'}
+    register = base | {'register', 'pins'}
+    if (not isinstance(spec, dict) or set(spec) not in (base, register, register | {'monochrome_pins'})
+            or not isinstance(spec.get('monochrome_pins', False), bool)):
         raise ValueError('Invalid PDF page-tools specification.')
     sources, order = spec['sources'], spec['page_order']
     if (not isinstance(sources, list) or not 1 <= len(sources) <= 100
@@ -387,7 +391,7 @@ def compose(spec, output):
                 annotation_count += _copy_annotations(writer, original, page, static_plan=bool(prefix))
                 page[NameObject('/Rotate')] = NumberObject(info['rotation'])
                 if (index, number) in marks:
-                    fit_report_page(writer, page, info, prefix[0], marks[index, number])
+                    fit_report_page(writer, page, info, prefix[0], marks[index, number], monochrome_pins=spec.get('monochrome_pins', False))
                 if annotation_count > MAX_ANNOTATIONS:
                     raise ValueError('The selected PDF annotations exceed their bounded copy limit.')
                 cloned[(index, number)] = page

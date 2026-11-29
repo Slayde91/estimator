@@ -252,13 +252,17 @@
   }
   html:not([data-theme-layout="sidebar"]) .modern-pane-compact .app-header {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
     min-height: 0;
     padding: 4px max(44px, calc(36px + env(safe-area-inset-right))) 4px 8px;
 
     & .brand-stack { display: contents; }
-    & :is(.brand, .header-project-identity, .header-status-row, .nav-page-label) { display: none; }
+    & :is(.brand, .header-project-identity, .workspace-save-status, .nav-page-label) { display: none; }
+    & .header-status-row { display: grid; justify-items: center; align-self: stretch; padding: 0; }
+    & #header-tagline { max-width: 100%; }
     & .header-navigation-stack, & #header-destinations { width: fit-content; }
     & #header-destinations { zoom: 1; }
     & nav { display: flex; justify-content: center; padding: 2px; gap: 2px; }
@@ -267,6 +271,24 @@
     @media (max-width: 500px) {
       & nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     }
+  }
+}
+
+@media screen {
+  :where([data-theme-layout="sidebar"] #main, html:not([data-theme-layout="sidebar"]) .modern-pane-compact .header-status-row) > #header-tagline {
+    display: grid;
+    position: relative;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+
+    &::before, & .header-tagline-visual {
+      grid-area: 1 / 1;
+      min-width: 0;
+    }
+    /* Reserve the finished phrase's height while the visual text types and wraps. */
+    &::before { content: attr(title) "_"; visibility: hidden; }
+    &:has(.tagline-brand)::before { font-weight: 700; }
   }
 }
 
@@ -284,7 +306,7 @@
     --pane-hover: #f1f1f1;
     --pane-hover-ink: #171717;
     --pane-focus: #545454;
-    &:not([data-theme="modern-simple"]) {
+    &:not([data-theme="modern-simple"],[data-theme="modern-simple-crimson"]) {
       --pane-surface: var(--theme-header);
       --pane-ink: var(--theme-nav-ink);
       --pane-muted: var(--muted);
@@ -294,6 +316,12 @@
       --pane-hover: var(--theme-soft);
       --pane-hover-ink: var(--accent);
       --pane-focus: var(--theme-focus);
+    }
+    &[data-theme="modern-simple-crimson"] {
+      --pane-active: var(--theme-button);
+      --pane-active-hover: var(--theme-button-hover);
+      --pane-focus: var(--theme-button);
+      --pane-hover-ink: var(--theme-button);
     }
     & body:has(> .app-header) { padding-left: var(--modern-pane-width); }
     & .app-header {
@@ -456,25 +484,13 @@
     & .app-header #header-project-name:hover { text-decoration: underline; }
     & .app-header .header-status-row { display: block; padding: 0 8px; }
     & #main > #header-tagline {
-      display: grid;
-      position: relative;
       margin: 0 0 14px;
       padding: 2px 0 10px;
       border-bottom: 1px solid var(--line);
       color: var(--muted);
       font-size: 13px;
       line-height: 1.5;
-      white-space: normal;
-      overflow: visible;
-      overflow-wrap: anywhere;
     }
-    & #main > #header-tagline::before, & #main > #header-tagline .header-tagline-visual {
-      grid-area: 1 / 1;
-      min-width: 0;
-    }
-    /* Reserve the finished phrase's height while the visual text types and wraps. */
-    & #main > #header-tagline::before { content: attr(title) "_"; visibility: hidden; }
-    & #main > #header-tagline:has(.tagline-brand)::before { font-weight: 700; }
     & .app-header #project-save-state {
       background: transparent;
       color: var(--pane-muted);
@@ -513,7 +529,6 @@
       & .app-header { padding: 8px 5px; }
       & .app-header .brand-stack { min-height: 0; padding: 0 0 6px; justify-content: flex-end; margin-bottom: 6px; }
       & .app-header :is(.brand, .header-project-identity, .header-status-row, .nav-page-label) { display: none; }
-      & #main > #header-tagline { display: none; }
       & #header-navigation-stack nav .nav-icon { justify-content: center; padding: 9px 0; }
       @media (width > 800px) {
         & #header-project-actions { flex-direction: column; gap: 6px; left: 9px; }

@@ -14,6 +14,7 @@ from uuid import uuid4
 from pypdf import PdfReader
 
 from estimator.catalog import ValidationError
+from estimator.document_theme import document_theme
 from estimator.takeoff_markup_exports import prepare_copies
 from tests import test_takeoff_marked_exports as fixtures
 
@@ -99,13 +100,17 @@ class ViewerMarkupExportTests(unittest.TestCase):
         before = deepcopy(self.case.session['snapshot'])
         source = self.case.documents.document_path(self.document); original = source.read_bytes()
         visibility = {'item_ids': [ids[0], ids[2]], 'annotation_ids': [], 'signature_ids': [], 'graphic_ids': [], 'legend_ids': []}
-        current = PdfReader(BytesIO(self.export(visibility=visibility)[0]))
+        with document_theme('monochrome', custom_pdf_palette=True):
+            current = PdfReader(BytesIO(self.export(visibility=visibility)[0]))
         self.assertEqual(len(current.pages), 4)
         for index, page in enumerate(current.pages):
             text = page.extract_text()
             self.assertIn(f'ORIGINAL DRAWING ROTATION {index*90}', text)
             self.assertNotIn('TAKEOFF LEGEND', text)
             self.assertEqual('B-ROT-' in text, index in (0, 2))
+            if index in (0, 2):
+                self.assertTrue(any(op == b'RG' and abs(float(values[0]) - 237 / 255) < 1e-5
+                                    for values, op in page.get_contents().operations))
             self.assertNotIn('DUCT-ONLY-COPY', text)
         current_marked = PdfReader(BytesIO(self.export('current-marked', visibility=visibility)[0]))
         self.assertEqual(len(current_marked.pages), 2)

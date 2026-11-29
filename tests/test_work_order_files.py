@@ -11,6 +11,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from estimator.catalog import ValidationError
 from estimator.commercial_documents import CommercialDocuments, default_fields
+from estimator.document_theme import document_theme
 from tests.test_commercial_documents import Projects
 from tests.commercial_ready_fixtures import complete_quote, complete_work_order
 
@@ -44,6 +45,32 @@ class WorkOrderFileTests(unittest.TestCase):
     def upload(self, name, payload):
         encoded = base64.b64encode(payload).decode('ascii')
         return self.store.files.add(self.project, name, encoded)
+
+    def test_monochrome_issue_keeps_source_drawing_and_freezes_the_printed_copy(self):
+        drawing = BytesIO()
+        source = Canvas(drawing)
+        source.setFillColorRGB(0, 0, 1)
+        source.drawString(40, 60, 'Source drawing')
+        source.save()
+        attachment = self.upload('drawing.pdf', drawing.getvalue())
+        document = self.save('work_order', files=[attachment])
+        request = str(uuid4())
+        with document_theme('monochrome', custom_pdf_palette=True):
+            issued = self.issue(document, request)
+        pages = PdfReader(BytesIO(issued['pdf'])).pages
+        for page in pages[:-1]:
+            colours = {tuple(values) for values, op in page.get_contents().operations if op in (b'rg', b'RG')}
+            self.assertLessEqual(colours, {(0, 0, 0), (1, 1, 1)})
+        self.assertIn('Page 1 of', pages[0].extract_text())
+        self.assertTrue(pages[0].images)
+        for image in pages[0].images:
+            self.assertEqual({rgb for _, rgb in image.image.convert('RGB').getcolors()}, {(0, 0, 0), (255, 255, 255)})
+        self.assertIn('Source drawing', pages[-1].extract_text())
+        self.assertIn(([0, 0, 1], b'rg'), pages[-1].get_contents().operations)
+        self.assertEqual(self.store.read_attachment(self.workspace, document['id'], attachment['id'])[1], drawing.getvalue())
+        with document_theme('forest', custom_pdf_palette=True):
+            self.assertEqual(self.issue(document, request)['pdf'], issued['pdf'])
+            self.assertEqual(self.store.read_pdf(self.workspace, issued['id'])[1], issued['pdf'])
 
     def test_pdf_image_and_video_follow_order_and_remain_portable(self):
         drawing = BytesIO()

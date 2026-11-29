@@ -9,6 +9,7 @@ from copy import deepcopy
 import base64
 from hashlib import sha256
 from io import BytesIO
+from .document_theme import document_canvas
 from .company_settings import company_logo
 import json
 import re
@@ -189,5 +190,5 @@ def render_item_pdf(snapshot, *, company=None):
         canvas.drawRightString(width - margin, 20, f'Page {doc.page}')
         canvas.restoreState()
 
-    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(report.story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=document_canvas)
     return output.getvalue()

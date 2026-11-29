@@ -9,7 +9,7 @@ import sys
 import tempfile
 from threading import BoundedSemaphore
 
-from .document_theme import accent_hex
+from .document_theme import accent_hex, is_monochrome
 from .currency import business_number_label
 from .catalog import ROOT, ValidationError
 from .takeoff_documents import _open_regular
@@ -100,7 +100,8 @@ def export_marked_pdf(document, items, results, confirmations, linked, documents
             raise ValidationError('The visible markup geometry exceeds the PDF export limit. Export a smaller visible selection.')
         spec = {'document': document, 'items': rows, 'project_id': project_id, 'revision': revision, 'mode': mode,
                 'logo': str(ROOT / 'static' / 'classifire-logo.png'), 'company': company,
-                'registration_label': business_number_label(), 'print_accent': '#' + accent_hex()}
+                'registration_label': business_number_label(), 'print_accent': '#' + accent_hex(),
+                'monochrome': is_monochrome()}
         from .takeoff_annotations import annotation_appearance, validate_annotation
         spec['annotations'] = []
         for annotation in annotations:

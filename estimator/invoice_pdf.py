@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, Frame, KeepInFrame, LongTable,
 from .company_settings import DEFAULTS, company_logo
 from .currency import GST_RATES, business_number_label, document_currency, uses_nz_business_details
 from .date_display import display_date
-from .document_theme import CLASSIFIRE_RED, brand_accent, themed_label
+from .document_theme import document_canvas, CLASSIFIRE_RED, brand_accent, themed_label
 from .invoices import RELEASED, amounts, is_work_line, rounded_unit_price
 from .pdf_fonts import FONT_BOLD, FONT_REGULAR, register_pdf_fonts
 
@@ -187,5 +187,5 @@ def render_invoice_pdf(invoice, *, company, bank):
                          [('LINEABOVE', (1, 2), (-1, 2), 1, colors.black),
                           ('LINEABOVE', (1, -2), (-1, -2), .6, colors.black),
                           ('NOSPLIT', (0, 0), (-1, 2)), ('NOSPLIT', (0, -3), (-1, -1))])
-    doc.build([_heading(invoice, company), Spacer(1, 12), schedule, Spacer(1, 4), total_block])
+    doc.build([_heading(invoice, company), Spacer(1, 12), schedule, Spacer(1, 4), total_block], canvasmaker=document_canvas)
     return output.getvalue()

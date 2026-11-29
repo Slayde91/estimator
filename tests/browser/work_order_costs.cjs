@@ -41,7 +41,7 @@ async function test() {
   await openProjectSection(page,'work-orders'); await button(wo,'New Work Order').click();
   const quoteSelect=wo.getByLabel('Linked Quote',{exact:true});
   await quoteSelect.selectOption(await quoteSelect.locator('option:not([value=""])').first().getAttribute('value'));
-  await wo.getByLabel('Estimated cost (AUD)',{exact:true}).fill('200');
+  await wo.getByLabel('Estimated cost (including GST)',{exact:true}).fill('200');
   await save(wo);
   await openProjectSection(page,'purchase-orders'); await button(po,'New Purchase Order').click();
   const link=po.getByLabel('Linked Work Order',{exact:true});
@@ -101,7 +101,7 @@ async function test() {
   await expect(costs.locator('.work-cost-tooltip')).toBeVisible();
   await costs.locator('svg .work-cost-time').focus();
   await expect(costs.locator('.work-cost-tooltip')).toHaveText('Time entries: 30% - $60.00');
-  await wo.getByLabel('Estimated cost (AUD)',{exact:true}).fill('100');
+  await wo.getByLabel('Estimated cost (including GST)',{exact:true}).fill('100');
   await expect(costs.locator('.work-cost-loss')).toHaveText('Loss -$15.00');
   await expect(costs.locator('svg .work-cost-remaining')).toHaveCount(0);
   await costs.screenshot({path:path.join(output,'overrun.png')});
@@ -121,7 +121,7 @@ async function test() {
     }
     await route.fulfill({response:original,json:state});
   });
-  await button(wo,'Refresh Records').click();
+  await button(wo.locator('.commercial-editor-actions').first(),'Refresh Records').click();
   await expect.poll(()=>refreshed).toBe(true);
   await expect(costs.locator('li')).toHaveText(['Remaining estimate$0.00','Purchase orders$55.00','Time entries$60.00']);
   assert.deepEqual(errors,[]);

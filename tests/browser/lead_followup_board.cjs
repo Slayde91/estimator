@@ -33,7 +33,7 @@ async function checkFollowUpBoard(browser, base, output) {
     const due=name=>card(name).getByRole('button',{name:'Follow-up due',exact:true});
     await expect(card('Tomorrow')).toBeVisible();
     const view = root.locator('.record-view-picker');
-    await expect(root.getByLabel('Sort by').locator('option')).toHaveText(['Follow-up date','Name A–Z','Name Z–A','Company','Owner']);
+    await expect(root.getByLabel('Sort by').locator('option')).toHaveText(['Follow-up date','Name A–Z','Name Z–A','Company','Owner','Follow up due']);
     assert.ok(await view.evaluate(el => el.nextElementSibling.matches('.lead-columns-menu')));
     await view.locator('summary').click(); await view.getByRole('button',{name:'Table',exact:true}).click();
     await expect(view.locator('summary')).toBeFocused();
@@ -96,28 +96,46 @@ async function checkFollowUpBoard(browser, base, output) {
     await first.getByLabel('Next action').fill('A discarded change');
     await page.keyboard.press('Escape');await expect(due('Past')).toBeFocused();
     await due('Past').click();await expect(first.getByLabel('Next action')).toHaveValue('');
+    await first.getByLabel('Next action').fill('First line of the follow-up\nSecond line\nThird line');
     for (const width of [1915,390]) {
       await page.setViewportSize({width,height:884});
       const [note,date,status]=await Promise.all(['Next action','Follow-up date','Follow-up status'].map(label=>first.getByLabel(label,{exact:true}).boundingBox()));
+      assert.ok(note.height>date.height && date.height===status.height);
       assert.ok(note.x+note.width<=date.x && date.x+date.width<=status.x);
       assert.ok(Math.abs(note.y-date.y)<1 && Math.abs(date.y-status.y)<1);
       assert.ok(status.x+status.width<=width);
     }
     await first.getByLabel('Next action').fill('Completed call');
     await first.getByLabel('Follow-up status').selectOption('Completed');
-    await expect(dialog.locator('.follow-up-action-row')).toHaveCount(0);
+    await expect(dialog.locator('.follow-up-action-row')).toHaveCount(1);
+    await expect(first.getByRole('button',{name:'Remove',exact:true})).toBeVisible();
     await dialog.getByRole('button',{name:'Add follow-up'}).click();
-    await first.getByLabel('Next action').fill('Second due task');await first.getByLabel('Follow-up date',{exact:true}).fill('2027-03-14');
+    const second=dialog.locator('.follow-up-action-row').nth(1);
+    for (const width of [1400,390]) {
+      await page.setViewportSize({width,height:884});
+      for (const label of ['Next action','Follow-up date','Follow-up status']) {
+        const completed=await first.getByLabel(label,{exact:true}).boundingBox();
+        const pending=await second.getByLabel(label,{exact:true}).boundingBox();
+        assert.ok(Math.abs(completed.x-pending.x)<1 && Math.abs(completed.width-pending.width)<1,
+          label+' is aligned for completed and pending rows at '+width+' px');
+      }
+    }
+    await second.getByLabel('Next action').fill('Second due task');
+    await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).toBeVisible();
+    assert.equal(await second.locator('input[type=date]').evaluate(el=>el.validity.valueMissing),true);
+    await second.getByLabel('Follow-up date',{exact:true}).fill('2027-03-14');
     await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).toHaveCount(0);
     await expect(due('Past')).toBeFocused();await due('Past').press('Space');
-    await expect(dialog.locator('.follow-up-action-row')).toHaveCount(1);
-    await expect(first.getByLabel('Next action')).toHaveValue('Second due task');
-    await first.getByLabel('Follow-up date',{exact:true}).fill('2027-03-12');
+    await expect(dialog.locator('.follow-up-action-row')).toHaveCount(2);
+    await expect(second.getByLabel('Next action')).toHaveValue('Second due task');
+    await second.getByLabel('Follow-up date',{exact:true}).fill('2027-03-12');
+    await first.getByRole('button',{name:'Remove',exact:true}).click();
     await page.screenshot({path:path.join(output,'lead-follow-up-dialog-mobile.png')});
     await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).toHaveCount(0);
     const lead=(await get(directory)).leads.find(row=>row.name==='Reminder Past');
     assert.deepEqual(lead.follow_up_actions.map(row=>[row.next_action,row.status]),[['Completed call','Completed'],['Second due task','']]);
     assert.equal(lead.follow_up_date,'2027-03-12');
+    assert.equal(lead.follow_up_actions[0].removed,true);
   } finally {await page.close();}
 }
 module.exports={checkFollowUpBoard};

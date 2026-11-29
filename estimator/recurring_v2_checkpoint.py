@@ -3,7 +3,7 @@
 The caller supplies approved Python namespaces; receipt DATA never selects code.
 Published history and fresh current-state qualification are separate proofs.
 """
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import copy
 import json
 import os
@@ -18,8 +18,8 @@ UNPUBLISHED = 'INSTALLED_OPERATION_UNPUBLISHED'
 MAX_ANCESTRY_NODES = 256
 PARENT_KEYS = {'schema', 'checkpoint', 'actual_native_completion', 'ROOT_outer0',
                'publication_CAS', 'readback', 'published_pointer_observation', 'publisher_identity'}
-_HISTORY = weakref.WeakKeyDictionary()
-_QUALIFICATIONS = weakref.WeakKeyDictionary()
+_HISTORY: 'weakref.WeakKeyDictionary[PublishedHistory, tuple[bytes, Callable]]' = weakref.WeakKeyDictionary()
+_QUALIFICATIONS: 'weakref.WeakKeyDictionary[QualifiedRecurring, tuple[bytes, Callable]]' = weakref.WeakKeyDictionary()
 
 
 def need(value, code):

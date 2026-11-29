@@ -19,13 +19,23 @@ _TABLE_POINTERS = {
     label: re.compile(re.escape(label) + r'\s+table\s+1\b', re.I) for label in TABLE_TARGET_FIELDS
 }
 _REFERENCED_TABLE = {
-    label: re.compile(re.escape(label) + r'\s+table\s+[1-9]\d*\b', re.I) for label in TABLE_TARGET_FIELDS
+    label: re.compile(re.escape(label) + r'\s+table\s+[1-9]\d*\b', re.I) for label in TABLE_TARGET_FIELDS | {'Collar'}
 }
 _SIZE_CAPTIONS = re.compile(
     r'Source table: [^\r\n]+\.pdf, page \d+\. Pipe size and TWrap length\.', re.I)
 _SELECTED_BARRIER = re.compile(
     r'Selected reviewed substrate configuration; the stated rating and limits apply to this row and its '
     r'installation conditions\. Source: [^\r\n]+\.pdf, page \d+\. Source substrate and rating alternatives\.', re.I)
+_RATED_WALL = re.compile(
+    r'Selected reviewed substrate configuration; the stated rating and limits apply to this row and its '
+    r'installation conditions\. Source: [^\r\n]+\.pdf, pages? \d+(?:, \d+)*\. '
+    r'Source substrate and rating alternatives\.(?: (?P<speedpanel>Speedpanel appears in the fixing '
+    r'alternatives but has no row in this wall-rating table\.)(?: (?P<condition>The source plasterboard '
+    r'row combines Single layer with 2x13mm; supplier confirmation is required\.))?)?', re.I)
+_WALL_OPENING = re.compile(
+    r'Selected reviewed substrate configuration; the stated rating and limits apply to this row and its '
+    r'installation conditions\. Source: [^\r\n]+\.pdf, pages? \d+(?:, \d+)*\. '
+    r'Approved walls, ratings and maximum opening sizes\.', re.I)
 _RISF = re.compile(r'(?P<base>(?:-|\d+)/(?:-|\d+)/(?:-|\d+))\s*\+\s*(?P<risf>\d+)\s+RISF', re.I)
 _PIPE_CEILING_REFERENCE = ('Use the pipe/wrap options together with the ceiling-substrate rating table and '
                            'the applicable wall-fixing conditions.')
@@ -44,9 +54,9 @@ def _repeats(field, cell, owner):
         # the same field is also empty. The service size and ID must match.
         return field is not owner and field['label'] != 'ID' and not field['value'].strip()
     scalar, cell = _value(field['value']), _value(cell)
-    if field['label'] == 'Installation Details':
-        # Promat stores the fixing details as a standalone paragraph under the
-        # full installation method and repeats that paragraph in the size row.
+    if field['label'] in {'Installation Details', SERVICE_SIZE}:
+        # A selector row can repeat one complete, separately labelled insulation
+        # or fixing paragraph under a fuller service/installation description.
         return scalar == cell or any(_value(paragraph) == cell for paragraph in re.split(r'\n\s*\n', field['value']))
     return scalar == cell
 
@@ -199,6 +209,146 @@ def _present_selected_configurations(fields, by_label):
                                              if part != _PIPE_CEILING_REFERENCE)
 
 
+def _construction_qualification(values, construction, rating, fire_exposure):
+    """Carry the selected row's unique qualifications into the scalar barrier description."""
+    if not rating or not same_words(values.get('FRL', ''), rating):
+        return None
+    keys = values.keys()
+    if keys == {BARRIER, 'Minimum Wall Thickness', 'FRL'}:
+        complete = f"{values[BARRIER]}, minimum {values['Minimum Wall Thickness']}"
+        return construction if same_words(_barrier_value(complete), _barrier_value(construction)) else None
+    if not same_words(values.get(BARRIER, ''), construction):
+        return None
+    if keys == {BARRIER, 'Source qualification', 'FRL'}:
+        qualification = _value(values['Source qualification'])
+        if qualification == rating or not qualification:
+            return construction
+        return construction.rstrip('. ') + '. Source qualification: ' + qualification
+    if keys == {BARRIER, 'Construction ID', 'Separating element rating', 'Permitted fire direction', 'FRL'}:
+        if (not re.search(r'\bID\s+' + re.escape(values['Construction ID']) + r'(?!\w)', construction)
+                or not values['Separating element rating']
+                or values['Separating element rating'] not in _RATING.findall(construction)):
+            return None
+        direction = values['Permitted fire direction'].strip()
+        if direction and direction.casefold() not in construction.casefold() and not same_words(direction, fire_exposure):
+            return construction.rstrip('. ') + '. ' + direction.rstrip('. ') + '.'
+        return construction
+    return None
+
+
+def compact_barrier_rows(fields):
+    """Condense verified one-row tables after any installation evidence has been resolved."""
+    by_label = {field['label']: field for field in fields}
+    owner = by_label.get(BARRIER, {})
+    rating = by_label.get('FRL', {}).get('value')
+    if not owner.get('value') or not rating or field_tables(by_label['FRL']) or len(by_label) != len(fields):
+        return
+    tables = field_tables(owner)
+    captions = owner.get('table_captions', [''] * len(tables))
+    for index in reversed(range(len(tables))):
+        table, caption = tables[index], captions[index]
+        columns, rows = table['columns'], table['rows']
+        if len(rows) != 1 or len(columns) != len(set(columns)) or len(columns) != len(rows[0]):
+            continue
+        values = dict(zip(columns, rows[0]))
+        construction = None
+        scope = _RATED_WALL.fullmatch(caption)
+        if not caption or caption == 'Reviewed source configuration':
+            construction = _construction_qualification(values, owner['value'], rating, by_label.get('Fire exposure', {}).get('value', ''))
+        elif (_WALL_OPENING.fullmatch(caption) and [c.casefold() for c in columns] == ['approved walls', 'frl', 'max opening size']
+              and same_words(rows[0][1], rating) and same_words(_barrier_value(owner['value']), _barrier_value(rows[0][0]))):
+            if any(_repeats(by_label.get(label), rows[0][2], owner) for label in _OPENING_SIZE_LABELS):
+                construction = owner['value']
+        elif (scope and len(columns) == 2 and columns[0].casefold() in {'wall thickness', 'type of wall'}
+              and columns[1] == 'FRL' and same_words(values['FRL'], rating)
+              and same_words(_barrier_value(owner['value']), _barrier_value(rows[0][0]))):
+            construction = owner['value']
+            if scope['speedpanel']:
+                construction = construction.rstrip('. ') + '. Speedpanel is listed for fixing details only.'
+                if scope['condition']:
+                    construction += ' ' + scope['condition']
+        # These rows' complete meaning is displayed on this entry, including any
+        # unique qualification. Remove incoming links and remap remaining fixings.
+        # Explicit numeric text pointers still protect their corresponding tables.
+        if construction is not None and _remove_table(fields, owner, index, by_label):
+            owner['value'] = construction
+
+
+_SELECTOR_COLUMN_FIELDS = {
+    'selected service': SERVICE_SIZE, 'concrete/maxilite build-up': BARRIER,
+    'panel-edge configuration': 'Installation Configuration', 'frl': 'FRL',
+    'service type': 'Service', 'service detail': SERVICE_SIZE, 'twrap length': 'Service Wrap',
+    'servowrap length': 'Service Wrap', 'maximum opening': 'Maximum Opening Size',
+}
+_SELECTOR_CLAUSES = {
+    'copper pipe size': {'copper pipe', 'copper pipe size'}, 'steel pipe size': {'steel pipe', 'steel pipe size'},
+    'steel ties on wrap (per side)': {'steel ties per side'}, 'steel ties on wrap (each side)': {'steel ties per side'},
+}
+_ROW_SUMMARY_CAPTION = re.compile(
+    r'Source table: [^\r\n]+\.pdf, page \d+\.(?: (?:Pipe, Servowrap, tie count and FRL options|'
+    r'Service configurations and ratings|Approved services, TWrap length and FRL)\.)?', re.I)
+
+
+def _represented_selector_row(owner, table, by_label):
+    """Match each named value on a selected configuration to its visible detail."""
+    columns = [column.casefold() for column in table['columns']]
+    if len(table['rows']) != 1 or not columns or len(columns) != len(set(columns)):
+        return None
+    values = table['rows'][0]
+    if len(values) != len(columns) or not all(value.strip() for value in values):
+        return None
+    # The supplier sometimes repeats the entire row as "label: value; label: value".
+    clauses = set()
+    for part in owner['value'].split(';'):
+        label, separator, value = part.partition(':')
+        if separator:
+            clauses.add((_value(label).casefold(), _value(value)))
+    represented = {owner['label']}
+    for column, value in zip(columns, values):
+        cell = _value(value)
+        if (column == '#' and cell.isdecimal()
+                or column == 'configuration' and re.fullmatch(r'Opening configuration [1-9]\d*', cell)):
+            continue
+        target = _SELECTOR_COLUMN_FIELDS.get(column)
+        labels = _SELECTOR_CLAUSES.get(column, {column})
+        matches_clause = any((label, cell) in clauses for label in labels)
+        if target:
+            field = by_label.get(target)
+            if _repeats(field, value, owner) or (field is owner and matches_clause):
+                represented.add(target)
+                continue
+        elif matches_clause:
+            continue
+        if column in {'pipe size', 'pvc pipe size'}:
+            size = by_label.get(SERVICE_SIZE, {}).get('value', '')
+            if re.fullmatch(re.escape(cell) + r' PVC (?:DWV )?pipe(?: without elbow or socket)?', size, re.I):
+                represented.add(SERVICE_SIZE)
+                continue
+        if column in {'no. of tabs', 'number of fixing tabs'} and cell.isdecimal():
+            collar = by_label.get('Collar', {}).get('value', '')
+            if re.match(re.escape(cell) + r' (?:fixing )?tabs\b', collar, re.I):
+                represented.add('Collar')
+                continue
+        return None
+    return represented if set(columns) - {'#', 'configuration'} else None
+
+
+def _compact_selector_rows(fields, by_label):
+    for label in (SERVICE_SIZE, 'Collar'):
+        owner = by_label.get(label, {})
+        tables = field_tables(owner)
+        captions = owner.get('table_captions', [''] * len(tables))
+        for index in reversed(range(len(tables))):
+            caption = captions[index]
+            source_summary = _ROW_SUMMARY_CAPTION.fullmatch(caption)
+            if not source_summary and caption not in ('', 'Reviewed source configuration',
+                                                       'Selector summary; not a verified diagram configuration table.'):
+                continue
+            represented = _represented_selector_row(owner, tables[index], by_label)
+            if represented and (len(tables) == 1 or source_summary):
+                _remove_table(fields, owner, index, represented)
+
+
 def present_redundant_tables(fields):
     """Modify the detail copy only, after variant selection and evidence checks.
 
@@ -211,6 +361,7 @@ def present_redundant_tables(fields):
     if len(by_label) != len(fields):
         return
     _present_selected_configurations(fields, by_label)
+    _compact_selector_rows(fields, by_label)
     for owner in fields:
         label = owner['label']
         tables = field_tables(owner)

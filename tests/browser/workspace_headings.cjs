@@ -1,9 +1,10 @@
+const {previewTheme, modernThemes, themeColors}=require('./theme_navigation.cjs');
 // Exercise the real heading/tab controls against a disposable fixture only.
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chooseCalculator}=require('./calculator_actions.cjs');
-const {workspaceTitleMeasurements}=require('./workspace_title_geometry.cjs');
+const {workspaceTitleMeasurements,expectSingleLineTitle}=require('./workspace_title_geometry.cjs');
 const {chooseLibrary,chooseTakeoff}=require('./section_navigation.cjs');
 const {prepareProjectForSave,clickProjectControl,openProjectSection}=require('./project_actions.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`workspace-headings-${Date.now()}`);
@@ -23,7 +24,10 @@ async function underline(selector) {
      contentWidth:el.scrollWidth,visibleWidth:el.clientWidth,shadow:getComputedStyle(el).boxShadow,
      separateDivider:el.nextElementSibling?.classList.contains('workspace-tabs-divider') || false};
  });
- assert.match(geometry.shadow,/^rgb\((237, 0, 27|241, 13, 27)\) 0px 1px 0px 0px$/,`${selector} has a one-pixel red baseline`);
+ const {red,line}=await themeColors(page,['red','line']);
+ const sidebar=await page.locator('html').getAttribute('data-theme-layout')==='sidebar';
+ const baseline=sidebar ? line+' 0px -1px 0px 0px inset' : red+' 0px 1px 0px 0px';
+ assert.equal(geometry.shadow,baseline,`${selector} has a one-pixel theme baseline`);
  assert.equal(geometry.separateDivider,false);
  assert.ok(geometry.right<=geometry.viewRight+1,`${selector} stays inside the workspace`);
  if(geometry.contentWidth<=geometry.visibleWidth+1)
@@ -43,10 +47,10 @@ async function checkWorkspaceTabs(id,width,saveScreenshot) {
      const target=fire?document.getElementById('penetration-current-item-card').getBoundingClientRect():view;
      return {width:bar.width,height:bar.height,lineX:line.x,lineY:line.y,lineWidth:fire?parseFloat(fill.width):line.width,lineHeight:line.height,
        viewX:target.x,viewWidth:target.width,barBottom:bar.bottom,color:fill.backgroundColor,
-       activeMarker:getComputedStyle(active).borderBottomColor,buttons:[...el.children].map(b=>b.getBoundingClientRect().height)};
+       activeMarker:getComputedStyle(active).borderBottomColor,activeInk:getComputedStyle(active).color,buttons:[...el.children].map(b=>b.getBoundingClientRect().height)};
    });
    assert.ok(Math.abs(paint.lineX-paint.viewX)<1&&Math.abs(paint.lineWidth-paint.viewWidth)<1&&Math.abs(paint.lineY-paint.barBottom)<1,JSON.stringify(paint));
-   assert.equal(paint.lineHeight,1);assert.match(paint.color,/^rgb\((237, 0, 27|241, 13, 27)\)$/);assert.equal(paint.activeMarker,'rgb(255, 255, 255)');
+   assert.equal(paint.lineHeight,1);assert.equal(paint.color,(await themeColors(page,['red'])).red);assert.equal(paint.activeMarker,paint.activeInk);
    assert.equal(paint.height,42);assert.ok(paint.buttons.every(h=>h===42));
    if(width===1915)assert.ok(paint.lineWidth>paint.width+30,'Divider extends beyond the tab buttons');
  } else {
@@ -71,12 +75,19 @@ async function titleAndTabPositions(title,tabs){
    if(!workspace || !workspace.contains(strip))return false;
    const h=heading.getBoundingClientRect(),t=strip.getBoundingClientRect(),view=workspace.getBoundingClientRect();
    if(!h.height || !t.height || !view.height)return false;
-   return {left:h.x,top:h.y-view.y,tabTop:t.y-view.y};
+   const titleRow=heading.closest('.workspace-title-row');
+   const actions=titleRow?.querySelector('.penetration-heading-actions')?.getBoundingClientRect();
+   const wrappedActions=actions && actions.height>0 && actions.top>=h.bottom-1;
+   return {left:h.x,top:h.y-view.y,tabTop:t.y-view.y,wrappedActionsBottom:wrappedActions?actions.bottom-view.y:null};
  },{title,tabs});
  try{return await sample.jsonValue();}finally{await sample.dispose();}
 }
 function assertAligned(actual,peer,context){
- for(const key of Object.keys(peer))assert.ok(Math.abs(actual[key]-peer[key])<=1,`${context} ${key}: ${actual[key]} vs ${peer[key]}`);
+ for(const key of ['left','top','tabTop']){
+   if(key==='tabTop' && peer.wrappedActionsBottom!==null){
+     assert.ok(peer.tabTop>=peer.wrappedActionsBottom && peer.tabTop>=actual.tabTop,`${context}: tabs clear the wrapped actions`);
+   }else assert.ok(Math.abs(actual[key]-peer[key])<=1,`${context} ${key}: ${actual[key]} vs ${peer[key]}`);
+ }
 }
 async function stateSnapshot(){return page.evaluate(()=>({calculators:window.CeasefireCalculators.projectSnapshot(),penetration:window.CeasefirePenetrations.projectSnapshot(),configuration:window.CeasefireProject.configuration(),details:window.CeasefireProject.details()}));}
 (async()=>{
@@ -120,10 +131,10 @@ async function stateSnapshot(){return page.evaluate(()=>({calculators:window.Cea
  for(const title of calculators){
   await chooseCalculator(page,title);await idle();
   const fire=title==='Firestopping',heading=fire?'.penetration-banner-heading':'.calculator-workspace-heading';
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate'])for(const width of [1915,1254,631,390,320]){
-   await page.setViewportSize({width,height:1000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.mouse.move(0,0);await page.evaluate(()=>scrollTo(0,0));
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes])for(const width of [1915,1254,631,390,320]){
+   await page.setViewportSize({width,height:1000});await page.evaluate(previewTheme,theme);await page.mouse.move(0,0);await page.evaluate(()=>scrollTo(0,0));
    const geometry=await headingBefore(heading,'#calculator-kind-pages');await noOverflow(`${title}/${theme}/${width}`);
-   if(fire){geometry.tabs=await checkWorkspaceTabs('calculator-kind-pages',width,theme==='ceasefire'&&[320,1915].includes(width));assert.equal((await bounds('#penetration-heading')).height,22);}
+   if(fire){geometry.tabs=await checkWorkspaceTabs('calculator-kind-pages',width,theme==='ceasefire'&&[320,1915].includes(width));await expectSingleLineTitle(page.locator('#penetration-heading'));}
    if(fire||title==='Duct'){
     const layout=await titleAndTabPositions(fire?'#penetration-heading':'#calculator-title','#calculator-kind-pages'),key=theme+'/'+width;
     if(fire)firePositions.set(key,layout);
@@ -142,8 +153,8 @@ async function stateSnapshot(){return page.evaluate(()=>({calculators:window.Cea
   // Real notes (including blank report-note cells) keep their body surface on hover.
   await page.setViewportSize({width:1915,height:1000});
   const note=page.locator('#calculator-grid td.calculator-calculation-note').first();
-  if(await note.count())for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
-   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.mouse.move(0,0);
+  if(await note.count())for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
+   await page.evaluate(previewTheme,theme);await page.mouse.move(0,0);
    const style=()=>note.evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}));const old=await style();await note.hover();assert.deepEqual(await style(),old,`${title}/${theme} note hover preserves surface and text contrast`);evidence.noteHovers.push({title,theme,style:old});
   }
  }
@@ -152,9 +163,9 @@ async function stateSnapshot(){return page.evaluate(()=>({calculators:window.Cea
  for(const kind of ['pricing','penetration','technical']){
   await chooseLibrary(page,kind);await idle();
   assert.ok(await page.locator('#library-pages').evaluate(nav=>getComputedStyle(nav).boxShadow!== 'none'));
-  for(const width of [1915,631,390,320]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>scrollTo(0,0));const geometry=await headingBefore(`#pricing-heading-slot [data-library-heading="${kind}"]`,'#library-pages');if(kind!=='pricing')assert.equal((await bounds(kind==='technical'?'#technical-library-heading':'#penetration-library-heading')).height,22);await noOverflow(`${kind}/${width}`);evidence.libraryLayouts.push({kind,width,geometry});}
+  for(const width of [1915,631,390,320]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>scrollTo(0,0));const geometry=await headingBefore(`#pricing-heading-slot [data-library-heading="${kind}"]`,'#library-pages');if(kind!=='pricing')await expectSingleLineTitle(page.locator(kind==='technical'?'#technical-library-heading':'#penetration-library-heading'));await noOverflow(`${kind}/${width}`);evidence.libraryLayouts.push({kind,width,geometry});}
  }
- await page.evaluate(()=>document.documentElement.dataset.theme='ceasefire');
+ await page.evaluate(previewTheme,'ceasefire');
  for(const mode of ['Steel','Duct','Walls/Floors','Defect Reports','Service Plans']){
   await chooseTakeoff(page,mode);await idle();
   await expect(page.locator('.takeoff-workspace-title')).toHaveText(mode);

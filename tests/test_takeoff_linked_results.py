@@ -7,7 +7,7 @@ from uuid import uuid4
 from openpyxl import load_workbook
 
 from estimator.catalog import ROOT, ValidationError
-from estimator.takeoff_exports import linked_register_results
+from estimator.takeoff_exports import linked_register_results, linked_result_text
 from estimator.takeoff_http import TakeoffHTTP
 from estimator.workbook_calculators import calculator_session
 from tests import test_takeoff_workspace as fixtures
@@ -75,6 +75,159 @@ class TakeoffLinkedResultTests(unittest.TestCase):
         self.assertEqual(result['status'], 'Current')
         self.assertEqual([reference['label'] for reference in result['report_references']], ['FAS200445 R2.0'])
         self.assertIsNone(result['estimating_thickness_mm'])
+
+    def test_pyrocrete_verified_factor_publishes_only_the_exact_receipt_bound_thickness(self):
+        fields = {'section': '410UB54', 'product': 'PYROCRETE 60', 'member_type': 'Beam',
+                  'exposure': 'I/H or re-entrant beam - 3 sides, concrete slab (web depth verified)',
+                  'critical_temperature': 300, 'input_method': 'Hp/A', 'factor': 75, 'fire_period_min': 120}
+        identifier = self.case.create(fields=fields)
+        self.case.confirm(identifier)
+        self.case.apply(self.case.preview(identifier))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: deepcopy(draft[key]) for key in ('inputs', 'schedule_rows')}}
+        current = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(current['status'], 'Current')
+        self.assertEqual(current['published_thickness_mm'], 29.2)
+        self.assertEqual(current['estimating_thickness_mm'], 29.2)
+        self.assertEqual(current['report_references'], [{'label': 'FC20361-01-3', 'url': None}])
+        row = current['row']
+        _, engine, lock = calculator_session(draft['id'], draft['inputs'])
+        with lock:
+            self.assertFalse(engine.value('SCHEDULE', f'W{row}').startswith('QUANTIFIED'))
+            for col in ('S', 'T', 'U'):
+                self.assertIn(engine.value('SCHEDULE', f'{col}{row}'), ('', None))
+        drafts[draft['id']]['inputs']['SCHEDULE'][f'G{row}'] = 80
+        stale = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(stale['status'], 'Unavailable')
+        self.assertIsNone(stale['published_thickness_mm'])
+        preview = self.case.service.preview_calculator_refresh(self.case.sid, {
+            'expected_revision': self.case.state['revision'], 'calculator_id': draft['id'],
+            'item_ids': [identifier], **drafts[draft['id']]})
+        self.assertEqual(preview['changes'][0]['fields'], {'factor': 80})
+
+    def test_pyrocrete_takeoff_area_and_verified_thickness_produce_theoretical_bags(self):
+        fields = {'section': '410UB54', 'product': 'PYROCRETE 60', 'member_type': 'Beam',
+                  'exposure': 'I/H or re-entrant beam - 3 sides, concrete slab (web depth verified)',
+                  'critical_temperature': 300, 'input_method': 'Hp/A', 'factor': 75,
+                  'fire_period_min': 120, 'area_override_m2': 3.75}
+        identifier = self.case.create(fields=fields)
+        self.case.confirm(identifier)
+        self.case.apply(self.case.preview(identifier))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: draft[key] for key in ('inputs', 'schedule_rows')}}
+        linked = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(linked['status'], 'Current')
+        self.assertEqual(linked['published_thickness_mm'], 29.2)
+        _, engine, lock = calculator_session(draft['id'], draft['inputs'])
+        row = linked['row']
+        with lock:
+            self.assertEqual(engine.value('SCHEDULE', f'R{row}'), 3.75)
+            self.assertAlmostEqual(engine.value('SCHEDULE', f'S{row}'), 0.1095)
+            self.assertAlmostEqual(engine.value('SCHEDULE', f'T{row}'), 2.336)
+            self.assertEqual(engine.value('BAGS', 'G26'), 3)
+
+    def test_pyrocrete_takeoff_uses_named_section_without_a_manual_factor(self):
+        fields = {'section': '1200WB278', 'product': 'PYROCRETE 60', 'member_type': 'Beam',
+                  'exposure': 'Re-entrant - 3 sides',
+                  'critical_temperature': 500, 'fire_period_min': 120}
+        identifier = self.case.create(fields=fields)
+        self.case.confirm(identifier)
+        self.case.apply(self.case.preview(identifier))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: draft[key] for key in ('inputs', 'schedule_rows')}}
+        linked = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(linked['status'], 'Current')
+        row = linked['row']
+        schedule = draft['inputs']['SCHEDULE']
+        self.assertEqual(schedule[f'F{row}'], '1200WB278')
+        self.assertIn(schedule.get(f'G{row}'), ('', None))
+        self.assertEqual(linked['published_thickness_mm'], 22.5)
+        self.assertEqual(linked['report_references'], [{'label': 'FC20361-01-3', 'url': None}])
+
+    def test_between_factor_named_takeoff_preserves_estimating_basis(self):
+        fields = {'section': '410UB54', 'product': 'PYROCRETE 60', 'member_type': 'Beam',
+                  'exposure': 'I/H or re-entrant beam - 3 sides, concrete slab',
+                  'critical_temperature': 500, 'fire_period_min': 120}
+        identifier = self.case.create(fields=fields)
+        self.case.confirm(identifier)
+        self.case.apply(self.case.preview(identifier))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: draft[key] for key in ('inputs', 'schedule_rows')}}
+        linked = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(linked['status'], 'Current')
+        self.assertIsNone(linked['published_thickness_mm'])
+        self.assertEqual(linked['estimating_thickness_mm'], 29.3)
+        self.assertIn('next higher factor', linked['estimating_thickness_basis'].lower())
+        self.assertEqual('FC20361-01-3', linked['report_references'][0]['label'])
+
+    def test_pyrocrete_blank_is_withheld_and_member_must_match_exposure(self):
+        fields = {'section': '410UB54', 'product': 'PYROCRETE 60', 'member_type': 'Beam',
+                  'exposure': 'I/H or re-entrant beam - 4 sides (web depth verified)',
+                  'critical_temperature': 500, 'input_method': 'ESA/M', 'factor': 400 / 7.85, 'fire_period_min': 240}
+        identifier = self.case.create(fields=fields)
+        self.case.confirm(identifier)
+        self.case.command('update_item', item_id=identifier, changes={'fields':
+                          {'member_type': 'Column', 'exposure': 'Re-entrant - 3 sides'}})
+        self.case.confirm(identifier)
+        with self.assertRaisesRegex(ValidationError, 'member type'):
+            self.case.preview(identifier)
+        self.case.command('update_item', item_id=identifier, changes={'fields':
+                          {'member_type': 'Beam', 'section': '101.6X4CHS', 'exposure': 'Hollow - 4 sides'}})
+        self.case.confirm(identifier)
+        with self.assertRaisesRegex(ValidationError, 'CHS columns only'):
+            self.case.preview(identifier)
+        self.case.command('update_item', item_id=identifier, changes={'fields':
+                          {'member_type': 'Column', 'section': '410UB54', 'exposure': 'Re-entrant - 4 sides'}})
+        self.case.confirm(identifier)
+        self.case.apply(self.case.preview(identifier))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: draft[key] for key in ('inputs', 'schedule_rows')}}
+        result = self.read(drafts)['linked_results'][identifier][0]
+        self.assertEqual(result['status'], 'Unavailable')
+        self.assertIn('BLANK REPORT CELL', result['reason'])
+        self.assertIsNone(result['published_thickness_mm'])
+        self.assertIsNone(result['estimating_thickness_mm'])
+
+    def test_corrected_pyrocrete_takeoffs_carry_their_own_estimates_and_sources(self):
+        expected = {}
+        for table, page, member, section, exposure, temp, factor, period, thickness in (
+            (18, 25, 'Beam', '410UB54', 'I/H or re-entrant beam - 4 sides (web depth verified)', 500, 225, 60, 19.9),
+            (38, 45, 'Column', '100X100X4SHS', 'RHS/SHS/CHS column - 4 sides', 500, 225, 60, 24.6),
+            (39, 46, 'Column', '100X100X4SHS', 'RHS/SHS/CHS column - 4 sides', 550, 95, 210, 39.6),
+        ):
+            mark = f'Member {table}'
+            fields = {'mark': mark, 'section': section, 'product': 'PYROCRETE 60', 'member_type': member,
+                      'exposure': exposure, 'critical_temperature': temp, 'input_method': 'Hp/A',
+                      'factor': factor, 'fire_period_min': period, 'area_override_m2': 10}
+            item_id = self.case.create(fields=fields)
+            self.case.confirm(item_id)
+            label = 'FC20361-01-3'
+            expected[item_id] = (mark, thickness, label)
+        calculator = 'steel_vermiculite'
+        self.case.apply(self.case.service.preview_transfer(self.case.sid, {
+            'expected_revision': self.case.state['revision'], 'calculator_id': calculator,
+            'inputs': fixtures.empty_schedule_inputs(calculator), 'schedule_rows': [10], 'item_ids': list(expected)}))
+        draft = self.case.state['calculator']
+        drafts = {draft['id']: {key: draft[key] for key in ('inputs', 'schedule_rows')}}
+        results = self.read(drafts)['linked_results']
+        for item_id, (_, thickness, label) in expected.items():
+            result = results[item_id][0]
+            self.assertEqual(result['status'], 'Current')
+            self.assertIsNone(result['published_thickness_mm'])
+            self.assertEqual(result['estimating_thickness_mm'], thickness)
+            self.assertIn(f'{thickness:.2f} mm estimating', linked_result_text([result]).lower())
+            self.assertEqual(result['report_references'], [{'label': label, 'url': None}])
+        payload, _, _ = self.case.service.export_workspace(self.case.sid, 'register-xlsx', {
+            'expected_revision': self.case.state['revision'], 'mode': 'steel', 'target': draft['id'],
+            'calculator_drafts': drafts})
+        workbook = load_workbook(BytesIO(payload))
+        try:
+            headers, *rows = workbook.active.values
+            actual = {row[headers.index('Member mark')]: (row[headers.index('Thickness (mm)')], row[headers.index('Report')])
+                      for row in rows}
+            self.assertEqual(actual, {mark: (thickness, label) for mark, thickness, label in expected.values()})
+        finally:
+            workbook.close()
 
     def test_duct_returns_native_continuous_wrap_thickness_and_withholds_stale_rows(self):
         identifier = self.case.create('duct', quantity=1); self.case.confirm(identifier)

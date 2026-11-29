@@ -283,12 +283,12 @@
     "البريد الإلكتروني",
     "อีเมล"
   ],
-  "Company logo (PNG or JPEG, up to 2 MB)": [
-    "公司标志（PNG 或 JPEG，不超过 2 MB）",
-    "कंपनी लोगो (PNG या JPEG, अधिकतम 2 MB)",
-    "Logotipo de empresa (PNG o JPEG, hasta 2 MB)",
-    "شعار الشركة (PNG أو JPEG، حتى 2 MB)",
-    "โลโก้บริษัท (PNG หรือ JPEG ไม่เกิน 2 MB)"
+  "Company logo (PNG or JPEG)": [
+    "公司徽标（PNG 或 JPEG）",
+    "कंपनी का लोगो (PNG या JPEG)",
+    "Logotipo de la empresa (PNG o JPEG)",
+    "شعار الشركة (PNG أو JPEG)",
+    "โลโก้บริษัท (PNG หรือ JPEG)"
   ],
   "Delete company logo": [
     "删除公司标志",
@@ -327,7 +327,7 @@
   ],
   "Theme: Ceasefire. Next theme: Midnight.": [
     "主题：Ceasefire。下一主题：午夜。",
-    "थीम: Ceasefire। अगली थीम: मिडनाइट।",
+    "थीम: Ceasefire। अगली थीम: मध्यरात्रि।",
     "Tema: Ceasefire. Siguiente: Medianoche.",
     "السمة: Ceasefire. التالية: منتصف الليل.",
     "ธีม: Ceasefire ธีมถัดไป: เที่ยงคืน"
@@ -794,12 +794,12 @@
     "المجموع الكلي",
     "ยอดรวมทั้งหมด"
   ],
-  "AUD · Material & labour estimate": [
-    "AUD · 材料与人工估算",
-    "AUD · सामग्री और श्रम अनुमान",
-    "AUD · Estimación de materiales y mano de obra",
-    "AUD · تقدير المواد والعمالة",
-    "AUD · ประมาณการวัสดุและแรงงาน"
+  "{0} · Material & labour estimate": [
+    "{0} · 材料与人工估算",
+    "{0} · सामग्री और श्रम अनुमान",
+    "{0} · Estimación de materiales y mano de obra",
+    "{0} · تقدير المواد والعمالة",
+    "{0} · ประมาณการวัสดุและแรงงาน"
   ],
   "Enter assessed quantities and suitable products. A quote total does not assess product suitability or fire ratings.": [
     "请输入经评估的工程量并选择适用产品。报价总额不评估产品适用性或耐火等级。",
@@ -1112,7 +1112,7 @@
   "Quote": [
     "报价单",
     "कोटेशन",
-    "Presupuesto",
+    "Cotización",
     "عرض سعر",
     "ใบเสนอราคา"
   ],
@@ -1494,12 +1494,12 @@
     "تسرد قائمة المستند عمليات الاستيراد والقوالب والتنزيلات المتاحة مع رمز واسم. يعكس الملف القيم المسجلة عند بدء الإجراء.",
     "เมนูเอกสารแสดงการนำเข้า แม่แบบ และดาวน์โหลดที่ใช้ได้ พร้อมไอคอนและชื่อ ไฟล์สะท้อนค่าที่จับไว้เมื่อเริ่มดำเนินการ"
   ],
-  "Main Library edits the shared prices used by new work. Current Project edits only the open project’s pricing snapshot. Main Estimator and Firestopping Estimator availability groups control where a product or service appears.": [
-    "主价格库编辑新工作使用的共享价格。当前项目只编辑已打开项目的价格快照。“主估算”和“防火封堵估算”适用组控制产品或服务的显示范围。",
-    "मुख्य लाइब्रेरी नए काम के साझा मूल्य बदलती है। वर्तमान परियोजना केवल खुले प्रोजेक्ट का मूल्य स्नैपशॉट बदलती है। मुख्य और अग्निरोधी सीलिंग उपलब्धता समूह तय करते हैं कि उत्पाद या सेवा कहाँ दिखे।",
-    "Biblioteca principal edita precios compartidos de trabajos nuevos. Proyecto actual solo edita sus precios guardados. Los grupos de disponibilidad controlan dónde aparece cada producto o servicio.",
-    "تعدّل المكتبة الرئيسية الأسعار المشتركة للعمل الجديد. يعدّل المشروع الحالي نسخة أسعاره فقط. تتحكم مجموعات التوفر في ظهور المنتجات والخدمات بأداة التقدير المناسبة.",
-    "คลังหลักแก้ไขราคากลางสำหรับงานใหม่ โครงการปัจจุบันแก้เฉพาะชุดราคาของโครงการที่เปิด กลุ่มการใช้งานกำหนดว่าผลิตภัณฑ์หรือบริการแสดงในเครื่องประมาณราคาใด"
+  "Main Library edits the shared prices used by new work. Current Project edits only the open project’s pricing snapshot. Estimates and Firestopping Calculator availability groups control where a product or service appears.": [
+    "主价格库编辑新工作使用的共享价格。当前项目只编辑已打开项目的价格快照。估算组和防火封堵计算器组控制产品或服务的显示位置。",
+    "मुख्य लाइब्रेरी नए काम के साझा मूल्य बदलती है। वर्तमान परियोजना केवल खुली परियोजना के सहेजे गए मूल्य बदलती है। अनुमान और अग्निरोधी सीलिंग कैलकुलेटर के समूह तय करते हैं कि उत्पाद या सेवा कहाँ दिखे।",
+    "La Biblioteca principal edita los precios compartidos de los nuevos trabajos. Proyecto actual solo edita los precios guardados del proyecto abierto. Los grupos de Presupuestos y de la calculadora de sellado cortafuego determinan dónde aparece cada producto o servicio.",
+    "تعدّل المكتبة الرئيسية الأسعار المشتركة للأعمال الجديدة. ويعدّل المشروع الحالي الأسعار المحفوظة للمشروع المفتوح فقط. تحدد مجموعات التقديرات وحاسبة سدّ الفتحات المقاومة للحريق مكان ظهور المنتج أو الخدمة.",
+    "คลังหลักแก้ไขราคากลางสำหรับงานใหม่ โครงการปัจจุบันแก้เฉพาะชุดราคาของโครงการที่เปิดอยู่ กลุ่มประมาณราคาและกลุ่มเครื่องคำนวณการอุดช่องกันไฟกำหนดตำแหน่งที่จะแสดงผลิตภัณฑ์หรือบริการ"
   ],
   "Export Excel includes the whole draft library. Import the complete workbook, review the comparison, then save or apply it. Discard returns to the last saved or applied values. Reset loads application defaults into the draft and still requires Save or Apply.": [
     "导出 Excel 包含整个价格库草稿。导入完整工作簿，审核差异后保存或应用。放弃会恢复到上次保存或应用的值。重置会将默认值载入草稿，仍需保存或应用。",

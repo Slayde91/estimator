@@ -4,7 +4,8 @@ Canonical cells and their links remain unchanged. The table has every column
 on the same page width, with normal vertical pagination for additional rows.
 """
 from reportlab.lib import colors
-from reportlab.platypus import HRFlowable, Image, LongTable, Paragraph, TableStyle
+from reportlab.platypus import HRFlowable, Image, KeepTogether, LongTable, Paragraph, TableStyle
+from reportlab.platypus.flowables import _listWrapOn
 
 
 from .document_theme import pdf_accent
@@ -17,6 +18,21 @@ SCOPE_SCHEDULE_TITLES = {
     'steel_intumescent': 'STEEL | INTUMESCENT PAINT',
     'penetration': 'FIRESTOPPING SCHEDULE',
 }
+
+
+class QuoteHeadingGroup(KeepTogether):
+    """Keep a heading with the first part of a schedule that fits on this page."""
+    def split(self, width, height):
+        table = self._content[-1]
+        headings = self._content[:-1]
+        if headings and getattr(table, 'is_quote_schedule', False) and self._H > height:
+            _, heading_height = _listWrapOn(headings, width, self.canv)
+            remaining = height - heading_height - max(headings[-1].getSpaceAfter(), table.getSpaceBefore())
+            if remaining > 0:
+                rows = table.splitOn(self.canv, width, remaining)
+                if rows:
+                    return [*headings, *rows]
+        return super().split(width, height)
 
 
 def append_scope_schedule_heading(report, calculator_id):
@@ -112,16 +128,18 @@ def quote_schedule_table(report, headings, rows, widths, page_height):
     data = [header]
     for row in rows:
         for index, cell in enumerate(row):
-            if isinstance(cell, Image):
-                available = widths[index] - 2 * padding
-                scale = min(1, available / cell.drawWidth)
-                cell.drawWidth *= scale
-                cell.drawHeight *= scale
+            for item in cell if isinstance(cell, list) else (cell,):
+                if isinstance(item, Image):
+                    available = widths[index] - 2 * padding
+                    scale = min(1, available / item.drawWidth)
+                    item.drawWidth *= scale
+                    item.drawHeight *= scale
         data.append(row)
     # Split a tall row into the available frame before moving whole rows.
     # Otherwise a split remainder can fit back on the same page and paint
     # the repeated header twice there.
     table = LongTable(data, colWidths=widths, repeatRows=1, hAlign='LEFT', splitByRow=0, splitInRow=20)
+    table.is_quote_schedule = True
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), pdf_accent()),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),

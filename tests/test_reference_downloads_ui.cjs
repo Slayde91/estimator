@@ -3,11 +3,12 @@ function harness({blocked=false, type='application/pdf', ok=true, size=100, proj
   const calls=[], urls=[], revoked=[], downloads=[], intervals=[], timers=[];
   const viewer={closed:false,opener:{},location:{replace:value=>calls.push(['view',value])},close(){this.closed=true;}};
   const context={window:{open:()=>{calls.push(['open']);return blocked?null:viewer;},
+    CeasefireTheme:{preferredDocumentTheme:()=>'forest', downloadHeaders:()=>({'X-Estimator-Document-Theme':'forest','X-Estimator-PDF-Palette':'selected'})},
     CeasefireProject:{downloadTarget(){return {project_token:projectToken};}},
     CeasefireDocumentation:{downloadHeaders(){throw Error('Must not create project history');}},
     CeasefireActivity:{begin:()=>()=>calls.push(['end'])}},
     document:{activeElement:null,body:{append(){}},createElement:()=>({click(){downloads.push(this.download);},remove(){}})},
-    fetch:async(path,options)=>{calls.push(['fetch',path,JSON.parse(options.body)]);
+    fetch:async(path,options)=>{calls.push(['fetch',path,JSON.parse(options.body),options.headers]);
       if(saveFailure && calls.filter(c=>c[0]==='fetch').length===1) return {ok:false,status:400,clone(){return this;},json:async()=>({error:'The download could not be saved. Check the destination folder permissions and available disk space, then try again.'})};
       return {ok,status:ok?200:400,
       headers:{get:()=>type},blob:async()=>({size}),json:async()=>ok?({saved:true,path:'C:/Downloads/Reference.xlsx',filename:'Reference.xlsx',destination:'downloads'}):({error:'Actual source validation failed'})};},
@@ -22,7 +23,9 @@ function harness({blocked=false, type='application/pdf', ok=true, size=100, proj
     const h=harness(),payload={id:'retained-item',download:{project_token:'must-not-leak'}};
     const result=await h.api.save(path,payload);
     assert.equal(result.preview,true);assert.equal(result.destination,'temporary');assert.equal(result.path,undefined);
-    assert.deepEqual(h.calls.find(c=>c[0]==='fetch'),['fetch',path,{id:'retained-item'}]);
+    const request = h.calls.find(c=>c[0]==='fetch');
+    assert.deepEqual(request.slice(0,3),['fetch',path,{id:'retained-item'}]);
+    assert.equal(request[3]['X-Estimator-Document-Theme'],'forest');
     assert.deepEqual(h.calls.filter(c=>c[0]==='view'),[['view','blob:temporary']]);
     assert.equal(h.viewer.opener,null);assert.equal(h.revoked.length,0);
     h.viewer.closed=true;h.intervals[0]();assert.deepEqual(h.revoked,['blob:temporary']);

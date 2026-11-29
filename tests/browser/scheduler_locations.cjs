@@ -13,7 +13,6 @@ async function expectSchedulerRole(admin) {
   await expect(tabs.getByRole('button',{name:'Schedule',exact:true})).toBeVisible();
   await expect(tabs.getByRole('button',{name:'Settings',exact:true})).toHaveCount(admin ? 1 : 0);
   await expect(tabs.getByRole('button',{name:'Team members',exact:true})).toHaveCount(0);
-  await expect(page.locator('#settings-team-members .scheduler-team')).toHaveCount(admin ? 1 : 0);
 }
 (async()=>{
   const info=await ready;assert.notEqual(info.port,8765);const base=`http://127.0.0.1:${info.port}`;
@@ -309,6 +308,7 @@ async function expectSchedulerRole(admin) {
   await page.locator('dialog[open]').getByRole('button',{name:'Clock in',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.__racePendingGps.length)).toBe(1);
   await realPost('login',{email:'account-race@example.test',password:'Disposable-account-race-2026'});await announceAccount();
+  await expect(page.locator('#staff-scheduler-page')).toBeVisible();
   await expectSchedulerRole(false);
   await page.getByRole('button',{name:'Clock in',exact:true}).click();
   await page.locator('dialog[open]').getByLabel('Notes',{exact:true}).fill('New worker draft');
@@ -322,12 +322,14 @@ async function expectSchedulerRole(admin) {
   await page.locator('dialog[open]').getByRole('button',{name:'Cancel',exact:true}).click();
   checks.push('real backend: an account switch cancels pending GPS clock-in intent without closing the new member dialog');
 
-  let releaseClockResponse,acceptedClock=null;
+  let releaseClockResponse,clockRouteFinished,acceptedClock=null;
   const clockResponseGate=new Promise(resolve=>releaseClockResponse=resolve);
+  const clockRouteDone=new Promise(resolve=>clockRouteFinished=resolve);
   await page.route('**/api/scheduler/clock/in',async route=>{
     if(acceptedClock)return route.fallback();
     const response=await route.fetch();acceptedClock={...await response.json(),response_status:response.status()};
-    await clockResponseGate;await route.fulfill({response});
+    await clockResponseGate;
+    try { await route.fulfill({response}); } finally { clockRouteFinished(); }
   });
   await page.evaluate(()=>window.__raceHoldGps=false);
   await page.getByRole('button',{name:'Clock in',exact:true}).click();
@@ -336,15 +338,17 @@ async function expectSchedulerRole(admin) {
   assert.equal(acceptedClock.response_status,200,acceptedClock.error);assert.equal(acceptedClock.member_id,worker.id);
   assert.equal((await realState()).active_entry.member_id,worker.id);
   await realPost('login',{email:'location-qa@example.test',password:'Disposable-location-password-2026'});await announceAccount();
+  // The access layer returns the administrator to the full workstation after
+  // a real login. The worker's accepted request is still held by this fixture.
+  await page.locator('#scheduler-navigation').click();
   await expectSchedulerRole(true);
   await page.getByRole('button',{name:'Clock in',exact:true}).click();
   await page.locator('dialog[open]').getByLabel('Notes',{exact:true}).fill('Current administrator draft');
   await page.evaluate(()=>window.__raceHoldGps=true);
   await page.locator('dialog[open]').getByRole('button',{name:'Clock in',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.__racePendingGps.length)).toBe(1);
-  const oldClockResponse=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/scheduler/clock/in');
-  releaseClockResponse();await (await oldClockResponse).finished();
-  await expect.poll(()=>page.evaluate(()=>window.__raceClockBodies)).toBe(1);
+  releaseClockResponse();await clockRouteDone;
+  assert.equal(await page.evaluate(()=>window.__raceClockBodies),0,'The administrator page must not receive the former worker response');
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>queueMicrotask(resolve))));
   await expectSchedulerRole(true);
   await expect(page.locator('dialog[open]').getByLabel('Notes',{exact:true})).toHaveValue('Current administrator draft');

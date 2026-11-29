@@ -73,7 +73,11 @@ async function worksheetReady(title, label) {
   const saved = JSON.parse(fs.readFileSync(info.saved));
   assert.equal(saved.version,1); assert.equal('takeoffs' in saved,false);
   assert.equal(saved.estimate.project_no,original.estimate.project_no,'Imported legacy project numbers remain unchanged when saved');
-  assert.deepEqual(saved.estimate.configuration,original.estimate.configuration);
+  assert.equal(saved.estimate.pricing_selection.source,'current');
+  assert.deepEqual(saved.estimate.pricing_selection.project_configuration,original.estimate.configuration,
+    'All original legacy project prices survive importing and saving with current pricing active');
+  assert.equal(saved.estimate.configuration.rates[info.comparison_rate].price,123.45,'The active shared rate matches the fixture');
+  assert.equal(saved.estimate.pricing_selection.project_configuration.rates[info.comparison_rate].price,987.65);
   assert.deepEqual(saved.calculators,original.calculators);
   await load('saved');
   await expect(page.getByLabel('Project No.', {exact:true})).toHaveValue(original.estimate.project_no);

@@ -53,7 +53,7 @@ async function checkProjectSidebarScrolling(page, open, close, output) {
   const results = [];
   try {
     await open();await expect(accounts.locator('li')).toHaveCount(3);await expect(contacts.locator('li')).toHaveCount(3);
-    await expandPanels(page.locator('#project-workspace-side'),'Companies','Contacts');
+    await expandPanels(page.locator('#project-workspace-side'),'Linked Companies','Linked Contacts');
     await expect(accounts.locator('li').first()).toContainText('Main Client');
     await expect(contacts.locator('li').first()).toContainText('Primary contact');
     await history.locator('summary').click();await expect(activity.locator('li')).toHaveCount(25);

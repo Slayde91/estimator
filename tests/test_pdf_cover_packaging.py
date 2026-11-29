@@ -53,7 +53,7 @@ class PdfCoverPackagingTests(unittest.TestCase):
     def test_standard_spec_keeps_pinned_pdf_dependency(self):
         requirements = (ROOT/'requirements-desktop.txt').read_text(encoding='utf-8').splitlines()
         self.assertIn('-r requirements.txt', requirements)
-        self.assertIn('pypdf==6.10.0', (ROOT/'requirements.txt').read_text(encoding='utf-8').splitlines())
+        self.assertIn('pypdf==6.21.4', (ROOT/'requirements.txt').read_text(encoding='utf-8').splitlines())
         self.assertIn('tzdata==2026.5', (ROOT/'requirements.txt').read_text(encoding='utf-8').splitlines())
         source = ast.parse((ROOT/'packaging/windows/estimator.spec').read_text(encoding='utf-8'))
         excluded = next(node.value for node in source.body if isinstance(node, ast.Assign)

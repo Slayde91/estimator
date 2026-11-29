@@ -1,4 +1,4 @@
-const {cycleTheme}=require('./theme_navigation.cjs');
+const {cycleTheme,themeColors, modernThemes}=require('./theme_navigation.cjs');
 const {assertPreviewHeaderIcons,views}=require('./preview_header_helpers.cjs');
 const {createNewProject}=require('./project_actions.cjs');
 const {chromium,expect}=require('@playwright/test');
@@ -7,61 +7,22 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'../..'),python=process.env.CEASEFIRE_PYTHON||'python';
 const output=path.join(root,'.runtime/browser-qa',`navigation-icons-${Date.now()}`);fs.mkdirSync(output,{recursive:true});
 const assets=[['help','navigation-help.jpg','cbeb2e143619ed7fde0ed7662977852d14e82465fe46d6b07d3d1c8131af2b5b',5000],['takeoffs','navigation-takeoffs.jpg','20ba5328f2968dd61c0df31e4a1678bc538a0d509e30dc42f0425aabd404b08b',1200]];
-const homeAreas=[
-  ['contacts','Contacts','Manage leads, contacts and companies.'],
-  ['documents','Documents','Open project documentation and forms.'],
-  ['scheduler','Scheduler','Manage schedules, time entries and reports.'],
-  ['settings','Settings','Manage your preferences and team settings.'],
-  ['estimate','Estimates','Build the project material and labour estimates.'],
-  ['pricing','Libraries','Manage pricing, firestopping records and technical references.'],
-  ['calculators','Calculators','Use the specialist workbook calculators and export schedules.'],
-  ['projects','Projects','Find and reopen project files from your linked folder.'],
-  ['takeoffs','Takeoffs','Measure original drawings and keep their source evidence with the project.'],
-  ['help','Help','Read the guide to estimates, drawings, schedules and project files.'],
-];
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const server=spawn(python,[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',value=>logs+=value);
 const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',value=>{text+=value;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});server.once('error',reject);});
-const evidence=[],homeEvidence=[],homeActions=[],errors=[],csp=[],saveRequests=[];
-async function homeIcons(theme){
-  await page.locator('nav [data-view="home"]').click();
-  await expect(page.locator('#view-home')).toBeVisible();
-  await expect(page.locator('#view-home .home-card')).toHaveCount(homeAreas.length);
+const evidence=[],homeEvidence=[],errors=[],csp=[],saveRequests=[];
+async function verifyHomeDashboard(theme){
+  const home=page.locator('nav [data-view="home"]');
+  await home.press('Enter');
+  const dashboard=page.locator('#home-dashboards-root');
+  await expect(dashboard).toBeVisible();
+  await expect(page.locator('#home-pages, #view-home .home-card')).toHaveCount(0);
   for(const width of [1384,825,390]){
     await page.setViewportSize({width,height:764});
-    for(const [view,label,description] of homeAreas){
-      const card=page.locator(`.home-card[data-home-view="${view}"]`),svg=card.locator('.home-card-icon svg'),header=page.locator(`nav [data-view="${view}"] svg`);
-      await expect(card).toHaveAccessibleName(`${label} ${description}`);
-      await expect(card.locator('strong')).toHaveText(label);
-      await expect(card.locator(':scope > span:last-child')).toHaveText(description);
-      await expect(svg).toHaveCount(1);await expect(card.locator('img')).toHaveCount(0);
-      await expect(card.locator('.home-card-icon')).toHaveAttribute('aria-hidden','true');
-      await expect(svg).toHaveAttribute('aria-hidden','true');await expect(svg).toHaveAttribute('focusable','false');
-      assert.equal(await svg.evaluate(el=>el.outerHTML),await header.evaluate(el=>el.outerHTML),`${view} Home artwork exactly matches its existing header SVG`);
-      for(const state of ['normal','hover','focus']){
-        await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);
-        await card.click({trial:true});
-        if(state==='normal')await page.mouse.move(0,0);
-        if(state==='hover')await card.hover();
-        if(state==='focus'){await card.focus();await expect(card).toBeFocused();}
-        await expect(svg).toHaveCSS('stroke-width','2px');
-        const appearance=await svg.evaluate(el=>{const css=getComputedStyle(el),box=el.getBoundingClientRect(),slot=el.parentElement.getBoundingClientRect(),slotCSS=getComputedStyle(el.parentElement);return{width:box.width,height:box.height,filter:css.filter,blend:css.mixBlendMode,slotWidth:slot.width,slotHeight:slot.height,slotCSSWidth:slotCSS.width,slotCSSHeight:slotCSS.height,centreX:box.x+box.width/2-slot.x-slot.width/2,centreY:box.y+box.height/2-slot.y-slot.height/2,contained:box.x>=slot.x&&box.y>=slot.y&&box.right<=slot.right&&box.bottom<=slot.bottom};});
-        assert.ok(Math.abs(appearance.width-26)<.02&&Math.abs(appearance.height-26)<.02,'Home retains the existing26px artwork size');
-        const slotSize=width<=570?42:48;
-        assert.equal(appearance.slotCSSWidth,`${slotSize}px`);assert.equal(appearance.slotCSSHeight,`${slotSize}px`);
-        assert.ok(Math.abs(appearance.slotWidth-slotSize)<.02&&Math.abs(appearance.slotHeight-slotSize)<.02,'Home slot retains its exact CSS size with bounded DOM-rectangle rounding: '+JSON.stringify(appearance));
-        assert.ok(Math.abs(appearance.centreX)<.5&&Math.abs(appearance.centreY)<.5&&appearance.contained,'Home artwork stays centred within its existing card icon slot');
-        assert.equal(appearance.filter,'none');assert.equal(appearance.blend,'normal');
-        if(state==='normal'){
-          const screenshot=path.join(output,`home-${theme}-${view}-${width}.png`);await svg.screenshot({path:screenshot});
-          const pixels=spawnSync(python,['-c',"from PIL import Image; import sys; p=list(Image.open(sys.argv[1]).convert('RGB').getdata()); r=max(sum(v)/3 for v in p)-min(sum(v)/3 for v in p); assert r>100, r",screenshot],{encoding:'utf8',windowsHide:true});assert.equal(pixels.status,0,pixels.stderr);
-        }
-        homeEvidence.push({theme,view,width,state,...appearance});
-      }
-    }
-    await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);
-    await page.screenshot({path:path.join(output,`home-${theme}-${width}.png`),fullPage:true});
+    await expect(home.locator('svg')).toBeVisible();
+    await expect(dashboard.getByRole('group',{name:'Dashboard tabs'})).toBeVisible();
+    homeEvidence.push({theme,width,dashboardVisible:true});
   }
   await page.setViewportSize({width:1384,height:764});
 }
@@ -81,8 +42,23 @@ async function homeIcons(theme){
     const reply=await page.request.get(`http://127.0.0.1:${info.port}/icons/${file}`);assert.equal(reply.status(),200);assert.equal(reply.headers()['content-type'],'image/jpeg');assert.equal(hash(await reply.body()),digest);
     const dimensions=spawnSync(python,['-c',"from PIL import Image; import sys; im=Image.open(sys.argv[1]); assert im.width==int(sys.argv[2]), im.size",path.join(root,'static/icons',file),String(size)],{encoding:'utf8',windowsHide:true});assert.equal(dimensions.status,0,dimensions.stderr);
   }
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    if (modernThemes.includes(theme)) {
+      await expect(page.locator('html')).toHaveAttribute('data-theme-layout','sidebar');
+      const home = page.locator('nav [data-view="home"]');
+      await expect(home).toHaveCSS('flex-direction','row');
+      await expect(home.locator('svg')).toHaveCSS('stroke-width','1.75px');
+      const help = page.locator('nav [data-view="help"]');
+      const palette = await themeColors(page,['pane-hover','pane-hover-ink']);
+      await help.hover();
+      await expect(help).toHaveCSS('background-color',palette['pane-hover']);
+      await expect(help.locator('svg')).toHaveCSS('color',palette['pane-hover-ink']);
+      await home.click();
+      await verifyHomeDashboard(theme);
+      await cycleTheme(page);
+      continue;
+    }
     await assertPreviewHeaderIcons(page);
     for(const name of views){
       const control=page.locator(`nav [data-view="${name}"]`),image=control.locator('svg');
@@ -103,14 +79,9 @@ async function homeIcons(theme){
       }
     }
     await page.locator('nav [data-view="home"]').click();await page.mouse.move(0,0);
-    await page.screenshot({path:path.join(output,`navigation-${theme}.png`)});await homeIcons(theme);await cycleTheme(page);
-  }
-  for(const [view,label] of homeAreas){
-    await page.locator('nav [data-view="home"]').click();const card=page.locator(`.home-card[data-home-view="${view}"]`);
-    if(view==='help'){await card.focus();await page.keyboard.press('Enter');}else await card.click();
-    await expect(page.locator(`#view-${view==='projects'?'quotes':view==='documents'?'documentation':view}`)).toBeVisible();homeActions.push({view,label,method:view==='help'?'keyboard Enter':'native click'});
+    await page.screenshot({path:path.join(output,`navigation-${theme}.png`)});await verifyHomeDashboard(theme);await cycleTheme(page);
   }
   csp.push(...await page.evaluate(()=>window.qaIconCsp||[]));
   assert.deepEqual(errors,[]);assert.deepEqual(csp,[]);assert.deepEqual(saveRequests,[]);
-  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,projectSetup:{project_no:projectSetup.project.estimate.project_no,created_before_navigation_save_observer:true},evidence,homeEvidence,homeActions,errors,csp,saveRequests,assets},null,2));console.log(`PASS: header and matching Home icons; five themes, desktop/tablet/mobile and native card actions. ${output}`);
+  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,projectSetup:{project_no:projectSetup.project.estimate.project_no,created_before_navigation_save_observer:true},evidence,homeEvidence,errors,csp,saveRequests,assets},null,2));console.log(`PASS: header icons and direct Home dashboard navigation across the tested themes at three viewport sizes. ${output}`);
 })().catch(async error=>{console.error(error);process.exitCode=1;await page?.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});}).finally(async()=>{fs.writeFileSync(path.join(output,'server.log'),logs);await browser?.close();server.kill();});

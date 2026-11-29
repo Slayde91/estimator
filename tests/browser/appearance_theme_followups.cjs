@@ -1,3 +1,4 @@
+const {themeIds, modernThemes, themeColors}=require('./theme_navigation.cjs');
 // Rendered appearance contracts on a disposable application. No live data is used.
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
@@ -5,30 +6,45 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chooseCalculator}=require('./calculator_actions.cjs');
 const {chooseTakeoff}=require('./section_navigation.cjs');
 const {seedRegisterParity,assertRegisterControlParity}=require('./register_control_parity.cjs');
-const {assertReadableControl}=require('./physical_tools_helpers.cjs');
+const {assertReadableControl,contrast}=require('./physical_tools_helpers.cjs');
 const alignmentOnly=process.argv.includes('--alignment-only');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`appearance-theme-followups-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',value=>logs+=value);
 const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',value=>{text+=value;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exit ${code}: ${logs}`));});});
 const errors=[],evidence=[];
 async function idle(){await expect.poll(()=>page.evaluate(()=>{const s=window.CeasefireDesktop?.status();return s?.ready&&!s.busy;}),{timeout:30000}).toBe(true);}
 const snapshot=()=>page.evaluate(async()=>({project:window.CeasefireProject.details(),configuration:window.CeasefireProject.configuration(),calculators:await window.CeasefireCalculators.completeProjectSnapshot(),penetration:window.CeasefirePenetrations.projectSnapshot(),takeoffs:window.CeasefireTakeoffs.projectSnapshot()}));
 async function settings(){await page.locator('nav [data-view=settings]').click();await idle();}
-async function theme(id){await settings();for(let i=0;i<5&&await page.locator('html').getAttribute('data-theme')!==id;i++)await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme',id);}
+async function theme(id){await settings();for(let i=0;i<themeIds.length&&await page.locator('html').getAttribute('data-theme')!==id;i++)await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme',id);}
 async function main(){await page.locator('#estimate-navigation-toggle').hover();if(!await page.locator('#estimate-navigation-menu').isVisible())await page.locator('#estimate-navigation-toggle').click();await page.locator('#estimate-navigation-menu [data-estimator-kind=estimate]').click();await page.mouse.move(0,0);await idle();}
-function lum(value){const c=value.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];}
-function contrast(a,b){const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 async function tabs(selector){
- const values=await page.locator(selector).evaluateAll(nodes=>nodes.map(el=>{const c=getComputedStyle(el);return{text:el.textContent.trim(),border:c.borderBottomColor,shadow:c.boxShadow};}));
+ const values=await page.locator(selector).evaluateAll(nodes=>nodes.map(el=>{
+  const c=getComputedStyle(el),value={text:el.textContent.trim(),ink:c.color,border:c.borderBottomColor,shadow:c.boxShadow};
+  if(el.closest('.workspace-section-tabs') && !el.closest('[data-theme^="modern"]')){
+   const probe=document.createElement('span');probe.style.color='var(--theme-edge)';el.append(probe);
+   value.sectionEdge=getComputedStyle(probe).color;probe.remove();
+  }
+  return value;
+ }));
  assert.ok(values.length,`No selected tab: ${selector}`);
  for(const value of values){
-  assert.equal(value.border,'rgb(255, 255, 255)',JSON.stringify(value));assert.match(value.shadow,/inset.*rgb\(255, 255, 255\)|rgb\(255, 255, 255\).*inset/);
+  if(value.sectionEdge){assert.equal(value.border,value.sectionEdge);assert.equal(value.shadow,'none');continue;}
+  assert.equal(value.border,value.ink,JSON.stringify(value));assert.ok(value.shadow.includes('inset')&&value.shadow.includes(value.ink),JSON.stringify(value));
  }
  return values;
 }
 async function colors(selector){return page.locator(selector).first().evaluate(el=>{const c=getComputedStyle(el);return{background:c.backgroundColor,color:c.color};});}
+async function palette(){
+ return page.locator('html').evaluate(root=>{
+  const probe=document.createElement('span');root.append(probe);
+  const read=token=>{probe.style.color='var(--'+token+')';return getComputedStyle(probe).color;};
+  const base=root.dataset.theme==='ceasefire';
+  const values={section:base?'rgb(185, 10, 21)':read('theme-section'),sectionEdge:base?'rgb(255, 255, 255)':read('theme-edge'),disabled:base?'rgb(140, 36, 48)':read('theme-soft'),button:base?'rgb(185, 10, 21)':read('theme-button'),edge:base?'rgb(237, 0, 27)':read('theme-edge'),raised:base?'rgb(255, 255, 255)':read('theme-raised'),ink:base?'rgb(0, 0, 0)':read('ink'),onButton:base?'rgb(255, 255, 255)':read('theme-on-button')};
+  probe.remove();return values;
+ });
+}
 async function mainEstimateAppearance(expectedDays){
  await expect(page.locator('#main-input-heading')).toBeVisible();
  const headingFont=await page.locator('#main-input-heading').evaluate(el=>getComputedStyle(el).fontSize);assert.equal(headingFont,'20px');
@@ -37,7 +53,8 @@ async function mainEstimateAppearance(expectedDays){
  const cells=page.locator('.labour-table tr.labour-total > :is(th,td)');await expect(cells).toHaveCount(2);await expect(cells.first()).toBeVisible();
  const totalCells=await cells.evaluateAll(nodes=>nodes.map(el=>{const c=getComputedStyle(el);return{tag:el.tagName,text:el.textContent.trim(),background:c.backgroundColor,image:c.backgroundImage,color:c.color,border:c.borderTopColor,borderWidth:c.borderTopWidth,borderStyle:c.borderTopStyle};}));
  assert.deepEqual(totalCells.map(value=>value.tag),['TH','TD']);
- for(const value of totalCells){assert.equal(value.background,'rgb(185, 10, 21)',JSON.stringify(value));assert.equal(value.image,'none');assert.equal(value.color,'rgb(255, 255, 255)',JSON.stringify(value));assert.equal(value.border,'rgb(237, 0, 27)',JSON.stringify(value));assert.equal(value.borderWidth,'2px');assert.equal(value.borderStyle,'solid');assert.ok(contrast(value.color,value.background)>=4.5,JSON.stringify(value));}
+ const theme=await palette();
+ for(const value of totalCells){assert.equal(value.background,theme.section,JSON.stringify(value));assert.equal(value.image,'none');assert.equal(value.color,theme.onButton,JSON.stringify(value));assert.equal(value.border,theme.edge,JSON.stringify(value));assert.equal(value.borderWidth,'2px');assert.equal(value.borderStyle,'solid');assert.ok(contrast(value.color,value.background)>=4.5,JSON.stringify(value));}
  assert.equal(totalCells[1].text,expectedDays,'Themes and presentation preserve the calculated project-day total');
  assert.equal((await page.locator('#sum-days').textContent()).trim(),expectedDays,'Labour total still reconciles to the estimate summary');
  if(previousOutput!=='main-tab-labour-breakdown')await page.locator('#'+previousOutput).click();
@@ -50,7 +67,8 @@ async function calculatorHeaders(){
   return nodes.filter(el=>el.getClientRects().length).map(el=>{const c=getComputedStyle(el);return{text:el.textContent.trim().slice(0,90),classes:el.className,scope:el.getAttribute('scope'),redSection:el.matches('.calculator-section-anchor,.calculator-role-compact_summary_title,.calculator-overview-title,.calculator-schedule-section > h4,.calculator-product-totals > h4'),radius:c.borderRadius,section:el.matches('.calculator-section-anchor,.calculator-role-title,.calculator-role-section,.calculator-role-compact_title,.calculator-role-compact_summary_title,.calculator-overview h3,.calculator-overview-section,.calculator-product-totals > h4,.calculator-schedule-section > h4'),background:c.backgroundColor,image:c.backgroundImage,color:c.color,bottom:c.borderBottomColor,bottomWidth:c.borderBottomWidth,red};});
  });
  assert.ok(values.length,'Real calculator has rendered headers');
- for(const value of values){if(value.redSection)assert.equal(value.radius,'8px',JSON.stringify(value));assert.equal(value.background,value.redSection?'rgb(185, 10, 21)':'rgb(255, 255, 255)',JSON.stringify(value));assert.equal(value.color,value.redSection?'rgb(255, 255, 255)':'rgb(0, 0, 0)',JSON.stringify(value));assert.equal(value.image,'none',JSON.stringify(value));assert.equal(value.bottom,value.redSection?'rgb(255, 255, 255)':value.red,JSON.stringify(value));if(value.section)assert.equal(value.bottomWidth,'4px',JSON.stringify(value));else assert.ok(['1px','2px'].includes(value.bottomWidth),JSON.stringify(value));}
+ const theme=await palette();
+ for(const value of values){if(value.redSection)assert.equal(value.radius,'8px',JSON.stringify(value));assert.equal(value.background,value.redSection?theme.section:theme.raised,JSON.stringify(value));assert.equal(value.color,value.redSection?theme.onButton:theme.ink,JSON.stringify(value));assert.equal(value.image,'none',JSON.stringify(value));assert.equal(value.bottom,value.redSection?theme.sectionEdge:value.red,JSON.stringify(value));if(value.section)assert.equal(value.bottomWidth,'4px',JSON.stringify(value));else assert.ok(['1px','2px'].includes(value.bottomWidth),JSON.stringify(value));}
  return values;
 }
 async function formAlignment(){
@@ -72,8 +90,8 @@ async function readonlyAlignmentViewports(tolerance=false,summary=false){
   await page.setViewportSize(viewport);
   const values=await page.locator('#calculator-grid .calculator-settings-panel .calculator-form-table:not(.calculator-projection-table) td[data-calculator-value]').evaluateAll(nodes=>nodes.filter(el=>el.getClientRects().length).map(el=>({cell:el.dataset.calculatorOutput||'',text:el.textContent.trim(),align:getComputedStyle(el).textAlign,last:getComputedStyle(el).textAlignLast,table:el.closest('table').className})));
   for(const value of values){assert.equal(value.align,'left',JSON.stringify({viewport,...value}));assert.equal(value.last,'left',JSON.stringify({viewport,...value}));}
-  if(tolerance){const d19=values.find(value=>value.cell==='D19');assert.ok(d19,'Visible Global Settings retains its Lookup method D19 guidance');assert.ok(!d19.table.includes('calculator-projection-table'));assert.ok(!d19.table.includes('calculator-responsive-form'),'D19 exercises the ordinary wide form omitted by the former selector');assert.ok(!values.some(value=>value.cell==='D15'),'Comparison tolerance is hidden only in the browser');}
-  evidence.push({viewport,readonlyValues:values.length,globalGuidance:values.find(value=>value.cell==='D19'),examples:values.slice(0,4),publishedNumeric:await publishedNumericAlignment(summary)});
+  if(tolerance)assert.ok(!values.some(value=>['D15','D19'].includes(value.cell)),'Comparison tolerance and the removed lookup guidance stay hidden');
+  evidence.push({viewport,readonlyValues:values.length,examples:values.slice(0,4),publishedNumeric:await publishedNumericAlignment(summary)});
  }}finally{await page.setViewportSize(original);}
  return evidence;
 }
@@ -107,7 +125,7 @@ async function calculatorAppearance(id,name){
  }
  if(id==='steel_vermiculite'){await calculatorPage('SUMMARY');result.summaryHeaders=await calculatorHeaders();result.products=await productRows();}
  if(id==='steel_board'){
-  await calculatorPage('BOARD SUMMARY');const heading=page.getByRole('table',{name:'Board purchasing totals',exact:true}).getByRole('columnheader',{name:'Net Steel sqm',exact:true});await expect(heading).toHaveCount(1);await expect(heading).toHaveAttribute('scope','col');await expect(heading).toHaveCSS('background-color','rgb(255, 255, 255)');await expect(heading).toHaveCSS('color','rgb(0, 0, 0)');result.summaryHeaders=await calculatorHeaders();
+  await calculatorPage('BOARD SUMMARY');const heading=page.getByRole('table',{name:'Board purchasing totals',exact:true}).getByRole('columnheader',{name:'Net Steel sqm',exact:true});await expect(heading).toHaveCount(1);await expect(heading).toHaveAttribute('scope','col');const theme=await palette();await expect(heading).toHaveCSS('background-color',theme.raised);await expect(heading).toHaveCSS('color',theme.ink);result.summaryHeaders=await calculatorHeaders();
  }
  if(id==='ductwork')await calculatorPage('SUMMARY');
  result.numericSummary=await readonlyAlignmentViewports(false,true);
@@ -132,15 +150,23 @@ async function calculatorAppearance(id,name){
   await expect(page.locator('#company-settings-save')).toHaveCSS('background-color','rgb(185, 10, 21)');
  }
  const before=await snapshot();
- for(const id of ['ceasefire','midnight','ocean','forest','slate']){
+ for(const id of ['ceasefire','midnight','ocean',...modernThemes]){
   await theme(id);const item={id};
   if(!alignmentOnly){
   item.logo=await colors('#company-logo-preview');assert.equal(item.logo.background,'rgb(229, 231, 235)');await expect(page.locator('#company-logo-preview')).toHaveJSProperty('complete',true);item.logoPixels=await page.locator('#company-logo-preview').evaluate(el=>{const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;const c=canvas.getContext('2d');c.drawImage(el,0,0);return{src:el.getAttribute('src'),width:el.naturalWidth,height:el.naturalHeight,cornerAlpha:c.getImageData(0,0,1,1).data[3]};});assert.equal(item.logoPixels.src,'/classifire-logo.png');assert.equal(item.logoPixels.cornerAlpha,0);
   const logoRow=page.locator('.company-logo-upload-row:has(#company-logo)');await expect(logoRow).toHaveCount(1);
   item.logoControls=await logoRow.evaluate(el=>{const input=el.querySelector('#company-logo').getBoundingClientRect(),button=el.querySelector('button').getBoundingClientRect();return{inputY:input.y,inputHeight:input.height,buttonY:button.y,buttonHeight:button.height};});assert.ok(Math.abs(item.logoControls.inputY-item.logoControls.buttonY)<1);assert.equal(item.logoControls.inputHeight,item.logoControls.buttonHeight);
-  item.brandTint=await page.locator('.app-header .brand').evaluate(el=>{const c=getComputedStyle(el,'::after');return{content:c.content,background:c.backgroundColor,mask:c.maskImage,clip:c.clipPath};});if(id==='midnight'){assert.equal(item.brandTint.background,'rgb(255, 255, 255)');assert.match(item.brandTint.mask,/classifire-logo\.png/);assert.equal(item.brandTint.clip,'polygon(0px 0px, 12.8% 0px, 12.8% 40%, 19% 40%, 19% 0px, 68% 0px, 68% 100%, 0px 100%)');}else assert.equal(item.brandTint.content,'none');
-  item.file=await page.locator('#company-logo').evaluate(el=>{const c=getComputedStyle(el,'::file-selector-button');return{background:c.backgroundColor,color:c.color};});assert.deepEqual(item.file,{background:'rgb(255, 255, 255)',color:'rgb(0, 0, 0)'});
-  item.save=await colors('#company-settings-save');assert.equal(item.save.background,'rgb(185, 10, 21)');assert.ok(contrast(item.save.color,item.save.background)>=4.5);const originalDisabled=await page.locator('#company-settings-save').isDisabled();await page.locator('#company-settings-save').evaluate(el=>el.disabled=true);item.disabledSave=await colors('#company-settings-save');assert.ok(contrast(item.disabledSave.color,item.disabledSave.background)>=4.5);await page.locator('#company-settings-save').evaluate((el,value)=>el.disabled=value,originalDisabled);
+  const themePalette=await palette();
+  item.brandTint=await page.locator('.app-header .brand').evaluate(el=>{const c=getComputedStyle(el,'::after');return{content:c.content,background:c.backgroundImage,mask:c.maskImage};});
+  if(id==='ceasefire'||modernThemes.includes(id))assert.equal(item.brandTint.content,'none');else{assert.match(item.brandTint.mask,/classifire-logo\.png/);assert.ok(item.brandTint.background.includes(themePalette.edge));}
+  item.file=await page.locator('#company-logo').evaluate(el=>{const c=getComputedStyle(el,'::file-selector-button');return{background:c.backgroundColor,color:c.color};});assert.deepEqual(item.file,{background:themePalette.raised,color:themePalette.ink});
+  await expect(page.locator('#company-settings-save')).toHaveCSS('background-color',themePalette.button);
+  item.save=await colors('#company-settings-save');assert.ok(contrast(item.save.color,item.save.background)>=4.5);const originalDisabled=await page.locator('#company-settings-save').isDisabled();await page.locator('#company-settings-save').evaluate(el=>el.disabled=true);await expect(page.locator('#company-settings-save')).toHaveCSS('background-color',themePalette.disabled);item.disabledSave=await colors('#company-settings-save');assert.ok(contrast(item.disabledSave.color,item.disabledSave.background)>=4.5);await page.locator('#company-settings-save').evaluate((el,value)=>el.disabled=value,originalDisabled);
+  if(id!=='ceasefire'){
+   await expect(page.locator('#header-project-actions .save-button')).toHaveCSS('background-color',themePalette.button);
+   const checkboxAccent=['modern-colour','modern-plum'].includes(id)?(await themeColors(page,['accent'])).accent:themePalette.edge;
+   await expect(page.locator('#view-settings input[type=checkbox]').first()).toHaveCSS('accent-color',checkboxAccent);
+  }
   await main();item.inputTabs=await tabs('#main-section-tabs [aria-selected=true]');item.outputTabs=await tabs('.main-output-tabs [aria-selected=true]');item.mainEstimate=await mainEstimateAppearance(mainDaysBefore);
   }
   item.calculators=[];for(const [calculator,name] of [['steel_vermiculite','Steel (spray)'],['steel_board','Steel (board)'],['ductwork','Ductwork (spray/wrap)']])item.calculators.push(await calculatorAppearance(calculator,name));

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operations dashboard · CLASSIFIRE design preview</title>
+<style>
+@font-face{font-family:Montserrat;src:url("../static/fonts/Montserrat-Variable.ttf") format("truetype");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--canvas:#090b0e;--paper:#15181e;--raised:#20252d;--ink:#f4f5f7;--muted:#adb3bd;--line:#363c46;--control:#626c7b;--red:#ed001b;--button:#cd0019;--pink:#ff6377;--gold:#e6a800;font-family:Montserrat,Arial,sans-serif;background:var(--canvas);color:var(--ink)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 92% 2%,#d9001711,transparent 42%),var(--canvas)}
+[hidden]{display:none!important}
+button,select,summary{font:inherit}
+button,select{color:var(--ink);background:var(--raised);border:1px solid var(--control);border-radius:7px;min-height:38px;font-size:.85rem}
+button{padding:.55rem .9rem;cursor:pointer;font-weight:650}
+button:hover,summary:hover{border-color:var(--pink)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--button);border-color:var(--red);color:white}
+.plate{background:#fff;color:#292e36;border-block:3px solid var(--red)}
+.frame,.plate-inner{width:min(1120px,calc(100% - 48px));margin:auto}
+.plate-inner,.heading,.actions,.chart-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.plate-inner{min-height:67px}
+.plate img{width:167px;height:48px;object-fit:contain}
+.plate p{margin:0;font-size:.8rem;font-weight:650;text-align:right}
+.frame{padding-block:29px 42px}
+.path{font-size:.8rem;font-weight:550;color:var(--muted);margin:0 0 16px}
+.path span{margin-inline:.5rem;color:var(--control)}
+.heading{margin-bottom:21px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.8rem,4vw,2.65rem);line-height:1.08;letter-spacing:-.045em}
+h2{font-size:1.17rem;letter-spacing:-.02em}
+.actions{justify-content:flex-start;gap:7px}
+.icon{display:grid;place-items:center;width:38px;padding:0}
+.icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+#favourite[aria-pressed="true"]{color:var(--gold);border-color:var(--gold)}
+#favourite[aria-pressed="true"] svg{fill:currentColor}
+.tabs{display:flex;gap:.4rem;border-bottom:1px solid var(--line);margin-bottom:22px}
+.tabs button{border:0;border-radius:7px 7px 0 0;padding-inline:16px;background:transparent;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:linear-gradient(120deg,#d9001b,#a90018);color:white;box-shadow:inset 0 -3px white}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px}
+.metric{padding:20px 22px}
+.metric dt,.meta,caption{color:var(--muted);font-size:.8rem}
+.metric dt{font-weight:600}
+.metric dl,.metric dd{margin:0}
+.metric dd{margin-top:9px;font-size:clamp(1.6rem,3vw,2.3rem);font-weight:720;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.meta{margin-top:6px}
+.workspace.editing{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:14px;align-items:start}
+.chart-card,.inspector,.my-work{padding:22px;border-top:3px solid var(--red);min-width:0}
+.plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin:26px 0 20px;font-size:.76rem;font-variant-numeric:tabular-nums}
+.axis{display:flex;flex-direction:column;justify-content:space-between;height:176px;color:var(--muted);text-align:right}
+.bars{display:flex;align-items:flex-start;gap:5%;background:repeating-linear-gradient(to top,transparent 0,transparent calc(50% - 1px),var(--line) calc(50% - 1px),var(--line) 50%) top/100% 176px no-repeat}
+.group{flex:1 1 0;min-width:0;text-align:center}
+.series{display:flex;justify-content:center;align-items:flex-end;gap:5px;height:176px;border-bottom:1px solid var(--control)}
+.bar{min-width:2px;width:clamp(13px,6vw,72px);border-radius:4px 4px 0 0;background:var(--red)}
+.secondary-series{background:repeating-linear-gradient(135deg,var(--pink),var(--pink) 4px,var(--paper) 4px,var(--paper) 6px);border:1px solid var(--pink)}
+.group-label{display:block;margin-top:9px;overflow-wrap:anywhere;font-weight:570}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin:7px 0 13px;font-size:.76rem}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.key{width:12px;height:12px;border-radius:3px;background-color:var(--red)}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{width:fit-content;cursor:pointer;color:var(--ink);font-size:.84rem;font-weight:630}
+table{border-collapse:collapse;width:100%;font-size:.83rem;margin-top:12px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-size:.76rem}
+.inspector{display:grid;gap:15px}
+.inspector label{display:grid;gap:6px;color:var(--muted);font-size:.75rem;font-weight:620}
+select{padding:.45rem .5rem;width:100%}
+.my-work h2{margin-bottom:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.workspace.editing{grid-template-columns:1fr}.workspace.editing .inspector{grid-row:1}.metric{padding:14px}.frame,.plate-inner{width:calc(100% - 28px)}.metrics{gap:8px}.chart-card,.inspector,.my-work{padding:16px}.bars{gap:3%}}
+@media(max-width:500px){.metrics{grid-template-columns:1fr}.metric dl{display:flex;align-items:center;justify-content:space-between;gap:10px}.metric dd{margin:0;font-size:1.35rem}.metric .meta{margin-top:3px}.plate img{width:132px}.plate-inner{min-height:56px}.heading{flex-wrap:wrap}.chart-head{align-items:flex-start}.plot{font-size:.66rem;gap:5px}.frame{padding-top:22px}.bar{width:34px}}
+</style>
+</head>
+<body>
+<header class="plate"><div class="plate-inner"><img src="../static/classifire-logo.png" alt="CLASSIFIRE"><p>Design preview · sample data</p></div></header>
+<main class="frame">
+  <p class="path">Home <span aria-hidden="true">›</span> Dashboards</p>
+  <div class="heading">
+    <h1>Operations</h1>
+    <div class="actions">
+      <button class="icon" id="favourite" aria-pressed="false" aria-label="Favourite dashboard" title="Favourite dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.82 5.72 6.31.92-4.56 4.45 1.08 6.28L12 17.2l-5.65 2.97 1.08-6.28L2.87 9.44l6.31-.92z"/></svg></button>
+      <button id="edit" class="primary">Edit</button><button id="save" class="primary" hidden>Save</button><button id="cancel" hidden>Cancel</button>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Dashboard tabs"><button id="pipelineTab" aria-controls="pipeline" aria-pressed="true">Pipeline</button><button id="workTab" aria-controls="work" aria-pressed="false">My work</button></nav>
+  <section id="pipeline" aria-label="Pipeline">
+    <div class="metrics">
+      <div class="card metric"><dl><dt>Leads</dt><dd id="leadCount"></dd></dl><p class="meta">All stages</p></div>
+      <div class="card metric"><dl><dt>Presented quote value</dt><dd id="quotesValue"></dd></dl><p class="meta">AUD · including GST</p></div>
+      <div class="card metric"><dl><dt>Leads with open follow-ups</dt><dd id="followUpCount"></dd></dl><p class="meta">Distinct leads</p></div>
+    </div>
+    <div class="workspace" id="workspace">
+      <section class="card chart-card" aria-labelledby="chartTitle">
+        <div class="chart-head"><div><h2 id="chartTitle">Leads by stage</h2><p class="meta" id="chartMeta"></p></div></div>
+        <div id="plot" class="plot" aria-hidden="true"></div>
+        <div id="legend" class="legend"></div>
+        <details><summary>View chart data</summary><table aria-labelledby="chartTitle"><thead id="dataHead"></thead><tbody id="dataBody"></tbody></table></details>
+      </section>
+      <aside id="inspector" class="card inspector" aria-labelledby="settingsTitle" hidden>
+        <h2 id="settingsTitle">Widget settings</h2>
+        <label>Source<select id="source"><option value="leads">Leads</option><option value="quotes">Quotes</option></select></label>
+        <label>X axis<select id="dimension"></select></label>
+        <label>Y axis<select id="measure"></select></label>
+        <label>Group by<select id="grouping"></select></label>
+        <label>Order<select id="order"><option value="business">Field order</option><option value="largest">Largest first</option></select></label>
+      </aside>
+    </div>
+  </section>
+  <section class="card my-work" id="work" aria-label="My work" hidden>
+    <h2>Requested forms</h2><p class="meta">Assigned to Morgan Ellis · sample member</p>
+    <table><thead><tr><th scope="col">Form</th><th scope="col">Requested by</th><th scope="col">Status</th></tr></thead><tbody><tr><td>Site handover</td><td>Casey Lin</td><td>Requested</td></tr><tr><td>Installation review</td><td>Casey Lin</td><td>Requested</td></tr></tbody></table>
+  </section>
+  <div id="announcement" role="status" class="sr-only"></div>
+</main>
+<script>
+(() => {
+  'use strict';
+  const get = id => document.getElementById(id);
+  const owners = ['Morgan Ellis','Casey Lin'];
+  const sources = {
+    leads: {label:'Leads', field:'Stage', stages:['New','Qualified','Converted','Disqualified'], rows:[]},
+    quotes: {label:'Quotes', field:'Status', stages:['Draft','Review','Presented','Accepted','Lost'], rows:[]}
+  };
+  // Synthetic snapshot. Each entry is one source record, with its current stage.
+  [[11,7],[9,5],[3,5],[2,2]].forEach((counts, stage) => counts.forEach((count, owner) => {
+    for (let i=0;i<count;i++) sources.leads.rows.push({stage:sources.leads.stages[stage],owner:owners[owner]});
+  }));
+  sources.quotes.rows = [
+    {stage:'Draft',owner:owners[0],value:48000}, {stage:'Review',owner:owners[0],value:73700},
+    {stage:'Presented',owner:owners[0],value:67000}, {stage:'Presented',owner:owners[1],value:48500},
+    {stage:'Presented',owner:owners[1],value:30500}, {stage:'Accepted',owner:owners[1],value:59500},
+    {stage:'Lost',owner:owners[0],value:29500}
+  ];
+  const followUps = [['Open','Open'],['Completed','Open'],['Open'],['Open'],['Open'],['Completed'],['Completed']];
+  followUps.forEach((actions,i)=>{sources.leads.rows[i].actions=actions;});
+  const aud = new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD',maximumFractionDigits:0});
+  get('leadCount').textContent=sources.leads.rows.length;
+  get('quotesValue').textContent=aud.format(sources.quotes.rows.filter(q=>q.stage==='Presented').reduce((sum,q)=>sum+q.value,0));
+  get('followUpCount').textContent=sources.leads.rows.filter(lead=>lead.actions?.includes('Open')).length;
+
+  let saved={source:'leads',dimension:'stage',measure:'count',grouping:'none',order:'business'};
+  let draft=null;
+  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==null) node.textContent=text;if(cls) node.className=cls;return node;};
+  function render() {
+    const config=draft || saved, source=sources[config.source];
+    const field=config.dimension==='stage' ? source.field : 'Owner';
+    const grouped=config.grouping==='owner';
+    const categories=config.dimension==='stage' ? source.stages : owners;
+    const columns=grouped ? owners : [config.measure==='count' ? 'Records' : 'Grand total incl. GST'];
+    const rows=categories.map(category=>{
+      const matches=source.rows.filter(row=>row[config.dimension]===category);
+      const amounts=columns.map(series=>matches.reduce((sum,row)=>{
+        if (grouped && row.owner!==series) return sum;
+        return sum+(config.measure==='count' ? 1 : row.value);
+      },0));
+      return {category,amounts,total:amounts.reduce((sum,n)=>sum+n,0)};
+    });
+    if (config.order==='largest') rows.sort((a,b)=>b.total-a.total);
+    const max=Math.max(2,...rows.flatMap(row=>row.amounts));
+    const step=config.measure==='count' ? 2 : 10000, ceiling=Math.ceil(max/step)*step;
+    const format=value=>config.measure==='count' ? String(value) : aud.format(value);
+    get('chartTitle').textContent=source.label+' by '+field.toLowerCase();
+    get('chartMeta').textContent=(config.measure==='count' ? 'Count of records' : 'Grand total · AUD including GST')+(grouped ? ' · grouped by owner' : '');
+    const axis=make('div',null,'axis'), bars=make('div',null,'bars');
+    for (const value of [ceiling,ceiling/2,0]) axis.append(make('span',format(value)));
+    const head=make('tr',null);
+    for(const title of [field,...columns]) {const cell=make('th',title); cell.scope='col'; head.append(cell);}
+    get('dataHead').replaceChildren(head);
+    get('dataBody').replaceChildren();
+    for (const {category,amounts} of rows) {
+      const group=make('div',null,'group'), series=make('div',null,'series'), row=make('tr',null);
+      const heading=make('th',category);heading.scope='row';row.append(heading);
+      amounts.forEach((value,i)=>{
+        const bar=make('span',null,i===1 ? 'bar secondary-series' : 'bar');
+        bar.style.height=100*value/ceiling+'%';
+        bar.title=[category,columns[i],format(value)].join(' · ');
+        series.append(bar);row.append(make('td',format(value)));
+      });
+      group.append(series,make('span',category,'group-label'));
+      bars.append(group);get('dataBody').append(row);
+    }
+    get('plot').replaceChildren(axis,bars);
+    get('legend').replaceChildren();
+    if(grouped) owners.forEach((owner,i)=>{
+      const entry=make('span',null), key=make('i',null,i===1?'key secondary-series':'key');
+      key.setAttribute('aria-hidden','true');entry.append(key,owner);get('legend').append(entry);
+    });
+  }
+  function choose(id,choices) {
+    const select=get(id);
+    select.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+    if (!choices.some(([value])=>value===draft[id])) draft[id]=choices[0][0];
+    select.value=draft[id];
+  }
+  function syncEditor() {
+    const source=sources[draft.source];
+    get('source').value=draft.source;
+    choose('dimension',[['stage',source.field],['owner','Owner']]);
+    choose('measure',draft.source==='leads' ? [['count','Count records']] : [['count','Count records'],['sum','Sum of grand total incl. GST']]);
+    choose('grouping',draft.dimension==='stage' ? [['none','None'],['owner','Owner']] : [['none','None']]);
+    get('order').value=draft.order;
+    render();
+  }
+  for (const id of ['source','dimension','measure','grouping','order']) get(id).addEventListener('change',()=>{
+    draft[id]=get(id).value;syncEditor();
+  });
+  function editing(value) {
+    get('inspector').hidden=!value;get('workspace').classList.toggle('editing',value);
+    get('save').hidden=get('cancel').hidden=!value;
+    get('edit').hidden=get('workTab').disabled=value;
+  }
+  get('edit').addEventListener('click',()=>{draft={...saved};editing(true);syncEditor();get('source').focus();});
+  for (const id of ['save','cancel']) get(id).addEventListener('click',()=>{
+    if(id==='save') saved={...draft};
+    draft=null;editing(false);render();get('edit').focus();
+    get('announcement').textContent=id==='save' ? 'Changes saved in this preview.' : 'Changes cancelled.';
+  });
+  get('favourite').addEventListener('click',event=>{
+    const button=event.currentTarget;button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+  });
+  for (const id of ['pipeline','work']) get(id+'Tab').addEventListener('click',()=>{
+    if(draft) return;
+    get('pipeline').hidden=id!=='pipeline';get('work').hidden=id!=='work';get('edit').hidden=id!=='pipeline';
+    for (const tab of ['pipeline','work']) get(tab+'Tab').setAttribute('aria-pressed',String(tab===id));
+  });
+  render();
+})();
+</script>
+</body>
+</html>

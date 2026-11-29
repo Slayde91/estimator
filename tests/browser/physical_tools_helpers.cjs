@@ -6,9 +6,10 @@ const { expect } = require('@playwright/test');
 // Steel register's control family and the same existing Schedule symbol.
 function contrast(foreground, background) {
   const luminance = value => {
-    const rgb = value.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    const srgb = value.match(/^color\(srgb ([-+.\de]+) ([-+.\de]+) ([-+.\de]+)\)$/);
+    const rgb = srgb || value.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
     assert.ok(rgb, `Control contrast requires an opaque rendered colour: ${value}`);
-    const channels = rgb.slice(1).map(Number).map(channel => channel / 255).map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+    const channels = rgb.slice(1).map(Number).map(channel => srgb ? channel : channel / 255).map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
     return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
   };
   const a = luminance(foreground), b = luminance(background);

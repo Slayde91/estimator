@@ -48,6 +48,15 @@ class DocumentNumberingTests(unittest.TestCase):
             settings[kind] = {'prefix':prefix, 'start_number':start}
         return self.numbers.save_settings(settings)
 
+    def test_invoice_sequence_can_be_customised_without_renumbering_existing_invoices(self):
+        self.assertEqual(self.numbers.settings()['invoice']['next_reference'],'INV-01')
+        original=self.order('invoice')
+        self.configure(invoice=('ACCT',40))
+        self.assertEqual(self.order('invoice')['reference'],'ACCT-40')
+        self.assertEqual(self.numbers.settings()['invoice']['next_reference'],'ACCT-41')
+        self.assertEqual(self.numbers.settings()['work_order']['next_reference'],'WO-01')
+        self.assertEqual(self.commercial.document_context(self.workspace,original['id'])[1]['reference'],'INV-01')
+
     def order(self, kind, workspace=None, quote=None):
         fields = default_fields(kind, {'project_no':'PN-00001'})
         fields['terms'] = '<p>N / A</p>'
@@ -115,7 +124,7 @@ class DocumentNumberingTests(unittest.TestCase):
         self.assertEqual(self.order('purchase_order')['reference'],'BUY-09')
         self.configure(work_order=('job',1))
         self.assertEqual(self.order('work_order',quote=q)['reference'],'JOB-10')
-        self.assertEqual(self.issue(q)['number'],'QT-42')
+        self.assertEqual(self.issue(q)['number'],'QT-41 Rev 1')
 
     def test_new_quote_series_starts_at_one_and_legacy_import_cannot_advance_it(self):
         with self.commercial._connect() as db:
@@ -171,21 +180,24 @@ class DocumentNumberingTests(unittest.TestCase):
 
     def test_short_quote_deleted_high_watermark_survives_portable_restore(self):
         quote = self.order('quote'); first = self.issue(quote); second = self.issue(first['document'])
-        self.assertEqual((first['number'],second['number']),('Q-01','Q-02'))
+        self.assertEqual((first['number'],second['number']),('Q-01','Q-01 Rev 1'))
         self.assertEqual(second['document']['reference'], quote['reference'])
-        text = PdfReader(BytesIO(second['pdf'])).pages[0].extract_text()
-        self.assertIn(quote['reference'], text)
-        self.assertIn(second['number'], text)
+        pdf = PdfReader(BytesIO(second['pdf']))
+        text = pdf.pages[0].extract_text()
+        self.assertIn('Quote No.\nQ-01 Rev 1', text)
+        self.assertNotIn('Revision number', text)
+        for page in pdf.pages:
+            self.assertRegex(page.extract_text(), r'Quote Q-01\s+\|\s+Page')
         self.commercial.delete(self.workspace,quote['id'],second['document']['version'])
         snapshot = self.commercial.capture(self.workspace)
         self.assertEqual(snapshot['documents'],[])
-        self.assertEqual(snapshot['short_quote_counters'],{'Q':2})
+        self.assertEqual(snapshot['short_quote_counters'],{'Q':1})
         other_store = Store(self.root/'other.sqlite3')
         other_certs = CertificationProjects(CertificationService(other_store))
         other = CommercialDocuments(other_certs)
         workspace = other_certs.new()['workspace_id']; snapshot['project_id'] = other_certs.project_id(workspace)
         other.restore(workspace,snapshot)
-        self.assertEqual(other.numbering.settings()['quote']['next_reference'],'Q-03')
+        self.assertEqual(other.numbering.settings()['quote']['next_reference'],'Q-02')
         from estimator.commercial_documents import validate_commercial_documents
         for bad in ({'Q':True},{'Q':0},{'../Q':2}):
             invalid=deepcopy(snapshot);invalid['short_quote_counters']=bad
@@ -240,9 +252,28 @@ class DocumentNumberingTests(unittest.TestCase):
         first = self.issue(saved)
         second = self.commercial.issue(other, saved['id'], saved['version'], uid())
         self.assertEqual(first['number'], saved['reference'])
-        self.assertNotEqual(first['number'], second['number'])
+        self.assertEqual(second['number'], 'Q-01 Rev 1')
         self.assertEqual(second['document']['reference'], saved['reference'])
-        self.assertEqual(self.numbers.settings()['quote']['next_reference'], 'Q-03')
+        third = self.issue(first['document'])
+        self.assertEqual(third['number'], 'Q-01 Rev 2')
+        self.assertEqual(self.numbers.settings()['quote']['next_reference'], 'Q-02')
+
+    def test_portable_quote_continues_revision_with_no_local_receipts(self):
+        quote = self.order('quote')
+        first = self.issue(quote)
+        snapshot = self.commercial.capture(self.workspace)
+        for historical, expected in [('Q-19', 2), ('Q-01 Rev 7', 8)]:
+            with self.subTest(historical=historical):
+                snapshot['documents'][0]['last_number'] = historical
+                other = Store(self.root / f'other-{expected}' / 'app.sqlite3')
+                certs = CertificationProjects(CertificationService(other))
+                commercial = CommercialDocuments(certs)
+                workspace = certs.new()['workspace_id']
+                snapshot['project_id'] = certs.project_id(workspace)
+                commercial.restore(workspace, snapshot)
+                result = commercial.issue(workspace, quote['id'], first['document']['version'], uid())
+                self.assertEqual(result['number'], f'Q-01 Rev {expected}')
+                self.assertEqual(result['filename'], f'Q-01-{expected}.pdf')
 
     def test_folder_migration_is_repeatable_preserves_content_and_updates_linked_po(self):
         folder = self.root / 'projects'; folder.mkdir()

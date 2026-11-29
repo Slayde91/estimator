@@ -109,6 +109,16 @@ class TakeoffQuantityTransferTests(unittest.TestCase):
                     self.assertEqual(row_values(explicit, schedule, row), expected_explicit)
                     self.assertNotEqual(digest(expected_explicit), digest(expected))
 
+    def test_duct_location_distinguishes_legacy_absence_from_explicit_edits(self):
+        schedule = source_model('ductwork')['schedule']
+        cells = {'C11': 'Historical product', 'CM11': 1}
+        legacy = row_values({'CALCULATOR': cells}, schedule, 11)
+        self.assertNotIn('DA11', legacy)
+        for location in (None, '', 'Level 2'):
+            current = row_values({'CALCULATOR': {**cells, 'DA11': location}}, schedule, 11)
+            self.assertEqual(current, {**legacy, 'DA11': location})
+            self.assertNotEqual(digest(current), digest(legacy))
+
     def test_old_board_binding_refresh_retains_omitted_quantity_and_binding_id(self):
         identity = self.board_item()
         preview = self.case.preview(identity, 'steel_board')

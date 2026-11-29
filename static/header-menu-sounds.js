@@ -10,11 +10,10 @@
     select: "/sounds/select.mp3",
     takeoffTab: "/sounds/glitch.mp3",
     calculatorTab: "/sounds/shutter.mp3",
+    cardTab: "/sounds/card.mp3",
     page: "/sounds/page.mp3",
     selectOther: "/sounds/select-2.mp3",
     checkpoint: "/sounds/checkpoint.ogg",
-    zoom: "/sounds/zoom.mp3",
-    electric: "/sounds/electric.mp3",
     // The supplied whoosh has its silent lead trimmed and uses PCM to avoid
     // adding MP3 encoder padding before the first audible sample.
     explosion: "/sounds/flame-whoosh.wav",
@@ -59,7 +58,7 @@
     function close() { closed = true; stop(); unsubscribeAudio?.(); }
     return Object.freeze({ play, stop, close });
   }
-  const silent = Object.freeze({ play() {}, start() {}, stop() {}, close() {} });
+  const silent = Object.freeze({ play() {}, start() {}, navigationOpened() {}, stop() {}, close() {} });
 
   function alreadySelected(button) {
     return button?.getAttribute?.("aria-current") === "page" ||
@@ -98,7 +97,8 @@
 
   function createFeedback(document, host = root, menu = silent) {
     if (!document?.addEventListener || typeof host?.Audio !== "function") return silent;
-    const players = createPlayers(feedbackSources, host);
+    const clips = document.body?.id === "staff-scheduler-page" ? {cardTab:feedbackSources.cardTab} : feedbackSources;
+    const players = createPlayers(clips, host);
     let acceptedQuotePlayer, closed = false;
     function prepareQuote() {
       if (!closed) acceptedQuotePlayer ||= createPlayers({accepted:"/sounds/money.mp3"}, host);
@@ -106,12 +106,12 @@
     function quoteAccepted() {
       if (!closed && !document.hidden) acceptedQuotePlayer?.play("accepted");
     }
-    function scheduleActionSucceeded() {
-      if (closed || document.hidden) return;
-      menu.stop?.();
-      players.play("electric");
-    }
     const selector = 'button, a.button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], summary';
+    const cardTabSelector = [
+      '.dash-tabs [data-tab-id]', '.scheduler-report-modes [data-report]', '.forms-tabs .workspace-section-tab',
+      '[data-calculator-page]', '[data-calculator-settings-section]',
+      ':is(#main-section-tabs,#main-output-tabs,#penetration-input-groups,#penetration-schedule-view-tabs) [role="tab"]',
+    ].join(', ');
     const element = target => target?.nodeType === 3 ? target.parentElement : target;
     function enabled(button) {
       return button && !button.disabled && !button.matches?.(":disabled") && button.getAttribute?.("aria-disabled") !== "true" && !button.closest?.("[inert]");
@@ -128,15 +128,16 @@
       const workspaceTabs = button.closest("#project-pages, .contacts-tabs, #document-pages, #calculator-kind-pages, #library-pages, .scheduler-tabs");
       const takeoffTabs = button.closest("#takeoff-pages");
       if (alreadySelected(button)) return;
-      if (workspaceTabs || takeoffTabs) return;
+      // The tab handler starts its own clip. Rewinding it here can drop native
+      // readyState during the same click and silence a rapid tab change.
+      if (workspaceTabs || takeoffTabs || button.closest(cardTabSelector)) return;
       // Takeoff dialogs and global actions are outside the workspace node.
       // Its active state supplies their context.
       const takeoff = button.closest("#view-takeoffs") || document.body?.classList?.contains("takeoffs-active");
       if (!takeoff) { players.stop(); return; }
       if (button.closest(".takeoff-preview-transfer")) return;
       menu.stop?.();
-      if (button.closest(".takeoff-zoom-button")) players.play("zoom");
-      else players.play(button.id === "save-current-project" ? "checkpoint" : "select");
+      players.play(button.id === "save-current-project" ? "checkpoint" : "select");
     }
     function click(event) {
       const target = element(event.target);
@@ -162,9 +163,9 @@
     function navigationOpened(kind) {
       if (closed || document.hidden) return;
       if (kind === "header") {players.stop();menu.play("confirm");}
-      else if (kind === "page" || kind === "takeoffTab" || kind === "calculatorTab") {menu.stop?.();players.play(kind);}
+      else if (["page", "cardTab", "takeoffTab", "calculatorTab"].includes(kind)) {menu.stop?.();players.play(kind);}
     }
-    return Object.freeze({ stop, close, prepareQuote, quoteAccepted, navigationOpened, scheduleActionSucceeded });
+    return Object.freeze({ stop, close, prepareQuote, quoteAccepted, navigationOpened });
   }
 
   function createDownloadSound() {

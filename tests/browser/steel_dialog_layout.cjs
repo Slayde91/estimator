@@ -18,7 +18,7 @@ async function checkSteelDialog(page, modal, output, title) {
       const grid = dialog.querySelector('.takeoff-entry-grid'), rect = grid.getBoundingClientRect();
       return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
         dialog:{left:dialog.getBoundingClientRect().left,right:dialog.getBoundingClientRect().right},
-        fields:[...grid.querySelectorAll('input,select,textarea')].map(el => ({
+        fields:[...grid.querySelectorAll('input,select,textarea')].filter(el => !el.closest('label')?.hidden).map(el => ({
           name:el.name,choice:el.tagName==='SELECT'||el.getAttribute('role')==='combobox',
           x:el.getBoundingClientRect().left-rect.left,y:el.getBoundingClientRect().top,width:el.getBoundingClientRect().width,
         })),width:rect.width};

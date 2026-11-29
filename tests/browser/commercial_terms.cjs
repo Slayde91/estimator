@@ -56,11 +56,39 @@ print(json.dumps({'id':identity,'terms':fields['terms']}))`;
   assert.equal(fingerprint.editor.fields.terms,seeded.terms);assert.equal(fingerprint.dirty,false);assert.deepEqual(writes,[]);assert.deepEqual(fs.readFileSync(info.project),before);
   await editor.screenshot({path:path.join(output,'legacy-terms-opening.png')});
   await editor.press('Control+End');await page.keyboard.type(' Added by the user.');
+  await host.getByRole('textbox',{name:'Introduction',exact:true}).fill('Introduction for future quotes.');
+  await host.getByRole('textbox',{name:'Schedule of Rates introduction',exact:true}).fill('Agreed rate schedule.');
   assert.equal(await page.evaluate(()=>JSON.parse(window.CeasefireCommercial.projectFingerprint()).dirty),true);assert.deepEqual(writes,[]);
   const save=page.waitForResponse(response=>/\/api\/commercial\/(?:save|saved-save)$/.test(new URL(response.url()).pathname));
   await host.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();assert.equal((await save).status(),200);await expect(host.locator('.commercial-message')).toContainText('Document saved.');
   assert.equal(writes.length,1);assert.ok(writes[0].fields.terms.includes('Added by the user.'));assert.ok(writes[0].fields.terms.includes('<i>Goods</i>'));assert.ok(writes[0].fields.terms.includes('<u>Services</u>'));assert.ok(writes[0].fields.terms.includes('<i>custom italic</i>'));assert.ok(writes[0].fields.terms.includes('<strong>authored bold</strong>'));
   assert.equal(writes[0].fields.title,'Legacy terms presentation');
+  assert.deepEqual(writes[0].quote_wording.sort(), ['introduction','rate_introduction','terms']);
+  const newQuote = async () => {
+    const response = await page.request.post(new URL('/api/commercial/defaults',page.url()).href,
+      {data:{workspace_id:await page.evaluate(()=>window.CeasefireCertification.sessionId()),kind:'quote'}});
+    assert.equal(response.status(),200);
+    return (await response.json()).fields;
+  };
+  const remembered = await newQuote();
+  assert.equal(remembered.introduction,'Introduction for future quotes.');
+  assert.equal(remembered.rate_schedule.introduction,'Agreed rate schedule.');
+  assert.ok(remembered.terms.includes('Added by the user.'));
+  const toolbar=host.getByRole('group',{name:'Terms & Conditions formatting'});
+  const reset=toolbar.getByRole('button',{name:'Reset Terms & Conditions'});
+  assert.ok(Math.abs((await reset.boundingBox()).x + (await reset.boundingBox()).width
+    - (await toolbar.boundingBox()).x - (await toolbar.boundingBox()).width) < 2);
+  await reset.click();
+  await expect(editor).toContainText('TERMS OF TRADE');
+  await expect(editor).not.toContainText('Added by the user.');
+  const resetSave=page.waitForResponse(response=>/\/api\/commercial\/(?:save|saved-save)$/.test(new URL(response.url()).pathname));
+  await host.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();
+  assert.equal((await resetSave).status(),200);
+  assert.deepEqual(writes.at(-1).quote_wording,['reset_terms']);
+  const resetFields=await newQuote();
+  assert.equal(resetFields.terms,(await (await page.request.get(new URL('/api/commercial/factory-terms',page.url()).href)).json()).terms);
+  assert.equal(resetFields.introduction,remembered.introduction);
+  assert.equal(resetFields.rate_schedule.introduction,remembered.rate_schedule.introduction);
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks:['Older plain Terms opening renders entirely bold','Authored italic/underline/custom paragraph preserved','Read-only opening/scope preview keeps fields, disk and dirty state unchanged','Only explicit user editing plus Save persists display emphasis and retains the legacy title'],errors},null,2));
   console.log('PASS commercial Terms presentation. '+output);
 })().catch(async error=>{console.error(error);console.error(logs);process.exitCode=1;await page?.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});})

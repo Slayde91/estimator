@@ -114,10 +114,14 @@ class SourceWorkbook:
         for cell in root.findall("x:sheetData/x:row/x:c", NS):
             raw = cell.findtext("x:v", namespaces=NS)
             kind = cell.attrib.get("t", "n")
+            value: str | bool | float | int | None
             if kind == "s":
                 value = self.strings[int(raw)] if raw is not None else None
             elif kind == "inlineStr":
-                value = "".join(cell.find("x:is", NS).itertext())
+                inline = cell.find("x:is", NS)
+                if inline is None:
+                    raise ValueError(f"Missing inline string in {cell.attrib['r']}")
+                value = "".join(inline.itertext())
             elif kind == "str":
                 value = raw or ""
             elif kind == "e":
@@ -141,8 +145,8 @@ class SourceWorkbook:
                 "style": int(cell.attrib.get("s", 0)),
             }
         for address, shared_id in pending:
-            origin, formula = shared[shared_id]
-            cells[address]["formula"] = translate_shared_formula(formula, origin, address)
+            origin, shared_formula = shared[shared_id]
+            cells[address]["formula"] = translate_shared_formula(shared_formula, origin, address)
         return cells
 
 
@@ -262,13 +266,13 @@ def extract_calculator(quote_path: Path) -> dict:
     book = SourceWorkbook(quote_path)
     cells = book.sheet("Calculator")
     sheet_xml = ET.fromstring(book.archive.read(book.sheet_paths["Calculator"]))
-    select_ranges = []
+    select_ranges: list[str] = []
     for validation in sheet_xml.iter():
         if validation.tag.split("}")[-1] == "dataValidation" and validation.attrib.get("type") == "list":
             sqref = validation.attrib.get("sqref")
             if sqref is None:
                 sqref = next((child.text for child in validation if child.tag.split("}")[-1] == "sqref"), "")
-            select_ranges.extend(sqref.split())
+            select_ranges.extend((sqref or '').split())
 
     def address_parts(address):
         match = re.fullmatch(r"([A-Z]+)([0-9]+)", address)

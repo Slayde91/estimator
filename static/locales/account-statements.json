@@ -1,0 +1,121 @@
+{
+  "Statements": [
+    "对账单",
+    "खाता विवरण",
+    "Estados de cuenta",
+    "كشوف الحساب",
+    "ใบแจ้งยอด"
+  ],
+  "New Statements": [
+    "新建对账单",
+    "नया खाता विवरण",
+    "Crear estados de cuenta",
+    "إنشاء كشوف حساب",
+    "สร้างใบแจ้งยอด"
+  ],
+  "Account Statements": [
+    "账户对账单",
+    "खाता विवरण",
+    "Estados de cuenta",
+    "كشوف الحساب",
+    "ใบแจ้งยอดบัญชี"
+  ],
+  "Activity": [
+    "交易明细",
+    "लेन-देन",
+    "Movimientos",
+    "حركة الحساب",
+    "รายการเคลื่อนไหว"
+  ],
+  "Outstanding": [
+    "未结款项",
+    "बकाया",
+    "Pendiente de pago",
+    "المبالغ المستحقة",
+    "ยอดค้างชำระ"
+  ],
+  "Update": [
+    "更新",
+    "अपडेट करें",
+    "Actualizar",
+    "تحديث",
+    "อัปเดต"
+  ],
+  "Statement type": [
+    "对账单类型",
+    "विवरण का प्रकार",
+    "Tipo de estado de cuenta",
+    "نوع كشف الحساب",
+    "ประเภทใบแจ้งยอด"
+  ],
+  "Filter by company, email or address": [
+    "按公司、电子邮件或地址筛选",
+    "कंपनी, ईमेल या पते से फ़िल्टर करें",
+    "Filtrar por empresa, correo o dirección",
+    "تصفية حسب الشركة أو البريد الإلكتروني أو العنوان",
+    "กรองตามบริษัท อีเมล หรือที่อยู่"
+  ],
+  "Print": [
+    "打印",
+    "प्रिंट करें",
+    "Imprimir",
+    "طباعة",
+    "พิมพ์"
+  ],
+  "Select all companies": [
+    "选择所有公司",
+    "सभी कंपनियाँ चुनें",
+    "Seleccionar todas las empresas",
+    "تحديد جميع الشركات",
+    "เลือกทุกบริษัท"
+  ],
+  "Company": [
+    "公司",
+    "कंपनी",
+    "Empresa",
+    "الشركة",
+    "บริษัท"
+  ],
+  "Outstanding Balance": [
+    "未结余额",
+    "बकाया शेष",
+    "Saldo pendiente",
+    "الرصيد المستحق",
+    "ยอดค้างชำระ"
+  ],
+  "Overdue": [
+    "已逾期",
+    "अतिदेय",
+    "Vencido",
+    "متأخر السداد",
+    "เกินกำหนด"
+  ],
+  "Checking project records…": [
+    "正在检查项目记录…",
+    "प्रोजेक्ट रिकॉर्ड जाँचे जा रहे हैं…",
+    "Comprobando los registros de proyectos…",
+    "جارٍ فحص سجلات المشاريع…",
+    "กำลังตรวจสอบระเบียนโครงการ…"
+  ],
+  "Some project records are unavailable. Statements cover available invoices.": [
+    "部分项目记录不可用。对账单仅涵盖可用发票。",
+    "कुछ प्रोजेक्ट रिकॉर्ड उपलब्ध नहीं हैं। विवरण में उपलब्ध इनवॉइस शामिल हैं।",
+    "Algunos registros de proyectos no están disponibles. Los estados de cuenta incluyen las facturas disponibles.",
+    "بعض سجلات المشاريع غير متاحة. تشمل الكشوف الفواتير المتاحة.",
+    "ระเบียนโครงการบางส่วนไม่พร้อมใช้งาน ใบแจ้งยอดครอบคลุมเฉพาะใบแจ้งหนี้ที่มีอยู่"
+  ],
+  "Statements PDF saved.": [
+    "对账单 PDF 已保存。",
+    "खाता विवरण की PDF सहेजी गई।",
+    "PDF de estados de cuenta guardado.",
+    "تم حفظ ملف PDF لكشوف الحساب.",
+    "บันทึก PDF ใบแจ้งยอดแล้ว"
+  ],
+  "Open PDF": [
+    "打开 PDF",
+    "PDF खोलें",
+    "Abrir PDF",
+    "فتح PDF",
+    "เปิด PDF"
+  ]
+}

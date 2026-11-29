@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from estimator.catalog import baseline, configuration_catalog, effective_catalog, has_yield, validate_catalog, validate_configuration, ValidationError
 from estimator.calculator import calculate
@@ -133,6 +134,17 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(result["rate_groups"][group][0]["yield"], 142)
         self.assertEqual(self.data["rate_groups"]["primers"][0]["price"], 384.93)
 
+    def test_edited_currency_prices_round_once_and_propagate_to_linked_rates(self):
+        basis = {"supplier_price": 1234.55, "markup": .3}
+        edited = dict(basis, round_sell_price=True)
+        prices = effective_catalog({"inventory": {"204": edited}, "rates": {"mesh:2": edited}}, self.data)
+        product = next(item for item in prices["inventory"] if item["id"] == "204")
+        self.assertEqual((product["supplier_price"], product["markup"], product["sales_price"]), (1234.55, .3, 1604.92))
+        self.assertEqual(prices["rate_groups"]["primers"][0]["price"], 1604.92)
+        self.assertEqual(next(item["price"] for item in prices["rate_groups"]["mesh"] if item["id"] == "mesh:2"), 1604.92)
+        old = effective_catalog({"inventory": {"204": basis}}, self.data)
+        self.assertEqual(next(item["sales_price"] for item in old["inventory"] if item["id"] == "204"), 1234.55 * 1.3)
+
     def test_supplier_only_markup_only_zero_and_decimal_updates(self):
         cases = [({"supplier_price": 100}, 130), ({"markup": 0}, 55.29), ({"markup": 0.125}, 55.29 * 1.125), ({"supplier_price": 0}, 0)]
         for patch, expected in cases:
@@ -171,6 +183,15 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(self.data, original)
         self.assertEqual(config, config_before)
         self.assertEqual(baseline(), original)
+
+    def test_default_price_resolution_loads_one_private_baseline(self):
+        with patch('estimator.catalog.baseline', wraps=baseline) as load:
+            result = effective_catalog({"inventory": {"200": {"supplier_price": 99}}})
+        load.assert_called_once_with()
+        modified = next(item for item in result["inventory"] if item["id"] == "200")
+        self.assertEqual(modified["supplier_price"], 99)
+        original = next(item for item in self.data["inventory"] if item["id"] == "200")
+        self.assertEqual(original["supplier_price"], 55.29)
 
     def test_edited_names_follow_source_column_without_changing_selection_keys(self):
         result = effective_catalog({"inventory": {"204": {"name": "Inventory label", "sales_description": "New coating description"}, "200": {"name": "Cafco renamed"}}}, self.data)

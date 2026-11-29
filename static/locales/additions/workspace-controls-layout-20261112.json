@@ -1,4 +1,18 @@
 {
+  "Showing the last available records. {0}": ["최근에 확인된 기록을 표시합니다. {0}","Ipinapakita ang mga pinakahuling rekord na magagamit. {0}","Đang hiển thị các hồ sơ gần nhất hiện có. {0}"],
+  "Workspace": ["작업 공간","Lugar ng trabaho","Không gian làm việc"],
+  "Could not load the selected language. Please try again.": ["선택한 언어를 불러올 수 없습니다. 다시 시도하세요.","Hindi na-load ang napiling wika. Pakisubukang muli.","Không tải được ngôn ngữ đã chọn. Vui lòng thử lại."],
+  "Account type": ["계정 유형","Uri ng account","Loại tài khoản"],
+  "Choose a valid account type.": ["유효한 계정 유형을 선택하세요.","Pumili ng wastong uri ng account.","Chọn loại tài khoản hợp lệ."],
+  "The role and account type must match.": ["역할과 계정 유형이 일치해야 합니다.","Dapat magkatugma ang tungkulin at uri ng account.","Vai trò và loại tài khoản phải khớp nhau."],
+  "Choose an account type to change staff access.": ["직원의 접근 권한을 변경하려면 계정 유형을 선택하세요.","Pumili ng uri ng account para baguhin ang access ng kawani.","Chọn loại tài khoản để thay đổi quyền truy cập của nhân viên."],
+  "Refreshing records…": ["기록을 새로 고치는 중…","Nire-refresh ang mga rekord…","Đang làm mới hồ sơ…"],
+  "Loading records…": ["기록을 불러오는 중…","Nilo-load ang mga rekord…","Đang tải hồ sơ…"],
+  "Saves to {0}": ["저장 위치: {0}","Sine-save sa {0}","Lưu vào {0}"],
+  "Quotes board (unfiled)": ["견적 보드(프로젝트 미분류)","Board ng mga quotation (wala pang proyekto)","Bảng báo giá (chưa xếp vào dự án)"],
+  "Work Orders board (unfiled)": ["작업 지시서 보드(프로젝트 미분류)","Board ng mga work order (wala pang proyekto)","Bảng lệnh công việc (chưa xếp vào dự án)"],
+  "Purchase Orders board (unfiled)": ["구매 주문서 보드(프로젝트 미분류)","Board ng mga purchase order (wala pang proyekto)","Bảng đơn đặt hàng (chưa xếp vào dự án)"],
+  "Cannot verify project numbers in the unreadable file or folder “{0}”. Restore it or move it outside the linked folder before assigning a new number.": ["파일 또는 폴더 ‘{0}’을(를) 읽을 수 없어 프로젝트 번호를 확인할 수 없습니다. 새 번호를 부여하기 전에 복구하거나 연결된 폴더 밖으로 이동하세요.","Hindi mabasa ang file o folder na “{0}” para ma-verify ang mga numero ng proyekto. Ibalik ito o ilipat sa labas ng naka-link na folder bago magtalaga ng bagong numero.","Không thể đọc tệp hoặc thư mục “{0}” để xác minh số dự án. Hãy khôi phục hoặc chuyển ra ngoài thư mục đã liên kết trước khi cấp số mới."],
   "Move to": [
     "이동할 상태",
     "Ilipat sa",

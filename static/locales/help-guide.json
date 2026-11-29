@@ -1,0 +1,205 @@
+{
+  "Place a count marker on the drawing.": [
+    "在图纸上放置计数标记。",
+    "ड्रॉइंग पर गिनती का निशान लगाएँ।",
+    "Coloque un marcador de recuento en el plano.",
+    "ضع علامة عدّ على الرسم.",
+    "วางเครื่องหมายเพื่อนับจำนวนบนแบบ"
+  ],
+  "Place a text call-out. In Defect Reports or Service Plans, use a call-out to mark the item on the drawing.": [
+    "放置文字引出标注。在“缺陷报告”或“管线布置图”中，使用引出标注在图纸上标明条目的位置。",
+    "टेक्स्ट कॉल-आउट लगाएँ। “दोष रिपोर्ट” या “सेवा योजनाएँ” में ड्रॉइंग पर मद का स्थान दिखाने के लिए कॉल-आउट का उपयोग करें।",
+    "Coloque una llamada de texto. En «Informes de defectos» o «Planos de instalaciones», use una llamada para señalar el elemento en el plano.",
+    "أضف تعليقاً توضيحياً نصياً. في «تقارير العيوب» أو «مخططات الخدمات»، استخدم التعليق التوضيحي لتحديد موضع البند على الرسم.",
+    "วางคำอธิบายโยงแบบข้อความ ใน “รายงานข้อบกพร่อง” หรือ “แบบระบบประกอบอาคาร” ให้ใช้คำอธิบายโยงเพื่อระบุตำแหน่งของรายการบนแบบ"
+  ],
+  "Outline a wall or floor to measure its net area.": [
+    "沿墙体或楼板边界描绘轮廓，以测量净面积。",
+    "दीवार या फ़र्श का शुद्ध क्षेत्रफल मापने के लिए उसकी सीमा खींचें।",
+    "Trace el contorno de un muro o forjado para medir su superficie neta.",
+    "ارسم حدود الجدار أو الأرضية لقياس المساحة الصافية.",
+    "ลากเส้นรอบขอบเขตของผนังหรือพื้นเพื่อวัดพื้นที่สุทธิ"
+  ],
+  "On the Quotes board, drag a card one stage forward to sign off. To move it back, confirm which signatures will be cleared.": [
+    "在报价看板上，将卡片向前拖动一个阶段即可签核。要退回，请确认将清除哪些签名。",
+    "कोटेशन बोर्ड पर हस्ताक्षर करके मंज़ूरी देने के लिए कार्ड को खींचकर अगले चरण में ले जाएँ। उसे पीछे ले जाने के लिए पुष्टि करें कि कौन-से हस्ताक्षर हटाए जाएँगे।",
+    "En el tablero de cotizaciones, arrastre una tarjeta a la etapa siguiente para firmar la aprobación. Para retroceder, confirme qué firmas se borrarán.",
+    "في لوحة عروض الأسعار، اسحب البطاقة إلى المرحلة التالية للاعتماد بالتوقيع. ولإعادتها إلى مرحلة سابقة، أكّد التوقيعات التي ستُمسح.",
+    "บนกระดานใบเสนอราคา ให้ลากการ์ดไปยังขั้นถัดไปเพื่อลงนามรับรอง หากต้องการย้ายกลับ ให้ยืนยันว่าลายเซ็นใดจะถูกลบ"
+  ],
+  "Open a dashboard to see your work. Select a record to open it, or use the header to switch sections.": [
+    "打开仪表板查看工作。选择记录可查看详情，也可使用页顶导航切换栏目。",
+    "अपना काम देखने के लिए डैशबोर्ड खोलें। कोई रिकॉर्ड चुनकर उसे खोलें या दूसरे अनुभाग में जाने के लिए ऊपर का मेनू इस्तेमाल करें।",
+    "Abra un panel para ver su trabajo. Seleccione un registro para abrirlo o use la cabecera para cambiar de sección.",
+    "افتح لوحة معلومات للاطلاع على أعمالك. اختر سجلاً لفتحه أو استخدم الشريط العلوي للتنقل بين الأقسام.",
+    "เปิดแดชบอร์ดเพื่อดูงานของคุณ เลือกรายการเพื่อเปิด หรือใช้เมนูด้านบนเพื่อสลับส่วน"
+  ],
+  "Find or add the company and its contacts. Link them to a project so the team can find the right people.": [
+    "查找或添加公司及其联系人，并将其关联到项目，方便团队找到对接人员。",
+    "कंपनी और उसके संपर्क खोजें या जोड़ें। उन्हें परियोजना से लिंक करें ताकि टीम सही लोगों से संपर्क कर सके।",
+    "Busque o añada la empresa y sus contactos. Vincúlelos a un proyecto para que el equipo pueda encontrar a las personas adecuadas.",
+    "ابحث عن الشركة وجهات الاتصال التابعة لها أو أضفها. اربطها بالمشروع ليسهل على الفريق الوصول إلى الأشخاص المعنيين.",
+    "ค้นหาหรือเพิ่มบริษัทและผู้ติดต่อของบริษัท แล้วเชื่อมโยงกับโครงการเพื่อให้ทีมติดต่อผู้ที่เกี่ยวข้องได้"
+  ],
+  "Record new enquiries in Leads. Add a follow-up date, then convert the lead to a project when it is ready.": [
+    "在“潜在客户”中登记新的询价，设置跟进日期。待条件成熟后，将潜在客户转为项目。",
+    "नई पूछताछ “संभावित ग्राहक” में दर्ज करें। फ़ॉलो-अप की तारीख जोड़ें और काम आगे बढ़ने पर उस संभावित ग्राहक को परियोजना में बदलें।",
+    "Registre las nuevas consultas en «Clientes potenciales». Añada una fecha de seguimiento y convierta el cliente potencial en proyecto cuando esté listo.",
+    "سجّل الاستفسارات الجديدة في «العملاء المحتملون». حدّد تاريخاً للمتابعة، ثم حوّل سجل العميل المحتمل إلى مشروع عندما يصبح جاهزاً.",
+    "บันทึกคำสอบถามใหม่ใน “ลูกค้ามุ่งหวัง” เพิ่มวันที่ติดตาม แล้วแปลงรายการเป็นโครงการเมื่อพร้อม"
+  ],
+  "Choose New for a new job, or load an existing project. Enter the main client, site address and primary contact, then save.": [
+    "选择“新建”开始新工作，或加载已有项目。填写主要客户、现场地址和主要联系人，然后保存。",
+    "नए काम के लिए “नया” चुनें या मौजूदा परियोजना लोड करें। मुख्य ग्राहक, साइट का पता और प्राथमिक संपर्क दर्ज करके सहेजें।",
+    "Elija «Nuevo» para comenzar un trabajo o cargue un proyecto existente. Introduzca el cliente principal, la dirección de la obra y el contacto principal. Guarde los datos.",
+    "اختر «جديد» لبدء عمل جديد، أو افتح مشروعاً قائماً. أدخل بيانات العميل الرئيسي وعنوان الموقع وجهة الاتصال الأساسية، ثم احفظها.",
+    "เลือก “ใหม่” เพื่อเริ่มงานใหม่ หรือโหลดโครงการที่มีอยู่ ระบุลูกค้าหลัก ที่อยู่หน้างาน และผู้ติดต่อหลัก แล้วบันทึก"
+  ],
+  "From Project Details, choose Create Quote. Link an estimate or add line items, then check the total and terms.": [
+    "在“项目详情”中选择“创建报价”。关联一份估算或添加明细行，然后核对总额和条款。",
+    "“परियोजना विवरण” में “कोटेशन बनाएँ” चुनें। कोई अनुमान लिंक करें या मदें जोड़ें, फिर कुल राशि और शर्तें जाँचें।",
+    "En «Datos del proyecto», seleccione «Crear cotización». Vincule una estimación o añada partidas y compruebe el total y las condiciones.",
+    "من «تفاصيل المشروع»، اختر «إنشاء عرض سعر». اربط تقديراً بالتكلفة أو أضف بنوداً، ثم راجع المبلغ الإجمالي والشروط.",
+    "ใน “รายละเอียดโครงการ” เลือก “สร้างใบเสนอราคา” เชื่อมโยงประมาณการหรือเพิ่มรายการ แล้วตรวจสอบยอดรวมและเงื่อนไข"
+  ],
+  "Sign Quoted by to move the quote to Review. Sign Reviewed by to move it to Presented.": [
+    "在“报价人”处签名，报价即进入“审核”状态。再在“审核人”处签名，状态将变为“已提交”。",
+    "“कोटेशन तैयार करने वाला” में हस्ताक्षर करने पर कोटेशन “समीक्षा” में जाता है। “समीक्षक” में हस्ताक्षर करने पर उसकी स्थिति “प्रस्तुत” हो जाती है।",
+    "Firme en «Cotizado por» para pasar la cotización a «Revisión». Firme en «Revisado por» para pasarla a «Presentado».",
+    "وقّع في خانة «أعدّ عرض السعر» لنقل العرض إلى حالة «مراجعة». ووقّع في خانة «راجعه» لنقله إلى حالة «مُقدَّم».",
+    "ลงนามในช่อง “ผู้จัดทำใบเสนอราคา” เพื่อเปลี่ยนสถานะเป็น “ตรวจสอบ” เมื่อลงนามในช่อง “ผู้ตรวจทาน” สถานะจะเปลี่ยนเป็น “นำเสนอแล้ว”"
+  ],
+  "Use the Quotes, Work Orders and Purchase Orders tabs to track documents. Create a work order from its quote and a purchase order from its work order.": [
+    "在“报价”“工单”和“采购订单”选项卡中跟踪单据。根据报价创建工单，再根据工单创建采购订单。",
+    "दस्तावेज़ों का पता रखने के लिए “कोटेशन”, “कार्य आदेश” और “खरीद आदेश” टैब इस्तेमाल करें। कोटेशन से कार्य आदेश बनाएँ और उस कार्य आदेश से खरीद आदेश बनाएँ।",
+    "Use las pestañas «Cotizaciones», «Órdenes de trabajo» y «Órdenes de compra» para hacer el seguimiento de los documentos. Cree la orden de trabajo a partir de su cotización y la orden de compra a partir de su orden de trabajo.",
+    "تابع المستندات من علامات التبويب «عروض الأسعار» و«أوامر العمل» و«أوامر الشراء». أنشئ أمر العمل من عرض السعر، وأمر الشراء من أمر العمل المرتبط به.",
+    "ใช้แท็บ “ใบเสนอราคา” “ใบสั่งงาน” และ “ใบสั่งซื้อ” เพื่อติดตามเอกสาร สร้างใบสั่งงานจากใบเสนอราคา แล้วสร้างใบสั่งซื้อจากใบสั่งงานที่เกี่ยวข้อง"
+  ],
+  "Open the project, then choose Documents to generate a PDF or Excel file. Open Revision history to download an earlier version.": [
+    "打开项目后选择“文档”，生成 PDF 或 Excel 文件。要下载旧版本，请打开“修订历史”。",
+    "परियोजना खोलें और PDF या Excel फ़ाइल बनाने के लिए “दस्तावेज़” चुनें। पिछला संस्करण डाउनलोड करने के लिए “संशोधन इतिहास” खोलें।",
+    "Abra el proyecto y seleccione «Documentos» para generar un archivo PDF o Excel. Para descargar una versión anterior, abra «Historial de revisiones».",
+    "افتح المشروع ثم اختر «المستندات» لإنشاء ملف PDF أو Excel. لتنزيل إصدار سابق، افتح «سجل المراجعات».",
+    "เปิดโครงการแล้วเลือก “เอกสาร” เพื่อสร้างไฟล์ PDF หรือ Excel หากต้องการดาวน์โหลดฉบับก่อนหน้า ให้เปิด “ประวัติการแก้ไข”"
+  ],
+  "Use the project’s schedules, inspection registers, certificates and safe work method statements (SWMS) to prepare the records the job needs.": [
+    "使用项目明细表、检查台账、证书和安全作业方法说明书（SWMS），准备作业所需记录。",
+    "काम के लिए ज़रूरी रिकॉर्ड तैयार करने में परियोजना की अनुसूचियों, निरीक्षण रजिस्टरों, प्रमाणपत्रों और सुरक्षित कार्य-विधि विवरणों (SWMS) का उपयोग करें।",
+    "Prepare los registros que requiera el trabajo con los listados del proyecto, los registros de inspección, los certificados y las declaraciones de método de trabajo seguro (SWMS).",
+    "استخدم جداول المشروع وسجلات التفتيش والشهادات وبيانات أساليب العمل الآمنة (SWMS) لإعداد السجلات اللازمة للعمل.",
+    "ใช้ตารางรายการ ทะเบียนการตรวจสอบ ใบรับรอง และเอกสารวิธีปฏิบัติงานอย่างปลอดภัย (SWMS) ของโครงการ เพื่อจัดเตรียมบันทึกที่จำเป็นสำหรับงาน"
+  ],
+  "Under Forms, start a record from a template or open an assigned record. Complete the required fields and save.": [
+    "在“表单”中根据模板新建记录，或打开分配给自己的记录。填写必填项并保存。",
+    "“फ़ॉर्म” में किसी टेम्पलेट से नया रिकॉर्ड शुरू करें या आपको सौंपा गया रिकॉर्ड खोलें। आवश्यक फ़ील्ड भरें और सहेजें।",
+    "En «Formularios», inicie un registro a partir de una plantilla o abra uno que tenga asignado. Complete los campos obligatorios y guarde.",
+    "في «النماذج»، أنشئ سجلاً من قالب أو افتح سجلاً مسنداً إليك. أكمل الحقول المطلوبة واحفظ السجل.",
+    "ใน “แบบฟอร์ม” ให้สร้างรายการจากเทมเพลตหรือเปิดรายการที่ได้รับมอบหมาย กรอกข้อมูลที่จำเป็นแล้วบันทึก"
+  ],
+  "Open or add an estimate in the project. Enter quantities, products, crews, wastage and any access or travel costs.": [
+    "在项目中打开或添加估算。输入工程量、产品、作业班组、损耗，以及适用的登高作业或差旅费用。",
+    "परियोजना में अनुमान खोलें या जोड़ें। काम की मात्राएँ, उत्पाद, कार्यदल, बर्बादी और लागू पहुँच-सुविधा या यात्रा लागत दर्ज करें।",
+    "Abra o añada una estimación en el proyecto. Introduzca las cantidades, los productos, las cuadrillas, las mermas y los costes de acceso o desplazamiento que correspondan.",
+    "افتح تقديراً داخل المشروع أو أضف تقديراً جديداً. أدخل الكميات والمنتجات وفرق العمل والفاقد وأي تكاليف للوصول إلى موقع العمل أو التنقل.",
+    "เปิดหรือเพิ่มประมาณการในโครงการ ระบุปริมาณ ผลิตภัณฑ์ ทีมงาน วัสดุสูญเสีย และค่าใช้จ่ายในการเข้าถึงพื้นที่ทำงานหรือค่าเดินทางที่เกี่ยวข้อง"
+  ],
+  "Check the material and labour breakdowns, resolve flagged inputs and review the Estimate Summary. Save the project.": [
+    "核对材料和人工明细，处理标记的输入项，查看“估算汇总”，然后保存项目。",
+    "सामग्री और श्रम का खर्च-विवरण जाँचें, चिह्नित प्रविष्टियाँ ठीक करें और “अनुमान सारांश” देखें। परियोजना सहेजें।",
+    "Compruebe los desgloses de materiales y mano de obra, corrija los datos señalados y revise el «Resumen del presupuesto». Guarde el proyecto.",
+    "راجع تفاصيل المواد والعمالة، وصحّح المدخلات التي ظهرت عليها تنبيهات، ثم راجع «ملخص التقدير» واحفظ المشروع.",
+    "ตรวจสอบรายละเอียดวัสดุและแรงงาน แก้ไขข้อมูลที่ระบบแจ้งเตือน แล้วตรวจสอบ “สรุปประมาณการ” และบันทึกโครงการ"
+  ],
+  "For duct or steel, choose the treatment, enter dimensions and quantities in the schedule, then review the summary. Use Factor Calcs to work out a steel section factor.": [
+    "对于风管或钢结构，选择处理方式，在明细表中填入尺寸和数量，然后查看汇总。使用“系数计算”求钢构件截面系数。",
+    "डक्ट या इस्पात के लिए उपचार चुनें, अनुसूची में माप और मात्राएँ दर्ज करें और सारांश देखें। इस्पात सदस्य का सेक्शन फ़ैक्टर निकालने के लिए “गुणांक गणना” इस्तेमाल करें।",
+    "Para conductos o acero, elija el tratamiento, introduzca las dimensiones y cantidades en el listado y revise el resumen. Use «Cálculos de factor» para calcular el factor de sección de un perfil de acero.",
+    "لمجاري الهواء أو الفولاذ، اختر المعالجة، وأدخل الأبعاد والكميات في الجدول، ثم راجع الملخص. استخدم «حسابات المعامل» لحساب معامل المقطع الفولاذي.",
+    "สำหรับงานท่อลมหรือเหล็ก ให้เลือกระบบป้องกัน ป้อนขนาดและปริมาณในตารางรายการ แล้วตรวจสอบสรุป ใช้ “การคำนวณตัวประกอบ” เพื่อหาตัวประกอบหน้าตัดเหล็ก"
+  ],
+  "For Firestopping, describe the penetration, select materials and enter the quantity. Check the item price and add it to the Firestopping Schedule to include it in the estimate.": [
+    "在“防火封堵”中描述贯穿部位，选择材料并输入数量。核对项目价格后，将其添加到“防火封堵明细表”中，以计入估算。",
+    "“अग्निरोधी सीलिंग” में पेनेट्रेशन का विवरण दर्ज करें, सामग्री चुनें और मात्रा भरें। मद का मूल्य जाँचें और उसे अनुमान में शामिल करने के लिए “अग्निरोधी सीलिंग अनुसूची” में जोड़ें।",
+    "En «Sellado cortafuego», describa la penetración, seleccione los materiales e introduzca la cantidad. Compruebe el precio de la partida y añádala al «Listado cortafuego» para incluirla en la estimación.",
+    "في «سد الفتحات المقاوم للحريق»، صِف فتحة الاختراق، واختر المواد وأدخل الكمية. راجع سعر البند وأضفه إلى «جدول سد الفتحات» لإدراجه في التقدير.",
+    "ใน “การอุดปิดช่องเปิดกันไฟ” ระบุรายละเอียดช่องทะลุ เลือกวัสดุ และป้อนปริมาณ ตรวจสอบราคาของรายการแล้วเพิ่มลงใน “ตารางงานอุดปิดช่องเปิดกันไฟ” เพื่อรวมไว้ในประมาณการ"
+  ],
+  "Choose Steel, Duct, Walls/Floors, Defect Reports or Service Plans and upload the drawing PDF.": [
+    "选择“钢结构”“风管”“墙体/楼板”“缺陷报告”或“管线布置图”，然后上传 PDF 图纸。",
+    "“इस्पात”, “डक्ट”, “दीवारें/फ़र्श”, “दोष रिपोर्ट” या “सेवा योजनाएँ” चुनें और ड्रॉइंग की PDF अपलोड करें।",
+    "Elija «Acero», «Conducto», «Muros/forjados», «Informes de defectos» o «Planos de instalaciones» y cargue el plano en PDF.",
+    "اختر «الفولاذ» أو «مجرى الهواء» أو «الجدران/الأرضيات» أو «تقارير العيوب» أو «مخططات الخدمات»، ثم ارفع الرسم بصيغة PDF.",
+    "เลือก “เหล็ก” “ท่อลม” “ผนัง/พื้น” “รายงานข้อบกพร่อง” หรือ “แบบระบบประกอบอาคาร” แล้วอัปโหลดแบบในรูปแบบ PDF"
+  ],
+  "For measurements, calibrate the page or viewport against a known dimension. Trace lengths or areas, or place count markers.": [
+    "测量前，使用已知尺寸校准页面或视口。沿图线描绘长度或区域，或放置计数标记。",
+    "माप लेने से पहले किसी ज्ञात आयाम से पृष्ठ या व्यूपोर्ट का पैमाना निर्धारित करें। लंबाई या क्षेत्रफल की रूपरेखा खींचें या गिनती के लिए निशान लगाएँ।",
+    "Para medir, calibre la página o la ventana de visualización a partir de una dimensión conocida. Trace longitudes o áreas, o coloque marcadores de recuento.",
+    "للقياس، عاير الصفحة أو إطار العرض باستخدام بُعد معلوم. تتبّع الأطوال أو حدود المساحات، أو ضع علامات العد.",
+    "ก่อนวัด ให้ปรับเทียบมาตราส่วนของหน้าหรือกรอบมุมมองโดยอ้างอิงระยะที่ทราบ ลากตามแนวความยาวหรือขอบเขตพื้นที่ หรือวางเครื่องหมายเพื่อนับจำนวน"
+  ],
+  "For steel and ductwork, review and confirm the register items, then preview the transfer to the calculator.": [
+    "对于钢结构和风管，核对并确认台账条目，然后预览将要传入计算器的数据。",
+    "इस्पात और डक्टवर्क के लिए रजिस्टर की मदें जाँचकर पुष्टि करें, फिर कैलकुलेटर में भेजे जाने वाले डेटा का पूर्वावलोकन देखें।",
+    "Para acero y conductos, revise y confirme las partidas del registro y compruebe la vista previa de la transferencia a la calculadora.",
+    "للفولاذ ومجاري الهواء، راجع بنود السجل وأكّدها، ثم عاين البيانات التي ستُنقل إلى الحاسبة.",
+    "สำหรับงานเหล็กและท่อลม ให้ตรวจสอบและยืนยันรายการในทะเบียน แล้วดูตัวอย่างข้อมูลที่จะโอนไปยังเครื่องคำนวณ"
+  ],
+  "In Defect Reports, add a defect, then its barriers and services. In Service Plans, start with the barrier.": [
+    "在“缺陷报告”中先添加缺陷，再添加相关防火分隔构件和管线。在“管线布置图”中则先添加分隔构件。",
+    "“दोष रिपोर्ट” में पहले दोष, फिर उससे जुड़े अवरोध और सेवाएँ जोड़ें। “सेवा योजनाएँ” में अवरोध से शुरुआत करें।",
+    "En «Informes de defectos», añada un defecto y después sus barreras y las instalaciones que las atraviesan. En «Planos de instalaciones», empiece por la barrera.",
+    "في «تقارير العيوب»، أضف العيب أولاً ثم حواجزه والخدمات التي تخترقها. في «مخططات الخدمات»، ابدأ بالحاجز.",
+    "ใน “รายงานข้อบกพร่อง” ให้เพิ่มข้อบกพร่องก่อน แล้วเพิ่มแนวกั้นและงานระบบที่ผ่านแนวกั้นนั้น ส่วนใน “แบบระบบประกอบอาคาร” ให้เริ่มจากแนวกั้น"
+  ],
+  "In Pricing Library, choose Main Library for shared rates or Current Project for job-specific rates. Review prices and yields, then save or apply your changes.": [
+    "在“价格库”中，选择“主价格库”可查看共用费率，选择“当前项目”可使用本项目专用费率。核对价格和材料产出率，然后保存或应用更改。",
+    "“मूल्य लाइब्रेरी” में साझा दरों के लिए “मुख्य लाइब्रेरी” और काम-विशेष की दरों के लिए “वर्तमान परियोजना” चुनें। कीमतें और सामग्री की कवरेज जाँचकर बदलाव सहेजें या लागू करें।",
+    "En la «Biblioteca de precios», seleccione «Biblioteca principal» para las tarifas compartidas o «Proyecto actual» para las del trabajo en curso. Revise los precios y rendimientos y guarde o aplique los cambios.",
+    "في «مكتبة الأسعار»، اختر «المكتبة الرئيسية» للأسعار المشتركة أو «المشروع الحالي» للأسعار الخاصة بالعمل. راجع الأسعار ومعدلات تغطية المواد، ثم احفظ التغييرات أو طبّقها.",
+    "ใน “คลังราคา” ให้เลือก “คลังหลัก” สำหรับอัตราราคาที่ใช้ร่วมกัน หรือ “โครงการปัจจุบัน” สำหรับอัตราเฉพาะงาน ตรวจสอบราคาและอัตราการใช้งานวัสดุ แล้วบันทึกหรือนำการเปลี่ยนแปลงไปใช้"
+  ],
+  "Export Excel downloads the pricing template with the current values. To update prices, edit the workbook, import it and review the changes before saving.": [
+    "选择“导出 Excel”可下载包含当前数值的价格模板。要更新价格，请编辑并导入工作簿，核对更改后再保存。",
+    "“Excel निर्यात करें” से वर्तमान मानों सहित मूल्य टेम्पलेट डाउनलोड होता है। कीमतें बदलने के लिए वर्कबुक संपादित करें, उसे आयात करें और सहेजने से पहले बदलाव जाँचें।",
+    "«Exportar Excel» descarga la plantilla de precios con los valores actuales. Para actualizar los precios, edite el libro, impórtelo y revise los cambios antes de guardar.",
+    "ينزّل خيار «تصدير Excel» قالب الأسعار بقيمه الحالية. لتحديث الأسعار، عدّل المصنف ثم استورده وراجع التغييرات قبل الحفظ.",
+    "“ส่งออก Excel” จะดาวน์โหลดเทมเพลตราคาที่มีค่าปัจจุบัน หากต้องการปรับราคา ให้แก้ไขเวิร์กบุ๊ก นำเข้า แล้วตรวจสอบการเปลี่ยนแปลงก่อนบันทึก"
+  ],
+  "Use Firestopping Library to find reusable items. Open their Technical Library references and check the source report against the installation conditions.": [
+    "使用“防火封堵库”查找可复用的条目。打开条目关联的“技术资料库”参考资料，核对原始报告中的安装条件与现场条件是否相符。",
+    "दोबारा उपयोग की जा सकने वाली मदें “अग्निरोधी सीलिंग लाइब्रेरी” में खोजें। “तकनीकी लाइब्रेरी” में उनके संदर्भ खोलें और मूल रिपोर्ट में दी गई शर्तों का स्थापना की वास्तविक परिस्थितियों से मिलान करें।",
+    "Use la «Biblioteca cortafuego» para buscar elementos reutilizables. Abra sus referencias en la «Biblioteca técnica» y contraste el informe de origen con las condiciones de instalación.",
+    "استخدم «مكتبة سد الفتحات» للعثور على بنود يمكن إعادة استخدامها. افتح مراجعها في «المكتبة الفنية» وقارن التقرير المرجعي بظروف التركيب.",
+    "ใช้ “คลังงานอุดปิดช่องเปิดกันไฟ” เพื่อค้นหารายการที่นำกลับมาใช้ได้ เปิดเอกสารอ้างอิงของรายการใน “คลังข้อมูลทางเทคนิค” แล้วตรวจสอบว่ารายงานต้นฉบับตรงกับสภาพการติดตั้ง"
+  ],
+  "Open Schedule to see who is assigned to each job. Select a shift for its work order, location and times.": [
+    "打开排班表，查看每项工作的人员安排。选择班次可查看工单、地点和起止时间。",
+    "हर काम के लिए नियुक्त कर्मचारी देखने के लिए शेड्यूल खोलें। किसी शिफ़्ट का कार्य आदेश, स्थान और समय देखने के लिए उसे चुनें।",
+    "Abra el calendario para ver quién está asignado a cada trabajo. Seleccione un turno para consultar la orden de trabajo, la ubicación y el horario.",
+    "افتح جدول العمل لمعرفة المكلّفين بكل مهمة. اختر وردية للاطلاع على أمر العمل والموقع وأوقات العمل.",
+    "เปิดตารางงานเพื่อดูว่าใครได้รับมอบหมายในแต่ละงาน เลือกกะเพื่อดูใบสั่งงาน สถานที่ และเวลาทำงาน"
+  ],
+  "Clock in and out to record hours. Use Time entries to check the hours and Reports to review totals.": [
+    "通过上下班打卡记录工时。在“工时记录”中核对工时，在“报告”中查看合计。",
+    "कार्य समय दर्ज करने के लिए काम शुरू और समाप्त करते समय क्लॉक इन और क्लॉक आउट करें। घंटे जाँचने के लिए “कार्य समय की प्रविष्टियाँ” और कुल घंटे देखने के लिए “रिपोर्ट” खोलें।",
+    "Registre la entrada y la salida para contabilizar las horas. Consulte «Registros de horas» para comprobar las horas e «Informes» para revisar los totales.",
+    "سجّل وقت بدء العمل وانتهائه لتوثيق الساعات. استخدم «سجلات ساعات العمل» للتحقق من الساعات و«التقارير» لمراجعة إجمالياتها.",
+    "ลงเวลาเข้างานและออกงานเพื่อบันทึกชั่วโมงทำงาน ใช้ “รายการบันทึกเวลาทำงาน” เพื่อตรวจสอบชั่วโมง และ “รายงาน” เพื่อดูยอดรวม"
+  ],
+  "Set your language, appearance and personal signature. Team administrators can manage members, access, company details and document numbering.": [
+    "设置语言、外观和个人签名。团队管理员可以管理成员、访问权限、公司资料和单据编号。",
+    "अपनी भाषा, रूप-रंग और व्यक्तिगत हस्ताक्षर सेट करें। टीम प्रशासक सदस्यों, पहुँच, कंपनी के विवरण और दस्तावेज़ क्रमांकन का प्रबंधन कर सकते हैं।",
+    "Configure el idioma, la apariencia y su firma personal. Los administradores del equipo pueden gestionar sus miembros, los permisos de acceso, los datos de la empresa y la numeración de documentos.",
+    "اضبط اللغة والمظهر وتوقيعك الشخصي. يمكن لمسؤولي الفريق إدارة الأعضاء وصلاحيات الوصول وبيانات الشركة وترقيم المستندات.",
+    "ตั้งค่าภาษา รูปลักษณ์ และลายเซ็นส่วนตัว ผู้ดูแลทีมสามารถจัดการสมาชิก สิทธิ์เข้าถึง รายละเอียดบริษัท และการกำหนดเลขที่เอกสาร"
+  ],
+  "Takeoffs button legend": [
+    "图纸工程量提取按钮图例",
+    "ड्रॉइंग से मात्रा मापन के बटनों की कुंजी",
+    "Leyenda de los botones de Mediciones",
+    "دليل أزرار حصر الكميات",
+    "คำอธิบายปุ่มถอดปริมาณ"
+  ]
+}

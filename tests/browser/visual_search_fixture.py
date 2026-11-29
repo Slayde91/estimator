@@ -44,7 +44,11 @@ if __name__ == '__main__':
             return str(project) if project.exists() else None
         def choose_folder(self, initial_directory):
             return str(folder)
-    server = create_server(0, folder / 'qa.sqlite3', project_dialogs=Dialogs())
+    sys.path.insert(0, str(ROOT / 'tests'))
+    from test_reference_library import sample_library
+    library = folder / 'sample-reference-library'
+    sample_library(library)
+    server = create_server(0, folder / 'qa.sqlite3', project_dialogs=Dialogs(), library_directory=library)
     print(json.dumps({'port': server.server_port, 'fixture': str(fixture), 'source_sha256': sha256(fixture.read_bytes()).hexdigest(), 'project': str(project)}), flush=True)
     try:
         with patch('estimator.download_files.standard_downloads_directory', return_value=folder / 'native-downloads'):

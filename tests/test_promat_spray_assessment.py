@@ -264,6 +264,27 @@ class PromatSprayAssessmentTests(unittest.TestCase):
         self.assertEqual(engine.value('ENGINE', 'R3'), 200.123456789)
         self.assertEqual(inputs, original)
 
+    def test_mixed_schedule_preserves_each_product_lookup_and_quantity(self):
+        cases = [row_inputs('PYROCRETE 60', factor=195), row_inputs('CAFCO 300'),
+                 row_inputs('PYROCRETE 60', factor=5000)]
+        mixed = deepcopy(cases[0])
+        mixed['SCHEDULE'] = {}
+        outputs = ('P', 'R', 'S', 'T', 'U', 'X')
+        expected = {}
+        for row, case in enumerate(cases, start=10):
+            for address, value in case['SCHEDULE'].items():
+                mixed['SCHEDULE'][f'{address[:-2]}{row}'] = value
+            _, single, _ = calculator_session('steel_vermiculite', case)
+            for column in outputs:
+                expected[f'{column}{row}'] = single.value('SCHEDULE', f'{column}10')
+        _, combined, _ = calculator_session('steel_vermiculite', mixed)
+        self.assertEqual({address: combined.value('SCHEDULE', address) for address in expected}, expected)
+        self.assertGreater(expected['P10'], 0)
+        self.assertGreater(expected['P11'], 0)
+        self.assertNotEqual(expected['P10'], expected['P11'])
+        self.assertEqual(expected['P12'], '')
+        self.assertEqual(expected['T12'], '')
+
     def test_unaffected_perlifoc_monokote_paths_are_byte_for_value_identical(self):
         for product, case in [('MONOKOTE MK-6 HY', 'R3'), ('MONOKOTE Z106', 'H4'), ('PERLIFOC HP ECO+', 'R4')]:
             inputs = row_inputs(product, case)

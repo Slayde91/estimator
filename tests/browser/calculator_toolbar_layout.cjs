@@ -5,7 +5,7 @@ const {expect} = require('@playwright/test');
 async function checkAllowances(page, fields, output, screenshotName) {
   const section = fields.locator('.penetration-settings-section').first();
   const heading = section.locator(':scope > summary');
-  const routing = fields.locator('summary.penetration-settings-subheading', {hasText:'SERVICE-TAB ROUTING'});
+  const bands = fields.locator('summary.penetration-settings-subheading', {hasText:'PRECALCULATED TASK-HOUR BANDS'});
   await expect(heading).toHaveAccessibleName('Waste & Allowances');
   await expect(heading).toBeVisible();
   await expect(section).toHaveJSProperty('open',false);
@@ -13,7 +13,7 @@ async function checkAllowances(page, fields, output, screenshotName) {
   await expect(section.locator('.table-scroll table')).toBeVisible();
   await expect(section.getByRole('rowheader', {name:'Labour allowances', exact:true})).toBeVisible();
   for (const property of ['background-color','color','padding','border-radius','font-size','font-weight','text-transform']) {
-    await expect(heading).toHaveCSS(property, await routing.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), property));
+    await expect(heading).toHaveCSS(property, await bands.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), property));
   }
   await heading.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await page.screenshot({path:path.join(output,screenshotName)});

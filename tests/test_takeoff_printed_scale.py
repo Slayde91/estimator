@@ -45,6 +45,10 @@ class PrintedScaleParserTests(unittest.TestCase):
 
     def test_supported_ratios_match_preset_engine(self):
         self.assertEqual(PRINTED_SCALES, SCALE_DENOMINATORS)
+        for denominator in (500, 1000):
+            with self.subTest(denominator=denominator):
+                result = self.scale(pdf((f'SCALE 1:{denominator}', 400, 35)))
+                self.assertEqual(result['scale_denominator'], denominator)
 
     def test_unique_footer_beats_detail_caption_and_retains_text_position(self):
         result = self.scale(pdf(('SECTION SCALE 1:20', 50, 400), ('SCALE 1:100', 400, 35)))
@@ -60,7 +64,7 @@ class PrintedScaleParserTests(unittest.TestCase):
                       (('SCALE 1:100', 400, 35), ('SCALE 1:50', 400, 70)),
                       (('SCALE AS SHOWN', 400, 35), ('SCALE 1:50', 400, 70)),
                       (('SCALE N.T.S.', 400, 35),), (('SCALE NOT TO SCALE', 400, 35),),
-                      (('SCALE 1:500', 400, 35),), (('1:100', 400, 35),),
+                      (('SCALE 1:501', 400, 35),), (('1:100', 400, 35),),
                       (('DETAIL SCALE 1:20', 400, 35),), (('SCALE 1/20 = 1 FOOT', 400, 35),),
                       (('SECTION A', 400, 65), ('SCALE 1:20', 400, 35)),
                       (('DETAIL 4', 345, 35), ('SCALE 1:20', 400, 35)),

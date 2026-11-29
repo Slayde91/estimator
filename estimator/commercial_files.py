@@ -113,13 +113,13 @@ class WorkOrderFiles:
     def transfer(self, snapshot, project_path, *, restore=False):
         if not snapshot:
             return
-        items = {item['id']: item for doc in snapshot['documents'] if doc['kind'] in {'quote', 'work_order', 'purchase_order'}
+        items = {item['id']: item for doc in snapshot['documents'] if doc['kind'] in {'quote', 'work_order', 'purchase_order', 'invoice'}
                  for item in doc['fields'].get('files', [])}
         if not items:
             return
         project = _owner(snapshot['project_id'])
         # Retain the existing companion directory for backward compatibility;
-        # the shared file store now serves all three commercial document kinds.
+        # the shared file store serves every commercial document kind.
         portable = Path(project_path).parent / '.ceasefire-evidence' / project / 'work-order-files'
         source, target = (portable, self.folder(project)) if restore else (self.folder(project), portable)
         for digest, item in items.items():

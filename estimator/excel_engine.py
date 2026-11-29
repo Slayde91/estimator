@@ -410,8 +410,11 @@ class WorkbookEngine:
             if address in self.inputs.get(sheet, {}):
                 value = self.inputs[sheet][address]
             elif 'formula' in cell:
-                formula = self.formula_overrides.get(sheet, {}).get(address, cell['formula'])
-                tree = parse_formula(relative_formula(self.expand_tables(formula), row, column))
+                override = self.formula_overrides.get(sheet, {}).get(address)
+                tree = cell.get('relative_tree') if override is None else None
+                if tree is None:
+                    formula = cell['formula'] if override is None else override
+                    tree = parse_formula(relative_formula(self.expand_tables(formula), row, column))
                 value = scalar(self.evaluate(tree, sheet, row, column))
                 # A formula referring to a genuinely empty cell yields zero.
                 if value is None:
@@ -429,9 +432,9 @@ class WorkbookEngine:
             self.cache[key] = error
             raise
         except (ZeroDivisionError, OverflowError) as exception:
-            error = FormulaError('#DIV/0!' if isinstance(exception, ZeroDivisionError) else '#NUM!')
-            self.cache[key] = error
-            raise error
+            formula_error = FormulaError('#DIV/0!' if isinstance(exception, ZeroDivisionError) else '#NUM!')
+            self.cache[key] = formula_error
+            raise formula_error from exception
         finally:
             self.visiting.remove(key)
 
@@ -443,6 +446,8 @@ class WorkbookEngine:
 
     def expand_tables(self, formula):
         """Resolve source Excel table columns to their exact data-row range."""
+        if '[' not in formula:
+            return formula
         def replace(match):
             table = next((table for name, table in self.model.get('tables', {}).items() if name.casefold() == match[1].casefold()), None)
             if table is None:

@@ -21,6 +21,7 @@ let logs = '', browser, page, info;
 server.stderr.on('data', chunk => { logs += chunk; });
 
 const button = (pane, name) => pane.getByRole('button', { name, exact: true });
+const editorAction = (pane, name) => button(pane.locator('.commercial-editor-actions').first(), name);
 const field = (pane, label) => pane.getByLabel(label, { exact: true });
 const column = (pane, status) => pane.getByRole('region', { name: status, exact: true });
 const dialog = () => page.getByRole('dialog', { name: 'Sign and move', exact: true });
@@ -47,9 +48,12 @@ async function checkTable(pane, boardName, subject) {
     await expect(row).toBeVisible();
     await pane.getByRole('searchbox').fill('');
   }
+  await expect(pane.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
   await row.locator('.project-title-button').click();
   if (subject) await expect(field(pane, 'Subject')).toHaveValue(subject);
-  await button(pane, 'Back to ' + boardName).click();
+  await editorAction(pane, 'Back to ' + boardName).waitFor();
+  await ready();
+  await editorAction(pane, 'Back to ' + boardName).click();
   await expect(row).toBeVisible();
   await view.locator('summary').click(); await button(view,'Kanban').click();
 }
@@ -59,7 +63,7 @@ async function ready() {
 }
 async function saveDraft(pane, boardName) {
   await ready();
-  await button(pane.locator('.commercial-editor-actions'), 'Save').click();
+  await editorAction(pane, 'Save').click();
   await expect(pane.locator('.commercial-message')).toContainText('Document saved.');
   const timeline=pane.locator('.record-activity-history');
   await timeline.locator('summary').click();
@@ -72,20 +76,22 @@ async function saveDraft(pane, boardName) {
   await expect(visit).toContainText('Meeting');
   await expect(visit).toContainText('Interaction time');
   await expect(visit).toContainText('Owner');
-  await button(pane, 'Back to ' + boardName).click();
+  await editorAction(pane, 'Back to ' + boardName).click();
 }
 async function move(pane, from, to) {
+  await expect(pane.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
+  await page.waitForFunction(() => !window.CeasefireCommercial.hasPendingOperation());
   const card = column(pane, from).locator('.commercial-card');
   // Use the card menu for destinations beyond the initial horizontal viewport.
-  if (['Cancelled', 'On Hold', 'Certify'].includes(to)) {
+  if (['Cancelled', 'On Hold', 'Certify', 'In Progress', 'Reviewed'].includes(to)) {
     await card.locator('summary').click();
-    await field(card, 'Move to').selectOption(to);
+    await field(card, 'Move to').selectOption({label: to});
   } else {
     await card.dragTo(column(pane, to));
   }
   await expect(dialog()).toBeVisible();
 }
-async function submit(pane, kind, status) {
+async function submit(pane, kind, status, columnName = status) {
   await pane.evaluate(root => {
     window.fixtureEditorMounts = 0;
     const observer = new MutationObserver(changes => {
@@ -97,7 +103,7 @@ async function submit(pane, kind, status) {
     window.stopBoardObserver = () => observer.disconnect();
   });
   await button(dialog(), 'Sign and move').click();
-  await expect(column(pane, status).locator('.commercial-card')).toHaveCount(1);
+  await expect(column(pane, columnName).locator('.commercial-card')).toHaveCount(1);
   await expect.poll(() => order(kind)?.status).toBe(status);
   assert.equal(await page.evaluate(() => { window.stopBoardObserver(); return window.fixtureEditorMounts; }), 0);
   return order(kind);
@@ -115,7 +121,8 @@ async function test() {
   info = JSON.parse(line);
   assert.notEqual(info.port, 8765);
   browser = await chromium.launch({ headless: true });
-  page = await browser.newPage({ viewport: { width: 1580, height: 1000 } });
+  const context = await browser.newContext({ viewport: { width: 1580, height: 1000 } });
+  page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:' + info.port);
@@ -147,15 +154,27 @@ async function test() {
   await quoteRow.getByRole('combobox').fill('Board inspection');
   await quoteRow.locator('input').last().fill('200');
   const issuing = page.waitForResponse(response => new URL(response.url()).pathname === '/api/commercial/issue');
-  await button(quote, 'Download PDF').click();
+  await editorAction(quote, 'Download PDF').click();
   const issued = await issuing;
   assert.equal(issued.status(), 200, await issued.text());
   await expect(quote.locator('.commercial-message')).toContainText('PDF saved');
-  await button(quote, 'Back to Quotes').click();
+  await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
+  await editorAction(quote, 'Back to Quotes').click();
   await checkTable(quote, 'Quotes');
 
   await openProjectSection(page, 'work-orders');
   const work = page.locator('#commercial-work-order-root');
+  const columns = work.locator('.commercial-columns-menu');
+  await columns.locator('summary').click();
+  for (const label of ['Safety','In Progress']) {
+    const toggle = columns.getByRole('checkbox', {name: label,exact:true});
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await expect(column(work, label)).toHaveCount(0);
+    await toggle.check();
+    await expect(column(work, label).getByRole('heading', {name:label,exact:true})).toBeVisible();
+  }
+  await columns.locator('summary').click();
   await button(work, 'New Work Order').click();
   const availableQuotes = field(work, 'Linked Quote');
   const issuedChoices = availableQuotes.locator('option:not([value=""])');
@@ -170,7 +189,39 @@ async function test() {
   await checkTable(work, 'Work Orders', subject);
   const draft = order('work_order');
   const initialCount = await signatureCount();
-  await move(work, 'Draft', 'Review');
+  // Complete a background register refresh in the middle of a real drag.
+  await expect(work.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
+  let releaseRegister;
+  const gate = new Promise(resolve => { releaseRegister = resolve; });
+  await page.route('**/api/commercial/register?*', async route => {
+    await gate;
+    const response = await route.fetch(), register = await response.json();
+    register.error_count = 1;
+    register.unavailable_sources = [{title:'Unavailable drawing project'}];
+    await route.fulfill({response, json:register});
+  }, {times:1});
+  await page.evaluate(() => { window.fixtureBoardRefresh = window.CeasefireCommercial.activate('work_order'); });
+  await expect(work.locator('.commercial-message')).toContainText('Refreshing');
+  const sourceCard = column(work, 'Draft').locator('.commercial-card');
+  const cardHandle = await sourceCard.elementHandle();
+  const handle = sourceCard.locator('.commercial-card-info dt').first();
+  const target = column(work, 'Review').locator('.project-column-heading');
+  await handle.scrollIntoViewIfNeeded();
+  const start = await handle.boundingBox(), end = await target.boundingBox();
+  await page.mouse.move(start.x + 4, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 18, start.y + start.height / 2, {steps:4});
+  releaseRegister();
+  assert.ok(await page.evaluate(() => window.fixtureBoardRefresh));
+  assert.ok(await cardHandle.evaluate(card => card.isConnected), 'A register refresh preserves the active drag source');
+  assert.deepEqual(await target.boundingBox(), end, 'Register notices must not shift the drop target during a drag');
+  await expect(work.locator('.commercial-source-notice')).toHaveCount(0);
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {steps:8});
+  await page.mouse.up();
+  await expect(dialog()).toBeVisible();
+  await expect.poll(() => cardHandle.evaluate(card => card.isConnected)).toBe(false);
+  await expect(work.locator('.commercial-source-notice')).toContainText('Unavailable drawing project');
+  await cardHandle.dispose();
   await field(dialog(), 'Category / urgency').selectOption('High Priority');
   await field(dialog(), 'Description of works').fill('Cancelled description');
   await assertBlocked('work_order', draft, initialCount);
@@ -195,16 +246,21 @@ async function test() {
   await expect(approval).toHaveValue('');
   await assertBlocked('work_order', reviewed, await signatureCount());
   await approval.selectOption('Denied');
-  await expect(field(dialog(), 'Justification')).toBeVisible();
+  await expect(field(dialog(), 'Justification')).toHaveCount(0);
   await approval.selectOption('Approved');
-  await expect(field(dialog(), 'Justification')).toBeHidden();
-  await expect(dialog().getByText('OHS Docs', { exact: true })).toBeVisible();
-  assert.equal((await submit(work, 'work_order', 'OHS Docs')).fields.order.approval, 'Approved');
-  await move(work, 'OHS Docs', 'Client Approval');
-  await submit(work, 'work_order', 'Client Approval');
-  await move(work, 'Client Approval', 'In progress');
-  const inProgress = await submit(work, 'work_order', 'In progress');
-  await move(work, 'In progress', 'Claim');
+  await expect(field(dialog(), 'Justification')).toHaveCount(0);
+  await expect(dialog().getByText('Safety', { exact: true })).toBeVisible();
+  assert.equal((await submit(work, 'work_order', 'OHS Docs', 'Safety')).fields.order.approval, 'Approved');
+  const workView = work.locator('.record-view-picker');
+  await workView.locator('summary').click();
+  await button(workView,'Table').click();
+  await expect(work.locator('tbody tr.commercial-card').getByRole('cell', {name:'Safety',exact:true})).toBeVisible();
+  await workView.locator('summary').click();
+  await button(workView,'Kanban').click();
+  await expect(column(work, 'Client Approval')).toHaveCount(0);
+  await move(work, 'Safety', 'In Progress');
+  const inProgress = await submit(work, 'work_order', 'In progress', 'In Progress');
+  await move(work, 'In Progress', 'Claim');
   await expect(dialog()).toContainText('Board inspection');
   const progressTable = dialog().locator('.commercial-work-tracking');
   assert.ok(await progressTable.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
@@ -219,8 +275,20 @@ async function test() {
   const lineId = claim.fields.work_tracking.rows[0].line_id;
   assert.equal(claim.fields.work_tracking.rows[0].completed_percent, '50');
   await move(work, 'Claim', 'Certify');
+  await expect(field(dialog(), '% claimed 1')).toHaveCount(0);
+  await expect(dialog().getByRole('alert')).toContainText('Record a progress claim on a linked invoice');
   await assertBlocked('work_order', claim, await signatureCount());
-  await field(dialog(), '% claimed 1').fill('25');
+  await button(dialog(), 'Cancel').click();
+  await column(work, 'Claim').locator('.project-title-button').click();
+  await button(work, 'Create Invoice').first().click();
+  const invoice = page.locator('#commercial-invoice-root');
+  await field(invoice, 'Claim this invoice % 1').fill('25');
+  await editorAction(invoice, 'Save').click();
+  await expect(invoice.locator('.commercial-message')).toContainText('Document saved.');
+  await editorAction(invoice, 'Back to Invoices').click();
+  await openProjectSection(page, 'work-orders');
+  await move(work, 'Claim', 'Certify');
+  await expect(field(dialog(), '% claimed 1')).toHaveCount(0);
   const certify = await submit(work, 'work_order', 'Certify');
   assert.equal(certify.fields.work_tracking.rows[0].line_id, lineId);
   assert.equal(certify.fields.work_tracking.rows[0].claimed_percent, '25');
@@ -267,7 +335,7 @@ async function test() {
   await button(purchase, 'Clear Approved by').click();
   await button(page.getByRole('dialog', {name:'Clear section and later sections?'}), 'Clear section').click();
   await expect.poll(() => order('purchase_order')?.status).toBe('Requested');
-  await button(purchase, 'Back to Purchase Orders').click();
+  await editorAction(purchase, 'Back to Purchase Orders').click();
   await move(purchase, 'Requested', 'Reviewed');
   await approval.selectOption('Approved');
   await submit(purchase, 'purchase_order', 'Reviewed');
@@ -282,6 +350,35 @@ async function test() {
   await field(dialog(), verificationLabel).fill('Checked delivery against specification');
   const verified = await submit(purchase, 'purchase_order', 'Completed');
   assert.equal(verified.fields.order.verification, 'Checked delivery against specification');
+  const projectPath = await page.evaluate(() => window.CeasefireProject.context().project_path);
+  const snapshot = () => page.evaluate(() => JSON.parse(window.CeasefireSWMS.projectFingerprint()));
+  async function startWorkOrderSWMS() {
+    await openProjectSection(page, 'work-orders');
+    const board = page.locator('#commercial-work-order-root');
+    await board.locator(`[data-document-id="${closed.id}"] .project-title-button`).click();
+    const safety = board.locator('[data-signing-section="prepared_by"]');
+    const create = button(safety, 'Create SWMS');
+    assert.ok((await create.boundingBox()).y < (await safety.locator('[data-signature-field="prepared_by"]').boundingBox()).y);
+    await create.click();
+    await page.waitForFunction(() => document.querySelector('#view-swms').checkVisibility() &&
+      JSON.parse(window.CeasefireSWMS.projectFingerprint()).dirty);
+    assert.equal(await page.evaluate(() => window.CeasefireProject.context().project_path), projectPath);
+    const statement = (await snapshot()).editor;
+    assert.equal(statement.version, 0);
+    return statement.id;
+  }
+  const first = await startWorkOrderSWMS();
+  await page.locator('#view-swms').getByRole('button', {name:'Save', exact:true}).first().click();
+  await expect(page.locator('.swms-message')).toContainText('Saved.');
+  await button(page.locator('#header-project-actions'), 'Save').click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(info.project, 'utf8')).swms?.documents?.[0]?.id).toBe(first);
+  page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:' + info.port);
+  await ready();
+  assert.equal(await page.evaluate(() => window.CeasefireProject.hasCreatedProject()), false);
+  assert.notEqual(await startWorkOrderSWMS(), first);
+  assert.ok((await snapshot()).snapshot.documents.some(record => record.id === first));
   assert.deepEqual(errors, []);
   console.log('PASS board signing fields, outcomes, issued rows and cancellation: ' + output);
 }

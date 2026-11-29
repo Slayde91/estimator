@@ -36,6 +36,15 @@ class QuotePdfRefinementTests(unittest.TestCase):
         self.enterContext(patch('estimator.calculator_report.schedule_report_references', return_value=[REFERENCE]))
         self.enterContext(patch('estimator.penetration_report.resolve_schedule_references', side_effect=references))
 
+    def assert_red_schedule_grid(self, page):
+        # Public report links retain blue underlines. Grid borders are the
+        # vertical strokes and full-table-width horizontal strokes.
+        lines = [line for line in page.lines if line['top'] > 90 and
+                 (line['height'] > 1 or line['width'] > A4[0] / 2)]
+        self.assertTrue(any(line['height'] > 1 for line in lines))
+        self.assertTrue(any(line['width'] > A4[0] / 2 for line in lines))
+        self.assertTrue(all(brand_red(line['stroking_color']) for line in lines))
+
     def quote(self, scopes=()):
         fields = default_fields('quote', {'project_no': 'QUOTE-TEST', 'client': 'Example client',
                                           'site_address': '1 Example Road'}, DEFAULTS)
@@ -62,7 +71,7 @@ class QuotePdfRefinementTests(unittest.TestCase):
             self.assertLess(all_text.index('Grand total'), all_text.index('SCHEDULE OF RATES'))
             self.assertLess(all_text.index('SCOPE OF WORKS'), all_text.index('ALLOWANCES'))
             self.assertLess(all_text.index('Normal access allowed.'), all_text.index('QUOTE SUMMARY'))
-            for label in ('Document', 'Date', 'Customer', 'Contact', 'Site', 'Project', 'Subtotal', 'GST', 'Grand'):
+            for label in ('Quote', 'Date', 'Customer', 'Contact', 'Site', 'Project', 'Subtotal', 'GST', 'Grand'):
                 word = next(word for word in words if word['text'] == label)
                 chars = page.crop((word['x0'] - .1, word['top'] - .1, word['x1'] + .1, word['bottom'] + .1)).chars
                 self.assertTrue(chars and all('Bold' in char['fontname'] for char in chars), label)
@@ -118,8 +127,7 @@ class QuotePdfRefinementTests(unittest.TestCase):
                     body = [char for char in pdf.pages[0].chars if 90 < char['top'] < 790]
                     self.assertTrue(all(char['x0'] >= 31.5 and char['x1'] <= A4[0] - 31.5 for char in body))
                     self.assertTrue(all(char['size'] >= 6.79 for char in body))
-                    lines = [line for line in pdf.pages[0].lines if line['top'] > 90]
-                    self.assertTrue(lines and all(brand_red(line['stroking_color']) for line in lines))
+                    self.assert_red_schedule_grid(pdf.pages[0])
 
     def test_firestopping_full_width_table_retains_diagram_and_report_link(self):
         library = DiagramLibrary(png())
@@ -135,8 +143,7 @@ class QuotePdfRefinementTests(unittest.TestCase):
         links = [item.get_object().get('/A', {}).get('/URI') for item in reader.pages[0].get('/Annots', [])]
         self.assertIn(REFERENCE['url'], links)
         with pdfplumber.open(BytesIO(payload)) as pdf:
-            lines = [line for line in pdf.pages[0].lines if line['top'] > 90]
-            self.assertTrue(lines and all(brand_red(line['stroking_color']) for line in lines))
+            self.assert_red_schedule_grid(pdf.pages[0])
 
     def test_assembled_quote_has_only_one_continuous_page_sequence_and_one_title(self):
         scope = build_project_report(calculators(), fire_draft(), {}, {'project_no': 'REPEATED-PROJECT'},

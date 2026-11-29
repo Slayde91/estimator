@@ -151,7 +151,12 @@ const ready = new Promise((resolve, reject) => {
   for (const group of ['contacts','converted_leads']) {
     await expect(sourceEditor.locator('[data-link-group="' + group + '"]')).toHaveJSProperty('open', false);
   }
-  await expect(sourceEditor.locator('.contacts-links [data-link-group="projects"] input')).toBeDisabled();
+  const sourceSearch=sourceEditor.getByLabel('Find records to link');
+  const sourceResult=sourceEditor.locator('.contacts-link-search-results').getByRole('checkbox',{name:new RegExp('Link '+project.project_no)});
+  await expect(sourceEditor.locator('.contacts-links [data-link-group="projects"] input')).toHaveCount(0);
+  await sourceSearch.fill(project.project_no);
+  await expect(sourceResult).toBeDisabled();
+  await sourceSearch.press('Escape');
   const projectFile=(await api('/api/projects')).files.find(item=>path.resolve(item.path)===path.resolve(project.path));
   async function primaryAccount(target) {
     const current=await api('/api/projects/details',{id:projectFile.id});
@@ -169,19 +174,22 @@ const ready = new Promise((resolve, reject) => {
   assert.equal((await api('/api/contacts/account-links?id='+sourceAccount.id)).linked.projects.length,0);
   // An explicit manual selection survives briefly becoming automatic and back.
   await page.locator('#contacts-root').getByRole('button',{name:'Source Company',exact:true}).click();
-  await sourceEditor.getByLabel('Find records to link').fill(project.project_no);
-  const sourceResult=sourceEditor.locator('.contacts-link-search-results').getByRole('checkbox',{name:new RegExp('Link '+project.project_no)});
+  await sourceSearch.fill(project.project_no);
   await sourceResult.click(); await expect(sourceResult).toBeChecked(); await sourceResult.press('Escape');
   await primaryAccount(sourceAccount);
-  await expect(sourceEditor.locator('.contacts-links [data-link-group="projects"] input')).toBeDisabled();
+  await sourceSearch.focus();
+  await expect(sourceResult).toBeDisabled();
+  await sourceSearch.press('Escape');
   await primaryAccount(account);
-  await expect(sourceEditor.locator('.contacts-links [data-link-group="projects"] input')).toBeEnabled();
-  await expect(sourceEditor.locator('.contacts-links [data-link-group="projects"] input')).toBeChecked();
+  await sourceSearch.focus();
+  await expect(sourceResult).toBeEnabled();
+  await expect(sourceResult).toBeChecked();
+  await sourceSearch.press('Escape');
   await sourceEditor.getByRole('button',{name:'Save',exact:true}).first().click();
   await expect(sourceEditor).toBeHidden();
   assert.equal((await api('/api/contacts/account-links?id='+sourceAccount.id)).linked.projects[0].manual,true);
 
-  // Missing saved links remain visible and selected, even when absent from search.
+  // The sidebar retains missing links. They can still be removed or restored in search.
   await page.route('**/api/contacts/account-links?*', async route => {
     if (new URL(route.request().url()).searchParams.get('id') !== account.id) return route.continue();
     const response = await route.fetch(), catalog = await response.json();
@@ -194,8 +202,16 @@ const ready = new Promise((resolve, reject) => {
   await page.locator('#contacts-root .contacts-results').getByRole('button',{name:'New Company',exact:true}).click();
   const edit = page.getByRole('complementary',{name:'Edit Company',exact:true});
   await expect(edit).toBeVisible();
-  await expect(edit).toContainText('Unavailable saved record. Clear the selection to remove this link.');
-  await expect(edit.locator('.contacts-links-group > summary')).toHaveText(['Contacts (1)','Linked Quotes (0)','Linked Work Orders (0)','Linked Purchase Orders (0)','Linked Projects (1)']);
+  const missingGroup=edit.locator('[data-link-group="projects"]'), missingSearch=edit.getByLabel('Find records to link');
+  await expect(missingGroup).toContainText('Unavailable');
+  await expect(missingGroup.locator('input')).toHaveCount(0);
+  await missingSearch.fill(project.project_no);
+  const missingResult=edit.locator('.contacts-link-search-results').getByRole('checkbox',{name:new RegExp('Link '+project.project_no)});
+  await missingResult.uncheck();
+  await expect(missingGroup.locator('summary')).toHaveText('Linked Projects (0)');
+  await missingResult.check();
+  await missingSearch.press('Escape');
+  await expect(edit.locator('.contacts-links-group > summary')).toHaveText(['Linked Contacts (1)','Linked Quotes (0)','Linked Work Orders (0)','Linked Purchase Orders (0)','Linked Projects (1)']);
   const retainedRefresh=page.waitForResponse(reply=>{
     const url=new URL(reply.url());return url.pathname==='/api/contacts/account-links'
       && url.searchParams.get('id')===account.id && url.searchParams.get('search')==='No matching record';
@@ -206,7 +222,7 @@ const ready = new Promise((resolve, reject) => {
   assert.equal((await retainedRefresh).status(),200);
   await expect(edit.getByRole('button',{name:'Refresh Records',exact:true}).first()).toBeEnabled();
   await expect(edit.getByRole('button',{name:'Save',exact:true}).first()).toBeEnabled();
-  await expect(edit.locator('.contacts-links [data-link-group="projects"] input')).toBeChecked();
+  await expect(missingGroup.locator('summary')).toHaveText('Linked Projects (1)');
   let retained;
   await page.route('**/api/contacts/accounts', async route => {
     retained=route.request().postDataJSON();
@@ -218,7 +234,7 @@ const ready = new Promise((resolve, reject) => {
   assert.equal((await retainedSave).status(),503);
   await expect(edit).toContainText('Retry retained links');
   assert.deepEqual(retained.links.projects,[linked.linked.projects[0].id]);
-  await expect(edit.locator('.contacts-links [data-link-group="projects"] input')).toBeChecked();
+  await expect(missingGroup.locator('summary')).toHaveText('Linked Projects (1)');
   await edit.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.unroute('**/api/contacts/account-links?*');
   await page.unroute('**/api/contacts/accounts');

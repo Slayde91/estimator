@@ -20,9 +20,8 @@ import requires a separately reviewed update.
 The approved mapping uses existing service choices. PPR, PP, PE, CPVC, ABS,
 composite and concentric pipes use **Plastic Pipes**. Iron uses **Unlagged Pipes**
 or **Lagged Pipes**. Existing specific choices remain available where applicable.
-Categories follow the existing service-to-category rules. Valve/tap sets and
-electrical floorboxes are held, as requested by the user; no new category or
-service type is created.
+Water valves and tap sets use the Plumbing & Hydraulic category. Electrical
+floorboxes use Electrical & Communications. Both have dedicated service filters.
 
 Only substrate columns K–AQ marked 1 become Barrier Construction bullets and
 substrate search choices. Each bullet includes AR minimum thickness. J (the

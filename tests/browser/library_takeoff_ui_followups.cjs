@@ -1,3 +1,4 @@
+const {previewTheme, modernThemes,themeColors}=require('./theme_navigation.cjs');
 // Rendered followups use disposable evidence, drawings and project data.
 const {chromium,expect}=require('@playwright/test');
 const {spawn,execFileSync}=require('node:child_process');
@@ -19,9 +20,9 @@ const ready=new Promise((resolve,reject)=>{
  server.on('error',reject);server.on('exit',code=>{clearTimeout(timer);reject(Error('Fixture exited '+code+logs));});
 });
 const errors=[],evidence={tables:[],titles:[],alignment:[],activeTools:[]};
-const themes=['ceasefire','midnight','ocean','forest','slate'];
+const themes=['ceasefire','midnight','ocean',...modernThemes];
 async function idle(){await page.waitForFunction(()=>{const s=window.CeasefireDesktop?.status();return s?.ready&&!s.busy;});}
-async function setTheme(id){await page.locator('html').evaluate((node,id)=>node.dataset.theme=id,id);}
+async function setTheme(id){await page.evaluate(previewTheme,id);}
 async function alignment(label){
  const geometry=()=>page.locator('#view-takeoffs').evaluate(root=>{
   const heading=root.querySelector('.takeoff-workspace-heading'),tabs=root.querySelector('#takeoff-pages'),viewport=root.querySelector('#takeoff-viewport'),title=heading.querySelector('h1,h2'),rtl=getComputedStyle(root).direction==='rtl';
@@ -37,13 +38,15 @@ async function alignment(label){
  evidence.alignment.push({label,...value});
 }
 async function activePaint(label){
+ const theme=await page.locator('html').getAttribute('data-theme');
+ const activeColor=theme==='ceasefire'?'rgb(255, 224, 102)':(await themeColors(page,['theme-focus']))['theme-focus'];
  const active=page.locator('#takeoffs-workspace button:is(.active,.takeoff-tool-active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true])').filter({visible:true});
- for(const button of await active.all())await expect(button).toHaveCSS('border-color','rgb(255, 224, 102)');
+ for(const button of await active.all())await expect(button).toHaveCSS('border-color',activeColor);
  const values=await active.evaluateAll(nodes=>nodes.map(node=>{
   const s=getComputedStyle(node);return{name:node.getAttribute('aria-label')||node.title||node.textContent.trim(),border:s.borderColor,shadow:s.boxShadow,outline:s.outlineColor,outlineStyle:s.outlineStyle};
  }));
  assert.ok(values.length,'Active tools exist: '+label);
- for(const value of values){assert.equal(value.border,'rgb(255, 224, 102)',JSON.stringify(value));assert.match(value.shadow,/255, 224, 102/);if(value.outlineStyle!=='none')assert.equal(value.outline,'rgb(255, 224, 102)',JSON.stringify(value));}
+ for(const value of values){assert.equal(value.border,activeColor,JSON.stringify(value));assert.ok(value.shadow.includes(activeColor),JSON.stringify(value));if(value.outlineStyle!=='none')assert.equal(value.outline,activeColor,JSON.stringify(value));}
  evidence.activeTools.push({label,values});
 }
 (async()=>{

@@ -7,9 +7,9 @@ from .assessment_references import UNAVAILABLE_RESULT, report_reference_text
 from .catalog import ValidationError
 from .documentation_catalog import CALCULATOR_INSPECTIONS
 from .passive_fire_register import (MAX_NUMBER, _check_photo_groups, _entry_number, _fields, _photos,
-                                    normalize_signature_details)
+                                    normalize_register_signature, normalize_signature_details)
 from .register_plans import normalize_pins
-from .swms import _date, _text, validate_signature
+from .swms import _date, _text
 from .workbook_runtime import DUCT_LOCATION_COLUMN, SCHEDULE_CAPACITY
 
 
@@ -56,6 +56,8 @@ def _required_thickness(calculator_id, item):
         if _numeric(layers) and 0 < layers == int(layers) and item['wrap_layer_mm'] == 38:
             return f'{int(layers)} x 38mm'
         return UNAVAILABLE_RESULT
+    # Inspections use the published spray thickness (O). A correction in P is
+    # disclosed in the note and cannot set the required site thickness.
     column = {'ductwork': 'L', 'steel_board': 'AB',
               'steel_vermiculite': 'O', 'steel_intumescent': 'O'}[calculator_id]
     thickness = cells[column]
@@ -186,7 +188,7 @@ def _entry(value, kind):
         entry['custom_item'] = _custom_item(source['custom_item'], kind)
     if 'inspection_date' in source:
         entry['inspection_date'] = _date(source['inspection_date'], 'Inspection date')
-    signature = validate_signature(source.get('signature'))
+    signature = normalize_register_signature(source.get('signature'))
     if signature or 'signature_details' in source:
         entry['signature_details'] = normalize_signature_details(source.get('signature_details'), signature)
         entry['signature'] = signature

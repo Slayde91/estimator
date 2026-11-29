@@ -248,7 +248,9 @@ class WorkOrderTrackingTests(unittest.TestCase):
         request=str(uuid4());issued=target.issue(workspace,updated['id'],updated['version'],request,company=DEFAULTS)
         text='\n'.join(page.extract_text() for page in PdfReader(BytesIO(issued['pdf'])).pages)
         normalized=' '.join(text.split())
-        for value in ('Free item','Credit item','40','80','100','Progress Signer','Claim Signer','Closed Signer','10/11/2026','11/11/2026','Certification issued','Completed','Legacy progress stays stored','Portable paid progress note','Portable free progress note','Portable credit progress note'):self.assertIn(value,normalized)
+        for value in ('Free item','Credit item','40','Progress Signer','Claim Signer','Closed Signer','10/11/2026','11/11/2026','Certification issued','Completed','Legacy progress stays stored','Legacy claim stays stored','Portable paid progress note','Portable free progress note','Portable credit progress note'):self.assertIn(value,normalized)
+        self.assertEqual([row['claimed_percent'] for row in updated['fields']['work_tracking']['rows']][:3],['80','','100'])
+        self.assertNotIn('% claimed',normalized)
         self.assertEqual(target.issue(workspace,updated['id'],updated['version'],request,company=DEFAULTS)['pdf'],issued['pdf'])
         self.assertEqual(self.store.read_pdf(self.workspace,historic['id'])[1],historic['pdf'])
         import os
@@ -276,5 +278,6 @@ class WorkOrderTrackingTests(unittest.TestCase):
         content=render_commercial_pdf(document,'WO-01',company=DEFAULTS)
         pages=PdfReader(BytesIO(content)).pages
         text='\n'.join(page.extract_text() for page in pages)
-        self.assertGreater(len(pages),3)
-        self.assertEqual(text.count('Credit item'),2)
+        self.assertGreater(len([p for p in pages if 'Long description' in p.extract_text()]),1)
+        self.assertEqual(text.count('description'),long_line['description'].count('description'))
+        self.assertEqual(text.count('Credit item'),1)

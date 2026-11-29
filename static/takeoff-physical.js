@@ -92,13 +92,17 @@
     if (key === "substrate" || key === "orientation") return String(barrier?.entity.fields[key] ?? "").trim();
     return String(entry.kind === "service" ? fields[key] ?? "" : "").trim();
   }
+  const registerCollator = new Intl.Collator("en-AU", { numeric: true });
   function hierarchyRows(graph, { filter = "", collapsed = new Set(), showDeleted = false, columnFilters = new Map() } = {}) {
     const index = indexGraph(graph), included = new Set(), matching = new Set(), query = filter.toLocaleLowerCase().trim();
+    const filters = [...columnFilters];
     for (const [id, entry] of index) {
       if (entry.entity.deleted && !showDeleted) continue;
-      const searchable = [entry.kind, id, entry.entity.display_id, ...Object.values(entry.entity.fields), ...Object.keys(filterColumns).map(key => columnValue(entry, key, index)), entry.entity.uncertainty?.state, entry.entity.uncertainty?.note].join(" ").toLocaleLowerCase();
-      if (query && !searchable.includes(query)) continue;
-      if (![...columnFilters].every(([key, values]) => values.has(columnValue(entry, key, index)))) continue;
+      if (query) {
+        const searchable = [entry.kind, id, entry.entity.display_id, ...Object.values(entry.entity.fields), ...Object.keys(filterColumns).map(key => columnValue(entry, key, index)), entry.entity.uncertainty?.state, entry.entity.uncertainty?.note].join(" ").toLocaleLowerCase();
+        if (!searchable.includes(query)) continue;
+      }
+      if (!filters.every(([key, values]) => values.has(columnValue(entry, key, index)))) continue;
       included.add(id); matching.add(id);
       for (const parent of ancestors(entry, index)) included.add(parent.entity.id);
     }
@@ -106,7 +110,7 @@
     for (const [id, entry] of index) if (included.has(id)) {
       const key = parentId(entry); if (!children.has(key)) children.set(key, []); children.get(key).push(entry);
     }
-    for (const entries of children.values()) entries.sort((a, b) => (a.legacy ? entityName(a) : displayId(a)).localeCompare(b.legacy ? entityName(b) : displayId(b), "en-AU", { numeric: true }) || a.entity.id.localeCompare(b.entity.id));
+    for (const entries of children.values()) entries.sort((a, b) => registerCollator.compare(a.legacy ? entityName(a) : displayId(a), b.legacy ? entityName(b) : displayId(b)) || a.entity.id.localeCompare(b.entity.id));
     const rows = [];
     function visit(entry, depth) {
       rows.push({ ...entry, depth, context: !matching.has(entry.entity.id), hasChildren: !!children.get(entry.entity.id)?.length });
@@ -141,7 +145,7 @@
       return number;
     }
     const text = String(value).trim(), limit = key === "notes" ? 128000 : 2000;
-    if ((key === "notes" ? Array.from(text).length : text.length) > limit) throw new Error(key === "notes" ? "Physical notes support at most 128,000 characters." : "Physical text fields support at most 2,000 characters.");
+    if (text.length > limit && Array.from(text).length > limit) throw new Error(key === "notes" ? "Physical notes support at most 128,000 characters." : "Physical text fields support at most 2,000 characters.");
     return text || undefined;
   }
   function changedFields(entry, key, value) {
@@ -216,7 +220,17 @@
         }
         return `${title}\n${lines.join("\n")}`;
       }
-      if (command.op === "create") return `${title}\n${Object.entries(entity.fields).map(([field, value]) => `${definitions[command.kind].find(definition => definition[0] === field)?.[1] || (field === "frl" ? "FRL" : field)}: ${value}`).join("\n")}${command.kind === "service" ? `\nExplicit service quantity: ${entity.quantity == null ? "Unknown (selected library draft only)" : entity.quantity}` : ""}${entity.marker ? `\nCount marker: ${markerDescription(entity.marker)}` : ""}\nUncertainty: ${entity.uncertainty.state}`;
+      if (command.op === "create") {
+        const lines = [title];
+        for (const [key, value] of Object.entries(entity.fields)) {
+          const label = definitions[command.kind].find(([field]) => field === key)?.[1] || (key === "frl" ? "FRL" : key);
+          lines.push(`${label}: ${value}`);
+        }
+        if (command.kind === "service") lines.push(`Explicit service quantity: ${entity.quantity ?? "Unknown (selected library draft only)"}`);
+        if (entity.marker) lines.push(`Count marker: ${markerDescription(entity.marker)}`);
+        if (entity.uncertainty.state !== "not_assessed") lines.push(`Uncertainty: ${entity.uncertainty.state}`);
+        return lines.join("\n");
+      }
       return title;
     }).join("\n\n");
   }
@@ -308,12 +322,17 @@
       control.addEventListener("change", () => { update(); scheduleAutomatic(); });
     }
     function displayReply(reply) { const value = reply?.snapshot || (reply?.documents && "physical" in reply ? reply : null); if (value) render(value); }
-    function fieldType(kind, key) {
-      if (sharedOptionKeys.has(key)) return (state.fieldOptions?.[key] || []).map(value => {
-        const detail = state.fieldOptions?.option_details?.[key]?.find(option => option.value === value);
+    function registerFieldChoices(options, key) {
+      const details = new Map((options.option_details?.[key] || []).map(option => [option.value, option]));
+      return options[key].map(value => {
+        const detail = details.get(value);
         const label = detail?.label ?? value;
+        if (key === "frl") return /^\d+$/.test(detail?.group) ? [value, label, detail.group, "{0} minutes"] : [value, label];
         return [value, key === "service_type" ? root.CeasefirePenetrationPresentation?.serviceLabel(label) || label : label, detail?.group];
       });
+    }
+    function fieldType(kind, key) {
+      if (sharedOptionKeys.has(key)) return state.fieldOptions?.[key] || [];
       const type = key === "quantity" ? "number" : fieldsFor(kind, scope()).find(definition => definition[0] === key)?.[2] || "text";
       return Array.isArray(type) ? copy(type) : type;
     }
@@ -321,9 +340,9 @@
       const value = String(initial ?? "");
       control.replaceChildren(choice("", "Choose…"));
       const groups = new Map();
-      for (const [key, label, group] of options) {
+      for (const [key, label, group, groupFormat] of options) {
         let host = control;
-        if (typeof group === "string" && group.trim()) { if (!groups.has(group)) { const section = node("optgroup"); root.CeasefireI18n.attr(section, "label", group); groups.set(group, section); control.append(section); } host = groups.get(group); }
+        if (typeof group === "string" && group.trim()) { if (!groups.has(group)) { const section = node("optgroup"); root.CeasefireI18n.attr(section, "label", groupFormat || group, groupFormat ? [group] : []); groups.set(group, section); control.append(section); } host = groups.get(group); }
         host.append(choice(key, label));
       }
       if (value && !options.some(([key]) => String(key) === value)) control.append(choice(value, `${value} (retained)`));
@@ -334,25 +353,32 @@
       control.dataset.locked = String(!state.fieldOptions);
       control.disabled = state.busy || !state.fieldOptions;
     }
+    let fieldOptionsRevision;
+    const fieldOptionsCurrent = () => state.fieldOptions && fieldOptionsRevision === bridge.fieldOptionsRevision?.();
     async function loadFieldOptions() {
-      if (state.fieldOptions) return;
+      if (fieldOptionsCurrent()) return;
       if (!state.fieldOptionsPromise) state.fieldOptionsPromise = (async () => {
+        const revision = bridge.fieldOptionsRevision?.();
         try {
           const options = await Promise.resolve().then(() => { if (typeof bridge.fieldOptions !== "function") throw new Error("Firestopping field choices are unavailable. Retry the physical edit to load them again."); return bridge.fieldOptions(); });
-          if (state.destroyed) return;
-          if ([...sharedOptionKeys].some(key => !Array.isArray(options?.[key]) || !options[key].length || options[key].some(value => typeof value !== "string" || !value.trim()))) throw new Error("Firestopping field choices are unavailable. Retry the physical edit to load them again.");
-          state.fieldOptions = copy(options);
+          if (state.destroyed || revision !== bridge.fieldOptionsRevision?.()) return;
+          if ([...sharedOptionKeys].some(key => !Array.isArray(options?.[key]) || options[key].some(value => typeof value !== "string" || !value.trim()))) throw new Error("Firestopping field choices are unavailable. Retry the physical edit to load them again.");
+          state.fieldOptions = Object.fromEntries([...sharedOptionKeys].map(key => [key, registerFieldChoices(options, key)]));
+          fieldOptionsRevision = revision;
           // Refresh only dropdowns: a slow choices request must never replace a pending text edit.
           for (const control of controlsInWorkspace("[data-physical-options]")) {
             populateSelect(control, fieldType(null, control.dataset.physicalOptions), control.value);
             control.dataset.locked = "false"; control.disabled = state.busy;
           }
+        } catch (error) {
+          if (!state.destroyed && revision === bridge.fieldOptionsRevision?.()) throw error;
         } finally { state.fieldOptionsPromise = null; }
       })();
       await state.fieldOptionsPromise;
+      if (!state.destroyed && !fieldOptionsCurrent()) await loadFieldOptions();
     }
     async function ensureFieldOptions(kind, allowPending = false) {
-      if (state.fieldOptions) return;
+      if (fieldOptionsCurrent()) return;
       ensureAvailable(allowPending); const key = graphKey(); setBusy(true);
       try { await loadFieldOptions(); if (state.destroyed || graphKey() !== key) throw new Error("The physical draft changed while its field choices loaded. Retry the edit."); }
       finally { if (!state.destroyed) setBusy(false); }
@@ -360,6 +386,7 @@
     async function reviewPreview(title, preview, commands, action = "Apply draft change") {
       let offset = 0;
       const changes = commandText(commands, state.index, preview.relationships);
+      if (commands.length === 1 && commands[0].op === "create" && preview.relationships.length === 1) return bridge.confirm(title, changes, action);
       if (preview.relationships.length <= 100) return bridge.confirm(title, `${changes}\n\n${previewText(preview, state.index)}`, action);
       for (;;) {
         const options = [...(offset ? [["previous", "Previous 100 impacts"]] : []), ...(offset + 100 < preview.relationships.length ? [["next", "Next 100 impacts"]] : []), ["apply", `Apply all ${preview.changed_ids.length} draft changes`]];
@@ -419,6 +446,12 @@
       return fields;
     }
     async function chooseEntity(kind, title, candidates) {
+      if (kind === "barrier") {
+        if (!candidates.length) throw new Error("No matching active parent exists. Create or restore the required parent first.");
+        const options = candidates.map(entry => [entry.entity.id, [displayId(entry), entry.entity.fields.label, columnValue(entry, "location", state.index)].filter(Boolean).join(" · ")]);
+        const answer = await ask(title, [["parent_id", "Physical parent", options, "", true]], "", "Use parent");
+        return answer?.parent_id || null;
+      }
       const filter = await ask(title, [["search", `Find ${titles[kind].toLowerCase()} by label, location or ID`, "text", ""]], "Choose an existing physical parent by its persistent identity. A similar label does not establish that two objects are the same.", "Find parents");
       if (!filter) return null;
       const query = filter.search.trim().toLowerCase(), entries = candidates.filter(entry => [entry.entity.id, entry.entity.display_id, ...Object.values(entry.entity.fields)].join(" ").toLowerCase().includes(query));
@@ -444,8 +477,7 @@
         if (kind !== "defect" || !source || source.sha256 !== reference.document_sha256 || !Number.isInteger(reference.page) || reference.page < 1 || reference.page > source.pages.length || context && (context.document_id !== source.id || context.page !== reference.page)) throw new Error("The defect source location changed. Select Call-out on the current drawing again.");
         if (annotation && (annotation.document_id !== reference.document_id || annotation.document_sha256 !== reference.document_sha256 || annotation.page !== reference.page)) throw new Error("The defect annotation belongs to a different source page.");
       };
-      ensureEditable(); ensureAvailable(); requireSource(); const key = graphKey(); await ensureFieldOptions(kind); ensureAvailable(); requireSource();
-      if (graphKey() !== key) throw new Error("The physical draft changed before this form opened. Repeat the edit.");
+      ensureEditable(); ensureAvailable(); requireSource(); const key = graphKey();
       if (kind === "defect" || servicePlans() && kind === "barrier") {
         const title = kind === "defect" ? "Add Defect" : "Add Barrier";
         const libraryLinks = root.CeasefireTakeoffLibraryLinks || (typeof module !== "undefined" && module.exports ? require("./takeoff-library-links.js") : null);
@@ -455,6 +487,8 @@
         requireSource(); if (graphKey() !== key) throw new Error(`The physical draft changed during library selection. Repeat ${title}.`);
         if (choice.kind === "library") return createLibraryDraft(choice.record, evidence, annotation, requireSource, choice.details, marker);
       }
+      await ensureFieldOptions(kind); ensureAvailable(); requireSource();
+      if (graphKey() !== key) throw new Error("The physical draft changed before this form opened. Repeat the edit.");
       let parent = chosenParent;
       if (parentRelations()[kind]) {
         const parentKind = parentRelations()[kind][0], selected = selectEntries();
@@ -611,7 +645,6 @@
       const reply = await bridge.transferConfirmedLibraryRegister(scope());
       displayReply(reply);
       const summary = reply.library_link;
-      if (summary.transferred > 0) root.CeasefireButtonSounds?.scheduleActionSucceeded?.();
       bridge.notify(`${summary.transferred} confirmed item${summary.transferred === 1 ? "" : "s"} transferred (${summary.manual_transferred || 0} manual drafts; choose their system/materials in Firestopping). ${summary.skipped?.unconfirmed || 0} unconfirmed associations skipped; confirm their records before transfer. ${summary.skipped?.already_linked || 0} already linked. ${summary.skipped?.unassociated || 0} confirmed records await explicit service details.`, false);
     }
     async function attachLibraryToSelected() {
@@ -971,11 +1004,13 @@
       const active = state.columnFilters.has(key), label = filterColumns[key], control = button(`Filter ${label}`, () => openColumnFilter(key, control), `takeoff-column-filter-button${active ? " active" : ""}`), icon = actionIcon(["M3 5h18l-7 8v6l-4 2v-8z"]);
       icon.classList.add?.("takeoff-column-filter-icon"); icon.setAttribute("class", "takeoff-column-filter-icon"); icon.setAttribute("fill", active ? "currentColor" : "none"); icon.setAttribute("stroke", "currentColor"); icon.setAttribute("stroke-width", "1.8"); icon.setAttribute("stroke-linejoin", "round"); control.replaceChildren(icon); root.CeasefireI18n.attr(control, "aria-label", "Filter {0}", [root.CeasefireI18n.term(label)]); control.setAttribute("aria-haspopup", "dialog"); control.setAttribute("aria-expanded", "false"); control.setAttribute("aria-pressed", String(active)); root.CeasefireI18n.attr(control, "title", active ? "{0}: filter applied" : "Filter {0}", [root.CeasefireI18n.term(label)]); return control;
     }
+    let pendingRegisterPage;
     async function populateReferences(table, targets) {
       if (!bridge.registerReferences || !root.CeasefireRegisterReferences || !targets.size) return;
-      const key = `${graphKey()}/${state.snapshot?.revision}`;
+      const key = `${graphKey()}/${state.snapshot?.revision}`, catalogueRevision = bridge.fieldOptionsRevision?.();
       let libraryRevision = null;
-      const current = () => !state.destroyed && key === `${graphKey()}/${state.snapshot?.revision}` && ui.table.contains(table);
+      const current = () => !state.destroyed && key === `${graphKey()}/${state.snapshot?.revision}`
+        && catalogueRevision === bridge.fieldOptionsRevision?.() && ui.table.contains(table);
       function show(identifier, reference) {
         if (!current()) return;
         const [reports, systems] = targets.get(identifier);
@@ -1005,7 +1040,20 @@
       }
       try {
         for (let offset = 0; offset < missing.length && current(); offset += 100) {
-          const identifiers = missing.slice(offset, offset + 100), reply = await bridge.registerReferences(identifiers, libraryRevision ? { expected_library_revision: libraryRevision } : {});
+          const identifiers = missing.slice(offset, offset + 100);
+          const requestKey = JSON.stringify([key, catalogueRevision, libraryRevision, identifiers]);
+          while (pendingRegisterPage && pendingRegisterPage.key !== requestKey) {
+            await pendingRegisterPage.promise.catch(() => {});
+            if (!current()) return;
+          }
+          if (!pendingRegisterPage) {
+            const promise = bridge.registerReferences(identifiers, libraryRevision ? { expected_library_revision: libraryRevision } : {});
+            pendingRegisterPage = {key: requestKey, promise};
+          }
+          const pageRequest = pendingRegisterPage;
+          let reply;
+          try { reply = await pageRequest.promise; }
+          finally { if (pendingRegisterPage === pageRequest) pendingRegisterPage = null; }
           if (!current()) return;
           if (libraryRevision && libraryRevision !== reply.library_revision) throw new Error("The register references changed. Refresh the current register.");
           libraryRevision = reply.library_revision;
@@ -1056,19 +1104,20 @@
       const page = hierarchyPage(rows, state.index, state.offset), table = node("table"), head = node("thead"), header = node("tr"), body = node("tbody"); root.CeasefireI18n.attr(table, "aria-label", "Draft penetration hierarchy register");
       const legacy = legacyReadOnly(), rowKinds = legacy ? legacyKinds : servicePlans() ? ["barrier", "service"] : kinds;
       const referenceTargets = new Map();
+      const matches = state.collapsed.size ? matchingActiveRows() : rows.filter(row => !row.context && !row.entity.deleted);
       const headings = ["Select", "Hide", "View/Edit", ...(legacy ? ["Legacy hierarchy / label"] : []), ...rowKinds.map(kind => `${titles[kind]} ID`), "Status", "Location", "FRL", ...(legacy ? ["Opening type", "Opening size"] : []), "Substrate", "Orientation", "Category", "Service type", "Service quantity", "Service Size (mm)", "Report", "System", "Delete"];
       for (const label of headings) {
         const cell = uiNode("th", "", label), filterKey = Object.keys(filterColumns).find(key => filterColumns[key] === label);
         if (filterKey) cell.append(columnFilterButton(filterKey));
         if (label === "Select") {
-          const matches = matchingActiveRows(), selected = matches.filter(row => state.selected.has(row.entity.id)).length, selectAll = node("input");
+          const selected = matches.filter(row => state.selected.has(row.entity.id)).length, selectAll = node("input");
           selectAll.type = "checkbox"; selectAll.checked = !!matches.length && selected === matches.length; selectAll.indeterminate = selected > 0 && selected < matches.length;
           selectAll.dataset.locked = String(!matches.length); selectAll.disabled = state.busy || !matches.length;
           root.CeasefireI18n.attr(selectAll, "aria-label", "Select all matching physical records"); root.CeasefireI18n.attr(selectAll, "title", "Select all {0} matching active records across register pages", [matches.length]);
           selectAll.addEventListener("change", () => void safe(() => { try { ensureAvailable(); } catch (error) { selectAll.checked = !!matches.length && selected === matches.length; throw error; } for (const row of matches) selectAll.checked ? state.selected.add(row.entity.id) : state.selected.delete(row.entity.id); state.inspectedId = null; renderData(); })); cell.append(selectAll);
         }
         if (label === "Hide") {
-          const matches = matchingActiveRows(), count = matches.filter(row => state.hidden.has(row.entity.id)).length, hideAll = node("input");
+          const count = matches.filter(row => state.hidden.has(row.entity.id)).length, hideAll = node("input");
           hideAll.type = "checkbox"; hideAll.checked = !!matches.length && count === matches.length; hideAll.indeterminate = count > 0 && count < matches.length;
           hideAll.disabled = state.busy || !matches.length; hideAll.dataset.locked = String(!matches.length);
           hideAll.dataset.physicalHideAll = "true";
@@ -1285,7 +1334,7 @@
       ui.inspector.append(uiNode("h3", "", "SOURCE ASSOCIATIONS"));
       for (const [position, evidence] of entity.evidence.entries()) {
         const card = node("div", "takeoff-exclusion"), doc = (state.snapshot?.documents || []).find(value => value.id === evidence.document_id);
-        card.append(button(`${doc?.name || evidence.document_id} · p${evidence.page}`, () => bridge.source(copy(evidence)), "text-button"), node("p", "helper", evidence.note || "No interpretation note recorded."), uiNode("p", "takeoff-identity", "Document SHA-256: {0}", [evidence.document_sha256]));
+        card.append(button(`${doc?.name || evidence.document_id} · p${evidence.page}`, () => bridge.source(copy(evidence)), "text-button record-title-link"), node("p", "helper", evidence.note || "No interpretation note recorded."), uiNode("p", "takeoff-identity", "Document SHA-256: {0}", [evidence.document_sha256]));
         if (evidence.image_id) card.append(uiNode("p", "takeoff-identity", "Image ID: {0}\nRetained display rendition SHA-256: {1}\nOccurrence: {2}", [evidence.image_id, evidence.image_sha256, evidence.occurrence_id]));
         if (!legacyReadOnly() && !entity.deleted) card.append(uiButton("Remove source association", () => removeEvidence(entry, position), "text-button")); ui.inspector.append(card);
       }
@@ -1310,6 +1359,7 @@
     function render(snapshot) {
       if (state.destroyed) return; const oldKey = graphKey(), oldProject = state.snapshot?.project_id, oldScope = state.scope; state.snapshot = snapshot; state.scope = scope(); state.index = indexGraph(snapshot?.physical); state.selected = new Set([...state.selected].filter(id => state.index.has(id)));
       if (oldKey !== graphKey() || oldScope !== state.scope) documents.close();
+      if (state.fieldOptions && !fieldOptionsCurrent()) void safe(loadFieldOptions);
       if (inspectorMenu?.context !== inspectorViewContext()) { inspectorMenu?.close(); inspectorRefresh = false; }
       state.servicesByBarrier = new Map();
       for (const entry of state.index.values()) if (entry.kind === "service" && !entry.entity.deleted) {
@@ -1399,7 +1449,7 @@
           list.scrollIntoView?.({ block: "nearest", inline: "nearest" });
           // Native scrolling fits the inspector and viewport but does not account
           // for the sticky application header, which can cover the first choices.
-          const header = document.querySelector(".app-header");
+          const header = document.querySelector(".app-top-bar");
           if (header) {
             const covered = header.getBoundingClientRect().bottom + 8 - list.getBoundingClientRect().top;
             if (covered > 0) root.scrollBy?.({ top: -covered, behavior: "instant" });
@@ -1426,20 +1476,21 @@
     ui.readOnlyNotice = uiNode("p", "takeoff-warning takeoff-physical-legacy-notice", "Legacy hierarchy — read-only until its relationships are assigned. Original records, fields and evidence are preserved for inspection and export."); ui.root.append(ui.readOnlyNotice);
     const tools = node("div", "takeoff-register-controls takeoff-physical-filter-row"), actions = node("div", "takeoff-register-controls takeoff-physical-actions-row");
     const documents = actionDisclosure("Document", "Document actions", "takeoff-document-menu takeoff-physical-document-menu", false, "/icons/document.png");
-    for (const [format, confirmation, label] of [["xlsx", "confirmed", "Download confirmed items"], ["xlsx", "unconfirmed", "Download unconfirmed items"], ["xlsx", "all", "Download all items"], ["pdf", null, "Download Passive Fire Matrix PDF"]]) {
+    for (const [format, confirmation, label] of [["xlsx", "confirmed", "Confirmed items"], ["xlsx", "unconfirmed", "Unconfirmed items"], ["xlsx", "all", "All items"]]) {
       const control = button(label, () => runBridge(() => bridge.export(format, confirmation, control)), "button secondary calculator-document-action");
       root.CeasefireI18n.attr(control, "aria-label", label); const icon = node("span", "download-format-icon"); icon.setAttribute("aria-hidden", "true"); icon.append(node("span", "download-arrow", "↓"), node("span", "download-format", format.toUpperCase())); control.replaceChildren(icon, uiNode("span", "", label));
       documents.add(control);
     }
-    for (const [kind, label] of [["current-all", "Download Full Markup"], ["current-marked", "Download Markups Only"], ["all-all", "Download All Markups"], ["all-marked", "Download Full Markups Only"]]) {
-      const control = button(label, () => downloadMarkup(kind, control), "button secondary calculator-document-action");
-      root.CeasefireI18n.attr(control, "aria-label", label); const icon = node("span", "download-format-icon"); icon.setAttribute("aria-hidden", "true"); icon.append(node("span", "download-arrow", "↓"), node("span", "download-format", "PDF")); control.replaceChildren(icon, uiNode("span", "", label)); documents.add(control);
-    }
+    const markups = button("Markups", () => { ensureAvailable(); return bridge.documentationExport({ action: "markups" }, markups); }, "button secondary calculator-document-action");
+    root.CeasefireI18n.attr(markups, "aria-label", "Markups");
+    const markupIcon = node("span", "download-format-icon"); markupIcon.setAttribute("aria-hidden", "true"); markupIcon.append(node("span", "download-arrow", "↓"), node("span", "download-format", "PDF"));
+    markups.replaceChildren(markupIcon, uiNode("span", "", "Markups")); documents.add(markups);
     const search = node("input"); search.type = "search"; root.CeasefireI18n.attr(search, "placeholder", "Filter physical records…"); root.CeasefireI18n.attr(search, "aria-label", "Filter physical hierarchy"); search.addEventListener("input", () => { if (state.pending.size || state.busy) return; state.filter = search.value; state.offset = 0; renderTable(); });
     const deleted = node("label", "takeoff-check"), show = node("input"); show.type = "checkbox"; show.addEventListener("change", () => void safe(() => { ensureAvailable(); state.showDeleted = show.checked; state.offset = 0; renderTable(); })); deleted.append(show, uiNode("span", "", "Show deleted records"));
     ui.discard = uiButton("Discard unfinished physical edits", () => { if (state.busy) throw new Error("Finish the current review first."); resetPending(); renderData(); bridge.notify("Unfinished physical field edits discarded. Recorded draft values are unchanged.", false); }, "button secondary takeoff-physical-discard"); root.CeasefireI18n.attr(ui.discard, "aria-label", "Discard unfinished physical edits"); root.CeasefireI18n.attr(ui.discard, "title", "Discard unfinished physical edits"); ui.discard.replaceChildren(discardIcon());
     const deleteSelection = uiMutationButton("Delete", deleteSelected); root.CeasefireI18n.attr(deleteSelection, "aria-label", "Delete selected records"); root.CeasefireI18n.attr(deleteSelection, "title", "Delete selected records");
     const transfer = imageMutationButton("Transfer to Firestopping Schedule", transferConfirmedRegister, "/icons/takeoff-transfer.png", "takeoff-physical-transfer takeoff-preview-transfer"); transfer.children[0].className = "takeoff-transfer-icon"; transfer.children[0].width = 24; transfer.children[0].height = 24;
+    root.CeasefireI18n.attr(transfer, "title", "Add to Firestopping Schedule");
     ui.selection = node("strong"); tools.append(search,
       ui.selectFiltered = iconAction("Select filtered records", () => { ensureAvailable(); const rows = matchingActiveRows(), deselect = rows.length > 0 && rows.every(row => state.selected.has(row.entity.id)); for (const row of rows) deselect ? state.selected.delete(row.entity.id) : state.selected.add(row.entity.id); state.inspectedId = null; renderData(); }, ["M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z", "m7 12 3 3 7-7"]));
     actions.append(transfer,

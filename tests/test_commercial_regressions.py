@@ -12,7 +12,7 @@ from estimator.catalog import ValidationError
 from estimator.commercial_documents import CommercialDocuments, default_fields
 from estimator.commercial_http import CommercialHTTP
 from estimator.project_file import export_project
-from estimator.project_library import ProjectLibrary
+from estimator.project_library import ProjectLibrary, _read_file
 from estimator.storage import Store
 from tests.commercial_ready_fixtures import complete_quote, complete_work_order
 if __package__:
@@ -163,11 +163,26 @@ class CommercialRegressionTests(unittest.TestCase):
                 request = str(uuid.uuid4())
                 first = self.service.issue(self.workspace, saved['id'], saved['version'], request)
                 second = self.service.issue(self.workspace, saved['id'], first['document']['version'], str(uuid.uuid4()))
-                self.assertEqual(first['filename'], f"{first['number']}-1.pdf")
-                self.assertEqual(second['filename'], f"{second['number']}-2.pdf")
+                reference = saved['reference']
+                expected = ((f'{reference}.pdf', f'{reference}-1.pdf') if kind == 'quote'
+                            else (f'{reference}-1.pdf', f'{reference}-2.pdf'))
+                self.assertEqual((first['filename'], second['filename']), expected)
                 self.assertEqual(self.service.read_pdf(self.workspace, second['id']), (second['filename'], second['pdf']))
                 retried = self.service.issue(self.workspace, saved['id'], saved['version'], request)
                 self.assertEqual((retried['filename'], retried['pdf']), (first['filename'], first['pdf']))
+
+    def test_replaying_an_older_quote_receipt_preserves_its_original_download(self):
+        quote = self.create('quote')
+        request = str(uuid.uuid4())
+        original = self.service.issue(self.workspace, quote['id'], quote['version'], request)
+        previous_filename = f"{quote['reference']}-1.pdf"
+        with self.service._connect() as db:
+            db.execute('UPDATE commercial_issued SET filename=? WHERE id=?', (previous_filename, original['id']))
+        revised = self.service.issue(self.workspace, quote['id'], original['document']['version'], str(uuid.uuid4()))
+        self.assertEqual((revised['number'], revised['filename']), (f"{quote['reference']} Rev 1", previous_filename))
+        replay = self.service.issue(self.workspace, quote['id'], quote['version'], request)
+        self.assertEqual((replay['id'], replay['number'], replay['filename']), (original['id'], quote['reference'], previous_filename))
+        self.assertEqual(self.service.read_pdf(self.workspace, original['id']), (previous_filename, original['pdf']))
 
     def test_http_rejects_valid_download_token_from_another_project(self):
         store = Store(self.root/'projects.sqlite3')
@@ -208,7 +223,9 @@ class CommercialRegressionTests(unittest.TestCase):
             library.capture_download({'project_token': None}, project_id=self.projects.project_id(self.workspace))
         body['download']['project_token'] = files['own.cf.json']['save_token']
         accepted = Handler(body, capture)
-        adapter.dispatch(accepted, accepted.path)
+        with patch('estimator.project_library._read_file', wraps=_read_file) as read:
+            adapter.dispatch(accepted, accepted.path)
+            self.assertEqual(read.call_count, 1, 'Verify the fingerprint and owner from the same snapshot')
         self.assertEqual(accepted.result[0], 200)
         self.assertEqual(accepted.result[1]['filename'], 'WO-01-1.pdf')
 

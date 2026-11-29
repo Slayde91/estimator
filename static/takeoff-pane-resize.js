@@ -42,8 +42,8 @@
     const handle = document.createElement("div");
     handle.className = "takeoff-pane-resizer"; handle.tabIndex = 0;
     handle.setAttribute("role", "separator"); handle.setAttribute("aria-orientation", "vertical");
-    handle.setAttribute("aria-label", "Resize settings pane");
-    handle.title = "Drag to resize settings; use arrow keys when focused";
+    window.CeasefireI18n.attr(handle, "aria-label", "Resize settings pane");
+    window.CeasefireI18n.attr(handle, "title", "Drag to resize settings; use arrow keys when focused");
     layout.append(handle);
     const refresh = () => {
       const rect = layout.getBoundingClientRect(), range = limits(rect.width);

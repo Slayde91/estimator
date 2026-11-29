@@ -23,7 +23,13 @@ from estimator.pricing_workbook import COMBINED_SHEET
 
 
 class DocumentationHTTPTests(unittest.TestCase):
-    setUp = helpers.CertificationHTTPTests.setUp
+    def setUp(self):
+        helpers.CertificationHTTPTests.setUp(self)
+        project_path = Path(self.temp.name) / 'Saved project.cf.json'
+        self.chooser.selection = SaveSelection(str(project_path), None)
+        saved = self.json('POST', '/api/project/save-as', {'estimate': helpers.project_estimate(title='Saved project')})
+        self.assertFalse(saved.get('cancelled'), saved)
+        self.download = {'project_token': saved['file']['save_token']}
     tearDown = helpers.CertificationHTTPTests.tearDown
     request = helpers.CertificationHTTPTests.request
     json = helpers.CertificationHTTPTests.json
@@ -39,6 +45,26 @@ class DocumentationHTTPTests(unittest.TestCase):
 
     def retained(self, workspace):
         return self.json('GET','/api/documentation?workspace='+workspace)
+
+    def test_statements_query_export_and_retained_pdf_share_the_selected_companies(self):
+        from test_statements import invoice, register
+        body = {'statement_type':'activity','start_date':'2026-11-01','end_date':'2026-11-30'}
+        workspace = self.workspace()
+        with patch('estimator.project_library.ProjectLibrary.commercial_register', return_value=register([invoice()])):
+            response = self.json('POST','/api/documentation/statements/query',body)
+            account = next(row for row in response['companies'] if row['company'] == 'Builder')
+            self.assertEqual((account['balance'],account['overdue']),('110.00','0.00'))
+            route = '/api/documentation/statements.pdf'
+            self.json('POST',route,dict(body,company_ids=['unknown']),expected=400)
+            self.json('POST',route,dict(body,company_ids=[account['id']]*2),expected=400)
+            status, _, pdf_bytes = self.request('POST',route,dict(body,company_ids=[account['id']]),self.headers(workspace))
+        self.assertEqual(status,200,pdf_bytes[:200])
+        text = ' '.join(texts(pdf_bytes))
+        for word in ('Builder','INV-1','110.00'):
+            self.assertIn(word,text)
+        item, = self.retained(workspace)['items']
+        self.assertEqual(item['kind'],'statements.pdf')
+        self.assertEqual(self.request('GET',item['url'])[2],pdf_bytes)
 
     def test_new_history_requires_a_native_saved_project_without_blocking_initial_capture(self):
         workspace = self.json('POST', '/api/certifications/workspaces', {}, expected=201)['workspace_id']
@@ -59,6 +85,29 @@ class DocumentationHTTPTests(unittest.TestCase):
             self.assertEqual(status, 200, content)
         self.assertEqual(self.retained(workspace)['workspace_revision'], 1)
 
+    def test_statement_print_without_project_replays_frozen_pdf_and_shared_history(self):
+        from test_statements import invoice, register
+        route = '/api/documentation/statements.pdf'
+        period = {'statement_type':'activity', 'start_date':'2026-11-01', 'end_date':'2026-11-30'}
+        workspace = self.workspace()
+        downloads = Path(self.temp.name) / 'standard-downloads'
+        with patch('estimator.project_library.ProjectLibrary.commercial_register', return_value=register([invoice()])), \
+             patch('estimator.download_files.standard_downloads_directory', return_value=downloads):
+            company = self.json('POST','/api/documentation/statements/query',period)['companies'][0]['id']
+            body = {**period, 'company_ids':[company], 'request_id': str(uuid.uuid4()),
+                    'download': {'project_token':None}}
+            saved = self.json('POST',route,body)
+            self.assertEqual(saved['destination'],'downloads')
+            first = Path(saved['path']).read_bytes()
+            replay = self.json('POST',route,body)
+            self.assertEqual(Path(replay['path']).read_bytes(),first)
+            self.json('POST',route,dict(body,end_date='2026-12-31'),expected=409)
+        item, = self.json('GET','/api/documentation/statements/revisions')['items']
+        status, headers, payload = self.request('GET',item['url'])
+        self.assertEqual((status,payload),(200,first))
+        self.assertTrue(headers['Content-Disposition'].startswith('inline;'))
+        self.assertEqual(self.retained(workspace)['items'],[])
+
     def test_catalog_and_explicit_scope_exclude_unrelated_global_certificates(self):
         self.legacy_certificate(self.fields)
         current = self.workspace()
@@ -78,7 +127,7 @@ class DocumentationHTTPTests(unittest.TestCase):
         a,b=self.workspace(),self.workspace()
         destination=Path(self.temp.name)/'Downloads'
         with patch('estimator.download_files.standard_downloads_directory',return_value=destination):
-            status,_,payload=self.request('POST','/api/pricing/export',{'download':{'project_token':None}},self.headers(a))
+            status,_,payload=self.request('POST','/api/pricing/export',{'download':self.download},self.headers(a))
             self.assertEqual(status,200,payload)
             receipt=json.loads(payload)
             self.assertTrue(receipt['saved'])
@@ -89,10 +138,18 @@ class DocumentationHTTPTests(unittest.TestCase):
             self.assertIn('Manufacturer',list(next(workbook[COMBINED_SHEET].values)))
             workbook.close()
             self.assertEqual(self.request('GET',item['url'])[2],saved)
+            copied = self.json('POST', item['url'], {'download': self.download})
+            self.assertEqual(copied['destination'], 'project')
+            self.assertEqual(Path(copied['path']).parent, Path(self.temp.name))
+            self.assertEqual(Path(copied['path']).read_bytes(), saved)
+            self.assertEqual(self.retained(a)['workspace_revision'], 1)
+            self.assertNotIn('documentation', copied, 'Copying a frozen revision cannot append another revision.')
+            for body in ([], {'download': {'project_token': None}}, {'download': self.download, 'other': True}):
+                self.assertEqual(self.request('POST', item['url'], body)[0], 400)
             self.assertEqual(self.request('GET',item['url'].replace(a,b))[0],404)
             self.assertEqual(self.retained(b)['items'],[])
             self.assertEqual(self.retained(a)['workspace_revision'],1)
-            status,_,payload=self.request('POST','/api/pricing/export',{'download':{'project_token':None}},self.headers(a))
+            status,_,payload=self.request('POST','/api/pricing/export',{'download':self.download},self.headers(a))
             self.assertEqual(status,200,payload)
             self.assertEqual(json.loads(payload)['documentation']['item']['revision'],2)
             self.assertEqual(self.request('GET',item['url'])[2],saved)
@@ -104,16 +161,18 @@ class DocumentationHTTPTests(unittest.TestCase):
         self.json('POST','/api/pdf-covers/estimate',{'cover_pdf':cover('ORIGINAL SPECIFIC'),'cover_pdf_name':'Specific.pdf','expected_version':1})
         body={'inputs':{}}
         with patch('estimator.report.render_quote_pdf',return_value=pdf('ORIGINAL BODY')):
-            status,_,payload=self.request('POST','/api/quote-report',body,self.headers(workspace,operation))
+            status,headers,payload=self.request('POST','/api/quote-report',body,self.headers(workspace,operation))
         self.assertEqual(status,200,payload)
+        self.assertIn('BREAKDOWN-R1.pdf',headers['Content-Disposition'])
         self.assertEqual([value.strip() for value in texts(payload)],['ORIGINAL MAIN','ORIGINAL SPECIFIC','ORIGINAL BODY'])
         first=self.retained(workspace)['items'][0]
         self.json('POST','/api/company-settings',{**DEFAULTS,'cover_pdf':cover('CHANGED MAIN'),'cover_pdf_name':'New.pdf'})
         with patch('estimator.report.render_quote_pdf',side_effect=AssertionError('An exact replay must not render again.')), \
                 patch('estimator.certification_projects.CertificationProjects.require_created_project',
                       side_effect=AssertionError('A retained receipt must be recoverable without a new creation.')):
-            status,_,replayed=self.request('POST','/api/quote-report',body,self.headers(workspace,operation))
+            status,replay_headers,replayed=self.request('POST','/api/quote-report',body,self.headers(workspace,operation))
         self.assertEqual(status,200,replayed)
+        self.assertEqual(replay_headers['Content-Disposition'],headers['Content-Disposition'])
         self.assertEqual(replayed,payload)
         self.assertEqual(self.retained(workspace)['workspace_revision'],1)
         self.assertEqual(self.request('GET',first['url'])[2],payload)
@@ -167,6 +226,15 @@ class DocumentationHTTPTests(unittest.TestCase):
         item=view['items'][0]
         self.assertEqual(item['kind'],'certification')
         self.assertEqual(self.request('GET',item['url'])[2],self.request('GET',generated['revision']['pdf_url'])[2])
+        original = self.request('GET', generated['revision']['pdf_url'])[2]
+        self.json('POST','/api/company-settings',{**DEFAULTS,'cover_pdf':cover('LATER COVER'),'cover_pdf_name':'Later.pdf'})
+        for path in (generated['revision']['pdf_url'], item['url']):
+            copied = self.json('POST', path, {'download': self.download})
+            self.assertEqual(copied['destination'], 'project')
+            self.assertEqual(Path(copied['path']).read_bytes(), original, 'A retained PDF cannot acquire a later cover.')
+            self.assertEqual(Path(copied['path']).parent, Path(self.temp.name))
+            self.assertEqual(self.request('POST', path.replace(a,b), {'download': self.download})[0], 404)
+        self.assertEqual(len(self.retained(a)['items']), 1)
         self.assertEqual(self.request('GET',item['url'].replace(a,b))[0],404)
         self.assertEqual(self.retained(b)['items'],[])
 
@@ -177,7 +245,7 @@ class DocumentationHTTPTests(unittest.TestCase):
                 number=len(calls);calls.append(number)
             barrier.wait(timeout=20)
             return pdf('Concurrent generated output '+str(number))
-        body={'inputs':{},'download':{'project_token':None}}
+        body={'inputs':{},'download':self.download}
         with patch('estimator.report.render_quote_pdf',side_effect=render),patch(
                 'estimator.download_files.standard_downloads_directory',return_value=Path(self.temp.name)/'Concurrent downloads'):
             with ThreadPoolExecutor(max_workers=2) as pool:

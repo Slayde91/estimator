@@ -10,12 +10,12 @@ import unittest
 from unittest.mock import patch
 
 from estimator.catalog import FIRESTOPPING_GROUPS, ValidationError, baseline, configuration_catalog, effective_catalog
-from estimator.excel_engine import FormulaError, column_number, coordinates
+from estimator.excel_engine import FormulaError, column_number, coordinates, parse_formula, relative_formula
 from estimator.library_facets import (LAGGED_PIPE_TYPES, PLASTIC_PIPE_TYPES,
                                       UNLAGGED_PIPE_TYPES)
 from tests.test_library_facets import REQUESTED_SERVICES
 from estimator.penetration_calculator import (
-    FRL_OPTIONS, GLOBAL_DEFAULTS, ROW_COLUMNS, WASTE_SETTINGS, PenetrationEngine, _copy_row_formula,
+    FRL_OPTIONS, GLOBAL_DEFAULTS, ROW_COLUMNS, WASTE_SETTINGS, PenetrationEngine, _template_row_formulas,
     calculate, definition, engine_for_draft, inventory_lists, normalize_draft, pricing_usage_metadata, source_model,
 )
 
@@ -27,6 +27,23 @@ def source_example():
 
 
 class PenetrationSourceTests(unittest.TestCase):
+    def test_manufacturer_assignments_follow_effective_pricing_on_open_and_recalculate(self):
+        model = definition()
+        columns = {'X', 'AA', 'AB', 'Y', 'AE'}
+        selected = {field['column']: field['options'][0] for field in model['row_fields']
+                    if field['column'] in columns}
+        inventory = effective_catalog()['inventory']
+        edits = {next(item['id'] for item in inventory if item['sales_description'] == product):
+                 {'manufacturer': 'Fixture brand'} for product in selected.values()}
+        pricing = {'inventory': edits}
+        for spec in [definition(pricing), calculate(model['defaults'], pricing)['definition']]:
+            self.assertEqual(spec['manufacturer_aliases']['tba firefly'], 'firefly')
+            self.assertEqual({field['column'] for field in spec['row_fields'] if 'option_manufacturers' in field}, columns)
+            for field in spec['row_fields']:
+                if field['column'] in columns:
+                    self.assertEqual(set(field['option_manufacturers']), set(field['options']))
+                    self.assertEqual(field['option_manufacturers'][selected[field['column']]], 'Fixture brand')
+
     def test_all_native_excel_scenarios_match_every_formula_output(self):
         path = Path(__file__).parent / 'fixtures' / 'penetration_excel_oracle.json.gz'
         with gzip.open(path, 'rt', encoding='utf-8') as stream:
@@ -133,7 +150,7 @@ class PenetrationSourceTests(unittest.TestCase):
 
     def test_pricing_usage_metadata_matches_firestopping_inventory_filters(self):
         metadata = pricing_usage_metadata()['firestopping']
-        self.assertEqual(metadata['label'], 'Firestopping Estimator')
+        self.assertEqual(metadata['label'], 'Firestopping Calculator')
         self.assertEqual(metadata['source_field'], 'sales_description')
         expected = []
         for rule in source_model()['list_filters']:
@@ -162,17 +179,15 @@ class PenetrationSourceTests(unittest.TestCase):
 
     def test_row_formula_expansion_matches_independent_openpyxl(self):
         from openpyxl.formula.translate import Translator
-        from openpyxl.formula import Tokenizer
-        def tokens(formula):
-            return [(t.type, t.subtype, t.value) for t in Tokenizer(formula).items if t.type != 'WHITE-SPACE']
+        engine = PenetrationEngine(source_model())
         calc = next(s['cells'] for s in source_model()['sheets'] if s['name'] == 'CALC')
-        for address, cell in calc.items():
-            if 'formula' not in cell or not address.endswith('4'):
-                continue
+        for column, cell in _template_row_formulas(engine, calc).items():
+            address = column + '4'
             for row in (5, 503, 1003):
                 with self.subTest(cell=address, row=row):
-                    self.assertEqual(tokens(_copy_row_formula(cell['formula'], row)),
-                                     tokens(Translator(cell['formula'], origin=address).translate_formula(address[:-1] + str(row))))
+                    formula = Translator(cell['formula'], origin=address).translate_formula(column + str(row))
+                    expanded = engine.expand_tables(formula)
+                    self.assertEqual(cell['relative_tree'], parse_formula(relative_formula(expanded, row, column_number(column))))
 
 
 class PenetrationCalculationTests(unittest.TestCase):
@@ -517,6 +532,19 @@ class PenetrationCalculationTests(unittest.TestCase):
         self.assertEqual(result['rows'][0]['outputs']['BK'], 0)
         self.assertEqual(result['draft']['rows'][0]['inputs']['P'], 'Unlisted choice')
 
+    def test_published_library_choices_are_retained_without_workbook_warnings(self):
+        inputs = {'J': 'HVAC & Mechanical', 'K': 'CPVC pipe', 'L': 'Core hole',
+                  'M': 'Vertical', 'N': '-/45/30', 'P': 'Example technical wall'}
+        choices = {'category': {'hvac & mechanical'}, 'frl': {'-/45/30'},
+                   'substrate': {'example technical wall'}}
+        result = calculate({'rows': [{'id': 'item', 'inputs': inputs}]}, library_choices=lambda: choices)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['draft']['rows'][0]['inputs'], inputs)
+        routes = result['draft']['globals']['service_routes']
+        self.assertIn('CPVC pipe', routes['Plastic Pipes'])
+        self.assertIn('Lagged Iron Pipes', routes['Lagged Pipes'])
+        self.assertIn('Unlagged Brass Pipes', routes['Unlagged Pipes'])
+
     def test_source_labour_band_next_larger_and_maximum_fallback(self):
         engine, _ = engine_for_draft(None)
         for actual, expected in ((0.15, 0.5), (0.150001, 0.6)):
@@ -534,7 +562,8 @@ class PenetrationCalculationTests(unittest.TestCase):
         source = source_example()
         original = calculate(source)
         normalized = normalize_draft(source)
-        self.assertEqual(normalized['globals']['service_routes']['Lagged Pipes'], ['Lagged Pipes', *LAGGED_PIPE_TYPES])
+        self.assertEqual(normalized['globals']['service_routes']['Lagged Pipes'],
+                         ['Lagged Pipes', *LAGGED_PIPE_TYPES, 'Lagged Iron Pipes'])
         self.assertNotIn('Lagged Pipes', normalized['globals']['service_routes']['Unlagged Pipes'])
         normalized['globals']['service_routes']['Lagged Pipes'] = ['Lagged Pipes', 'Saved custom lagged service']
         normalized['globals']['labour_bands'].update({

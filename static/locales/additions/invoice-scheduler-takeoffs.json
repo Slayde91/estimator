@@ -1,0 +1,362 @@
+{
+  "Clear Request Approval": [
+    "승인 요청 서명 지우기",
+    "Burahin ang lagda sa kahilingan para sa pag-apruba",
+    "Xóa chữ ký yêu cầu phê duyệt"
+  ],
+  "Clear Approval": [
+    "승인 서명 지우기",
+    "Burahin ang lagda ng pag-apruba",
+    "Xóa chữ ký phê duyệt"
+  ],
+  "Clear the {0} signature and return this invoice to {1}?": [
+    "{0} 서명을 지우고 이 청구서를 {1} 상태로 되돌릴까요?",
+    "Burahin ang lagdang {0} at ibalik ang invoice na ito sa katayuang {1}?",
+    "Xóa chữ ký {0} và đưa hóa đơn này về trạng thái {1}?"
+  ],
+  "Invoice details can only be edited in Draft.": [
+    "청구서 세부 정보는 초안 상태에서만 수정할 수 있습니다.",
+    "Sa status na Draft lamang maaaring baguhin ang mga detalye ng invoice.",
+    "Chỉ có thể chỉnh sửa chi tiết hóa đơn ở trạng thái Bản nháp."
+  ],
+  "ABN": [
+    "ABN",
+    "ABN",
+    "ABN"
+  ],
+  "Account Number": [
+    "계좌번호",
+    "Numero ng account",
+    "Số tài khoản"
+  ],
+  "Add line item": [
+    "항목 추가",
+    "Magdagdag ng item",
+    "Thêm dòng chi tiết"
+  ],
+  "Amount": [
+    "금액",
+    "Halaga",
+    "Số tiền"
+  ],
+  "An existing invoice cannot change its linked Work Order.": [
+    "기존 청구서에 연결된 작업 지시서를 변경할 수 없습니다.",
+    "Hindi mapapalitan ang naka-link na work order ng umiiral na invoice.",
+    "Không thể đổi lệnh công việc liên kết của hóa đơn hiện có."
+  ],
+  "An invoice line no longer matches this Work Order.": [
+    "청구 항목이 이 작업 지시서와 더 이상 일치하지 않습니다.",
+    "May linya sa invoice na hindi na tugma sa work order na ito.",
+    "Một dòng hóa đơn không còn khớp với lệnh công việc này."
+  ],
+  "An invoice supports up to 500 items.": [
+    "청구서 하나에 최대 500개 항목을 넣을 수 있습니다.",
+    "Hanggang 500 item ang bawat invoice.",
+    "Mỗi hóa đơn chứa tối đa 500 mục."
+  ],
+  "Another project session has invoiced this work. Reopen the current saved project before issuing the invoice.": [
+    "다른 프로젝트 세션에서 이 작업을 청구했습니다. 발행하기 전에 현재 저장된 프로젝트를 다시 여세요.",
+    "Nasingil na ang trabahong ito sa ibang session. Buksang muli ang kasalukuyang naka-save na proyekto bago mag-isyu ng invoice.",
+    "Phiên dự án khác đã lập hóa đơn cho công việc này. Mở lại dự án đã lưu hiện tại trước khi phát hành hóa đơn."
+  ],
+  "Awaiting Approval": [
+    "승인 대기",
+    "Naghihintay ng pag-apruba",
+    "Chờ phê duyệt"
+  ],
+  "BSB Number": [
+    "BSB 번호",
+    "Numero ng BSB",
+    "Mã BSB"
+  ],
+  "Bank Account": [
+    "은행 계좌",
+    "Account sa bangko",
+    "Tài khoản ngân hàng"
+  ],
+  "Choose a Work Order from this project.": [
+    "이 프로젝트의 작업 지시서를 선택하세요.",
+    "Pumili ng work order mula sa proyektong ito.",
+    "Chọn lệnh công việc thuộc dự án này."
+  ],
+  "Choose a valid Scheduler report.": [
+    "유효한 스케줄러 보고서를 선택하세요.",
+    "Pumili ng wastong ulat ng Scheduler.",
+    "Chọn báo cáo lịch biểu hợp lệ."
+  ],
+  "Choose a valid next status for this invoice.": [
+    "이 청구서에 유효한 다음 상태를 선택하세요.",
+    "Pumili ng wastong susunod na status ng invoice.",
+    "Chọn trạng thái tiếp theo hợp lệ cho hóa đơn này."
+  ],
+  "Claim this invoice %": [
+    "이번 청구율 %",
+    "% sisingilin ngayon",
+    "% yêu cầu thanh toán kỳ này"
+  ],
+  "Claimed progress exceeds completed work.": [
+    "청구한 진도가 완료된 작업량을 초과합니다.",
+    "Lampas sa natapos na trabaho ang sinisingil na progreso.",
+    "Tiến độ yêu cầu thanh toán vượt quá công việc đã hoàn thành."
+  ],
+  "Complete": [
+    "완료",
+    "Kumpleto",
+    "Hoàn tất"
+  ],
+  "Completed %": [
+    "완료율 %",
+    "% na natapos",
+    "% đã hoàn thành"
+  ],
+  "Completed work cannot fall below the progress already invoiced.": [
+    "완료된 작업량은 이미 청구한 진도보다 적을 수 없습니다.",
+    "Hindi puwedeng mas mababa ang natapos na trabaho kaysa sa naisingil na.",
+    "Khối lượng hoàn thành không thể thấp hơn tiến độ đã lập hóa đơn."
+  ],
+  "Create Invoice": [
+    "청구서 작성",
+    "Gumawa ng invoice",
+    "Lập hóa đơn"
+  ],
+  "Each invoice item needs a valid line identity.": [
+    "각 청구 항목에는 유효한 행 ID가 필요합니다.",
+    "Kailangan ng wastong ID ng linya ang bawat item sa invoice.",
+    "Mỗi mục hóa đơn cần có mã dòng hợp lệ."
+  ],
+  "Enter a percentage between 0 and 100.": [
+    "0에서 100 사이의 백분율을 입력하세요.",
+    "Maglagay ng porsiyento sa pagitan ng 0 at 100.",
+    "Nhập tỷ lệ từ 0 đến 100%."
+  ],
+  "Enter a six-digit BSB number.": [
+    "6자리 BSB 번호를 입력하세요.",
+    "Ilagay ang anim na digit ng BSB.",
+    "Nhập mã BSB gồm sáu chữ số."
+  ],
+  "Enter a valid accounts email.": [
+    "유효한 회계 담당자 이메일을 입력하세요.",
+    "Ilagay ang wastong email ng accounting.",
+    "Nhập email kế toán hợp lệ."
+  ],
+  "Enter a valid invoice due date.": [
+    "유효한 납부 기한을 입력하세요.",
+    "Ilagay ang wastong takdang petsa ng invoice.",
+    "Nhập ngày đến hạn hóa đơn hợp lệ."
+  ],
+  "Enter an account number using digits, spaces or hyphens.": [
+    "숫자, 공백 또는 하이픈으로 계좌번호를 입력하세요.",
+    "Gumamit ng mga digit, espasyo o gitling sa numero ng account.",
+    "Nhập số tài khoản bằng chữ số, dấu cách hoặc dấu gạch nối."
+  ],
+  "Enter the BSB number and account number.": [
+    "BSB 번호와 계좌번호를 입력하세요.",
+    "Ilagay ang numero ng BSB at numero ng account.",
+    "Nhập mã BSB và số tài khoản."
+  ],
+  "GST": [
+    "GST",
+    "GST",
+    "GST"
+  ],
+  "Include {0} in selected total": [
+    "선택 합계에 {0} 포함",
+    "Isama ang {0} sa kabuuan ng napili",
+    "Tính {0} vào tổng đã chọn"
+  ],
+  "Invoice": [
+    "청구서",
+    "Invoice",
+    "Hóa đơn"
+  ],
+  "Invoice No.": [
+    "청구서 번호",
+    "Numero ng invoice",
+    "Số hóa đơn"
+  ],
+  "Invoice date": [
+    "청구일",
+    "Petsa ng invoice",
+    "Ngày hóa đơn"
+  ],
+  "Invoice details": [
+    "청구서 세부 정보",
+    "Mga detalye ng invoice",
+    "Chi tiết hóa đơn"
+  ],
+  "Invoice details contain unsupported fields.": [
+    "청구서 세부 정보에 지원하지 않는 필드가 있습니다.",
+    "May hindi suportadong field sa mga detalye ng invoice.",
+    "Chi tiết hóa đơn có trường không được hỗ trợ."
+  ],
+  "Invoice items contain unsupported fields.": [
+    "청구 항목에 지원하지 않는 필드가 있습니다.",
+    "May hindi suportadong field sa mga item ng invoice.",
+    "Các mục hóa đơn có trường không được hỗ trợ."
+  ],
+  "Invoices": [
+    "청구서",
+    "Mga invoice",
+    "Hóa đơn"
+  ],
+  "Linked Work Order": [
+    "연결된 작업 지시서",
+    "Naka-link na work order",
+    "Lệnh công việc liên kết"
+  ],
+  "Open a drawing and finish the current action before searching.": [
+    "검색하기 전에 도면을 열고 현재 작업을 마치세요.",
+    "Magbukas ng drawing at tapusin ang kasalukuyang gawain bago maghanap.",
+    "Mở bản vẽ và hoàn tất thao tác hiện tại trước khi tìm kiếm."
+  ],
+  "Open a drawing and finish the current operation before viewing a match.": [
+    "결과를 보기 전에 도면을 열고 현재 작업을 마치세요.",
+    "Magbukas ng drawing at tapusin ang kasalukuyang gawain bago tingnan ang tugma.",
+    "Mở bản vẽ và hoàn tất thao tác hiện tại trước khi xem kết quả khớp."
+  ],
+  "Open a drawing before selecting an example.": [
+    "예시를 선택하기 전에 도면을 여세요.",
+    "Magbukas ng drawing bago pumili ng halimbawa.",
+    "Mở bản vẽ trước khi chọn mẫu."
+  ],
+  "Paid": [
+    "결제 완료",
+    "Bayad na",
+    "Đã thanh toán"
+  ],
+  "Previously invoiced %": [
+    "기청구율 %",
+    "% naunang siningil",
+    "% đã lập hóa đơn"
+  ],
+  "Remove line item": [
+    "항목 삭제",
+    "Alisin ang item",
+    "Xóa dòng chi tiết"
+  ],
+  "Reopen the linked Work Order before creating this invoice.": [
+    "청구서를 만들기 전에 연결된 작업 지시서를 다시 여세요.",
+    "Buksan muli ang naka-link na work order bago gawin ang invoice.",
+    "Mở lại lệnh công việc liên kết trước khi lập hóa đơn này."
+  ],
+  "Reopen the signed invoice before clearing its signature.": [
+    "서명을 지우기 전에 서명된 청구서를 다시 여세요.",
+    "Buksan muli ang napirmahang invoice bago burahin ang pirma.",
+    "Mở lại hóa đơn đã ký trước khi xóa chữ ký."
+  ],
+  "Request Approval": [
+    "승인 요청",
+    "Humiling ng pag-apruba",
+    "Yêu cầu phê duyệt"
+  ],
+  "Save your personal signature in Settings before signing an invoice.": [
+    "청구서에 서명하기 전에 설정에서 개인 서명을 저장하세요.",
+    "I-save ang personal mong pirma sa Settings bago pumirma ng invoice.",
+    "Lưu chữ ký cá nhân trong Cài đặt trước khi ký hóa đơn."
+  ],
+  "Select an example in the PDF first.": [
+    "먼저 PDF에서 예시를 선택하세요.",
+    "Pumili muna ng halimbawa sa PDF.",
+    "Chọn mẫu trong PDF trước."
+  ],
+  "Select an example in the PDF, search, then open a match to see it on the drawing.": [
+    "PDF에서 예시를 선택해 검색한 후 일치하는 결과를 열어 도면에서 확인하세요.",
+    "Pumili ng halimbawa sa PDF, maghanap, at buksan ang isang tugma para makita ito sa drawing.",
+    "Chọn mẫu trong PDF, tìm kiếm rồi mở kết quả khớp để xem trên bản vẽ."
+  ],
+  "Select the linked Work Order by its identity.": [
+    "식별자로 연결된 작업 지시서를 선택하세요.",
+    "Piliin ang naka-link na work order gamit ang ID nito.",
+    "Chọn lệnh công việc liên kết bằng mã định danh."
+  ],
+  "Selected total {0}": [
+    "선택 합계 {0}",
+    "Kabuuan ng napili {0}",
+    "Tổng đã chọn {0}"
+  ],
+  "Sign invoice approval steps in order.": [
+    "청구서 승인 단계 순서에 따라 서명하세요.",
+    "Pirmahan nang sunud-sunod ang mga hakbang sa pag-apruba ng invoice.",
+    "Ký theo thứ tự các bước phê duyệt hóa đơn."
+  ],
+  "Sign one invoice approval at a time.": [
+    "한 번에 하나의 청구서 승인 단계에 서명하세요.",
+    "Pirmahan ang isang pag-apruba ng invoice sa bawat pagkakataon.",
+    "Ký từng bước phê duyệt hóa đơn một."
+  ],
+  "The Work Order changed. Create the invoice again from the saved Work Order.": [
+    "작업 지시서가 변경되었습니다. 저장된 작업 지시서에서 청구서를 다시 만드세요.",
+    "Nagbago ang work order. Gumawa muli ng invoice mula sa naka-save na work order.",
+    "Lệnh công việc đã thay đổi. Lập lại hóa đơn từ lệnh công việc đã lưu."
+  ],
+  "The claim exceeds the remaining completed work. Reopen the Work Order and review the invoice.": [
+    "청구량이 남은 완료 작업량을 초과합니다. 작업 지시서를 다시 열고 청구서를 검토하세요.",
+    "Lampas ang sinisingil sa natapos na trabahong maaari pang singilin. Buksan muli ang work order at suriin ang invoice.",
+    "Yêu cầu vượt phần công việc đã hoàn thành còn lại. Mở lại lệnh công việc và kiểm tra hóa đơn."
+  ],
+  "The invoice signature, name or date changed. Sign again.": [
+    "청구서의 서명, 이름 또는 날짜가 변경되었습니다. 다시 서명하세요.",
+    "Nagbago ang pirma, pangalan o petsa sa invoice. Pumirma muli.",
+    "Chữ ký, tên hoặc ngày trên hóa đơn đã thay đổi. Hãy ký lại."
+  ],
+  "The linked Work Order billing details changed. Review the current claim details.": [
+    "연결된 작업 지시서의 결제 정보가 변경되었습니다. 현재 청구 세부 정보를 검토하세요.",
+    "Nagbago ang billing details ng naka-link na work order. Suriin ang kasalukuyang detalye ng singil.",
+    "Thông tin lập hóa đơn của lệnh công việc liên kết đã thay đổi. Kiểm tra chi tiết yêu cầu hiện tại."
+  ],
+  "The linked Work Order client PO number changed. Review the current claim details.": [
+    "연결된 작업 지시서의 고객 발주 번호가 변경되었습니다. 현재 청구 세부 정보를 검토하세요.",
+    "Nagbago ang PO number ng kliyente sa naka-link na work order. Suriin ang kasalukuyang detalye ng singil.",
+    "Số đơn mua hàng của khách trong lệnh công việc liên kết đã thay đổi. Kiểm tra chi tiết yêu cầu hiện tại."
+  ],
+  "The linked Work Order item changed. Review its current claim details.": [
+    "연결된 작업 지시서 항목이 변경되었습니다. 현재 청구 세부 정보를 검토하세요.",
+    "Nagbago ang item sa naka-link na work order. Suriin ang kasalukuyang detalye ng singil.",
+    "Mục trong lệnh công việc liên kết đã thay đổi. Kiểm tra chi tiết yêu cầu thanh toán hiện tại."
+  ],
+  "There is no completed work left to invoice on this Work Order.": [
+    "이 작업 지시서에는 청구할 완료 작업이 남아 있지 않습니다.",
+    "Wala nang natapos na trabahong sisingilin sa work order na ito.",
+    "Lệnh công việc này không còn phần đã hoàn thành nào để lập hóa đơn."
+  ],
+  "This invoice is not at this approval stage.": [
+    "이 청구서는 해당 승인 단계에 있지 않습니다.",
+    "Wala sa yugtong ito ng pag-apruba ang invoice.",
+    "Hóa đơn này không ở bước phê duyệt này."
+  ],
+  "Total {0}": [
+    "합계 {0}",
+    "Kabuuan {0}",
+    "Tổng {0}"
+  ],
+  "Use each invoice item once.": [
+    "청구 항목을 한 번씩만 사용하세요.",
+    "Gamitin nang isang beses ang bawat item ng invoice.",
+    "Chỉ dùng mỗi mục hóa đơn một lần."
+  ],
+  "Use the invoice signature button to sign.": [
+    "청구서의 서명 버튼을 사용하세요.",
+    "Gamitin ang pindutan ng pirma sa invoice para pumirma.",
+    "Dùng nút chữ ký trên hóa đơn để ký."
+  ],
+  "Use the invoice signatures to advance approval.": [
+    "다음 승인 단계로 진행하려면 청구서에 서명하세요.",
+    "Gamitin ang mga pirma sa invoice para ituloy ang pag-apruba.",
+    "Dùng chữ ký trên hóa đơn để chuyển bước phê duyệt."
+  ],
+  "Void": [
+    "무효",
+    "Walang bisa",
+    "Đã hủy hiệu lực"
+  ],
+  "{0} possible matches.": [
+    "일치 가능성이 있는 결과 {0}개.",
+    "{0} posibleng tugma.",
+    "{0} kết quả có thể khớp."
+  ],
+  "{0} {1}": [
+    "{0} {1}",
+    "{0} {1}",
+    "{0} {1}"
+  ]
+}

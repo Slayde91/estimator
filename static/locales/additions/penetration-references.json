@@ -17,7 +17,7 @@
   "Checking selected references…": ["선택한 참조 확인 중…", "Sinusuri ang mga napiling sanggunian…", "Đang kiểm tra tài liệu tham chiếu đã chọn…"],
   "The schedule references could not be loaded.": ["목록 참조를 불러올 수 없습니다.", "Hindi ma-load ang mga sanggunian ng talaan.", "Không thể tải tài liệu tham chiếu của bảng."],
   "References unavailable": ["참조를 사용할 수 없음", "Hindi available ang mga sanggunian", "Tài liệu tham chiếu không khả dụng"],
-  "Change reports": ["보고서 변경", "Palitan ang mga ulat", "Thay đổi báo cáo"],
+  "Change reports": ["보고서 바꾸기", "Palitan ang mga ulat", "Thay đổi báo cáo"],
   "Choose reports": ["보고서 선택", "Pumili ng mga ulat", "Chọn báo cáo"],
   "Choose reports for firestopping item {0}": ["방화 충전 항목 {0}의 보고서 선택", "Pumili ng mga ulat para sa firestopping item {0}", "Chọn báo cáo cho mục bịt kín chống cháy {0}"],
   "This schedule item changed. Review its current references and try again.": ["이 목록 항목이 변경되었습니다. 현재 참조를 검토한 후 다시 시도하세요.", "Nagbago ang item na ito sa talaan. Suriin ang kasalukuyang mga sanggunian nito at subukan muli.", "Mục này trong bảng đã thay đổi. Xem xét các tài liệu tham chiếu hiện tại rồi thử lại."],

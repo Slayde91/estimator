@@ -14,6 +14,7 @@ from estimator.penetration_calculator import calculate, definition
 from estimator.penetration_report import penetration_schedule_table, render_penetration_pdf
 from estimator.project_reports import build_project_report
 from estimator.schedule_rows import blank_schedule_defaults
+from estimator.workbook_calculators import _session
 from tests.test_penetration_item_exports import DiagramLibrary, png
 from tests.test_penetration_labour_exports import draft
 
@@ -30,7 +31,7 @@ HEADERS = {
     'steel_intumescent': ['Line', 'Location', 'Item / mark', 'Product / member case',
                           'Period (min)', 'Critical °C', 'DFT (µm)', 'Area (m²)', 'Report'],
 }
-FIRE_HEADERS = ['Line', 'Diagram', 'Service', 'Quantity', 'FRL', 'Service size',
+FIRE_HEADERS = ['Line', 'Illustration', 'Service', 'Quantity', 'FRL', 'Service size',
                 'Orientation', 'Substrate', 'Report']
 
 
@@ -71,6 +72,10 @@ def text(reader):
 
 class QuoteScheduleLayoutTests(unittest.TestCase):
     def setUp(self):
+        # Report projections capture the reference resolver active when first built.
+        # Isolate the synthetic references from sessions populated by other tests.
+        _session.cache_clear()
+        self.addCleanup(_session.cache_clear)
         self.enterContext(patch('estimator.calculator_report.schedule_report_references', return_value=[REFERENCE]))
         self.enterContext(patch('estimator.penetration_report.resolve_schedule_references', side_effect=references))
 

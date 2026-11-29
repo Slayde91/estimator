@@ -16,8 +16,12 @@ if __package__:
 else:
     import importlib.util
     _spec = importlib.util.spec_from_file_location('_ceasefire_pdf_limits', Path(__file__).with_name('takeoff_pdf_worker.py'))
+    if _spec is None or _spec.loader is None:
+        raise ImportError('The bundled PDF worker limits could not be loaded.')
     limits = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(limits)
     _font_spec = importlib.util.spec_from_file_location('_ceasefire_pdf_fonts', Path(__file__).with_name('pdf_fonts.py'))
+    if _font_spec is None or _font_spec.loader is None:
+        raise ImportError('The bundled PDF fonts module could not be loaded.')
     pdf_fonts = importlib.util.module_from_spec(_font_spec); _font_spec.loader.exec_module(pdf_fonts)
 
 FONT_REGULAR = pdf_fonts.FONT_REGULAR
@@ -137,7 +141,8 @@ def _filename_heading(spec, width):
     from reportlab.platypus import Paragraph
     from reportlab.lib.styles import ParagraphStyle
     company = spec.get('company') or {'name': 'CEASEFIRE', 'abn': '50 612 231 562', 'phone': '1300 92 62 88', 'email': 'sales@ceasefire.com.au'}
-    contacts = ' | '.join([company.get('name', '')] + [f'{label}: {company[key]}' for key, label in (('abn', 'ABN'), ('phone', 'Phone'), ('email', 'Email')) if company.get(key)])
+    registration = spec.get('registration_label', 'ABN')
+    contacts = ' | '.join([company.get('name', '')] + [f'{label}: {company[key]}' for key, label in (('abn', registration), ('phone', 'Phone'), ('email', 'Email')) if company.get(key)])
     paragraph = Paragraph(_text(spec['document']['name']) + '<br/>' + _text(contacts), ParagraphStyle('Source', fontName=FONT_REGULAR, fontSize=7, leading=9))
     _, height = paragraph.wrap(width-36, 1000)
     return paragraph, height
@@ -621,12 +626,14 @@ def _paint_graphics(pdf, graphics, matrix, bounds):
                         pdf.drawString(padding, y, line)
         elif kind == 'count':
             pdf.setFont(FONT_REGULAR, style['font_size'])
-            for index, (point, length) in enumerate(zip(geometry['points'], geometry['lengths_m']), 1):
+            names = geometry.get('item_names')
+            for index, point in enumerate(geometry['points']):
                 x, y = transform(point, matrix)
                 pdf.setFillColor(HexColor(style['fill_color']))
                 pdf.circle(x, y, 5, stroke=int(style.get('stroke_enabled', True)), fill=int(style['fill_enabled']))
                 pdf.setFillColor(HexColor(style['font_color']))
-                pdf.drawString(x+7, y+7, f'{index} · {length:,.2f} m')
+                label = names[index] if names is not None else f"{geometry['lengths_m'][index]:,.2f} m"
+                pdf.drawString(x+7, y+7, f'{index+1} · {label}')
         else:
             placed = [transform(point, matrix) for point in geometry['points']]
             path = pdf.beginPath(); path.moveTo(*placed[0])

@@ -2,12 +2,15 @@
 
 from copy import deepcopy
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+
+from PIL import Image
 
 from feature_client import StaffConnection
 from estimator.catalog import ValidationError
@@ -124,6 +127,17 @@ class ReferenceLibraryTests(unittest.TestCase):
         item['fields'].clear()
         self.assertEqual(len(self.library.detail('penetration', 'pkb-001')['fields']), 2)
 
+    def test_libraries_return_a_full_200_item_page_and_the_remaining_items(self):
+        for source in self.data['libraries'].values():
+            source['items'].extend({'id': f'page-{i:03}', 'title': f'Page fixture {i:03}'} for i in range(205))
+        self.write(self.data)
+        for kind in self.data['libraries']:
+            with self.subTest(kind=kind):
+                first = self.library.listing(kind, search='Page fixture', limit='200')
+                last = self.library.listing(kind, search='Page fixture', limit='200', offset='200')
+                self.assertEqual((first['total'], len(first['items']), len(last['items'])), (205, 200, 5))
+                self.assertEqual(len({item['id'] for item in first['items'] + last['items']}), 205)
+
     def test_one_edge_is_reciprocal_and_unmatched_rows_stay_unlinked(self):
         left = self.library.detail('penetration', 'pkb-001')['links'][0]
         right = self.library.detail('technical', left['id'])['links'][0]
@@ -231,7 +245,7 @@ class ReferenceLibraryTests(unittest.TestCase):
                     ReferenceLibrary(self.root).overview()
 
     def test_bad_queries_and_path_references_cannot_escape_library(self):
-        for query in ({'limit': '0'}, {'limit': '101'}, {'offset': '-1'}, {'limit': 'inf'}, {'unknown': 'x'}, {'search': 'a' * 501}):
+        for query in ({'limit': '0'}, {'limit': '201'}, {'offset': '-1'}, {'limit': 'inf'}, {'unknown': 'x'}, {'search': 'a' * 501}):
             with self.subTest(query=query), self.assertRaises(ValidationError):
                 self.library.listing('penetration', **query)
         for key in ('../private', 'C:/secret', 'x\\y', 'report-a.pdf', 'a\n'):
@@ -256,9 +270,11 @@ class ReferenceLibraryTests(unittest.TestCase):
         self.data['libraries']['technical']['items'][0]['fields'].append(field)
         self.write(self.data)
         actual = next(value for value in self.library.detail('technical', 'report-a-v1')['fields']
-                      if value['label'] == 'Diagrams & Figures')
+                      if value['label'] == 'Illustration')
         self.assertEqual(actual['images'][0]['id'], field['images'][0]['id'])
-        self.assertEqual(actual['images'][0]['caption'], field['images'][0]['caption'])
+        self.assertEqual(actual['images'][0]['caption'], 'Contact the manufacturer for further information')
+        self.assertEqual(self.data['libraries']['technical']['items'][0]['fields'][-1]['images'][0]['caption'],
+                         'Table cell, page 2')
         self.assertEqual(self.library.asset(actual['images'][0]['id'], False)[0], self.png)
         for invalid in ('missing', 'report-a'):
             self.data['libraries']['technical']['items'][0]['fields'][-1]['images'][0]['id'] = invalid
@@ -365,6 +381,19 @@ class ReferenceLibraryApiTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         cls.data, cls.pdf, cls.png = sample_library(cls.root / 'library')
+        original = BytesIO()
+        Image.new('RGB', (1200, 800), 'navy').save(original, format='PNG')
+        (cls.root / 'library/images/technical-only.png').write_bytes(original.getvalue())
+        cls.data['images'].append({'id': 'technical-only', 'filename': 'technical-only.png', 'extension': '.png',
+                                   'sha256': hashlib.sha256(original.getvalue()).hexdigest()})
+        cls.data['libraries']['technical']['items'][0]['images'] = [{'id': 'technical-only', 'caption': 'Illustration'}]
+        shared = {**cls.data['images'][-1], 'id': 'shared-diagram', 'filename': 'shared-diagram.png'}
+        (cls.root / 'library/images/shared-diagram.png').write_bytes(original.getvalue())
+        cls.data['images'].append(shared)
+        cls.data['libraries']['technical']['items'][0]['fields'].append(
+            {'label': 'Illustration', 'value': '', 'images': [{'id': 'shared-diagram'}]})
+        cls.data['libraries']['penetration']['items'][1]['images'] = [{'id': 'shared-diagram'}]
+        (cls.root / 'library/library.json').write_text(json.dumps(cls.data), encoding='utf-8')
         cls.server = create_server(0, cls.root / 'test.sqlite3', library_directory=cls.root / 'library')
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -397,6 +426,40 @@ class ReferenceLibraryApiTests(unittest.TestCase):
         status, _, body = self.request('/api/libraries/' + linked['kind'] + '/' + linked['id'])
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['links'][0]['id'], item['id'])
+
+    def test_technical_illustrations_only_serve_an_embedded_preview(self):
+        raw = '/api/libraries/images/technical-only'
+        embedded = {'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Site': 'same-origin'}
+        status, headers, content = self.request(raw + '/preview', embedded)
+        self.assertEqual((status, headers['Content-Type']), (200, 'image/jpeg'))
+        self.assertNotIn('Content-Disposition', headers)
+        with Image.open(BytesIO(content)) as image:
+            self.assertEqual(image.size, (780, 520))
+        for other in ({}, {**embedded, 'Sec-Fetch-Dest': 'document'}, {**embedded, 'Sec-Fetch-Dest': 'empty'},
+                      {**embedded, 'Sec-Fetch-Site': 'cross-site'}):
+            with self.subTest(headers=other):
+                self.assertEqual(self.request(raw + '/preview', other)[0], 403)
+        for path in (raw, '/api/libraries/replicas/technical-only'):
+            self.assertEqual(self.request(path, embedded)[0], 404)
+        status, _, body = self.request('/api/libraries/technical/report-a-v1')
+        self.assertEqual(status, 200)
+        self.assertNotIn('image_replicas', json.loads(body))
+
+    def test_linked_illustration_requires_an_embedded_view_via_both_libraries(self):
+        embedded = {'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Site': 'same-origin'}
+        standalone = {**embedded, 'Sec-Fetch-Dest': 'document'}
+        for route in ('images/shared-diagram/preview', 'images/shared-diagram/thumbnail',
+                      'images/shared-diagram', 'penetration/pkb-002/image', 'penetration/pkb-002/thumbnail',
+                      'penetration/pkb-002/preview'):
+            with self.subTest(route=route):
+                path = '/api/libraries/' + route
+                self.assertIn(self.request(path, standalone)[0], (403, 404))
+                self.assertIn(self.request(path)[0], (403, 404))
+                status, headers, payload = self.request(path, embedded)
+                self.assertEqual(status, 200)
+                self.assertTrue(headers['Content-Type'].startswith('image/'))
+                with Image.open(BytesIO(payload)) as image:
+                    image.verify()
 
     def test_reviewed_replica_is_optional_presentation_with_separate_original_transport(self):
         folder = self.root / 'library/replicas'

@@ -37,14 +37,14 @@ def percentage(value):
     return number
 
 
-def validate(value):
+def validate(value, *, fractional_claim=False):
     from .commercial_documents import _identity, _number, _text
-    from .document_numbers import valid_reference
+    from .document_numbers import quote_issue_parts
     if not isinstance(value, dict) or set(value) != {'project_id','quote_id','quote_reference','source_hash','rows'}:
         raise ValidationError('Work tracking uses an unsupported format.')
     project, quote = _identity(value['project_id']), _identity(value['quote_id'])
     reference = _text(value['quote_reference'], 'Quote reference', 100)
-    if not valid_reference(reference) or not isinstance(value['rows'], list) or len(value['rows']) > 500:
+    if not quote_issue_parts(reference) or not isinstance(value['rows'], list) or len(value['rows']) > 500:
         raise ValidationError('Choose the issued Quote rows for this Work Order.')
     lines, percentages, notes, ids = [], [], [], []
     for row in value['rows']:
@@ -57,7 +57,13 @@ def validate(value):
                       'quantity':_number(row['quantity'],'Quantity'),
                       'unit_price':_number(row['unit_price'],'Unit price',-1000000000),
                       'size':_text(row['size'],'Size',1000), 'comments':_text(row['comments'],'Comments',2000)})
-        percentages.append({key:percentage(row[key]) for key in PERCENT_KEYS})
+        values = {key:percentage(row[key]) for key in PERCENT_KEYS if not (key=='claimed_percent' and fractional_claim)}
+        if fractional_claim:
+            claim = _number(row['claimed_percent'] or '0','Claimed percentage')
+            if Decimal(claim)>100:
+                raise ValidationError('Claimed progress cannot exceed 100%.')
+            values['claimed_percent'] = claim if Decimal(claim) else ''
+        percentages.append(values)
         notes.append(_text(row.get('notes', ''), 'Notes', 2000))
         ids.append(row['line_id'])
     result = template(project, quote, reference, lines)

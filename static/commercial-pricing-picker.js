@@ -6,10 +6,9 @@
   };
   const uiAttr = (element, name, source) => window.CeasefireI18n
     ? window.CeasefireI18n.attr(element, name, source) : element.setAttribute(name, source);
-  const price = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', minimumFractionDigits:2, maximumFractionDigits:6});
   const attributes = ['role', 'aria-controls', 'aria-autocomplete', 'aria-expanded', 'aria-activedescendant', 'autocomplete', 'placeholder'];
 
-  function attach(input, {onSelect, searchItems, isCurrent = () => true} = {}) {
+  function attach(input, {onSelect, searchItems, invoicePricing = false, currency = () => window.ClassifireCurrency.code, isCurrent = () => true} = {}) {
     if (!input || typeof onSelect !== 'function') return () => {};
     const original = new Map(attributes.map(name => [name, input.getAttribute(name)]));
     const popup = document.createElement('div'), list = document.createElement('div'), status = document.createElement('p');
@@ -32,7 +31,7 @@
       window.removeEventListener('scroll', scrolled, true); window.removeEventListener('resize', reposition);
     }
     function reposition() {
-      const bounds = input.getBoundingClientRect(), headerBottom = document.querySelector('.app-header')?.getBoundingClientRect().bottom || 0;
+      const bounds = input.getBoundingClientRect(), headerBottom = document.querySelector('.app-top-bar')?.getBoundingClientRect().bottom || 0;
       if (current() && document.activeElement === input && bounds.bottom > headerBottom && bounds.top < window.innerHeight) show();
       else close();
     }
@@ -40,7 +39,7 @@
     function show() {
       if (!current() || document.activeElement !== input) return;
       const bounds = input.getBoundingClientRect(), viewportWidth = document.documentElement.clientWidth, viewportHeight = window.innerHeight;
-      const headerBottom = document.querySelector('.app-header')?.getBoundingClientRect().bottom || 0;
+      const headerBottom = document.querySelector('.app-top-bar')?.getBoundingClientRect().bottom || 0;
       const topEdge = Math.max(8, headerBottom + 8);
       const width = Math.min(Math.max(bounds.width, 260), Math.max(120, viewportWidth - 24));
       const rtl = getComputedStyle(input).direction === 'rtl';
@@ -71,7 +70,8 @@
         option.type = 'button'; option.tabIndex = -1; option.id = list.id + '-' + index; option.className = 'commercial-pricing-option';
         option.dataset.pricingId = item.id; option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false');
         option.setAttribute('aria-posinset', String(index + 1)); option.setAttribute('aria-setsize', String(items.length));
-        name.textContent = item.name; amount.textContent = price.format(item.unit_price) + (item.unit ? ' / ' + item.unit : '');
+        name.textContent = item.name;
+        amount.textContent = window.ClassifireCurrency.format(item.unit_price, currency()) + (item.unit ? ' / ' + item.unit : '');
         option.append(name, amount); option.addEventListener('pointerdown', event => event.preventDefault()); option.addEventListener('click', () => choose(index));
         return option;
       }));
@@ -84,7 +84,7 @@
       if (!current() || document.activeElement !== input || ticket !== captured || input.value !== query) return;
       const request = new AbortController(); controller = request;
       try {
-        const response = searchItems ? null : await fetch('/api/commercial/pricing?search=' + encodeURIComponent(query), {cache:'no-store', signal:request.signal});
+        const response = searchItems ? null : await fetch('/api/commercial/pricing?search=' + encodeURIComponent(query) + (invoicePricing ? '&kind=invoice' : ''), {cache:'no-store', signal:request.signal});
         const data = searchItems ? {items:await searchItems(query)} : await response.json();
         if (!current() || document.activeElement !== input || ticket !== captured || input.value !== query) return;
         if (response && !response.ok || !Array.isArray(data.items)) throw Error('Pricing request failed');

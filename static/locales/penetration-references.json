@@ -17,7 +17,7 @@
   "Checking selected references…": ["正在检查所选参考资料…", "चुने गए संदर्भ जाँचे जा रहे हैं…", "Comprobando referencias seleccionadas…", "جارٍ التحقق من المراجع المحددة…", "กำลังตรวจสอบข้อมูลอ้างอิงที่เลือก…"],
   "The schedule references could not be loaded.": ["无法加载清单参考资料。", "अनुसूची के संदर्भ लोड नहीं हो सके।", "No se pudieron cargar las referencias de la lista.", "تعذّر تحميل مراجع الجدول.", "ไม่สามารถโหลดข้อมูลอ้างอิงของตารางได้"],
   "References unavailable": ["参考资料不可用", "संदर्भ उपलब्ध नहीं", "Referencias no disponibles", "المراجع غير متاحة", "ข้อมูลอ้างอิงไม่พร้อมใช้งาน"],
-  "Change reports": ["更改报告", "रिपोर्ट बदलें", "Cambiar informes", "تغيير التقارير", "เปลี่ยนรายงาน"],
+  "Change reports": ["更换报告", "रिपोर्ट बदलें", "Cambiar informes", "تغيير التقارير", "เปลี่ยนรายงาน"],
   "Choose reports": ["选择报告", "रिपोर्ट चुनें", "Elegir informes", "اختيار التقارير", "เลือกรายงาน"],
   "Choose reports for firestopping item {0}": ["为防火封堵项目 {0} 选择报告", "फायरस्टॉपिंग मद {0} के लिए रिपोर्ट चुनें", "Elegir informes para el elemento de sellado cortafuegos {0}", "اختيار تقارير لعنصر سد الحريق {0}", "เลือกรายงานสำหรับรายการอุดปิดช่องเปิดกันไฟ {0}"],
   "This schedule item changed. Review its current references and try again.": ["此清单项目已更改。请查看其当前参考资料后重试。", "अनुसूची की यह मद बदल गई है। इसके वर्तमान संदर्भों की समीक्षा करके फिर प्रयास करें।", "Este elemento de la lista ha cambiado. Revise sus referencias actuales e inténtelo de nuevo.", "تغيّر هذا العنصر في الجدول. راجع مراجعه الحالية وحاول مرة أخرى.", "รายการในตารางนี้มีการเปลี่ยนแปลง โปรดตรวจสอบข้อมูลอ้างอิงปัจจุบันแล้วลองอีกครั้ง"],

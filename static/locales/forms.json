@@ -1,4 +1,18 @@
 {
+  "Choose the account types that can use this published template.": [
+    "选择可使用此已发布模板的账户类型。",
+    "वे खाता प्रकार चुनें जो इस प्रकाशित टेम्पलेट का उपयोग कर सकते हैं।",
+    "Seleccione los tipos de cuenta que pueden usar esta plantilla publicada.",
+    "اختر أنواع الحسابات التي يمكنها استخدام هذا القالب المنشور.",
+    "เลือกประเภทบัญชีที่สามารถใช้แม่แบบที่เผยแพร่นี้ได้"
+  ],
+  "Choose at least one account type.": [
+    "请至少选择一种账户类型。",
+    "कम से कम एक खाता प्रकार चुनें।",
+    "Seleccione al menos un tipo de cuenta.",
+    "اختر نوع حساب واحدًا على الأقل.",
+    "เลือกประเภทบัญชีอย่างน้อยหนึ่งประเภท"
+  ],
   "Comment": [
     "备注",
     "टिप्पणी",

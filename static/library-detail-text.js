@@ -251,7 +251,7 @@
   function displayTitle(record, format = String) {
     const title = supplierTitle(record, format);
     const code = String(record?.source_code || "");
-    if (!code || title.split(/[\s:—–·,;()]+/).includes(code)) return title;
+    if (!code || title.startsWith(code + " — ") || title.split(/[\s:—–·,;()]+/).includes(code)) return title;
     return title ? `${code} — ${title}` : code;
   }
   function displaySubtitle(record, format = String) {
@@ -261,7 +261,7 @@
       .filter(part => part && !/^\d+\s+selector variants?$/i.test(part)).join(" · ") : subtitle;
     return value && format(value);
   }
-  const hiddenFields = new Set(["diagram captions (visually checked)", "workbook report revision", "reference review", "reference qualification", "workbook / source differences", "workbook / source difference", "source information"]);
+  const hiddenFields = new Set(["diagram captions (visually checked)", "workbook report revision", "reference review", "reference qualification", "published rating qualification", "workbook / source differences", "workbook / source difference", "source information"]);
   const hiddenTechnicalFields = new Set(["source table notes", "source option alignment", "technical basis", "lead time"]);
   function visibleField(record, field, kind = "technical") {
     const label = String(field.label || "").trim().toLowerCase();
@@ -277,12 +277,12 @@
   function detailFields(record, kind) {
     const fields = (record.fields || []).filter(field => visibleField(record, field, kind));
     if (kind !== "technical") return { fields };
-    const barrier = fields.filter(field => field.label === "Barrier Construction");
-    const size = fields.filter(field => field.label === "Service Size / Configuration");
-    if (barrier.length !== 1 || size.length !== 1) return { fields };
-    const ordered = fields.filter(field => field !== barrier[0]);
-    ordered.splice(ordered.indexOf(size[0]), 0, barrier[0]);
-    return { fields: ordered, barrier: barrier[0], size: size[0] };
+    const index = fields.findIndex(field => field.label === "Barrier Construction");
+    // Preserve the layout supplied by the library. Only style an existing adjacent pair.
+    if (index >= 0 && fields[index + 1]?.label === "Service Size / Configuration") {
+      return { fields, barrier: fields[index], size: fields[index + 1] };
+    }
+    return { fields };
   }
 
   function installationHeading(lines, index) {
@@ -438,7 +438,7 @@
       }
       const first = block.type === "list" ? block.items[0] : null;
       const standalone = first && block.ordered && block.items.length === 1 && first.number === 1
-        && !first.label && !first.children.length && options?.fieldLabel;
+        && !first.label && !first.children.length && options?.fieldLabel && options.fieldLabel !== "Installation Details";
       if (block.type === "paragraph" || standalone) {
         const paragraph = document.createElement("p"); paragraph.textContent = display(standalone ? first.text : block.text); return paragraph;
       }
@@ -462,10 +462,39 @@
     // them into prose. This is a display copy; parse(value) keeps the source.
     const text = options?.compact || options?.fieldLabel ? singleDiameter(String(value ?? "")) : value;
     const sections = components ? text.split(/\r?\n[ \t]*\r?\n/) : [text];
-    return sections.flatMap(section => parse(section, options)).map(renderBlock);
+    // Keep a supplier's option label inside its step when the whole procedure already has step numbers.
+    const numberedInstallation = options?.fieldLabel === "Installation Details" && options.sourceMarkers
+      && text.split(/\r?\n/).filter(line => line.trim()).every((line, i) => line.startsWith(`${i + 1}. `));
+    const parseOptions = numberedInstallation ? { ...options, sourceMarkers: false } : options;
+    return sections.flatMap(section => parse(section, parseOptions)).map(renderBlock);
   }
 
-  const api = Object.freeze({ parse, render, compact, readable, fieldText, componentList, displayTitle, displaySubtitle, visibleField, detailFields });
+  function protectIllustration(image) {
+    image.draggable = false;
+    image.addEventListener("contextmenu", event => event.preventDefault());
+    image.addEventListener("dragstart", event => event.preventDefault());
+  }
+
+  function illustrationCaption(doc, href, caption = doc.createElement("figcaption")) {
+    caption.replaceChildren();
+    caption.className = "helper";
+    caption.setAttribute("lang", "en");
+    caption.setAttribute("translate", "no");
+    const text = "Contact the manufacturer for further information";
+    let url;
+    try { url = new URL(href); } catch { /* An unrecognised supplier has no verified destination. */ }
+    if (url?.protocol === "https:" && !url.username && !url.password) {
+      const contact = doc.createElement("a");
+      contact.href = url.href;
+      contact.target = "_blank";
+      contact.rel = "noopener noreferrer";
+      contact.textContent = text;
+      caption.append(contact);
+    } else caption.textContent = text;
+    return caption;
+  }
+
+  const api = Object.freeze({ parse, render, compact, readable, fieldText, componentList, displayTitle, displaySubtitle, visibleField, detailFields, illustrationCaption, protectIllustration });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.LibraryDetailText = api;
 })(typeof window !== "undefined" ? window : globalThis);

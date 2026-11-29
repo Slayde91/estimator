@@ -4,7 +4,8 @@ from copy import deepcopy
 import unittest
 from unittest.mock import patch
 
-from estimator.library_substrates import classify_substrates, classification_evidence
+from estimator.library_substrates import browse_substrates, classify_substrates, classification_evidence
+from estimator.technical_physical_fields import technical_browse_substrates
 
 
 def record(*fields, identifier='synthetic'):
@@ -19,6 +20,32 @@ def classify(item):
 
 
 class LibrarySubstrateTests(unittest.TestCase):
+    def test_aac_wall_browse_groups_use_the_selected_wall(self):
+        wall = record(('Barrier Construction', '75mm AAC (Hebel/Walsc)'))
+        self.assertEqual(browse_substrates(wall, ['Hebel wall']), ['Hebel wall', 'WALSC Wall', 'AAC block wall'])
+        self.assertEqual(browse_substrates(wall, ['Walsc inter-tenancy wall']), ['WALSC Wall', 'AAC block wall'])
+        plain = record(('Barrier Construction', 'Hebel wall'), ('Installation Details', 'Walsc fastener'))
+        self.assertEqual(browse_substrates(plain, ['Hebel wall']), ['Hebel wall', 'AAC block wall'])
+        floor = record(('Barrier Construction', 'AAC floor'))
+        self.assertEqual(browse_substrates(floor, ['Hebel floor']), ['Hebel floor'])
+
+    def test_walsc_wall_uses_the_displayed_construction_and_selector_scope(self):
+        aac = ['Hebel wall', 'AAC block wall']
+        selected = ('Hebel 75mm', 'WALSC 75mm')
+        compact = record(('Barrier Construction', 'Minimum75mm WalscAAC wall independently tested/assessed for required FRL'))
+        self.assertIn('WALSC Wall', technical_browse_substrates(compact, aac))
+        self.assertIn('WALSC Wall', technical_browse_substrates(record(), aac, selected))
+        narrowed = record(('Installation Details', 'Install in a Hebel wall.'))
+        self.assertNotIn('WALSC Wall', technical_browse_substrates(narrowed, aac, selected))
+        for value in ('Hebel wall, excluding WALSC', 'WALSC floor. Hebel wall'):
+            self.assertNotIn('WALSC Wall', technical_browse_substrates(record(('Barrier Construction', value)), aac))
+
+    def test_unknown_substrate_is_resolved_only_for_the_vertical_fireflybatt_seal(self):
+        item = record(('Barrier Construction', 'FIREFLYBatt aperture seal in a vertical barrier'))
+        self.assertEqual(browse_substrates(item, ['Not specified']), ['FIREFLYBatt wall'])
+        unrelated = record(('Barrier Construction', 'Vertical barrier'), ('Service', 'FIREFLYBatt'))
+        self.assertEqual(browse_substrates(unrelated, ['Not specified']), ['Not specified'])
+
     def test_named_materials_and_orientation_are_canonical_and_deduplicated(self):
         for value, expected in [
             ('Concrete, Masonry or AAC wall', {'Concrete/masonry wall', 'Hebel wall'}),

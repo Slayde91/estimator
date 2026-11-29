@@ -10,7 +10,7 @@ const {openProjectSection} = require('./project_actions.cjs');
 async function checkLeadRecordPanels(page, api, person, output) {
   const directory = await api('/api/contacts/directory');
   const current = directory.contacts.find(row => row.id === person.id);
-  await api('/api/contacts/leads', {version:directory.version, contact_id:current.id,
+  const activeLead = await api('/api/contacts/leads', {version:directory.version, contact_id:current.id,
     fields:{name:current.name, company:current.company, phone:current.phone, email:current.email,
       title:current.title, site_address:'Second sidebar enquiry'}});
   const project = (await api('/api/projects')).files.find(file => file.contact_id === person.id);
@@ -24,7 +24,7 @@ async function checkLeadRecordPanels(page, api, person, output) {
   const openLead = async () => {
     if (!await host.isVisible()) await page.locator('#contacts-navigation-toggle').click();
     await host.locator('.contacts-tabs').getByRole('button',{name:'Leads',exact:true}).click();
-    await host.locator('.contacts-results').getByRole('button',{name:current.name,exact:true}).click();
+    await host.locator('.contacts-results [data-directory-record="' + activeLead.id + '"]').click();
     await expect(left.locator('[data-link-group=projects] > summary')).toHaveText('Linked Projects (1)');
     await expect(pane.locator('.commercial-sidebar details[open]')).toHaveCount(0);
   };
@@ -71,11 +71,13 @@ async function checkLeadRecordPanels(page, api, person, output) {
   await expect(pane.locator('.contacts-record-left [data-link-group=converted_leads] > summary')).toHaveText('Converted leads (1)');
   await expect(right.locator('.crm-timeline > summary')).toHaveText('Activity history');
   await page.screenshot({path:path.join(output,'lead-linked-records.png'),fullPage:true});
+  const linkedTitles = {projects:project.project_no + ': ' + project.client + '-' + project.site_address};
   for (const [group,kind] of Object.entries(kinds)) {
     const opened = page.waitForResponse(reply => new URL(reply.url()).pathname === '/api/commercial/saved-open');
     const section=left.locator('[data-link-group='+group+']');
     await section.locator('summary').click();
     await checkLinkedRecordAppearance(section.getByRole('button'));
+    linkedTitles[group] = await section.getByRole('button').innerText();
     await section.getByRole('button').click();
     const response = await opened;
     assert.ok(response.ok(), await response.text());
@@ -100,13 +102,43 @@ async function checkLeadRecordPanels(page, api, person, output) {
   for (const [tab, label, form] of [['Contacts',current.name,'Contact'],['Companies',current.company,'Company']]) {
     if (!await host.isVisible()) await page.locator('#contacts-navigation-toggle').click();
     await host.locator('.contacts-tabs').getByRole('button',{name:tab,exact:true}).click();
+    if (form === 'Company') {
+      // A partially indexed legacy order can appear before its register number.
+      await page.route('**/api/contacts/account-links?*', async route => {
+        const response = await route.fetch();
+        const catalog = await response.json();
+        catalog.scan_pending = true;
+        catalog.linked.work_orders[0].label = project.client + '-' + project.site_address;
+        await route.fulfill({response,json:catalog});
+      }, {times:1});
+    }
     await host.locator('.contacts-results').getByRole('button',{name:label,exact:true}).click();
     const record=page.getByRole('complementary',{name:'Edit '+form,exact:true});
     await expect(record.locator('.contacts-record-right details > summary')).toHaveText(['Notes (0)','Files (0)','Merge records','Activity history']);
     const sidebar=record.locator('.contacts-record-left .contacts-links');
     await expect(sidebar.locator('details > summary')).toHaveText([
       'Linked Quotes (1)','Linked Work Orders (1)','Linked Purchase Orders (1)','Linked Projects (1)']);
-    for (const group of ['quotes','work_orders','purchase_orders','projects']) await expect(sidebar.locator('[data-link-group='+group+']').getByRole('button')).toBeVisible();
+    if (form === 'Company') {
+      await expect(record.locator('.commercial-sidebar details[open]')).toHaveCount(0);
+      const initialSize = page.viewportSize();
+      for (const width of [1399,390]) {
+        await page.setViewportSize({...initialSize,width});
+        for (const panel of await record.locator('.commercial-sidebar details:visible').all()) {
+          await expect(panel).toHaveCSS('height','54px');
+        }
+      }
+      await page.setViewportSize(initialSize);
+      await expandPanels(record,'Linked Contacts','Linked Quotes','Linked Work Orders','Linked Purchase Orders','Linked Projects');
+      await expect(sidebar.getByRole('checkbox')).toHaveCount(0);
+      await expect(record).not.toContainText("Linked through this company's saved project.");
+      await checkLinkedRecordAppearance(record.locator('[data-link-group=contacts]').getByRole('button',{name:current.name,exact:true}));
+    }
+    for (const [group,title] of Object.entries(linkedTitles)) {
+      const link = sidebar.locator('[data-link-group='+group+']').getByRole('button');
+      await expect(link).toBeVisible();
+      await expect(link).toHaveText(title);
+      await checkLinkedRecordAppearance(link);
+    }
     const opened=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/commercial/saved-open');
     await sidebar.locator('[data-link-group=quotes]').getByRole('button').click();
     const response=await opened;assert.ok(response.ok(),await response.text());

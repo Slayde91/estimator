@@ -141,7 +141,8 @@
     'calculator.steel_board.product_summary.pdf':'steel_board_product_summary',
     'calculator.ductwork.product_summary.pdf':'ductwork_product_summary',
     'swms':'swms','commercial.quote':'quote','commercial.work_order':'work_order',
-    'commercial.purchase_order':'purchase_order','takeoff.markups.pdf':'takeoff_markups'
+    'commercial.purchase_order':'purchase_order','commercial.invoice':'invoice',
+    'statements.pdf':'statements','takeoff.markups.pdf':'takeoff_markups'
   };
   function attach(tr, documentKind) {
     const kind=kinds[documentKind], row=state.rows.get(kind);

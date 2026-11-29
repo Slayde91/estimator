@@ -7,9 +7,11 @@ from PIL import Image
 from reportlab.lib.utils import ImageReader
 
 from .catalog import ROOT, ValidationError
+from .currency import business_number_label
 
 DEFAULTS = {'name': 'SUPA HOT FIRE', 'abn': '00 000 000 000',
             'phone': '000 000 000', 'email': 'sales@supahot.com.au',
+            'business_address': '', 'postal_address': '', 'website': '',
             'logo': 'data:image/png;base64,' + base64.b64encode((ROOT / 'static/default-company-logo.png').read_bytes()).decode('ascii'),
             'cover_pdf': None, 'cover_pdf_name': ''}
 MAX_LOGO_BYTES = 2 * 1024 * 1024
@@ -18,12 +20,22 @@ MAX_LOGO_BYTES = 2 * 1024 * 1024
 def validate_company_settings(value):
     legacy = {'name', 'abn', 'phone', 'email', 'logo'}
     if not isinstance(value, dict) or not legacy <= set(value) or set(value) - set(DEFAULTS):
-        raise ValidationError('Enter the company name, ABN, phone, email and logo settings.')
+        raise ValidationError(f'Enter the company name, {business_number_label()}, phone, email and logo settings.')
     result = {}
     for key in ('name', 'abn', 'phone', 'email'):
         text = value[key]
         if not isinstance(text, str) or len(text) > 120 or any(ord(char) < 32 for char in text):
-            raise ValidationError(f'Company {key} must be one line of text, at most 120 characters.')
+            label = business_number_label() if key == 'abn' else key
+            raise ValidationError(f'Company {label} must be one line of text, at most 120 characters.')
+        result[key] = text.strip()
+    for key in ('business_address', 'postal_address', 'website'):
+        text = value.get(key, '')
+        limit = 2048 if key == 'website' else 1200
+        if not isinstance(text, str) or len(text) > limit:
+            raise ValidationError(f'Company {key.replace("_", " ")} must be text up to {limit} characters.')
+        text = text.replace('\r\n', '\n')
+        if any(ord(char) < 32 and not (key != 'website' and char == '\n') for char in text):
+            raise ValidationError(f'Company {key.replace("_", " ")} contains unsupported characters.')
         result[key] = text.strip()
     logo = value['logo']
     if logo is not None:
@@ -52,11 +64,15 @@ def validate_company_settings(value):
     return result
 
 
+def classifire_logo():
+    return ImageReader(str(ROOT / 'static/classifire-logo.png'))
+
+
 def company_logo(company=None):
     logo = (company or DEFAULTS).get('logo')
-    return ImageReader(BytesIO(base64.b64decode(logo.split(',', 1)[1]))) if logo else ImageReader(str(ROOT / 'static/classifire-logo.png'))
+    return ImageReader(BytesIO(base64.b64decode(logo.split(',', 1)[1]))) if logo else classifire_logo()
 
 
 def contact_lines(company=None):
     value = company or DEFAULTS
-    return [f'{label}: {value[key]}' for key, label in (('abn', 'ABN'), ('phone', 'Phone'), ('email', 'Email')) if value.get(key)]
+    return [f'{label}: {value[key]}' for key, label in (('abn', business_number_label()), ('phone', 'Phone'), ('email', 'Email')) if value.get(key)]

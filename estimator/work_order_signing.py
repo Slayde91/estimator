@@ -10,8 +10,7 @@ from .swms import validate_signature
 STEPS = {
     'details_by': ('details_date', 'Review'),
     'reviewed_by': ('review_date', 'OHS Docs'),
-    'prepared_by': ('prepared_date', 'Client Approval'),
-    'client_approved_by': ('client_approval_date', 'In progress'),
+    'prepared_by': ('prepared_date', 'In progress'),
     'progress_by': ('progress_date', 'Claim'),
     'claimed_by': ('claim_date', 'Certify'),
     'closed_by': ('closed_date', 'Completed'),
@@ -24,7 +23,8 @@ PURCHASE_STEPS = {
 }
 WORKFLOWS = {'work_order': STEPS, 'purchase_order': PURCHASE_STEPS}
 QUOTE_SIGNERS = {'quoted_by': 'quoted_date', 'reviewed_by': 'review_date'}
-QUOTE_CLEAR_STAGES = {'quoted_by': 'Draft', 'reviewed_by': 'Review'}
+QUOTE_STAGES = ('Draft', 'Review', 'Presented', 'Accepted', 'Lost')
+QUOTE_BOARD_SIGNERS = (*QUOTE_SIGNERS, 'accepted_by')
 PURCHASE_STAGE_ORDER = ('Draft', *(target for _, target in PURCHASE_STEPS.values()))
 COMPLETIONS = ('Completed', 'Ongoing', 'On hold', 'Not completed')
 CYCLE_SIGNERS = ('progress_by', 'claimed_by', 'closed_by')
@@ -33,9 +33,8 @@ CYCLE_SIGNERS = ('progress_by', 'claimed_by', 'closed_by')
 SECTION_INPUTS = {
     'work_order': {
         'details_by': ('start_date', 'end_date', 'urgency', 'subject', 'description', 'estimated_cost', 'attachments'),
-        'reviewed_by': ('approval', 'justification'),
+        'reviewed_by': ('approval',),
         'prepared_by': ('swms', 'sds', 'sop', 'other_documents'),
-        'client_approved_by': ('client_approval',),
         'claimed_by': ('claim',),
         'closed_by': ('certification', 'completion'),
     },
@@ -57,14 +56,36 @@ def _ink(signature):
     return bool(signature and any(len({tuple(point) for point in stroke}) > 1 for stroke in signature['strokes']))
 
 
+def signing_ink(value):
+    signature = validate_signature(value)
+    if not _ink(signature):
+        raise ValidationError('Add a signature before saving this step.')
+    return signature
+
+
 def validate_quote_signers(fields):
     for key, signature in fields.get('signatures', {}).items():
         if not (_ink(signature) and meaningful(fields['order'].get(key)) and _valid_date(fields['order'].get(QUOTE_SIGNERS[key]))):
             raise ValidationError('Enter the signer name and date before signing.')
 
 
+def signed_quote_status(status, fields):
+    """Older Quote editors saved valid signatures without advancing the draft."""
+    if status not in ('Draft', 'Review'):
+        return status
+    for key, target in (('quoted_by','Review'), ('reviewed_by','Presented')):
+        signature = fields.get('signatures', {}).get(key)
+        order = fields.get('order', {})
+        if (not signature or not meaningful(order.get(key)) or not _valid_date(order.get(QUOTE_SIGNERS[key]))
+                or not _ink(validate_signature(signature))):
+            break
+        status = target
+    return status
+
+
 def actions(value, kind):
-    signers = QUOTE_SIGNERS if kind == 'quote' else WORKFLOWS.get(kind, {})
+    from .invoices import STEPS as INVOICE_STEPS
+    signers = QUOTE_BOARD_SIGNERS if kind == 'quote' else INVOICE_STEPS if kind == 'invoice' else WORKFLOWS.get(kind, {})
     if not isinstance(value, list) or len(value) > 1 or (value and not signers):
         raise ValidationError('Invalid commercial document signing actions.')
     result = []
@@ -74,14 +95,25 @@ def actions(value, kind):
         if set(item) == {'key', 'clear'} and item['clear'] is True:
             result.append({'key': item['key'], 'clear': True})
             continue
+        if kind == 'quote' and item['key'] == 'accepted_by':
+            if (set(item) != {'key', 'signature', 'name', 'date', 'title'} or not _valid_date(item['date'])
+                    or any(not isinstance(item[key], str) or len(item[key]) > 1000 for key in ('name', 'title'))
+                    or not meaningful(item['name'])):
+                raise ValidationError('Enter the client name, signature and date.')
+            signature = item['signature']
+            if isinstance(signature, str):
+                if len(signature) > 1000 or not meaningful(signature):
+                    raise ValidationError('Enter the client name, signature and date.')
+            else:
+                signature = signing_ink(signature)
+            result.append({**item, 'signature': signature})
+            continue
         keys = {'key', 'signature', 'name', 'date'}
         if item['key'] == 'closed_by':
             keys.update(('completion', 'certification'))
         if set(item) != keys:
             raise ValidationError('Include the complete signing action.')
-        signature = validate_signature(item['signature'])
-        if not _ink(signature):
-            raise ValidationError('Add a signature before saving this step.')
+        signature = signing_ink(item['signature'])
         if not meaningful(item['name']) or len(item['name']) > 6000:
             raise ValidationError('Enter the signer name and date before signing.')
         if not _valid_date(item['date']):
@@ -168,35 +200,72 @@ def reconciled_status(status, fields, *, legacy_details=False):
     return current
 
 
-def apply(kind, fields, status, signed, previous, *, legacy_details=False, create_retry=False):
-    """Advance only deliberate actions; unchanged historical signoffs remain readable."""
-    if kind == 'quote':
-        prior = previous['fields'] if previous else {}
-        retained = dict(prior.get('signatures', {}))
-        action = signed[0] if signed else {}
-        for key, date_key in QUOTE_SIGNERS.items():
-            if action.get('key') == key:
-                if action.get('clear'):
-                    if retained.pop(key, None):
-                        status = QUOTE_CLEAR_STAGES[key]
-                    elif previous:
-                        status = previous['status']
-                    fields['order'].update({key: '', date_key: ''})
-                else:
-                    retained[key] = action['signature']
-                    fields['order'].update({key: action['name'], date_key: action['date']})
-            elif fields.get('signatures', {}).get(key) not in (None, retained.get(key)):
-                raise ValidationError('Save each signature using its signing button.')
-            elif key in retained:
-                # Older editors may omit newer signer fields. Keep the original
-                # signer, date and ink together until an explicit replacement or clear.
-                for name in (key, date_key):
-                    fields['order'][name] = prior['order'][name]
-        if retained:
-            fields['signatures'] = retained
+def _apply_quote(fields, status, signed, previous, board_target):
+    prior = previous['fields'] if previous else {}
+    before = previous['status'] if previous else 'Draft'
+    retained = dict(prior.get('signatures', {}))
+    action = signed[0] if signed else {}
+    key, clear = action.get('key'), action.get('clear', False)
+    stages = QUOTE_STAGES
+    acceptance = fields['rate_schedule']['acceptance']
+    if board_target is not None:
+        if (not previous or board_target not in stages or board_target == before
+                or stages.index(board_target) > stages.index(before) + 1):
+            raise ValidationError('Move the Quote forward one status at a time.')
+        backwards = stages.index(board_target) < stages.index(before)
+        if board_target == 'Lost':
+            expected = (None, False)
+        elif backwards and board_target != 'Accepted':
+            expected = (QUOTE_BOARD_SIGNERS[stages.index(board_target)], True)
         else:
-            fields.pop('signatures', None)
-        return status
+            expected = (QUOTE_BOARD_SIGNERS[stages.index(board_target) - 1], False)
+        if (key, clear) != expected:
+            raise ValidationError('Confirm the signing or clearing step for this Quote status.')
+    for signer, date_key in QUOTE_SIGNERS.items():
+        if signer == key and not clear:
+            retained[signer] = action['signature']
+            fields['order'].update({signer: action['name'], date_key: action['date']})
+        elif fields.get('signatures', {}).get(signer) not in (None, retained.get(signer)):
+            raise ValidationError('Save each signature using its signing button.')
+        elif signer in retained:
+            for name in (signer, date_key):
+                fields['order'][name] = prior['order'][name]
+    if clear and (board_target is not None or key in retained or key == 'accepted_by' and acceptance['signature']):
+        point = QUOTE_BOARD_SIGNERS.index(key)
+        for signer in tuple(QUOTE_SIGNERS)[point:]:
+            retained.pop(signer, None)
+            fields['order'].update({signer: '', QUOTE_SIGNERS[signer]: ''})
+        acceptance.update(accepted_by='', title='', signature='', date='')
+        status = stages[min(stages.index(before), point)]
+    elif key and not clear:
+        position = QUOTE_BOARD_SIGNERS.index(key)
+        if stages.index(before) < position or any(signer not in retained for signer in tuple(QUOTE_SIGNERS)[:position]):
+            raise ValidationError('Sign the preceding sections first.')
+        if (any(signer in retained for signer in tuple(QUOTE_SIGNERS)[position+1:])
+                or stages.index(before) > position + 1 and not (key == 'accepted_by' and board_target == 'Accepted')):
+            raise ValidationError('Clear the later signatures before changing this signature.')
+        if key == 'accepted_by':
+            acceptance.update(accepted_by=action['name'], title=action['title'], signature=action['signature'], date=action['date'])
+        status = stages[position + 1]
+    elif board_target == 'Lost':
+        acceptance.update(accepted_by='', title='', signature='', date='')
+        status = board_target
+    if retained:
+        fields['signatures'] = retained
+    else:
+        fields.pop('signatures', None)
+    return status
+
+
+def apply(kind, fields, status, signed, previous, *, legacy_details=False, create_retry=False, board_target=None):
+    """Advance only deliberate actions; unchanged historical signoffs remain readable."""
+    if board_target is not None and kind != 'quote':
+        raise ValidationError('Choose a valid workflow status.')
+    if kind == 'quote':
+        return _apply_quote(fields, status, signed, previous, board_target)
+    if kind == 'invoice':
+        from .invoices import stage
+        return stage(fields, status, signed, previous)
     if kind not in WORKFLOWS:
         return status
     steps = WORKFLOWS[kind]

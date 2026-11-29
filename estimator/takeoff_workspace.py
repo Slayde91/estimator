@@ -279,6 +279,14 @@ class TakeoffService:
         with self._lock:
             return self._response(session_id, evidence=verify_evidence)
 
+    def request_context(self, session_id, document_id=None):
+        """Read routing metadata without recalculating or copying the whole register."""
+        with self._lock:
+            snapshot = self._session(session_id)['snapshot']
+            documents = snapshot['documents']
+            document = next((doc for doc in documents if doc['id'] == document_id), None) if document_id else None
+            return snapshot['revision'], len(documents), deepcopy(document)
+
     def register_plan_documents(self, session_id, project_id, identifiers):
         """Resolve only original drawings retained by this estimate's verified session."""
         with self._lock:
@@ -397,8 +405,17 @@ class TakeoffService:
         if any(aliases.get(value, value) not in visible for value in selected):
             raise ValidationError('A selected Technical Library record is unavailable. Remove it or choose another item.')
 
+    def _physical_command_library_lock(self, commands):
+        # Ordinary register edits use only the saved draft. Reference selections
+        # and imported quantities must stay current through validation and commit.
+        for command in commands:
+            values = command.get('entity', {}) if command.get('op') == 'create' else command.get('changes', {})
+            if values.get('technical_reference_ids') or values.get('library_quantity'):
+                return self._library_lock()
+        return nullcontext()
+
     def preview_physical(self, session_id, request):
-        with self._lock, self._library_lock():
+        with self._lock:
             object_fields(request, {'expected_revision', 'commands', 'scope'}, 'Physical preview', {'expected_revision', 'commands'})
             scope = request.get('scope', 'defect_reports'); key = scope_key(scope)
             session = self._session(session_id); snapshot = session['snapshot']
@@ -407,8 +424,9 @@ class TakeoffService:
             self._physical_editable(snapshot, scope)
             self._physical_gate(session_id, snapshot, links=False)
             prepared = prepare_changes(snapshot, request['commands'], lambda reference: None, scope=scope)
-            self._validate_physical_reference_choices(request['commands'])
-            self._validate_imported_service_quantities(request['commands'], snapshot, scope)
+            with self._physical_command_library_lock(request['commands']):
+                self._validate_physical_reference_choices(request['commands'])
+                self._validate_imported_service_quantities(request['commands'], snapshot, scope)
             from .takeoff_model import upgrade_snapshot
             self._validate_physical_links(session_id, {**upgrade_snapshot(snapshot), key: prepared['graph']})
             preview_id = str(uuid4())
@@ -420,7 +438,7 @@ class TakeoffService:
 
     def apply_physical(self, session_id, request):
         from .takeoff_model import upgrade_snapshot
-        with self._lock, self._library_lock():
+        with self._lock:
             object_fields(request, {'expected_revision', 'request_id', 'preview_id', 'scope'}, 'Physical apply',
                           {'expected_revision', 'request_id', 'preview_id'})
             scope = request.get('scope', 'defect_reports'); key = scope_key(scope)
@@ -439,14 +457,15 @@ class TakeoffService:
             before = session['snapshot']
             self._physical_gate(session_id, before, links=False)
             prepared = prepare_changes(before, cached['summary']['commands'], lambda reference: None, scope=scope)
-            self._validate_physical_reference_choices(cached['summary']['commands'])
-            self._validate_imported_service_quantities(cached['summary']['commands'], before, scope)
-            self._validate_physical_links(session_id, {**upgrade_snapshot(before), key: prepared['graph']})
-            if prepared['summary']['digest'] != cached['summary']['digest']:
-                raise ValidationError('The physical graph or evidence changed. Review a fresh preview.')
-            after = upgrade_snapshot(before)
-            after[key] = prepared['graph']
-            return self._commit(session_id, actual, before, after)
+            with self._physical_command_library_lock(cached['summary']['commands']):
+                self._validate_physical_reference_choices(cached['summary']['commands'])
+                self._validate_imported_service_quantities(cached['summary']['commands'], before, scope)
+                self._validate_physical_links(session_id, {**upgrade_snapshot(before), key: prepared['graph']})
+                if prepared['summary']['digest'] != cached['summary']['digest']:
+                    raise ValidationError('The physical graph or evidence changed. Review a fresh preview.')
+                after = upgrade_snapshot(before)
+                after[key] = prepared['graph']
+                return self._commit(session_id, actual, before, after)
 
     def extract_images(self, session_id, request):
         from .takeoff_model import upgrade_snapshot
@@ -2173,16 +2192,23 @@ class TakeoffService:
             if type(own_only) is not bool:
                 raise ValidationError('Choose whether to read only this record\'s own references.')
             contexts = physical_contexts(snapshot, request['scope'], identifiers, own_only=own_only)
-            if self.libraries:
-                result = self.libraries.register_references(contexts, offset=offset, report_offset=report_offset, limit=limit, expected_revision=expected)
-            else:
-                epoch = digest(None)
-                if expected is not None and expected != epoch:
-                    raise ValidationError('The reference library changed. Refresh the current register references.')
-                index = ReferenceIndex(None, epoch)
-                result = {'library_revision': epoch, 'row_references': {
-                    key: index.project(values, offset, limit, report_offset=report_offset) for key, values in contexts.items()}}
-            return {'project_id': snapshot['project_id'], 'revision': snapshot['revision'], 'scope': request['scope'], **result}
+            project_id, revision = snapshot['project_id'], snapshot['revision']
+        # Reference lookup can wait for a cold catalogue. Its inputs are now
+        # detached, so drawing bytes and independent draft edits may proceed.
+        if self.libraries:
+            result = self.libraries.register_references(contexts, offset=offset, report_offset=report_offset, limit=limit, expected_revision=expected)
+        else:
+            epoch = digest(None)
+            if expected is not None and expected != epoch:
+                raise ValidationError('The reference library changed. Refresh the current register references.')
+            index = ReferenceIndex(None, epoch)
+            result = {'library_revision': epoch, 'row_references': {
+                key: index.project(values, offset, limit, report_offset=report_offset) for key, values in contexts.items()}}
+        with self._lock:
+            current = self._session(session_id)['snapshot']
+            if (current['project_id'], current['revision']) != (project_id, revision):
+                raise ValidationError('The Takeoffs draft changed. Read its current register references again.')
+            return {'project_id': project_id, 'revision': revision, 'scope': request['scope'], **result}
 
     def linked_register_results(self, session_id, request):
         """Read current linked thicknesses without changing drafts or receipts."""

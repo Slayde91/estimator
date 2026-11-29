@@ -69,6 +69,16 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
     assert.equal(h.audit.visibleItems().length, 1); h.state.registerColumnFilters.get('steel').get('thickness').clear(); assert.equal(h.audit.visibleItems().length, 0);
     assert.deepEqual(copy(h.state.session), before);
   });
+  await check('A user-corrected spray value retains its estimating basis', async () => {
+    const h = harness();
+    Object.assign(h.record, { estimating_thickness_mm: 39.6, published_thickness_mm: null,
+      estimating_thickness_basis: 'User correction for estimating' });
+    await h.start(); h.finish(); await waitFor(() => !h.audit.cache().pending);
+    const value = h.audit.linkedThicknessFor(h.item);
+    assert.equal(value.text, '39.6');
+    assert.match(value.detail, /User correction for estimating\./);
+    assert.doesNotMatch(value.detail, /Published thickness: 39\.6/);
+  });
   await check('Duct surface stays blank until linked and reads its own native output even when thickness is unavailable', async () => {
     const h = harness(); h.state.mode = h.item.mode = 'duct'; h.state.ui.target.value = 'ductwork';
     Object.assign(h.binding, { calculator_id: 'ductwork', sheet: 'CALCULATOR' });

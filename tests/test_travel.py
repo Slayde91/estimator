@@ -1,5 +1,6 @@
 """Google requests are synthetic: no credentials, locations or paid calls."""
 from contextlib import contextmanager
+from http.client import IncompleteRead
 import json
 import unittest
 from urllib.error import HTTPError
@@ -11,9 +12,9 @@ BODY={'origin':{'address':'Fixture origin'},'destination':'Fixture destination'}
 
 
 class Provider:
-    def __init__(self, payload=None, raw=None, error=None):
+    def __init__(self, payload=None, raw=None, error=None, read_error=None):
         self.raw=raw if raw is not None else json.dumps(payload or {'routes':[{'distanceMeters':12345,'duration':'1800s','description':'Fixture Road'}]}).encode()
-        self.error=error;self.requests=[]
+        self.error=error;self.read_error=read_error;self.requests=[]
 
     @contextmanager
     def __call__(self, request, timeout):
@@ -21,7 +22,10 @@ class Provider:
         if self.error:raise self.error
         owner=self
         class Response:
-            def read(self,limit):return owner.raw[:limit]
+            def read(self,limit):
+                if owner.read_error:
+                    raise owner.read_error
+                return owner.raw[:limit]
         yield Response()
 
 
@@ -55,6 +59,7 @@ class TravelTests(unittest.TestCase):
         cases=[None,{},dict(BODY,url='https://example.invalid'),{**BODY,'destination':' '},{**BODY,'destination':'x'*401},{**BODY,'destination':'x\ny'},
                {**BODY,'origin':{'latitude':True,'longitude':0}},{**BODY,'origin':{'latitude':float('nan'),'longitude':0}},
                {**BODY,'origin':{'latitude':91,'longitude':0}},{**BODY,'origin':{'latitude':0,'longitude':181}},
+               {**BODY,'origin':{'latitude':10**400,'longitude':0}},
                {**BODY,'origin':{'address':'Fixture','key':'ignored'}},{**BODY,'origin':{'address':''}}]
         for body in cases:
             with self.subTest(body=body):
@@ -78,6 +83,19 @@ class TravelTests(unittest.TestCase):
             with self.assertRaises(TravelError):TravelService(key=KEY,opener=Provider(raw=raw)).route(BODY)
         with self.assertRaises(TravelError) as error:TravelService(key=KEY,opener=Provider(raw=b'{"routes":[]}')).route(BODY)
         self.assertEqual(error.exception.status,422)
+
+    def test_interrupted_provider_read_can_be_retried(self):
+        now = 10
+        provider = Provider(read_error=IncompleteRead(b'private address'))
+        service = TravelService(key=KEY, opener=provider, clock=lambda: now)
+        with self.assertRaises(TravelError) as failed:
+            service.route(BODY)
+        self.assertEqual(failed.exception.status, 502)
+        self.assertNotIn('private address', str(failed.exception))
+        now += 2
+        provider.read_error = None
+        self.assertEqual(service.route(BODY)['distance_meters'], 12345)
+        self.assertEqual(len(provider.requests), 2)
 
     def test_rate_limit_and_parallel_requests_do_not_repeat_paid_calls(self):
         provider=Provider();service=TravelService(key=KEY,opener=provider,clock=lambda:10)

@@ -18,6 +18,14 @@ def item(**fields):
 
 
 class OpeningTypeTests(unittest.TestCase):
+    def test_missing_boss_outlet_and_tap_set_types(self):
+        for service in ('GPO', 'Water Valves & Tap Sets'):
+            record = item(Manufacturer='BOSS', Service=service)
+            self.assertEqual(project_opening_types(record, []), ['Core hole'])
+            self.assertEqual(project_opening_types(record, ['Oversized core hole']), ['Oversized core hole'])
+        self.assertEqual(project_opening_types(item(Manufacturer='Trafalgar', Service='GPO'), []), [])
+        self.assertEqual(project_opening_types(item(Manufacturer='BOSS', Installation_Details='GPO'), []), [])
+
     def test_local_patch_is_core_hole_for_snap_and_allproof_with_batt_seals_still_oversized(self):
         patches = (
             ('Installation Details', '250mm x 250mm fire rated plasterboard patch is to be added to the Speedpanel wall.'),

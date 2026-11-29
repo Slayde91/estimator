@@ -54,10 +54,11 @@ async function draw(mode, mark, x = 100) {
   const fields = area ? { 'Surface Type': mode, 'Surface ID': mark, 'Number of layers': 3 } : { [mode === 'steel' ? 'Member mark' : 'Item']: mark, 'Count/QTY': 1 };
   if (!area) {
     const dialog=page.getByRole('dialog'); await expect(dialog).toHaveClass(/takeoff-dialog-columns/);
-    const columns=await dialog.locator('.takeoff-entry-grid').evaluate(grid=>[...grid.children].map(el=>{const input=el.querySelector('input,select');return input?{name:input.name,tag:input.tagName,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y}:null;}));
+    const columns=await dialog.locator('.takeoff-entry-grid').evaluate(grid=>[...grid.children].filter(el=>el.getClientRects().length).map(el=>{const input=el.querySelector('input,select');return input?{name:input.name,tag:input.tagName,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y}:null;}));
     const mark=columns.find(field=>field?.name==='mark');
     if(mode==='steel'){const section=columns.find(field=>field?.name==='section');assert.equal(section.x,mark.x);assert.ok(section.y>mark.y);}
-    assert.ok(columns.filter(field=>field?.tag==='SELECT').every(field=>field.x>mark.x));evidence[mode]={creationColumns:true};
+    const choices=columns.filter(field=>field?.tag==='SELECT' && field.name!=='section');
+    assert.ok(choices.length && choices.every(field=>field.x>mark.x));evidence[mode]={creationColumns:true};
   }
   const reply = await command(() => modal(area ? 'Add surface' : `Add ${mode} object`, fields, area ? 'Add surface' : 'Add item'), 'create_item');
   const item = reply.snapshot.items.find(value => value.fields.mark === mark); assert.equal(item.mode,mode); if(area)assert.equal(item.fields.layers,3); await select(item); return item;

@@ -96,10 +96,11 @@ class TakeoffHTTP:
             handler.send_payload(404, {'error': 'Unknown takeoff operation.'})
             return True
         session_id, action = match.groups()
-        current = self.service.get(session_id, verify_evidence=not action and handler.command == 'GET')
         if not action and handler.command == 'GET':
-            handler.send_payload(200, current)
+            handler.send_payload(200, self.service.get(session_id))
             return True
+        file_match = re.fullmatch(rf'documents/({TOKEN})/file', action or '')
+        revision, document_count, document = self.service.request_context(session_id, file_match[1] if file_match else None)
         if action == 'images' and handler.command == 'GET':
             if set(query) - {'extraction_id', 'offset', 'limit'}:
                 raise ValidationError('Image inventory accepts one extraction, offset and page size.')
@@ -116,9 +117,7 @@ class TakeoffHTTP:
             payload, kind = self.service.image_file(session_id, image_match[1], image_match[2])
             handler.send_payload(200, payload, kind)
             return True
-        file_match = re.fullmatch(rf'documents/({TOKEN})/file', action or '')
         if file_match and handler.command == 'GET':
-            document = next((doc for doc in current['snapshot']['documents'] if doc['id'] == file_match[1]), None)
             if document is None:
                 raise ValidationError('The document is not part of this workspace.')
             with self.documents.iter_document(document, handler.headers.get('Range')) as (status, headers, chunks):
@@ -161,13 +160,13 @@ class TakeoffHTTP:
         elif action == 'uploads':
             if set(body) - {'filename', 'size', 'sha256'} or not {'filename', 'size'} <= set(body):
                 raise ValidationError('Include the PDF filename, size and optional checksum.')
-            if len(current['snapshot']['documents']) >= 100:
+            if document_count >= 100:
                 raise ValidationError('A takeoff project supports at most 100 PDFs.')
             result = self.documents.begin_upload(session_id, body['filename'], body['size'], body.get('sha256'))
         elif upload_match and upload_match[2] == 'complete':
             if set(body) != {'expected_revision'}:
                 raise ValidationError('Include the current workspace revision.')
-            if current['revision'] != body['expected_revision']:
+            if revision != body['expected_revision']:
                 raise ValidationError('The workspace changed. Review it before completing the upload.')
             document = self.documents.finish_upload(session_id, upload_match[1])
             result = self.service.add_document(session_id, document, body['expected_revision'])
@@ -272,9 +271,10 @@ class TakeoffHTTP:
         elif action == 'pdf-tools':
             if query:
                 raise ValidationError('PDF Tools accept a structured request only.')
+            destination = handler.capture_download(body.pop('download')) if 'download' in body else None
             handler.pdf_company_details('pdf_tools')
             payload, kind, filename = self.service.export_pdf_tools(session_id, body)
-            handler.send_download(payload, kind, filename, pdf_kind='pdf_tools')
+            handler.send_download(payload, kind, filename, destination, pdf_kind='pdf_tools') if destination is not None else handler.send_download(payload, kind, filename, pdf_kind='pdf_tools')
             return True
         else:
             handler.send_payload(404, {'error': 'Unknown takeoff operation.'})

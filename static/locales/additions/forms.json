@@ -1,4 +1,14 @@
 {
+  "Choose the account types that can use this published template.": [
+    "게시된 이 템플릿을 사용할 수 있는 계정 유형을 선택하세요.",
+    "Piliin ang mga uri ng account na maaaring gumamit ng nailathalang template na ito.",
+    "Chọn các loại tài khoản có thể sử dụng mẫu đã xuất bản này."
+  ],
+  "Choose at least one account type.": [
+    "계정 유형을 하나 이상 선택하세요.",
+    "Pumili ng kahit isang uri ng account.",
+    "Chọn ít nhất một loại tài khoản."
+  ],
   "Comment": [
     "의견",
     "Komento",
@@ -101,7 +111,7 @@
   ],
   "Counter": [
     "카운터",
-    "Counter",
+    "Pambilang",
     "Bộ đếm"
   ],
   "Text": [
@@ -146,7 +156,7 @@
   ],
   "Page Break": [
     "페이지 나누기",
-    "Page break",
+    "Putol ng pahina",
     "Ngắt trang"
   ],
   "Number": [

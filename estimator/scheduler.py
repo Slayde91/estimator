@@ -20,8 +20,9 @@ import sqlite3
 import uuid
 from functools import lru_cache
 from zoneinfo import ZoneInfo, available_timezones
+from .currency import dollar_symbol
 
-from .account_types import ADMINISTRATOR, ESTIMATOR, SCHEDULE_EDITORS, TECHNICIAN_TYPES, account_type
+from .account_types import ACCOUNT_TYPES, ADMINISTRATOR, ESTIMATOR, SCHEDULE_EDITORS, TECHNICIAN_TYPES, account_type, scheduler_role
 
 
 UTC = timezone.utc
@@ -103,13 +104,18 @@ def organization_zones():
     return tuple(sorted(available_timezones() - {'localtime', 'Factory'}))
 
 
-def _timestamp(value, zone=SYDNEY):
+def _timestamp(value, zone=SYDNEY, *, entered=False):
     if not isinstance(value, str) or len(value) > 40:
         raise SchedulerError('Include a valid date and time.')
     try:
         parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
     except ValueError:
         raise SchedulerError('Include a valid date and time.') from None
+    if not 2000 <= parsed.year <= 2100:
+        # Valid local times near New Year can be stored on the adjoining UTC day.
+        stored_boundary = value.endswith('Z') and value[:10] in ('1999-12-31', '2101-01-01')
+        if not stored_boundary or entered and not 2000 <= parsed.astimezone(zone).year <= 2100:
+            raise SchedulerError('Dates must be between 2000 and 2100.')
     if parsed.tzinfo is None:
         first = parsed.replace(tzinfo=zone, fold=0)
         second = parsed.replace(tzinfo=zone, fold=1)
@@ -118,13 +124,22 @@ def _timestamp(value, zone=SYDNEY):
         if first.utcoffset() != second.utcoffset():
             raise SchedulerError(f'That {zone.key} time occurs twice. Include an explicit UTC offset.')
         parsed = first
-    if not 2000 <= parsed.year <= 2100:
-        raise SchedulerError('Dates must be between 2000 and 2100.')
     return parsed.astimezone(UTC).replace(microsecond=0)
 
 
 def _iso(value):
     return value.astimezone(UTC).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+
+
+def completed_payroll_entries(db, viewer, week_start, until, settings):
+    # Include clocks just outside the raw range when rounding can move paid time into it.
+    margin = timedelta(minutes=settings['rounding_minutes'])
+    sql = "SELECT data FROM scheduler_records WHERE kind='entry' AND end IS NOT NULL AND start<? AND end>?"
+    args = [_iso(until.astimezone(UTC) + margin), _iso(week_start.astimezone(UTC) - margin)]
+    if viewer['role'] != 'admin':
+        sql += ' AND member_id=?'
+        args.append(viewer['id'])
+    return [json.loads(row[0]) for row in db.execute(sql + ' ORDER BY start,id', args)]
 
 
 def _range_boundary(value, zone):
@@ -137,7 +152,7 @@ def _range_boundary(value, zone):
             raise SchedulerError('Include a valid calendar date.') from None
         if 2000 <= midnight.year <= 2100:
             return midnight.replace(tzinfo=zone).astimezone(UTC)
-    return _timestamp(value, zone)
+    return _timestamp(value, zone, entered=True)
 
 
 def _json(value):
@@ -363,9 +378,8 @@ class SchedulerStore:
                     raise SchedulerError('Team members changed in another window. Reload before saving.', 409)
                 if account_type(current) == target:
                     continue
-                new_role = 'admin' if target == ADMINISTRATOR else 'worker'
                 db.execute('UPDATE scheduler_members SET role=?,account_type=?,version=version+1 WHERE id=?',
-                           (new_role, target, member_id))
+                           (scheduler_role(target), target, member_id))
                 self._audit(db, actor['id'], 'member.account_type', member_id,
                             {'account_type': account_type(current)}, {'account_type': target})
                 updates.append(member_id)
@@ -526,11 +540,7 @@ class SchedulerStore:
         # Whole weeks supply context for overtime even when the visible range starts midweek.
         local_start = start_date.astimezone(zone)
         week_start = (local_start - timedelta(days=local_start.weekday())).replace(hour=0, minute=0, second=0)
-        payroll_entries = [json.loads(row['data']) for row in db.execute(
-            "SELECT data FROM scheduler_records WHERE kind='entry' AND end IS NOT NULL AND start<? AND end>? ORDER BY start,id",
-            (_iso(end_date), _iso(week_start)))]
-        if user['role'] != 'admin':
-            payroll_entries = [entry for entry in payroll_entries if entry['member_id'] == user['id']]
+        payroll_entries = completed_payroll_entries(db, user, week_start, end_date, settings)
         if active:
             active = {**active, 'location_summary': summaries.get(active['id'], {'count': 0, 'first_at': None, 'last_at': None})}
         return {'user': _public_member(user, zone.key), 'members': members, 'shifts': shifts, 'entries': entries,
@@ -541,6 +551,42 @@ class SchedulerStore:
     @staticmethod
     def _read_settings(db):
         return normalize_settings(json.loads(db.execute('SELECT data FROM scheduler_settings WHERE id=1').fetchone()[0]))
+
+    def organization_timezone(self):
+        with self.connect() as db:
+            return self._read_settings(db)['timezone']
+
+    def dashboard_time_entries(self, member_id):
+        """Project the same entry scope as Time Entries without reading locations or payroll rates."""
+        with self.connect() as db:
+            db.execute('BEGIN')
+            member = db.execute('SELECT role,account_type FROM scheduler_members WHERE active=1 AND id=?',
+                                (member_id,)).fetchone()
+            if member is None:
+                raise SchedulerError('Sign in to use Scheduler.', 403)
+            all_entries = account_type(member) in SCHEDULE_EDITORS
+            settings = self._read_settings(db)
+            zone = ZoneInfo(settings['timezone'])
+            query = """SELECT r.id,r.member_id,m.name,r.start,r.end,
+                       json_extract(r.data,'$.breaks') AS breaks,
+                       json_extract(r.data,'$.work_order.reference') AS work_order,
+                       json_extract(r.data,'$.work_order.project_no') AS project_no
+                       FROM scheduler_records r JOIN scheduler_members m ON m.id=r.member_id
+                       WHERE r.kind='entry'"""
+            if not all_entries:
+                query += ' AND r.member_id=?'
+            result = []
+            for entry in db.execute(query + ' ORDER BY r.start DESC,r.id', () if all_entries else (member_id,)):
+                seconds = None
+                if entry['end']:
+                    intervals = _paid_intervals({**dict(entry), 'breaks': json.loads(entry['breaks'] or '[]')}, settings)
+                    seconds = sum(int((end - start).total_seconds()) for start, end in intervals)
+                result.append({'id': entry['id'], 'member': (entry['member_id'], entry['name']),
+                               'start': entry['start'], 'end': entry['end'], 'work_order': entry['work_order'],
+                               'project_no': entry['project_no'] or None, 'status': 'Completed' if entry['end'] else 'Clocked in',
+                               'paid_seconds': seconds, 'amount': (Decimal(seconds)/3600).quantize(Decimal('.0001')) if seconds is not None else None,
+                               'link': {'id': entry['id'], 'day': _timestamp(entry['start']).astimezone(zone).date().isoformat()}})
+            return result
 
     def work_order_labour(self, identities):
         """Cost completed work at current member rates while retaining the entries' payroll snapshots."""
@@ -584,7 +630,7 @@ class SchedulerStore:
                 total += sum((Decimal(row['gross']) for row in payroll['rows']), Decimal(0))
         result = {'amount': str(total)}
         if zero_rates:
-            result['message'] = 'Some linked time entries have an hourly rate of $0.00.'
+            result['message'] = f'Some linked time entries have an hourly rate of {dollar_symbol()}0.00.'
         return result
 
     @staticmethod
@@ -660,7 +706,7 @@ class SchedulerStore:
         return choice
 
 
-    def write(self, action, payload=None, token=None):
+    def write(self, action, payload=None, token=None, *, logout_also=None):
         payload = {} if payload is None else payload
         if not isinstance(payload, dict):
             raise SchedulerError('Scheduler requests must be JSON objects.')
@@ -688,7 +734,11 @@ class SchedulerStore:
                 return {'timezone': name, 'version': settings['version']}
             user = self._user(db, token)
             if action == 'logout':
-                db.execute('DELETE FROM scheduler_sessions WHERE token_hash=?', (hashlib.sha256(token.encode()).hexdigest(),))
+                # The browser can hold both a global and a Scheduler session.
+                # Revoke every presented cookie being expired in this transaction.
+                db.executemany('DELETE FROM scheduler_sessions WHERE token_hash=?',
+                               [(hashlib.sha256(value.encode()).hexdigest(),)
+                                for value in (token, logout_also) if value])
                 return {'signed_out': True}
             if action == 'members/save':
                 return self._member_save(db, user, payload)
@@ -797,13 +847,22 @@ class SchedulerStore:
         email = _text(payload.get('email', ''), 'Email', 254, True).casefold()
         if email.count('@') != 1 or any(char.isspace() for char in email):
             raise SchedulerError('Include a valid email address.')
-        role = payload.get('role', 'worker')
+        role = payload.get('role', previous['role'] if previous else 'worker')
         if role not in ('admin', 'worker'):
             raise SchedulerError('Role must be admin or worker.')
         prior_type = account_type(previous) if previous else None
-        if ('account_type' in payload and payload['account_type'] != prior_type
-                or previous and previous['account_type'] and role != previous['role']):
-            raise SchedulerError('Change this member’s Account Type in Settings.', 409)
+        stored_type = previous['account_type'] if previous else None
+        if 'account_type' in payload:
+            stored_type = payload['account_type']
+            # Legacy unassigned team members may round-trip their original null.
+            if stored_type not in ACCOUNT_TYPES and not (stored_type is None and prior_type is None):
+                raise SchedulerError('Choose a valid account type.')
+            if stored_type is not None:
+                if 'role' in payload and role != scheduler_role(stored_type):
+                    raise SchedulerError('The role and account type must match.')
+                role = scheduler_role(stored_type)
+        elif stored_type and role != previous['role']:
+            raise SchedulerError('Choose an account type to change staff access.', 409)
         active = _boolean(payload.get('active', True), 'Active')
         rate_value = _number(payload.get('base_rate', 0), 'Hourly base rate')
         if rate_value.as_tuple().exponent < -4:
@@ -821,16 +880,20 @@ class SchedulerStore:
         version = previous['version'] + 1 if previous else 1
         try:
             db.execute('''INSERT INTO scheduler_members
-                (id,name,email,role,active,base_rate,salt,password_hash,version)
-                VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                name=excluded.name,email=excluded.email,role=excluded.role,active=excluded.active,
+                (id,name,email,role,account_type,active,base_rate,salt,password_hash,version)
+                VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                name=excluded.name,email=excluded.email,role=excluded.role,account_type=excluded.account_type,active=excluded.active,
                 base_rate=excluded.base_rate,salt=excluded.salt,password_hash=excluded.password_hash,version=excluded.version''',
-                (member_id, name, email, role, int(active), rate, salt, password_hash, version))
+                (member_id, name, email, role, stored_type, int(active), rate, salt, password_hash, version))
         except sqlite3.IntegrityError:
             raise SchedulerError('That email already belongs to a team member.', 409) from None
-        if previous and (payload.get('password') or not active or role != previous['role']):
-            db.execute('DELETE FROM scheduler_sessions WHERE member_id=?', (member_id,))
         value = _public_member(db.execute('SELECT * FROM scheduler_members WHERE id=?', (member_id,)).fetchone(), zone_name)
+        type_changed = value['account_type'] != prior_type
+        if previous and (payload.get('password') or not active or type_changed):
+            db.execute('DELETE FROM scheduler_sessions WHERE member_id=?', (member_id,))
+        if type_changed:
+            self._audit(db, user['id'], 'member.account_type', member_id,
+                        {'account_type': prior_type}, {'account_type': value['account_type']})
         self._audit(db, user['id'], 'member.save', member_id, _public_member(previous, zone_name) if previous else None, value)
         return value
 
@@ -844,7 +907,7 @@ class SchedulerStore:
         zone = ZoneInfo(self._read_settings(db)['timezone'])
         if payload.get('input_timezone', zone.key) != zone.key:
             raise SchedulerError('The organization time zone changed. Reopen the editor to review its local times.', 409)
-        start, end = _timestamp(payload.get('start'), zone), _timestamp(payload.get('end'), zone)
+        start, end = (_timestamp(payload.get(key), zone, entered=True) for key in ('start', 'end'))
         if not timedelta(0) < end-start <= timedelta(days=7):
             raise SchedulerError('End must follow start, within seven days.')
         value = {'id': previous['id'] if previous else str(uuid.uuid4()), 'start': _iso(start), 'end': _iso(end),
@@ -922,7 +985,7 @@ class SchedulerStore:
         for item in items:
             if not isinstance(item, dict):
                 raise SchedulerError('Breaks must contain start, end and paid fields.')
-            begin, finish = _timestamp(item.get('start'), zone), _timestamp(item.get('end'), zone)
+            begin, finish = (_timestamp(item.get(key), zone, entered=True) for key in ('start', 'end'))
             if not start <= begin < finish <= end:
                 raise SchedulerError('Each break must fit inside its time entry.')
             breaks.append({'start': _iso(begin), 'end': _iso(finish), 'paid': _boolean(item.get('paid', False), 'Paid break')})
@@ -1084,7 +1147,7 @@ class SchedulerStore:
         latitude = float(_number(payload.get('latitude'), 'Latitude', -90, 90))
         longitude = float(_number(payload.get('longitude'), 'Longitude', -180, 180))
         accuracy = float(_number(payload.get('accuracy'), 'Accuracy', 0, 100000))
-        captured = _timestamp(payload['captured_at'], zone)
+        captured = _timestamp(payload['captured_at'], zone, entered=True)
         if not self.now()-freshness <= captured <= self.now():
             raise SchedulerError('The location is not current. Enable location access and obtain a new location.')
         return latitude, longitude, accuracy, captured

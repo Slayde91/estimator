@@ -20,15 +20,24 @@
     revision: 0, context: 0, requestRevision: 0, invalid: new Map(), removed: [], timer: null,
     loading: false, calculating: false, downloading: false, downloadKind: null, page: 0, pendingFields: false, scheduleView: "schedule",
     creatingLibrary: false, addingLibrary: false, addingSchedule: false, updatingSchedule: false, libraryCapture: null, edit: null, composerEpoch: 0,
-    tabAdvisoryAcknowledgement: null, additionalLabourAdvisory: false, expandedSettings: new Set(), multiplierDefaults: new Map(), pendingDeletes: new Set(),
+    itemAdvisory: "", calculationError: "", expandedSettings: new Set(), multiplierDefaults: new Map(), pendingDeletes: new Set(),
     diagramChange: undefined, diagramRead: 0, diagramReading: null, diagramVersion: 0, takeoffLease: null, takeoffApplying: false,
     schedule: { draft: null, result: null, revision: 0, requestRevision: 0, invalid: new Map(), timer: null, calculating: false }, rowEpochs: new Map(), nextEpoch: 0 };
   const definitions = new Map(), diagramVersions = new Map(), pageSize = 50;
+  const classificationKeys = { J: "category", K: "services", L: "type", M: "orientation", N: "frl", P: "substrate" };
+  // The workbook's group names also identify fields and saved service routes.
+  const inputTabLabels = {
+    Penetration: "Details", "Additional Allowances": "Other",
+    "Unlagged Pipes": "Unlagged pipes", "Lagged Pipes": "Lagged pipes", "Plastic Pipes": "Plastic pipes",
+    "Cables/Bundles": "Bundles", Cabletrays: "Cable trays",
+  };
+  let technicalFilters = new Map();
+  let refreshingFilters = false, filterLoadFailed = false;
   const referenceMetadata = ["technical_reference_ids", "takeoff_reference_ids", "report_reference"];
   const calculationQueues = new Map([state, state.schedule].map(scope => [scope, window.CeasefireCalculationQueue.create()]));
   let controlSequence = 0;
   const number = new Intl.NumberFormat("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const currency = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+  const currency = window.ClassifireCurrency;
   const numeric = value => typeof value === "number" && Number.isFinite(value);
   const configuration = () => clone(window.CeasefireProject?.configuration?.() || { inventory: {}, rates: {} });
   const configStamp = () => JSON.stringify(configuration());
@@ -89,28 +98,61 @@
     { column: "M", label: "Substrate Orientation" }, { column: "N", label: "FRL" }, { column: "P", label: "Substrate" },
   ];
   const missingItemFields = (inputs = selected()?.inputs || {}) => requiredItemFields().filter(field => !entered(inputs[field.column]) || typeof inputs[field.column] === "string" && !inputs[field.column].trim());
-  const masticProblem = inputs => inputs.AB && !(numeric(inputs.AC) && inputs.AC > 0)
-    ? "Enter a Mastic Qty greater than zero for the selected Mastic Type."
-    : entered(inputs.AC) && inputs.AC !== 0 && !inputs.AB ? "Choose a Mastic Type for the entered Mastic Qty." : "";
+  const { materialQuantityProblem } = window.CeasefirePenetrationPresentation;
+  function productQuantityIssue(inputs) {
+    if (inputs.AB && !(numeric(inputs.AC) && inputs.AC > 0)) return { column: "AC", message: "Enter a Mastic Qty greater than zero for the selected Mastic Type." };
+    if (entered(inputs.AC) && inputs.AC !== 0 && !inputs.AB) return { column: "AB", message: "Choose a Mastic Type for the entered Mastic Qty." };
+    const materialProblem = materialQuantityProblem(inputs);
+    if (materialProblem) return { column: "AF", message: materialProblem };
+  }
+  const productQuantityProblem = inputs => productQuantityIssue(inputs)?.message || "";
   const requiredItemProblem = (inputs = selected()?.inputs || {}) => {
-    if (masticProblem(inputs)) return masticProblem(inputs);
+    const quantityProblem = productQuantityProblem(inputs);
+    if (quantityProblem) return quantityProblem;
     const missing = missingItemFields(inputs);
     if (missing.length) return `Complete ${missing.map(field => field.label).join(", ")} before adding this Firestopping item.`;
     return "";
   };
-  async function requireItemFields() {
-    const problem = requiredItemProblem(); if (!problem) return true;
-    const detailGroup = state.definition.groups.find(group => state.definition.row_fields.some(field => field.column === "J" && field.group === group));
-    if (detailGroup) { state.group = detailGroup; renderFields(); }
-    const notice = window.CeasefirePenetrationNavigation?.notify;
-    const missing = missingItemFields(), args = [() => missing.map(field => window.CeasefireI18n?.translate(field.label) || field.label).join(", ")];
-    const detail = !masticProblem(selected()?.inputs || {}) && missing.length ? uiTerm("Complete {0} before adding this Firestopping item.", args) : problem;
-    if (notice) await notice("Complete item details", detail, "OK");
-    else if (!masticProblem(selected()?.inputs || {}) && missing.length) message("Complete {0} before adding this Firestopping item.", true, state, true, args);
-    else message(problem, true);
-    const first = missingItemFields()[0];
-    if (first) document.querySelectorAll(`[data-penetration-scope="composer"][data-penetration-field="${first.column}"]`)[0]?.focus();
-    return false;
+  function focusRequiredItemField() {
+    const inputs = selected()?.inputs || {}, missing = missingItemFields(inputs);
+    const quantityIssue = productQuantityIssue(inputs);
+    const firstColumn = quantityIssue?.column || missing[0]?.column;
+    const group = state.definition.row_fields.find(field => field.column === firstColumn)?.group;
+    if (group) { state.group = group; renderFields(); }
+    renderItemNotices();
+    if (firstColumn) document.querySelectorAll(`[data-penetration-scope="composer"][data-penetration-field="${firstColumn}"]`)[0]?.focus();
+  }
+  function renderItemNotices() {
+    const inputs = selected()?.inputs, target = $("penetration-required-fields");
+    if (!inputs) { target.hidden = true; return; }
+    const translate = (source, args = []) => window.CeasefireI18n?.translate(source, args) ?? uiTerm(source, args);
+    const renderText = () => {
+      const notes = new Set();
+      const add = message => { if (message) notes.add(translate(message)); };
+      for (const [key, pending] of state.invalid) {
+        const [id, column] = JSON.parse(key);
+        if (id !== state.selected) continue;
+        const field = state.definition.row_fields.find(field => field.column === column.split(":")[0]);
+        notes.add(translate("{0}: {1}", [field ? translate(fieldLabel(field)) : column, translate(pending.error)]));
+      }
+      for (const [key, pending] of state.schedule.invalid) {
+        if (!pending?.error) continue;
+        const [id, column] = JSON.parse(key);
+        if (id !== null) continue;
+        const setting = settingNoticeLabel(column);
+        if (setting) notes.add(translate("{0}: {1}", [setting, translate(pending.error)]));
+      }
+      add(productQuantityProblem(inputs));
+      add(materialQuantityProblem(inputs));
+      const missing = missingItemFields(inputs);
+      if (missing.length) notes.add(translate("Complete {0} before adding this Firestopping item.", [missing.map(field => translate(field.label)).join(", ")]));
+      if (entered(inputs.AH) && !entered(inputs.W)) add("Please select Teams/Crews under Products and Labour");
+      add(state.itemAdvisory);
+      add(state.calculationError);
+      for (const issue of calculationIssues(state)) add(issue);
+      return [...notes].join("\n");
+    };
+    uiText(target, "{0}", [renderText]); target.hidden = !target.textContent;
   }
   const persisted = () => ({ draft: state.schedule.draft, composer: state.draft });
   function hasUnsavedChanges() { return !!state.draft && (stable(canonicalSnapshot(persisted())) !== state.saved || state.invalid.size > 0 || state.schedule.invalid.size > 0 || state.diagramChange !== undefined); }
@@ -122,14 +164,12 @@
     for (const id of ["penetration-add", "penetration-estimator-add"]) $(id).disabled = !!state.takeoffLease || !state.draft;
     for (const id of ["penetration-new-item", "penetration-clear"]) $(id).disabled = !!state.takeoffLease || !state.draft || state.creatingLibrary || state.addingLibrary || state.addingSchedule || state.updatingSchedule;
     const requiredProblem = state.draft ? requiredItemProblem() : "";
-    const missingRequired = state.draft ? missingItemFields() : [];
-    if (requiredProblem && !masticProblem(selected()?.inputs || {}) && missingRequired.length) uiText($("penetration-required-fields"), "Complete {0} before adding this Firestopping item.", [() => missingRequired.map(field => window.CeasefireI18n?.translate(field.label) || field.label).join(", ")]);
-    else uiText($("penetration-required-fields"), requiredProblem);
-    $("penetration-required-fields").hidden = !requiredProblem;
+    const quantityProblem = productQuantityProblem(selected()?.inputs || {});
+    renderItemNotices();
     $("penetration-add-to-library").disabled = blocked || !!requiredProblem || state.creatingLibrary;
     $("penetration-add-to-schedule").disabled = blocked || !!requiredProblem || scheduleBlocked || state.diagramChange !== undefined || state.addingSchedule || state.schedule.draft.rows.length >= state.definition.capacity;
     $("penetration-update-schedule").hidden = !state.edit;
-    $("penetration-update-schedule").disabled = blocked || scheduleBlocked || state.diagramChange !== undefined || state.updatingSchedule || !validEdit();
+    $("penetration-update-schedule").disabled = blocked || scheduleBlocked || !!quantityProblem || state.diagramChange !== undefined || state.updatingSchedule || !validEdit();
     $("penetration-cancel-edit").hidden = !state.edit;
     for (const id of ["penetration-schedule-recalculate", "penetration-estimator-schedule-recalculate"]) $(id).disabled = scheduleBlocked || state.schedule.calculating || state.downloading;
     for (const id of ["penetration-pdf", "penetration-excel"]) $(id).disabled = scheduleBlocked || state.downloading;
@@ -148,7 +188,7 @@
     }
     if ($("penetration-diagram-file")) $("penetration-diagram-file").disabled = state.creatingLibrary;
     if ($("penetration-diagram-remove")) $("penetration-diagram-remove").disabled = state.creatingLibrary;
-    if (state.takeoffLease) for (const control of document.querySelectorAll('[data-penetration-field],[data-penetration-report],[data-penetration-band],[data-penetration-service-route]')) control.disabled = true;
+    if (state.takeoffLease) for (const control of document.querySelectorAll('[data-penetration-field],[data-penetration-custom-manufacturer],[data-penetration-report],[data-penetration-band]')) control.disabled = true;
     window.CeasefireProject?.changed?.();
   }
   async function definitionFor(pricing) {
@@ -200,7 +240,7 @@
     const composer = clone(prepared.composer || prepared.definition.defaults);
     Object.assign(state, { definition: prepared.definition, draft: composer, saved: prepared.saved || stable(canonicalSnapshot({ draft: prepared.draft, composer }, prepared.definition)),
       selected: composer.rows[0].id, group: prepared.definition.groups[0], result: null, edit: null, diagramChange: undefined, diagramRead: state.diagramRead + 1, diagramReading: null, diagramVersion: 0,
-      revision: 0, invalid: new Map(), removed: [], page: 0, pendingFields: false, calculating: false, expandedSettings: new Set(), rowEpochs: new Map(), tabAdvisoryAcknowledgement: null, additionalLabourAdvisory: false, multiplierDefaults: new Map(), pendingDeletes: new Set(), scheduleView: "schedule" });
+      revision: 0, invalid: new Map(), removed: [], page: 0, pendingFields: false, calculating: false, expandedSettings: new Set(), rowEpochs: new Map(), itemAdvisory: "", calculationError: "", multiplierDefaults: new Map(), pendingDeletes: new Set(), scheduleView: "schedule" });
     Object.assign(state.schedule, { draft: clone(prepared.draft), result: null, revision: 0, requestRevision: state.schedule.requestRevision + 1, invalid: new Map(), calculating: false });
     for (const row of state.schedule.draft.rows) state.rowEpochs.set(row.id, ++state.nextEpoch);
     render(); message(); message("", false, state.schedule);
@@ -215,8 +255,8 @@
   function projectSnapshot() { return state.draft ? canonicalSnapshot(persisted()) : undefined; }
   function quoteSnapshot() { return state.schedule.draft ? { draft: canonicalDraft(state.schedule.draft) } : undefined; }
   function quoteFingerprint() { return stable({ context: state.context, ...quoteSnapshot(), invalid: [...state.schedule.invalid] }); }
-  function scheduleProblem() { return state.schedule.invalid.size ? "Correct the firestopping schedule input marked invalid before calculating the quote." : (state.schedule.draft?.rows || []).map(row => masticProblem(row.inputs)).find(Boolean) || ""; }
-  function inputProblem() { return state.diagramChange !== undefined ? "Add the selected image/diagram to the Firestopping Library or discard it before saving the project." : state.invalid.size || state.schedule.invalid.size ? "Correct the firestopping input marked invalid before saving." : masticProblem(selected()?.inputs || {}) || scheduleProblem(); }
+  function scheduleProblem() { return state.schedule.invalid.size ? "Correct the firestopping schedule input marked invalid before calculating the quote." : (state.schedule.draft?.rows || []).map(row => productQuantityProblem(row.inputs)).find(Boolean) || ""; }
+  function inputProblem() { return state.diagramChange !== undefined ? "Add the selected image/diagram to the Firestopping Library or discard it before saving the project." : state.invalid.size || state.schedule.invalid.size ? "Correct the firestopping input marked invalid before saving." : productQuantityProblem(selected()?.inputs || {}) || scheduleProblem(); }
   function projectFingerprint() { return stable({ context: state.context, ...canonicalSnapshot(persisted()), invalid: [...state.invalid].sort(([a], [b]) => a.localeCompare(b)), scheduleInvalid: [...state.schedule.invalid].sort(([a], [b]) => a.localeCompare(b)), edit: state.edit && { id: state.edit.id, epoch: state.edit.epoch }, composerEpoch: state.composerEpoch, pendingDiagram: state.diagramChange === undefined ? null : { filename: state.diagramChange.filename, version: state.diagramVersion } }); }
   async function completeProjectSnapshot() { assertTakeoffWritable(); await initialize(); if (inputProblem()) throw new Error(inputProblem()); return projectSnapshot(); }
   function acceptDraft(scope, draft, captured) {
@@ -241,7 +281,10 @@
   function inputValue(field, rowId, scope = state) { return (rowId === null ? scope.draft.globals : rowById(rowId, scope)?.inputs)?.[field.column] ?? null; }
   function displayedInput(field, rowId, scope = state) {
     const raw = inputValue(field, rowId, scope);
-    if (rowId !== null && ["J", "K", "L"].includes(field.column)) return window.CeasefirePenetrationPresentation?.details(rowById(rowId, scope)?.inputs || {})?.[field.column] ?? raw;
+    if (rowId !== null && ["J", "K", "L"].includes(field.column)) {
+      if (technicalFilters.get(classificationKeys[field.column])?.options.some(option => option.value === raw)) return raw;
+      return window.CeasefirePenetrationPresentation?.details(rowById(rowId, scope)?.inputs || {})?.[field.column] ?? raw;
+    }
     return field.automatic_default && (raw === null || raw === "")
       ? scope.result?.rows.find(row => row.id === rowId)?.input_defaults?.[field.column] ?? null : raw;
   }
@@ -255,7 +298,7 @@
     assertTakeoffWritable();
     if (scope === state.schedule && rowId) state.removed = state.removed.filter(item => item.row.id !== rowId);
     scope.revision++; scope.result = null;
-    if (scope === state) state.tabAdvisoryAcknowledgement = null;
+    if (scope === state) { state.itemAdvisory = ""; state.calculationError = ""; }
     if (scope === state.schedule) renderSchedule();
     renderSummary(scope); renderBreakdown(scope); status(); clearTimeout(scope.timer);
     for (const parent of [$("penetration-item-quantity"), $("penetration-row-fields")]) for (const control of parent.querySelectorAll("[data-penetration-field]")) control.refreshAutomatic?.();
@@ -285,7 +328,11 @@
     control.dataset.penetrationScope = scope === state ? "composer" : "schedule";
     control.dataset.penetrationField = field.column; control.dataset.penetrationPaired = paired.column; control.dataset.penetrationRow = rowId;
     uiAttr(control, "aria-label", "{0}: {1}", [() => window.CeasefireI18n?.translate(scope === state ? "Current item" : "Schedule item") || (scope === state ? "Current item" : "Schedule item"), () => label.textContent]);
-    const showProblem = text => { control.setAttribute("aria-invalid", String(!!text)); uiText(problem, text || ""); problem.hidden = !text; };
+    if (scope === state) control.setAttribute("aria-errormessage", "penetration-required-fields");
+    const showProblem = text => {
+      control.setAttribute("aria-invalid", String(!!text));
+      if (scope !== state) { uiText(problem, text || ""); problem.hidden = !text; }
+    };
     control.refreshDimension = () => {
       const pending = scope.invalid.get(key); showProblem(pending?.error);
       if (control !== document.activeElement) control.value = pending ? pending.value : dimensionText(inputs(), field.column, paired.column);
@@ -302,9 +349,11 @@
       showProblem(parsed.error); changed(rowId, scope);
     });
     control.addEventListener("blur", () => { if (current()) control.refreshDimension(); });
-    wrapper.append(label, control, problem); control.refreshDimension(); return wrapper;
+    wrapper.append(label, control); if (scope !== state) wrapper.append(problem);
+    control.refreshDimension(); return wrapper;
   }
   function makeControl(field, rowId, compact = false, scope = state) {
+    const itemNotice = scope === state || (rowId === null && field.group === "SETTINGS");
     const context = state.context, epoch = scope === state ? state.composerEpoch : state.rowEpochs.get(rowId);
     const current = () => context === state.context && (scope === state ? epoch === state.composerEpoch : rowId === null || epoch === state.rowEpochs.get(rowId));
     const key = keyFor(rowId, field.column), wrapper = node(field.automatic_default ? "div" : "label", "field"), label = uiNode("span", "", "{0}{1}", [() => window.CeasefireI18n?.translate(fieldLabel(field)) || fieldLabel(field), field.units ? ` (${field.units})` : field.format === "percent" ? " (%)" : ""]);
@@ -326,15 +375,83 @@
     const pending = scope.invalid.get(key), raw = inputValue(field, rowId, scope);
     const manufacturer = rowId !== null && manufacturerLabel(field, raw);
     const configured = scope.draft.globals.detail_options?.[field.column];
-    const choices = window.CeasefirePenetrationPresentation?.choiceOptions(field, configured) || configured || field.options || [];
+    const classificationKey = rowId !== null && classificationKeys[field.column];
+    const facet = technicalFilters.get(classificationKey);
+    const awaitingChoices = classificationKey && window.CeasefirePenetrationReferences?.technicalFilters && !facet;
+    const presentation = window.CeasefirePenetrationPresentation;
+    const rowManufacturer = rowId !== null && rowById(rowId, scope)?.inputs.V;
+    const available = awaitingChoices ? [] : facet ? facet.options.map(option => option.value)
+      : window.CeasefirePenetrationPresentation?.choiceOptions(field, configured) || configured || field.options || [];
+    const choices = field.column === "V" && !configured ? presentation.manufacturerNames(available, state.definition)
+      : available.filter(product => !rowManufacturer || presentation.matchesManufacturer(field, product, rowManufacturer, state.definition));
     const options = [...new Set(choices.map(value => manufacturer && manufacturerLabel(field, value) === manufacturer ? raw : value))];
-    const projected = rowId === null ? raw : window.CeasefirePenetrationPresentation?.details(rowById(rowId, scope)?.inputs || {})?.[field.column];
-    if (field.type === "select") {
+    const projected = displayedInput(field, rowId, scope);
+    if (field.column === "V" && rowId !== null) {
+      const container = node("div", "field"), customLabel = node("label", "field penetration-custom-manufacturer"), custom = node("input");
+      custom.type = "text"; custom.maxLength = 10000;
+      custom.dataset.penetrationCustomManufacturer = "";
+      customLabel.append(uiNode("span", "", "Manufacturer name"), custom);
       const empty = uiNode("option", "", "Choose…"); empty.value = ""; control.append(empty);
-      for (const value of options) { const option = node("option", "", manufacturerLabel(field, value) || window.CeasefirePenetrationPresentation?.optionLabel(field, value) || value); option.value = String(value); control.append(option); }
+      for (const value of options) {
+        const option = node("option", "", manufacturerLabel(field, value) || value);
+        option.value = value; control.append(option);
+      }
+      const other = uiNode("option", "", "Other");
+      other.value = "__custom__";
+      while (options.includes(other.value)) other.value += "_";
+      control.append(other);
+      const refresh = () => {
+        const value = inputValue(field, rowId, scope) || "";
+        const customMode = (value && !options.includes(value)) ||
+          (control.value === other.value && custom.value === value);
+        control.value = customMode ? other.value : value;
+        customLabel.hidden = !customMode;
+        if (customMode && custom.value !== value) custom.value = value;
+      };
+      control.refreshManufacturer = refresh;
+      let committed = raw || "";
+      const setManufacturer = (value, commit) => {
+        if (!current() || state.takeoffLease) return;
+        const row = rowById(rowId, scope);
+        if (!row) return;
+        const edited = (row.inputs.V || "") !== value;
+        row.inputs.V = value || null;
+        let cleared = [];
+        if (commit && committed !== value) {
+          committed = value;
+          cleared = presentation.clearIncompatibleProducts(row.inputs, state.definition);
+          for (const column of cleared) scope.invalid.delete(keyFor(rowId, column));
+        }
+        if (edited || cleared.length) changed(rowId, scope);
+      };
+      control.addEventListener("change", () => {
+        if (!current() || state.takeoffLease) return;
+        customLabel.hidden = control.value !== other.value;
+        setManufacturer(customLabel.hidden ? control.value : custom.value, customLabel.hidden);
+        if (!customLabel.hidden) custom.focus();
+      });
+      custom.addEventListener("input", () => setManufacturer(custom.value, false));
+      custom.addEventListener("change", () => setManufacturer(custom.value, true));
+      container.addEventListener("focusout", event => {
+        if (state.pendingFields && current() && !container.contains(event.relatedTarget)) {
+          state.pendingFields = false; renderFields(); renderScheduleGlobals();
+        }
+      });
+      wrapper.append(label, control); container.append(wrapper, customLabel); refresh();
+      return container;
+    }
+    if (field.type === "select") {
+      const placeholder = awaitingChoices ? (filterLoadFailed ? "Technical records unavailable." : "Loading…") : "Choose…";
+      const empty = uiNode("option", "", placeholder); empty.value = ""; control.append(empty);
+      if (awaitingChoices) control.disabled = true;
+      if (facet) window.CeasefireLibraries.appendFilterOptions(control, facet.options, facet.key);
+      else for (const value of options) { const option = node("option", "", manufacturerLabel(field, value) || window.CeasefirePenetrationPresentation?.optionLabel(field, value) || value); option.value = String(value); control.append(option); }
       if (raw !== null && raw !== "" && !options.some(value => String(value) === String(raw) || String(value) === String(projected))) {
-        const label = manufacturer || (projected && String(projected) !== String(raw) ? window.CeasefirePenetrationPresentation?.optionLabel(field, projected) || projected : `Saved value: ${raw} (choose a listed value)`);
-        const option = node("option", "", label); option.value = String(raw); option.disabled = true; control.append(option);
+        const outsideBrand = rowManufacturer && !presentation.matchesManufacturer(field, raw, rowManufacturer, state.definition);
+        const label = outsideBrand ? `${presentation.optionLabel(field, raw)} (outside selected manufacturer)`
+          : manufacturer || (projected && String(projected) !== String(raw) ? presentation.optionLabel(field, projected) || projected : `Saved value: ${raw} (choose a listed value)`);
+        const option = node("option", "", label); option.value = String(displayedInput(field, rowId, scope)); option.disabled = true; control.append(option);
+        if (outsideBrand) option.hidden = true;
       }
     } else {
       if (field.type === "number") {
@@ -348,8 +465,19 @@
       const inputs = rowById(rowId, scope)?.inputs || {};
       control.disabled = field.enabled_when.nonblank && [null, undefined, ""].includes(inputs[field.enabled_when.column]);
     }
-    const showProblem = text => { control.setAttribute("aria-invalid", String(!!text)); uiText(problem, text || ""); problem.hidden = !text; };
-    showProblem(pending?.error);
+    if (itemNotice) control.setAttribute("aria-errormessage", "penetration-required-fields");
+    control.refreshValidation = () => {
+      let error = scope.invalid.get(key)?.error;
+      if (field.column === "AF") {
+        const inputs = rowById(rowId, scope)?.inputs || {};
+        control.required = !!inputs.AE;
+        control.setAttribute("aria-required", String(control.required));
+        error ||= materialQuantityProblem(inputs);
+      }
+      control.setAttribute("aria-invalid", String(!!error));
+      if (!itemNotice) { uiText(problem, error || ""); problem.hidden = !error; }
+    };
+    control.refreshValidation();
     control.addEventListener("focus", () => {
       if (!current()) return;
       if (field.type !== "number" || scope.invalid.has(key)) return;
@@ -384,19 +512,21 @@
         scope.invalid.delete(key);
         const target = rowId === null ? scope.draft.globals : rowById(rowId, scope).inputs;
         if (rowId !== null && ["J", "K"].includes(field.column)) {
-          const shown = window.CeasefirePenetrationPresentation?.details(target);
-          if (shown) { target.J = shown.J; target.K = shown.K; }
+          const category = displayedInput({column: "J"}, rowId, scope);
+          const service = displayedInput({column: "K"}, rowId, scope);
+          target.J = category; target.K = service;
         }
         target[field.column] = value;
         if (rowId !== null && field.column === "J" && window.CeasefirePenetrationPresentation?.details({ J: value }).K === "N/A") target.K = "N/A";
       }
       if (!error && field.column === "P" && rowId !== null) {
-        const orientation = window.CeasefirePenetrationPresentation?.orientation(value);
-        if (orientation) rowById(rowId, scope).inputs.M = orientation;
+        const orientation = facet ? window.CeasefireLibraries.substrateOrientation(facet.options, value)
+          : window.CeasefirePenetrationPresentation?.orientation(value);
+        if (orientation && (!facet || technicalFilters.get("orientation")?.options.some(option => option.value === orientation))) rowById(rowId, scope).inputs.M = orientation;
       }
       if (!error && rowId !== null && ["J", "K", "L", "M", "P"].includes(field.column)) applyMultiplierDefaults(rowId, scope);
-      showProblem(error); changed(rowId, scope);
-      if (!error && scope === state && ["AH", "W"].includes(field.column)) warnAdditionalLabour(rowId, scope);
+      control.refreshValidation(); changed(rowId, scope);
+      if (!error && field.column === "AE") refreshControls();
       if (!error && rowId === null && field.group === "SETTINGS" && scope === state.schedule) {
         state.draft.globals[field.column] = value; changed(null, state);
       }
@@ -409,7 +539,7 @@
       refreshControls();
       if (state.pendingFields) { state.pendingFields = false; renderFields(); renderScheduleGlobals(); }
     });
-    wrapper.append(label, control, problem);
+    wrapper.append(label, control); if (!itemNotice) wrapper.append(problem);
     if (field.automatic_default) {
       const tools = node("div", "penetration-automatic-tools"), hint = node("small", "helper"), reset = uiNode("button", "button secondary", "Use automatic");
       hint.id = `penetration-default-${++controlSequence}`; control.setAttribute("aria-describedby", hint.id);
@@ -426,7 +556,7 @@
       };
       reset.addEventListener("click", () => {
         if (!current() || !rowById(rowId, scope)) return;
-        rowById(rowId, scope).inputs[field.column] = null; scope.invalid.delete(key); showProblem("");
+        rowById(rowId, scope).inputs[field.column] = null; scope.invalid.delete(key); control.refreshValidation();
         changed(rowId, scope); control.value = ""; refreshControls();
       });
       control.refreshAutomatic(); tools.append(hint, reset); wrapper.append(tools);
@@ -434,27 +564,45 @@
     return wrapper;
   }
   const diagramMime = filename => /\.png$/i.test(filename) ? "image/png" : /\.webp$/i.test(filename) ? "image/webp" : "image/jpeg";
+  const diagramContacts = new Map();
+  function savedIllustrationContact(libraryId) {
+    if (!diagramContacts.has(libraryId)) {
+      const contact = request(`/api/libraries/penetration/${encodeURIComponent(libraryId)}`).then(record => record.illustration_contact_url)
+        .catch(() => { diagramContacts.delete(libraryId); return null; });
+      diagramContacts.set(libraryId, contact);
+    }
+    return diagramContacts.get(libraryId);
+  }
+  function captionLibraryImage(image, caption, libraryId, manufacturer) {
+    const display = url => window.LibraryDetailText.illustrationCaption(document, url, caption);
+    if (!libraryId) { display(state.definition?.manufacturer_contacts?.[String(manufacturer || "").trim().toLowerCase()]); return; }
+    const source = image.src;
+    display(null);
+    image.onload = () => savedIllustrationContact(libraryId).then(url => {
+      if (image.src === source) display(url);
+    });
+    if (image.complete && image.naturalWidth) image.onload();
+  }
   function renderDiagram() {
     const section = $("penetration-diagram"); if (!section) return;
     section.hidden = !state.draft || state.group !== "Penetration";
     if (section.hidden) return;
     const preview = $("penetration-diagram-preview"), image = $("penetration-diagram-image"), caption = $("penetration-diagram-caption"), remove = $("penetration-diagram-remove");
     const pending = state.diagramChange, libraryId = selected()?.library_item_id;
-    let source = "", text = "";
+    let source = "";
     if (pending && typeof pending === "object") {
       source = `data:${diagramMime(pending.filename)};base64,${pending.content_base64}`;
-      text = `${pending.filename} — ready to compress and save to the Firestopping Library.`;
     } else if (libraryId) {
       const version = diagramVersions.get(libraryId) || 0;
       source = `/api/libraries/penetration/${encodeURIComponent(libraryId)}/image${version ? `?v=${version}` : ""}`;
-      text = "Saved Firestopping Library image/diagram.";
     }
     preview.hidden = !source;
-    image.onerror = null;
+    image.onerror = image.onload = null;
     if (source) {
-      image.src = source; caption.textContent = text;
+      image.src = source;
+      captionLibraryImage(image, caption, pending ? null : libraryId, selected()?.inputs?.V);
       if (libraryId && pending === undefined) image.onerror = () => { preview.hidden = true; };
-    } else { image.removeAttribute?.("src"); uiText(caption, "", []); }
+    } else { image.removeAttribute?.("src"); caption.replaceChildren(); }
     remove.hidden = !(pending && typeof pending === "object");
     $("penetration-diagram-file").disabled = state.creatingLibrary;
   }
@@ -483,7 +631,10 @@
       queueDiagram(file.name, content); message("The image/diagram is ready. Add this item to the Firestopping Library to save it.");
     } finally { if (state.diagramReading === read) { state.diagramReading = null; status(); } }
   }
-  function fieldsActive() { return !!document.activeElement?.dataset?.penetrationField; }
+  function fieldsActive() {
+    const data = document.activeElement?.dataset;
+    return !!data && (Boolean(data.penetrationField) || "penetrationCustomManufacturer" in data);
+  }
   function visibleGroups(inputs) {
     return state.definition.groups.filter(group => {
       const rule = state.definition.group_visibility?.[group];
@@ -518,53 +669,36 @@
       }
     }
   }
-  function warnAdditionalLabour(rowId, scope = state) {
-    if (scope !== state || !rowId) return;
-    const inputs = rowById(rowId, scope)?.inputs || {};
-    if (!entered(inputs.AH) || entered(inputs.W)) { state.additionalLabourAdvisory = false; return; }
-    if (state.additionalLabourAdvisory) return;
-    state.additionalLabourAdvisory = true;
-    if (window.CeasefirePenetrationNavigation?.notify) {
-      void window.CeasefirePenetrationNavigation.notify("Selection required", "Please select Teams/Crews under Products and Labour", "OK");
-    } else message("Please select Teams/Crews under Products and Labour", true);
-  }
   function tabExitWarning(targetGroup) {
     if (!state.group || targetGroup === state.group) return null;
     const inputs = selected()?.inputs || {};
     if (state.group === "Bulkhead" && ["BB", "BC", "BD", "BE"].some(column => entered(inputs[column]))) {
       const missing = [["W", "Teams/Crews"], ["X", "Board/Batt Type"], ["Z", "Framing Type"]]
         .filter(([column]) => !entered(inputs[column])).map(([, label]) => `[${label}]`);
-      if (missing.length) return { message: `Please select ${missing.join("; ")} under Products and Labour.`, key: stable(["bulkhead", ...missing]) };
+      if (missing.length) return `Please select ${missing.join("; ")} under Products and Labour.`;
     }
     if (state.group === "Plastic Pipes" && entered(inputs.Y) && (!entered(inputs.AL) || !entered(inputs.AN))) {
-      return { message: "Please enter collar Diameter and Multiplier", key: stable(["collar", inputs.AL ?? null, inputs.AN ?? null]) };
-    }
-    if (state.group === "Additional Allowances" && entered(inputs.AH) && !entered(inputs.W) && !state.additionalLabourAdvisory) {
-      return { message: "Please select Teams/Crews under Products and Labour", key: stable(["additional-labour", inputs.AH]) };
+      return "Please enter collar Diameter and Multiplier";
     }
     const materialSelected = ["X", "Y", "Z", "AA", "AB", "AE"].some(column => entered(inputs[column]));
-    if (targetGroup !== "Products and labour" && materialSelected && !entered(inputs.W)) {
-      return { message: "Please select Teams/Crews", key: stable(["materials", ...["X", "Y", "Z", "AA", "AB", "AE"].map(column => inputs[column] ?? null)]) };
+    if (targetGroup !== "Products and labour" && materialSelected && !entered(inputs.W) && !entered(inputs.AH)) {
+      return "Please select Teams/Crews";
     }
     return null;
   }
   async function selectGroup(group) {
     assertTakeoffWritable();
+    if (state.group !== group) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
     // The missing products/crew notice must never prevent reaching its fields.
     if (group === "Products and labour") {
-      state.tabAdvisoryAcknowledgement = null; state.group = group; renderFields();
+      state.itemAdvisory = ""; state.group = group; renderFields(); renderItemNotices();
       const inputs = selected()?.inputs || {}, first = ["W", "X", "Z"].find(column => !entered(inputs[column]));
       if (first) document.querySelectorAll('[data-penetration-scope="composer"][data-penetration-field="' + first + '"]')[0]?.focus();
       return;
     }
-    const warning = tabExitWarning(group);
+    if (state.group !== group) state.itemAdvisory = tabExitWarning(group) || "";
     state.group = group; renderFields();
-    if (warning && state.tabAdvisoryAcknowledgement !== warning.key) {
-      state.tabAdvisoryAcknowledgement = warning.key;
-      if (window.CeasefirePenetrationNavigation?.notify) {
-        void window.CeasefirePenetrationNavigation.notify("Selection required", warning.message, "OK");
-      } else message(warning.message, true);
-    } else if (!warning) state.tabAdvisoryAcknowledgement = null;
+    renderItemNotices();
   }
   function settingCategory(field) {
     return field.column === "register_allowance_hours" ? "Labour allowances" : field.column.startsWith("pipe_labour_") ? "Pipe labour" : "Material waste";
@@ -576,6 +710,19 @@
     return String(field.help || "").replace(/^Applies to\s+/i, "").replace(/\.$/, "") || "Firestopping estimate";
   }
   const structuredSettingKey = name => keyFor(null, `settings.${name}`);
+  function labourBandLabel(definition, index, property) {
+    return uiTerm("{0} band {1} {2}", [uiTerm(definition.label), index + 1, property === "maximum" ? uiTerm("maximum {0}", [definition.units]) : uiTerm("hours")]);
+  }
+  function settingNoticeLabel(column) {
+    const field = state.definition.global_fields?.find(field => field.group === "SETTINGS" && field.column === column);
+    if (field) return uiTerm("{0} · {1}", [uiTerm(fieldLabel(field)), uiTerm(settingContext(field))]);
+    if (column.startsWith("settings.labour_bands.")) {
+      const [, , band, index, property] = column.split(".");
+      const definition = state.definition.settings?.labour_bands?.find(value => value.key === band);
+      if (definition) return labourBandLabel(definition, Number(index), property);
+    }
+    return null;
+  }
   function clearStructuredProblems(prefix) {
     for (const scope of [state, state.schedule]) for (const key of [...scope.invalid.keys()]) {
       const [, name] = JSON.parse(key);
@@ -588,7 +735,8 @@
     for (const scope of [state, state.schedule]) {
       if (error) scope.invalid.set(key, { value, error }); else scope.invalid.delete(key);
     }
-    control.setAttribute("aria-invalid", String(!!error)); uiText(problem, error || ""); problem.hidden = !error;
+    control.setAttribute("aria-invalid", String(!!error));
+    if (problem) { uiText(problem, error || ""); problem.hidden = !error; }
     if (error) { changed(null, state.schedule); changed(null, state); }
   }
   function updateStructuredSetting(key, value) {
@@ -618,32 +766,6 @@
     }
     return section;
   }
-  function renderServiceRoutes() {
-    const section = window.CeasefirePenetrationPresentation.settingsSection("SERVICE-TAB ROUTING", state.expandedSettings);
-    const scroll = node("div", "table-scroll"), table = node("table", "penetration-settings-table penetration-route-table"), head = node("thead"), header = node("tr");
-    for (const label of ["Service Tab", "Service Types"] ) { const cell = uiNode("th", "", label); cell.scope = "col"; header.append(cell); }
-    head.append(header); table.append(head); const body = node("tbody"), routes = state.schedule.draft.globals.service_routes || {};
-    for (const route of state.definition.settings?.service_routes || []) {
-      const row = node("tr"), label = uiNode("th", "", "{0}", [() => (window.CeasefireI18n?.translate(route.label) || route.label).toUpperCase()]); label.scope = "row";
-      const value = node("td"), editor = node("textarea"), problem = node("small", "penetration-field-error");
-      editor.rows = 2; editor.maxLength = 10000; editor.value = (routes[route.key] || []).join("; ");
-      editor.dataset.penetrationServiceRoute = route.key; uiAttr(editor, "aria-label", "{0} service types", [() => window.CeasefireI18n?.translate(route.label) || route.label]);
-      const name = `service_routes.${route.key}`, pending = state.schedule.invalid.get(structuredSettingKey(name));
-      if (pending) editor.value = pending.value;
-      editor.addEventListener("input", () => {
-        if (state.takeoffLease) return;
-        const services = editor.value.split(";").map(item => item.trim()).filter(Boolean), seen = new Set();
-        const unique = services.filter(item => { const key = item.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
-        const error = unique.length > 1000 ? "Enter at most 1,000 service types." : unique.some(item => item.length > 200) ? "Each service type must contain at most 200 characters." : "";
-        structuredProblem(name, editor.value, error, editor, problem);
-        if (!error) { const next = clone(state.schedule.draft.globals.service_routes); next[route.key] = unique; updateStructuredSetting("service_routes", next); }
-      });
-      editor.addEventListener("blur", () => { if (!state.schedule.invalid.has(structuredSettingKey(name))) renderInputTabs(); });
-      editor.setAttribute("aria-invalid", String(!!pending)); uiText(problem, pending?.error || ""); problem.hidden = !pending;
-      value.append(editor, problem); row.append(label, value); body.append(row);
-    }
-    table.append(body); scroll.append(table); section.append(scroll); return section;
-  }
   function bandNumber(text, minimum, label, exclusive = false) {
     const value = String(text).trim();
     if (!value || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value))) return { error: `Enter a finite ${label}.` };
@@ -666,10 +788,11 @@
       rows.forEach((band, index) => {
         const row = node("tr");
         for (const property of ["maximum", "hours"]) {
-          const cell = node("td"), control = node("input"), problem = node("small", "penetration-field-error"), name = `labour_bands.${definition.key}.${index}.${property}`;
+          const cell = node("td"), control = node("input"), name = `labour_bands.${definition.key}.${index}.${property}`;
           const pending = state.schedule.invalid.get(structuredSettingKey(name));
           control.type = "number"; control.step = "any"; control.inputMode = "decimal"; control.value = pending?.value ?? String(band[property]); control.dataset.penetrationBand = name;
-          uiAttr(control, "aria-label", "{0} band {1} {2}", [uiTerm(definition.label), index + 1, property === "maximum" ? uiTerm("maximum {0}", [definition.units]) : uiTerm("hours")]);
+          uiAttr(control, "aria-label", "{0}", [labourBandLabel(definition, index, property)]);
+          control.setAttribute("aria-errormessage", "penetration-required-fields");
           control.addEventListener("input", () => {
       if (state.takeoffLease) return;
             const parsed = bandNumber(control.value, 0, property === "maximum" ? "band maximum" : "hours", property === "maximum");
@@ -679,12 +802,12 @@
               if (previous !== undefined && parsed.value <= previous) error = `Enter a maximum above ${previous}.`;
               else if (next !== undefined && parsed.value >= next) error = `Enter a maximum below ${next}.`;
             }
-            structuredProblem(name, control.value, error, control, problem);
+            structuredProblem(name, control.value, error, control);
             if (!error) { const bands = clone(state.schedule.draft.globals.labour_bands); bands[definition.key][index][property] = parsed.value; updateStructuredSetting("labour_bands", bands); }
           });
           control.addEventListener("blur", () => { if (!state.schedule.invalid.has(structuredSettingKey(name))) control.value = String(state.schedule.draft.globals.labour_bands[definition.key][index][property]); });
-          control.setAttribute("aria-invalid", String(!!pending)); uiText(problem, pending?.error || ""); problem.hidden = !pending;
-          cell.append(control, problem); row.append(cell);
+          control.setAttribute("aria-invalid", String(!!pending));
+          cell.append(control); row.append(cell);
         }
         const action = node("td"), remove = node("button", "button secondary icon-only penetration-band-remove trash-button"); remove.type = "button"; remove.disabled = rows.length === 1;
         uiAttr(remove, "title", "Remove {0} band {1}", [uiTerm(definition.label), index + 1]);
@@ -731,14 +854,16 @@
     const allowances = window.CeasefirePenetrationPresentation.settingsSection("Waste & Allowances", state.expandedSettings);
     scroll.append(table);
     allowances.append(scroll);
-    root.append(allowances, renderServiceRoutes(), renderLabourBands()); return root;
+    root.append(allowances, renderLabourBands()); return root;
   }
   function renderInputTabs() {
     const groups = visibleGroups(selected().inputs);
     if (!groups.includes(state.group)) state.group = groups[0];
     const focusedGroup = document.activeElement?.dataset?.penetrationGroup;
     const buttons = groups.filter(group => group !== "SETTINGS").map(group => {
-      const button = uiNode("button", "penetration-group", state.definition.group_labels?.[group] || group); button.type = "button"; button.dataset.penetrationGroup = group;
+      const label = inputTabLabels[group] || state.definition.group_labels?.[group] || group;
+      const button = uiNode("button", "penetration-group", label); button.type = "button"; button.dataset.penetrationGroup = group;
+      uiAttr(button, "aria-label", label);
       button.id = "penetration-input-tab-" + state.definition.groups.indexOf(group);
       button.setAttribute("role", "tab"); button.setAttribute("aria-controls", "penetration-row-fields");
       button.addEventListener("click", () => selectGroup(group)); return button;
@@ -760,7 +885,7 @@
     renderInputTabs();
     const shown = window.CeasefirePenetrationPresentation?.details(row.inputs) || row.inputs;
     const identity = [shown.J, shown.K].filter(value => value !== null && value !== undefined && String(value).trim()).join(" · ");
-    uiText($("penetration-row-heading"), state.edit ? "Editing schedule item · {0}" : "Current item · {0}", [identity || (() => window.CeasefireI18n?.translate("Item details") || "Item details")]);
+    uiText($("penetration-row-heading"), state.edit ? "Editing schedule item · {0}" : "{0}", [identity || (() => window.CeasefireI18n?.translate("Item details") || "Item details")]);
     const settings = state.group === "SETTINGS";
     const quantityField = state.definition.row_fields.find(field => field.column === "O"), quantity = $("penetration-item-quantity");
     quantity.hidden = !quantityField;
@@ -787,11 +912,12 @@
   }
   function refreshControls() {
     for (const parent of [$("penetration-item-quantity"), $("penetration-row-fields"), $("penetration-schedule-body"), $("penetration-estimator-schedule-body")]) for (const control of parent.querySelectorAll("[data-penetration-field]")) {
+      if (control.refreshManufacturer) { control.refreshManufacturer(); continue; }
       if (control.dataset.penetrationPaired) { control.refreshDimension?.(); continue; }
       const rowId = control.dataset.penetrationRow || null, key = keyFor(rowId, control.dataset.penetrationField);
       const scope = control.dataset.penetrationScope === "schedule" ? state.schedule : state;
-      const pending = scope.invalid.get(key), problem = control.parentNode.children[2];
-      control.setAttribute("aria-invalid", String(!!pending)); uiText(problem, pending?.error || ""); problem.hidden = !pending;
+      const pending = scope.invalid.get(key);
+      control.refreshValidation();
       control.refreshAutomatic?.();
       if (control === document.activeElement) continue;
       const field = (rowId === null ? state.definition.global_fields : state.definition.row_fields).find(field => field.column === control.dataset.penetrationField);
@@ -817,7 +943,7 @@
     ++state.composerEpoch; ++state.requestRevision; clearTimeout(state.timer);
     state.draft = clone(draft); state.invalid = new Map(invalid); state.selected = draft.rows[0].id; state.diagramChange = cloneOptional(diagramChange); state.diagramRead++; state.diagramReading = null; state.diagramVersion++;
     state.multiplierDefaults = new Map(multiplierDefaults);
-    state.revision++; state.result = null; state.calculating = false; state.additionalLabourAdvisory = false;
+    state.revision++; state.result = null; state.calculating = false; state.itemAdvisory = ""; state.calculationError = "";
     renderFields(); renderSummary(); renderBreakdown(); renderSchedule(); status();
   }
   async function selectRow(id) {
@@ -885,7 +1011,7 @@
     assertTakeoffWritable();
     document.activeElement?.blur?.();
     if (!state.draft || state.invalid.size || state.creatingLibrary) return;
-    if (requiredItemProblem()) { await requireItemFields(); return; }
+    if (requiredItemProblem()) { focusRequiredItemField(); return; }
     const context = state.context, stamp = composerStamp();
     state.creatingLibrary = true; status();
     try {
@@ -930,6 +1056,7 @@
   }
   function libraryDiagramChanged(id) {
     if (typeof id !== "string" || !id) return;
+    diagramContacts.delete(id);
     diagramVersions.set(id, (diagramVersions.get(id) || 0) + 1);
     renderSchedule();
   }
@@ -963,7 +1090,7 @@
   async function addToSchedule() {
     assertTakeoffWritable();
     document.activeElement?.blur?.(); if (!state.draft || state.invalid.size || state.diagramChange !== undefined || state.addingSchedule) return;
-    if (requiredItemProblem()) { await requireItemFields(); return; }
+    if (requiredItemProblem()) { focusRequiredItemField(); return; }
     const context = state.context, epoch = state.composerEpoch, revision = state.revision, edit = state.edit;
     const independentCopy = !!edit && !!selected().library_item_id;
     state.addingSchedule = true; status();
@@ -991,15 +1118,12 @@
     document.activeElement?.blur?.();
     if (!state.draft || state.invalid.size || state.diagramChange !== undefined || state.addingSchedule) return;
     const inputs = selected()?.inputs || {};
-    const notice = window.CeasefirePenetrationNavigation?.notify;
     if (!entered(inputs.O)) {
-      if (notice) await notice("Selection required", "Please select a quantity.", "OK");
-      else message("Please select a quantity.", true);
+      state.itemAdvisory = "Please select a quantity."; renderItemNotices();
       return;
     }
     if (!Object.entries(inputs).some(([column, value]) => column !== "O" && entered(value))) {
-      if (notice) await notice("Selection required", "Please enter details, products, and/or labour.", "OK");
-      else message("Please enter details, products, and/or labour.", true);
+      state.itemAdvisory = "Please enter details, products, and/or labour."; renderItemNotices();
       return;
     }
     return addToSchedule();
@@ -1007,7 +1131,8 @@
   async function updateSchedule() {
     assertTakeoffWritable();
     document.activeElement?.blur?.(); if (!validEdit() || state.invalid.size || state.schedule.invalid.size || state.updatingSchedule) return;
-    if (masticProblem(selected().inputs)) { message(masticProblem(selected().inputs), true); return; }
+    const problem = productQuantityProblem(selected().inputs);
+    if (problem) { focusRequiredItemField(); return; }
     const context = state.context, epoch = state.composerEpoch, edit = state.edit, row = scheduleRow(edit.id); row.inputs = clone(selected().inputs);
     if (selected().library_item_id) row.library_item_id = selected().library_item_id; else delete row.library_item_id;
     for (const key of referenceMetadata) {
@@ -1090,40 +1215,50 @@
     changed(null, scope); calculate(scope);
   }
   const scheduleReferences = { key: null, rows: {}, pending: null, picker: false, error: "" };
+  const referencePageQueue = window.CeasefireCalculationQueue.create();
+  const emptyReferences = { reports: [], systems: [] };
+  function hasScheduleReferences(row) {
+    if (row.report_reference) return true;
+    // Explicit (including empty) selections take precedence over inherited links.
+    if (row.technical_reference_ids) return row.technical_reference_ids.length > 0;
+    if (row.takeoff_reference_ids) return row.takeoff_reference_ids.length > 0;
+    return !!(row.takeoff_source || row.library_item_id);
+  }
   function referencesPayload(rows) {
     const session = window.CeasefireTakeoffs?.sessionId?.();
     return { draft: { globals: clone(state.schedule.draft.globals), rows: rows.map(canonicalRow) }, ...(session ? { takeoff_session_id: session } : {}) };
   }
   function referenceScope() {
     const rows = state.schedule.draft.rows.slice(state.page * pageSize, (state.page + 1) * pageSize);
-    return { context: state.context, takeoffRevision: window.CeasefireTakeoffs?.referenceRevision?.(), payload: referencesPayload(rows) };
+    return { context: state.context, takeoffRevision: window.CeasefireTakeoffs?.referenceRevision?.(), payload: referencesPayload(rows.filter(hasScheduleReferences)) };
   }
   function scheduleReferenceKey() { return stable(referenceScope()); }
   function loadScheduleReferences() {
     if (!window.CeasefirePenetrationReferences || !state.schedule.draft) return;
     const scope = referenceScope(), key = stable(scope);
-    if (scheduleReferences.key === key || scheduleReferences.pending === key) return;
+    if (scheduleReferences.key === key || scheduleReferences.pending?.key === key) return;
     if (!scope.payload.draft.rows.length) {
       Object.assign(scheduleReferences, { key, rows: {}, pending: null, error: "" });
       return;
     }
-    scheduleReferences.pending = key; scheduleReferences.error = "";
-    void request("/api/penetration/references", scope.payload).then(reply => {
-      if (scheduleReferences.pending !== key || scheduleReferenceKey() !== key) return;
+    const pending = { key };
+    scheduleReferences.pending = pending; scheduleReferences.error = "";
+    void referencePageQueue.run(() => request("/api/penetration/references", scope.payload),
+      () => scheduleReferences.pending === pending && scheduleReferenceKey() === key).then(reply => {
+      if (!reply || scheduleReferences.pending !== pending || scheduleReferenceKey() !== key) return;
       if (!reply?.row_references || typeof reply.row_references !== "object" || scope.payload.draft.rows.some(row => !reply.row_references[row.id])) throw new Error("The schedule references could not be loaded.");
       scheduleReferences.key = key; scheduleReferences.rows = reply.row_references;
     }).catch(error => {
-      if (scheduleReferences.pending === key && scheduleReferenceKey() === key) { scheduleReferences.key = key; scheduleReferences.rows = {}; scheduleReferences.error = error.message; }
+      if (scheduleReferences.pending === pending && scheduleReferenceKey() === key) { scheduleReferences.key = key; scheduleReferences.rows = {}; scheduleReferences.error = error.message; }
     }).finally(() => {
-      if (scheduleReferences.pending !== key) return;
+      if (scheduleReferences.pending !== pending) return;
       scheduleReferences.pending = null;
       if (scheduleReferenceKey() === key) for (const id of ["penetration-schedule-body", "penetration-estimator-schedule-body"]) renderScheduleBody(id);
     });
   }
-  function paintScheduleReferences(tr, row, line) {
+  function paintScheduleReferences(tr, row, line, reference) {
     const reports = tr.children[9], systems = tr.children[10], api = window.CeasefirePenetrationReferences;
     reports.className = "penetration-schedule-reports"; systems.className = "penetration-schedule-systems";
-    const reference = scheduleReferences.key === scheduleReferenceKey() ? scheduleReferences.rows[row.id] : null;
     reports.replaceChildren(reference && window.CeasefireRegisterReferences ? window.CeasefireRegisterReferences.renderReports(reference.reports) : node("span", "helper", api ? scheduleReferences.error ? "References unavailable" : "Loading…" : "—"));
     const context = state.context, stamp = rowStamp(row), epoch = state.rowEpochs.get(row.id);
     const isCurrent = () => context === state.context && epoch === state.rowEpochs.get(row.id) && rowStamp(scheduleRow(row.id)) === stamp;
@@ -1174,7 +1309,6 @@
       label.append(control, node("span", "", `${index + 1}. ${row.inputs.T || row.inputs.K || "Firestopping item"}`)); choices.append(label); inputs.push(control); });
     const actions = node("div", "actions"), apply = uiNode("button", "button primary", "Apply to selected rows"), cancel = uiNode("button", "button secondary", "Cancel"); apply.type = cancel.type = "button"; apply.disabled = true; actions.append(apply, cancel);
     dialog.append(title, uiNode("p", "helper", "Choose every schedule item that should retain this report and system. Existing references are retained."), choices, problem, actions); document.body.append(dialog); dialog.showModal();
-    window.CeasefireButtonSounds?.scheduleActionSucceeded?.();
     return new Promise(resolve => {
       let busy = false, finished = false;
       const finish = receipt => { if (finished) return; finished = true; dialog.close(); dialog.remove(); scheduleReferences.picker = false; if (context === state.context) renderSchedule(); resolve(receipt); };
@@ -1200,11 +1334,15 @@
   }
   function renderScheduleBody(bodyId) {
     const body = $(bodyId), previous = [...body.children];
-    const existing = new Map(previous.filter(row => row.dataset.penetrationContext === String(state.context)).map(row => [row.dataset.penetrationId, row]));
+    const existing = new Map(previous.filter(row => row.dataset.penetrationContext === String(state.context)
+      && row.dataset.penetrationEpoch === String(state.rowEpochs.get(row.dataset.penetrationId)))
+      .map(row => [row.dataset.penetrationId, row]));
     const quantityField = state.definition.row_fields.find(field => field.column === "O");
+    const references = scheduleReferences.key === scheduleReferenceKey() ? scheduleReferences.rows : {};
     const results = new Map((state.schedule.result?.rows || []).map(row => [row.id, row]));
     const rows = state.schedule.draft.rows.slice(state.page * pageSize, (state.page + 1) * pageSize).map((row, index) => {
       const line = state.page * pageSize + index + 1, result = results.get(row.id), tr = existing.get(row.id) || node("tr"); tr.dataset.penetrationId = row.id; tr.dataset.penetrationContext = String(state.context);
+      tr.dataset.penetrationEpoch = String(state.rowEpochs.get(row.id));
       tr.className = row.id === state.edit?.id ? "penetration-selected-row" : "";
       const invalid = [...state.schedule.invalid.keys()].some(key => JSON.parse(key)[0] === row.id);
       if (!tr.children.length) {
@@ -1218,14 +1356,14 @@
         diagramCell.dataset.libraryDiagram = diagramStamp;
         if (diagramId) {
           const image = node("img"); image.src = `/api/libraries/penetration/${encodeURIComponent(diagramId)}/thumbnail${diagramVersion ? `?v=${diagramVersion}` : ""}`; image.alt = `${row.inputs.T || row.inputs.K || "Firestopping item"} image/diagram`; image.loading = "lazy"; image.decoding = "async";
-          image.addEventListener("error", () => { if (diagramCell.dataset.libraryDiagram === diagramStamp) diagramCell.replaceChildren(uiNode("span", "helper", "No diagram")); });
+          image.addEventListener("error", () => { if (diagramCell.dataset.libraryDiagram === diagramStamp) diagramCell.replaceChildren(); });
           diagramCell.replaceChildren(image);
-        } else diagramCell.replaceChildren(node("span", "helper", "—"));
+        } else diagramCell.replaceChildren();
       }
       const shown = window.CeasefirePenetrationPresentation.details(row.inputs);
       const values = [line, window.CeasefirePenetrationPresentation.serviceLabel(shown.K) || "—", window.CeasefirePenetrationPresentation.serviceSize(row.inputs, row.takeoff_source), shown.L || "—", row.inputs.M || "—", row.inputs.N || "—", null, display(result?.outputs.H, "currency"), null];
       values.forEach((value, column) => { if (column !== 6 && column !== 8) tr.children[column].textContent = String(value); });
-      paintScheduleReferences(tr, row, line);
+      paintScheduleReferences(tr, row, line, hasScheduleReferences(row) ? references[row.id] : emptyReferences);
       if (!quantityField) tr.children[6].textContent = display(row.inputs.O);
       for (const control of tr.children[6].querySelectorAll("[data-penetration-field]")) uiAttr(control, "aria-label", "Item {0}: {1}", [line, uiTerm(fieldLabel(quantityField))]);
       const actions = node("td", "penetration-item-actions"), edit = uiNode("button", "button secondary", "Edit"); edit.type = "button"; uiAttr(edit, "aria-label", "Edit firestopping item {0}", [line]); edit.addEventListener("click", () => selectRow(row.id));
@@ -1253,6 +1391,13 @@
       count.append(previous, uiNode("span", "", "Showing {0}–{1} · All rows calculated", [state.page * pageSize + 1, Math.min((state.page + 1) * pageSize, state.schedule.draft.rows.length)]), next);
     }
   }
+  window.addEventListener("classifire:currency-changed", () => {
+    if (!state.definition || !state.draft) return;
+    if (state.schedule.draft) {
+      for (const id of ["penetration-schedule-body", "penetration-estimator-schedule-body"]) renderScheduleBody(id);
+    }
+    for (const scope of [state, state.schedule]) { renderSummary(scope); renderBreakdown(scope); }
+  });
   function renderSchedule() {
     if (!state.schedule.draft) return;
     window.CeasefireLibraries?.scheduleChanged?.();
@@ -1286,9 +1431,7 @@
     }
     for (const table of tables) api.applyTable(table, api.hidden("penetration:SCHEDULE"));
   }
-  function renderSummary(scope = state) {
-    const prefixes = scope === state ? ["penetration"] : ["penetration-schedule", "penetration-main-schedule"];
-    const labels = { materials: "Materials", labour: "Labour", grand_total: "Grand total", total_days: "Total days", labour_hours: "Task Hours" };
+  function calculationIssues(scope) {
     const errors = scope.result?.errors || [], issues = [];
     const addIssue = text => { if (!issues.includes(text)) issues.push(text); };
     for (const error of errors) {
@@ -1310,12 +1453,18 @@
       const names = columns.map(column => state.definition.output_fields.find(field => field.column === column)?.label).filter(Boolean);
       addIssue(`Review ${names.length ? names.join(", ") : "the item inputs and selected pricing options"}; the entered values do not produce a valid calculation.`);
     }
+    return issues;
+  }
+  function renderSummary(scope = state) {
+    const prefixes = scope === state ? ["penetration"] : ["penetration-schedule", "penetration-main-schedule"];
+    const labels = { materials: "Materials", labour: "Labour", grand_total: "Grand total", total_days: "Total days", labour_hours: "Task Hours" };
+    const issues = scope === state ? [] : calculationIssues(scope);
     for (const prefix of prefixes) {
       $(`${prefix}-summary`).replaceChildren(...Object.entries(labels).map(([key, label]) => {
         const value = scope.result?.summary?.[key], invalid = typeof value === "string" && value.startsWith("#");
-        const line = node("div", key === "grand_total" ? "subtotal" : ""); line.append(uiNode("dt", "", label), invalid ? uiNode("dd", "", "Review required inputs below") : node("dd", "", display(value, ["total_days", "labour_hours"].includes(key) ? "number" : "currency"))); return line;
+        const line = node("div", key === "grand_total" ? "subtotal" : ""); line.append(uiNode("dt", "", label), invalid ? uiNode("dd", "", scope === state ? "Check inputs" : "Review required inputs below") : node("dd", "", display(value, ["total_days", "labour_hours"].includes(key) ? "number" : "currency"))); return line;
       }));
-      if (errors.length) $(`${prefix}-summary-notes`).textContent = issues.join("\n");
+      if (issues.length) $(`${prefix}-summary-notes`).textContent = issues.join("\n");
       else uiText($(`${prefix}-summary-notes`), scope === state ? "Current item only. Add it to the schedule to include it in the quote." : "Totals include every schedule item and are included once in the quote.");
     }
   }
@@ -1327,8 +1476,9 @@
     }
     else $("penetration-breakdown").replaceChildren(window.CeasefirePenetrationBreakdown.render(state.definition, state.result?.rows.find(row => row.id === state.selected)));
   }
-  function selectScheduleView(view, { focus = false } = {}) {
+  function selectScheduleView(view, { focus = false, userActivated = false } = {}) {
     if (!["schedule", "breakdown"].includes(view)) return;
+    if (userActivated && state.scheduleView !== view) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
     state.scheduleView = view;
     for (const key of ["schedule", "breakdown"]) {
       const selected = key === view, tab = $("penetration-schedule-tab-" + key);
@@ -1350,6 +1500,7 @@
     try { await initialize(); } catch (error) { message(error.message, true, scope); return; }
     if (scope.invalid.size) { status(); return; }
     const context = state.context, revision = scope.revision, requestRevision = ++scope.requestRevision;
+    const filtersAtStart = technicalFilters;
     const pricing = configuration(), pricingKey = JSON.stringify(pricing), draft = clone(scope.draft);
     scope.calculating = true; status();
     try {
@@ -1357,19 +1508,56 @@
         () => context === state.context && revision === scope.revision && requestRevision === scope.requestRevision && pricingKey === configStamp() && !scope.invalid.size && !state.takeoffLease);
       if (!data) return;
       if (context !== state.context || revision !== scope.revision || requestRevision !== scope.requestRevision || pricingKey !== configStamp() || scope.invalid.size) return;
+      if (filtersAtStart !== technicalFilters && hasClassificationWarning(data)) return calculate(scope);
       const fieldsChanged = JSON.stringify([state.definition.row_fields, state.definition.global_fields, state.definition.settings]) !== JSON.stringify([data.definition?.row_fields || state.definition.row_fields, data.definition?.global_fields || state.definition.global_fields, data.definition?.settings || state.definition.settings]);
       if (data.draft) acceptDraft(scope, data.draft, draft);
       state.definition = data.definition || state.definition; scope.result = data; scope.calculating = false;
+      if (scope === state) state.calculationError = "";
       renderSchedule(); renderSummary(scope); renderBreakdown(scope);
       if (fieldsChanged && fieldsActive()) state.pendingFields = true; else if (fieldsChanged) { renderFields(); renderScheduleGlobals(); } else refreshControls();
       // A response finishing in the background must not dismiss an advisory
       // just displayed by tab navigation or another application operation.
       status(); message("", false, scope, false);
     } catch (error) {
-      if (context === state.context && revision === scope.revision && requestRevision === scope.requestRevision) { scope.result = null; renderSchedule(); renderSummary(scope); renderBreakdown(scope); message(error.message, true, scope); }
+      if (context === state.context && revision === scope.revision && requestRevision === scope.requestRevision) {
+        scope.result = null; renderSchedule(); renderSummary(scope); renderBreakdown(scope);
+        if (scope === state) state.calculationError = error.message;
+        else message(error.message, true, scope);
+      }
     } finally { if (context === state.context && requestRevision === scope.requestRevision) { scope.calculating = false; status(); } }
   }
   async function calculateSchedule() { return calculate(state.schedule); }
+  function hasClassificationWarning(result) {
+    return result?.errors?.some(error => error.message === "Saved classification is outside the current choices.");
+  }
+  async function refreshTechnicalFilters() {
+    if (refreshingFilters || !window.CeasefirePenetrationReferences?.technicalFilters) return;
+    refreshingFilters = true;
+    filterLoadFailed = false;
+    try {
+      const filters = await window.CeasefirePenetrationReferences.technicalFilters();
+      technicalFilters = new Map(filters.map(facet => [facet.key, facet]));
+    } catch {
+      filterLoadFailed = true;
+    } finally {
+      refreshingFilters = false;
+    }
+    // Only these selects depend on the catalogue. Keep the current input,
+    // its selection and any edits made while the catalogue was loading.
+    for (const control of $("penetration-row-fields").querySelectorAll("select[data-penetration-field]")) {
+      const column = control.dataset.penetrationField;
+      if (!classificationKeys[column]) continue;
+      if (control === document.activeElement) { state.pendingFields = true; continue; }
+      const field = state.definition.row_fields.find(field => field.column === column);
+      control.closest(".field").replaceWith(makeControl(field, control.dataset.penetrationRow));
+    }
+    status();
+    // A cold server can validate saved classifications against its built-in
+    // list before it finishes publishing the full catalogue.
+    for (const scope of [state, state.schedule]) {
+      if (!filterLoadFailed && !scope.calculating && hasClassificationWarning(scope.result)) void calculate(scope);
+    }
+  }
   async function pricingChanged() {
     assertTakeoffWritable();
     if (!state.draft) return;
@@ -1387,7 +1575,11 @@
   async function openScope(scope) {
     assertTakeoffWritable();
     state.loading = true;
-    try { await initialize(); render(); await calculate(scope); return !!scope.result; }
+    try {
+      await initialize();
+      if (scope === state) void refreshTechnicalFilters();
+      render(); await calculate(scope); return !!scope.result;
+    }
     catch (error) {
       uiText($("penetration-loading"), "The firestopping workspace could not be loaded. Reopen it to try again.");
       if (scope === state.schedule) { $("penetration-schedule-workspace").hidden = false; $("penetration-schedule-breakdown-card").hidden = false; }
@@ -1421,7 +1613,8 @@
       if (!state.draft || state.invalid.size || state.takeoffLease || state.loading || state.diagramReading !== null || state.creatingLibrary || state.addingLibrary || state.addingSchedule || state.updatingSchedule) throw new Error("Finish the current item input or operation before downloading.");
       const item = selected();
       if (!item || state.draft.rows.length !== 1) throw new Error("Choose exactly one current Firestopping item.");
-      if (masticProblem(item.inputs)) throw new Error(masticProblem(item.inputs));
+      const problem = productQuantityProblem(item.inputs);
+      if (problem) throw new Error(problem);
       const takeoffSession = window.CeasefireTakeoffs?.sessionId?.();
       const payload = { item: clone(item), globals: clone(state.draft.globals), configuration: configuration(), ...(takeoffSession ? { takeoff_session_id: takeoffSession } : {}),
         ...(state.diagramChange === undefined ? {} : { diagram: clone(state.diagramChange) }) };
@@ -1481,11 +1674,11 @@
   const scheduleViews = ["schedule", "breakdown"];
   scheduleViews.forEach((view, index) => {
     const tab = $("penetration-schedule-tab-" + view);
-    tab.addEventListener("click", () => selectScheduleView(view));
+    tab.addEventListener("click", () => selectScheduleView(view, { userActivated: true }));
     tab.addEventListener("keydown", event => {
       const next = { ArrowRight: (index + 1) % 2, ArrowLeft: (index + 1) % 2, Home: 0, End: 1 }[event.key];
       if (next === undefined) return;
-      event.preventDefault(); selectScheduleView(scheduleViews[next], { focus: true });
+      event.preventDefault(); selectScheduleView(scheduleViews[next], { focus: true, userActivated: true });
     });
   });
   selectScheduleView(state.scheduleView);
@@ -1502,7 +1695,7 @@
     assertTakeoffWritable();document.activeElement?.blur?.();
     if(!capture||capture.fingerprint!==takeoffScheduleFingerprint()||stable(capture.draft)!==stable(canonicalDraft(state.schedule.draft))||stable(capture.configuration)!==stable(configuration()))throw new Error("The Firestopping draft or frozen prices changed during link review. Review again.");
     const reservation={capture:clone(capture),context:state.context,disabled:new Map(),appliedFingerprint:null,reply:null};
-    for(const control of document.querySelectorAll('[data-penetration-field],[data-penetration-band],[data-penetration-service-route]'))reservation.disabled.set(control,control.disabled);
+    for(const control of document.querySelectorAll('[data-penetration-field],[data-penetration-custom-manufacturer],[data-penetration-band]'))reservation.disabled.set(control,control.disabled);
     state.takeoffLease=reservation;clearTimeout(state.timer);clearTimeout(state.schedule.timer);++state.requestRevision;++state.schedule.requestRevision;state.calculating=false;state.schedule.calculating=false;
     try{status();return reservation;}catch(error){state.takeoffLease=null;for(const [control,disabled]of reservation.disabled)if(control.isConnected)control.disabled=disabled;try{status();}catch{}throw error;}
   }

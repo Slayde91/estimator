@@ -125,7 +125,8 @@
   }
   function mount(host, bridge) {
     const doc = host.ownerDocument, state = { key: null, sample: null, results: [], selected: new Set(), controller: null, applying: false, destroyed: false };
-    const node = (tag, className = "", text = "") => { const el = doc.createElement(tag); el.className = className; if (text && root.CeasefireI18n?.text) root.CeasefireI18n.text(el, text); else el.textContent = text; return el; };
+    const write = (el, source, args = []) => { if (root.CeasefireI18n?.text) root.CeasefireI18n.text(el, source, args); else el.textContent = source.replace(/\{(\d+)\}/g, (_, index) => String(args[index] ?? "")); };
+    const node = (tag, className = "", text = "") => { const el = doc.createElement(tag); el.className = className; if (text) write(el, text); return el; };
     const attr = (el, name, text, args = []) => { if (root.CeasefireI18n?.attr) root.CeasefireI18n.attr(el, name, text, args); else el.setAttribute(name, text.replace(/\{(\d+)\}/g, (_, index) => String(args[index] ?? ""))); };
     const label = (text, control) => { const el = node("label", "takeoff-visual-option"); el.append(node("span", "", text), control); return el; };
     const button = (text, action, icon = null) => { if (icon && bridge.iconButton) return bridge.iconButton(text, () => safe(action), icon); const el = node("button", "button secondary", text); el.type = "button"; el.addEventListener("click", () => void safe(action)); return el; };
@@ -134,31 +135,34 @@
     const panel = node("section", "takeoff-visual-search-panel"); panel.id = "takeoff-visual-search-panel"; panel.hidden = true; attr(panel, "aria-label", "Visual Search");
     const heading = node("div", "takeoff-visual-heading"); heading.append(node("h3", "", "Visual Search"), button("Close Visual Search", close));
     const instructions = node("p", "helper", "Select an example in the original PDF, search, then check the matches you want to turn into draft callouts.");
+    const browseInstructions = node("p", "helper", "Select an example in the PDF, search, then open a match to see it on the drawing.");
     const sample = node("canvas", "takeoff-visual-sample"); sample.width = sample.height = 1; sample.hidden = true; attr(sample, "aria-label", "Selected visual example");
     const selectSample = button("Select example", async () => {
       if (bridge.context()?.busy || state.controller || state.applying) throw new Error("Finish the current drawing action before selecting an example.");
       cancel(); state.results = []; state.selected.clear(); renderResults(); const captured = sourceKey(bridge.context());
       panel.hidden = true; toggle.setAttribute("aria-expanded", "false");
-      try { const chosen = await bridge.selectSample(); if (!chosen) return; if (captured !== sourceKey(bridge.context())) throw new Error("The project changed. Select the example again."); state.sample = chosen; sample.hidden = true; status.textContent = "Example selected. Choose Search to find matching symbols."; }
+      try { const chosen = await bridge.selectSample(); if (!chosen) return; if (captured !== sourceKey(bridge.context())) throw new Error("The project changed. Select the example again."); state.sample = chosen; sample.hidden = true; write(status, "Example selected. Choose Search to find matching symbols."); }
       finally { if (!state.destroyed && captured === sourceKey(bridge.context())) { panel.hidden = false; toggle.setAttribute("aria-expanded", "true"); } }
     });
     const scope = node("select"); for (const [value, text] of [["page", "Current page"], ["document", "Current document"], ["all", "All documents"]]) { const option = node("option", "", text); option.value = value; scope.append(option); } attr(scope, "aria-label", "Visual search scope");
     const sensitivity = node("input"); sensitivity.type = "range"; sensitivity.min = "60"; sensitivity.max = "99"; sensitivity.value = "88"; attr(sensitivity, "aria-label", "Visual search sensitivity"); const sensitivityValue = node("span", "", "88%"); sensitivity.addEventListener("input", () => { sensitivityValue.textContent = `${sensitivity.value}%`; });
     const rotations = node("input"); rotations.type = "checkbox"; attr(rotations, "aria-label", "Search multiple rotations");
-    const search = button("Search", run, "Search"), stop = button("Stop", () => { cancel(); status.textContent = "Visual search stopped. Start a new search to add callouts."; state.results = []; state.selected.clear(); renderResults(); }, "Stop search");
+    const search = button("Search", run, "Search"), stop = button("Stop", () => { cancel(); write(status, "Visual search stopped."); state.results = []; state.selected.clear(); renderResults(); }, "Stop search");
     const options = node("div", "takeoff-visual-options"); const sensitivityLabel = label("Sensitivity", sensitivity); sensitivityLabel.append(sensitivityValue); options.append(selectSample, label("Search in", scope), sensitivityLabel, label("Multiple rotations", rotations), search, stop);
-    const status = node("p", "helper"); status.setAttribute("role", "status"); status.textContent = "Select a clear symbol with a small margin around it.";
+    const status = node("p", "helper", "Select a clear symbol with a small margin around it."); status.setAttribute("role", "status");
     const all = node("input"); all.type = "checkbox"; attr(all, "aria-label", "Select all visual matches"); all.addEventListener("change", () => { state.selected = new Set(all.checked ? state.results.map((_, i) => i) : []); renderResults(); });
     const selection = node("div", "takeoff-visual-actions"), count = node("span");
     const addBarrier = button("Add selected as barriers", () => create("barrier")), addService = button("Add selected as services", () => create("service")); selection.append(label("Select All", all), count, addBarrier, addService);
     const results = node("div", "takeoff-visual-results"); attr(results, "aria-label", "Visual search results");
-    panel.append(heading, instructions, options, sample, status, selection, results); host.append(toggle, panel);
-    function sourceKey(context) { return JSON.stringify([!!context?.enabled, context?.session_id, context?.project_id, (context?.documents || []).map(value => [value.id, value.sha256, value.pages.length])]); }
+    panel.append(heading, instructions, browseInstructions, options, sample, status, selection, results); host.append(toggle, panel);
+    function sourceKey(context) { return JSON.stringify([!!context?.enabled, context?.mode, context?.session_id, context?.project_id, (context?.documents || []).map(value => [value.id, value.sha256, value.pages.length])]); }
     function cancel() { state.controller?.abort(); state.controller = null; }
     function close() { cancel(); panel.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
     function sync() {
       const context = bridge.context(), key = sourceKey(context);
-      if (key !== state.key) { close(); state.key = key; state.sample = null; state.results = []; state.selected.clear(); sample.hidden = true; status.textContent = "Select a clear symbol with a small margin around it."; renderResults(); }
+      instructions.hidden = selection.hidden = !context?.canCreateCallouts;
+      browseInstructions.hidden = !!context?.canCreateCallouts;
+      if (key !== state.key) { close(); state.key = key; state.sample = null; state.results = []; state.selected.clear(); sample.hidden = true; write(status, "Select a clear symbol with a small margin around it."); renderResults(); }
       toggle.hidden = !context?.enabled; toggle.disabled = !context?.enabled || !context?.document_id || !!context?.busy || state.applying;
       const locked = !!context?.busy || state.applying || !!state.controller;
       for (const control of [selectSample, scope, sensitivity, rotations, search]) control.disabled = locked || !context?.enabled || !context?.document_id;
@@ -171,21 +175,23 @@
       const context = bridge.context(), locked = !!context?.busy || !!state.controller || state.applying;
       for (const control of [selectSample, scope, sensitivity, rotations, search]) control.disabled = locked || !context?.enabled || !context?.document_id;
       stop.disabled = !state.controller;
-      all.disabled = !state.results.length || locked; count.textContent = `${selected.length} selected · ${state.results.length} matches`;
+      all.disabled = !state.results.length || locked; write(count, "{0} selected · {1} matches", [selected.length, state.results.length]);
       addBarrier.disabled = addService.disabled = !selected.length || selected.length > limits.batch || locked;
       results.replaceChildren();
       state.results.forEach((hit, index) => {
         const row = node("div", "takeoff-visual-result"), checkbox = node("input"); checkbox.type = "checkbox"; checkbox.checked = state.selected.has(index); checkbox.disabled = locked; attr(checkbox, "aria-label", "Select visual match {0}", [index + 1]);
         checkbox.addEventListener("change", () => { checkbox.checked ? state.selected.add(index) : state.selected.delete(index); renderResults(); });
-        const jump = button(`${hit.name} · page ${hit.page} · similarity ${Math.round(hit.score * 100)}% · ${hit.rotation}°`, async () => { close(); await bridge.focus(hit); }); jump.classList.add("takeoff-visual-jump");
+        const jump = button("", async () => { close(); await bridge.focus(hit); }); jump.classList.add("takeoff-visual-jump");
+        const caption = node("span"); write(caption, "{0} · page {1} · similarity {2}% · {3}°", [hit.name, hit.page, Math.round(hit.score * 100), hit.rotation]); jump.append(caption);
         jump.disabled = locked;
-        if (hit.thumbnail) { const img = node("img"); img.src = hit.thumbnail; img.alt = `Visual match ${index + 1}`; jump.prepend(img); }
-        row.append(checkbox, jump); results.append(row);
+        if (hit.thumbnail) { const img = node("img"); img.src = hit.thumbnail; attr(img, "alt", "Visual match {0}", [index + 1]); jump.prepend(img); }
+        if (context?.canCreateCallouts) row.append(checkbox);
+        row.append(jump); results.append(row);
       });
     }
-    async function safe(action) { try { await action(); } catch (error) { if (!state.destroyed && error.name !== "AbortError") { status.textContent = error.message; bridge.notify?.(error.message, true); } } }
+    async function safe(action) { try { await action(); } catch (error) { if (!state.destroyed && error.name !== "AbortError") { write(status, error.message); bridge.notify?.(error.message, true); } } }
     async function run() {
-      sync(); if (!bridge.context()?.enabled || bridge.context()?.busy) throw new Error("Open Service Plans and finish the current drawing action before searching."); if (!state.sample) throw new Error("Select an example in the PDF first."); if (state.controller || state.applying) return;
+      sync(); if (!bridge.context()?.enabled || bridge.context()?.busy) throw new Error("Open a drawing and finish the current action before searching."); if (!state.sample) throw new Error("Select an example in the PDF first."); if (state.controller || state.applying) return;
       const context = bridge.context(), key = state.key, original = { ...state.sample }, controller = new AbortController(); state.controller = controller; state.results = []; state.selected.clear(); renderResults();
       const deadline = Date.now() + limits.milliseconds; let expired = false;
       const timer = setTimeout(() => { expired = true; controller.abort(); }, limits.milliseconds);
@@ -200,7 +206,7 @@
         finally { example.release?.(); }
         for (let n = 0; n < pages.length; n++) {
           abort(controller.signal); if (key !== sourceKey(bridge.context())) throw new Error("The project or source inventory changed. Search again.");
-          const current = pages[n]; status.textContent = `Searching ${current.document.name}, page ${current.page} (${n + 1}/${pages.length})…`;
+          const current = pages[n]; write(status, "Searching {0}, page {1} ({2}/{3})…", [current.document.name, current.page, n + 1, pages.length]);
           const rendered = await bridge.render(current.document.id, current.page, { signal: controller.signal, maxPixels: limits.pixels, rotation: 0 });
           try {
             const scaledTemplate = resize(template, Math.hypot(rendered.viewport.transform[0], rendered.viewport.transform[1]) / templateScale);
@@ -218,15 +224,23 @@
           } finally { rendered.release?.(); }
         }
         abort(controller.signal); if (key !== sourceKey(bridge.context())) throw new Error("The project changed. Search again.");
-        status.textContent = `${state.results.length} possible matches. Review each result before creating callouts. Select up to ${limits.batch} at a time.`;
-      } catch (error) { state.results = []; if (expired) throw new Error("Visual search reached its three-minute limit. Search fewer pages or a smaller symbol."); if (controller.signal.aborted) { const cancelled = new Error("Visual search stopped."); cancelled.name = "AbortError"; throw cancelled; } throw error; }
-      finally { clearTimeout(timer); if (state.controller === controller) state.controller = null; state.selected.clear(); renderResults(); }
+        if (context.canCreateCallouts) write(status, "{0} possible matches. Review each result before creating callouts. Select up to {1} at a time.", [state.results.length, limits.batch]);
+        else write(status, "{0} possible matches.", [state.results.length]);
+      } catch (error) {
+        if (state.controller === controller) state.results = [];
+        if (expired) throw new Error("Visual search reached its three-minute limit. Search fewer pages or a smaller symbol.");
+        if (controller.signal.aborted) throw new DOMException("Visual search stopped.", "AbortError");
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        if (state.controller === controller) { state.controller = null; state.selected.clear(); renderResults(); }
+      }
     }
     async function create(kind) {
-      sync(); if (!bridge.context()?.enabled || bridge.context()?.busy) throw new Error("Finish the current drawing action before adding visual callouts."); const selected = state.results.filter((_, i) => state.selected.has(i));
+      sync(); if (!bridge.context()?.enabled || !bridge.context()?.canCreateCallouts || bridge.context()?.busy) throw new Error("Finish the current drawing action before adding visual callouts."); const selected = state.results.filter((_, i) => state.selected.has(i));
       if (!selected.length || selected.length > limits.batch || state.controller || state.applying) throw new Error(`Select one to ${limits.batch} reviewed matches first.`);
       const key = state.key; state.applying = true; renderResults();
-      try { const ids = await bridge.create(kind, selected.map(({ thumbnail, name, ...hit }) => hit)); if (key !== sourceKey(bridge.context())) return; if (Array.isArray(ids) && ids.length) { state.results = state.results.filter((_, i) => !state.selected.has(i)); state.selected.clear(); status.textContent = `${ids.length} draft ${kind} callouts added. Review their fields and source positions before confirmation.`; } }
+      try { const ids = await bridge.create(kind, selected.map(({ thumbnail, name, ...hit }) => hit)); if (key !== sourceKey(bridge.context())) return; if (Array.isArray(ids) && ids.length) { state.results = state.results.filter((_, i) => !state.selected.has(i)); state.selected.clear(); write(status, kind === "barrier" ? "{0} draft barrier callouts added. Review their fields and source positions before confirmation." : "{0} draft service callouts added. Review their fields and source positions before confirmation.", [ids.length]); } }
       finally { state.applying = false; renderResults(); }
     }
     sync(); return Object.freeze({ sync, close, destroy() { state.destroyed = true; close(); toggle.remove(); panel.remove(); state.results = []; } });

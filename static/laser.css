@@ -1,7 +1,8 @@
 /* CLASSIFIRE laser appearance. Display only: no drawing, evidence or print filters.
    The existing theme preference remains the owner of the selected theme. */
 @media screen {
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) {
+  /* Both CLASSIFIRE appearances share the palette. Their component styles are independent. */
+  :root:is(:not([data-theme]), [data-theme="ceasefire"], [data-theme="cyberpunk-classifire"]) {
     color-scheme: dark;
     --red: #ed001b;
     --accent: #ff6377;
@@ -26,9 +27,20 @@
     --theme-edge: #ed001b;
     --theme-navigation: #0c0e12;
     --theme-section: #272e38;
+    --laser-yellow: #ffd800;
     --laser-border: #363c46;
     --laser-shadow: 0 14px 32px #00000024;
     background: var(--canvas);
+
+    & #main #view-estimate {
+      & .penetration-breakdown-table tbody th[scope=row],
+      & #labour-results > tr:not(.labour-total) > th[scope=row] {
+        background: transparent;
+        color: var(--laser-yellow);
+      }
+      & .penetration-breakdown-table tfoot td:not([colspan]),
+      & #material-results > tr > td:first-child:not([colspan]) { color: var(--laser-yellow); }
+    }
   }
 
   /* The white brand plate keeps the original logo and saved/draft states clear. */
@@ -148,12 +160,12 @@
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) input[readonly]:not(.penetration-settings-table *) { background: #11151a; color: #bac2ce; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(input, select, textarea)[aria-invalid=true] { background: #fff2f2; color: #7d1019; border-color: #a20b16; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.field>span:first-child, .help-card p, .help-card li, .work-summary, .quote-notes, .calculated-yield, .pricing-uses>summary, .gear-symbol, .calculator-symbol-button):not(.penetration-settings-table *, .takeoff-control-menu *) { color: var(--ink); }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.work-summary-panel, .pricing-uses, .tabs, .calculator-contents, .calculator-tools, .calculator-overview, .calculator-overview-metric, .calculator-overview-column_header, .calculator-summary-metric, .calculator-document-card, .calculator-document-card.calculator-document-request, .calculator-projected-note, .calculator-schedule-tools, .calculator-sheet-heading, .calculator-sheet-footer, .calculator-settings-chooser, .calculator-settings-note, .calculator-pages, .library-source, .library-related-record, .library-related-notice, .library-record-notice, .penetration-band-settings) {
+  :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.work-summary-panel, .pricing-uses, .tabs, .calculator-contents, .calculator-tools, .calculator-overview, .calculator-overview-metric, .calculator-overview-column_header, .calculator-summary-metric, .calculator-projected-note, .calculator-schedule-tools, .calculator-sheet-heading, .calculator-sheet-footer, .calculator-settings-chooser, .calculator-settings-note, .calculator-pages, .library-source, .library-related-record, .library-related-notice, .library-record-notice, .penetration-band-settings) {
     background: #1b2028;
     color: var(--ink);
     border-color: var(--line);
   }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.calculator-contents-title, .calculator-overview-label, .calculator-summary-metric span, .calculator-overview p, .calculator-overview-full>p, .calculator-product-totals>p, .calculator-documents summary, .calculator-document-group h4, .calculator-document-meta, .calculator-document-coverage, .calculator-document-notes, .calculator-grid td.calculator-note, .calculator-product-order-status) { color: var(--muted); }
+  :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.calculator-contents-title, .calculator-overview-label, .calculator-summary-metric span, .calculator-overview p, .calculator-overview-full>p, .calculator-product-totals>p, .calculator-grid td.calculator-note, .calculator-product-order-status) { color: var(--muted); }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .calculator-summary-metric strong { color: var(--ink); }
 
   /* White warning, success and error notices keep their existing semantic colors. */
@@ -162,7 +174,6 @@
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .message .text-button { color: #a20b16; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .calculation-errors { color: #981322; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .materials-table .duplicated-work-item { background: #2c2519; }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .pricing-table .edited { background: #302919; color: #ffe1a0; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .penetration-selected-row { background: #33202a; color: #f4f5f7; box-shadow: inset 3px 0 #ff6377; }
 
   /* Estimate and draft register tables follow the theme; source settings stay white. */
@@ -175,10 +186,6 @@
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) tbody tr:hover:not(.penetration-settings-table *, .library-field-table *, .calculator-grid *) { background: #202630; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.table-scroll, .calculator-table-scroll, .calculator-grid) { scrollbar-color: #6b7483 #15181e; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .pricing-table .pricing-availability { background: #15181e; }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .library-summary-table { background: #15181e; color: var(--ink); }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .library-summary-table :is(th, td) { background: #1b2028; color: var(--ink); border-color: #505966; }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .library-summary-table .library-summary-total>* { background: #c9001b; color: #fff; }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .library-summary-table .library-summary-related>* { background: #272e38; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .library-schedule-quantity { background: #262d37; color: var(--ink); border-color: #626c7b; }
 
   /* Calculator cells remain recognizable and editable; numeric values are untouched. */
@@ -239,7 +246,6 @@
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .calculator-document-actions .calculator-document-action:hover:not(:disabled) { background: #4b2633; border-color: #ff6377; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.calculator-document-icon, .takeoff-icon-button img:not([src$="/takeoff-colour-wheel.png"], .takeoff-measure-icon), .takeoff-transfer-icon):not(.takeoff-rich-toolbar *) { filter: brightness(0) invert(1); }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-rich-toolbar button img { filter: brightness(0) invert(1); }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-tool-rail .takeoff-icon-button .takeoff-measure-icon { filter: invert(1); mix-blend-mode: screen; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.takeoff-tool-rail, .takeoff-markup-rail) .button:is(.takeoff-tool-active, [aria-pressed=true], [aria-expanded=true]) { background: #3f1d29; color: #fff; border-color: #ff6377; box-shadow: inset 0 0 0 1px #d63049; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) :is(.takeoff-markup-settings, .takeoff-viewports, .takeoff-physical-details) { background: #1a1f27; border-color: #626c7b; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-markup-settings>.takeoff-viewports-heading { background: #1a1f27; }
@@ -257,7 +263,6 @@
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-search-result { color: #27231c; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-calibration-summary { color: #244b6e; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .takeoff-pdf-tools-status { color: var(--ink); }
-  :root:is(:not([data-theme]), [data-theme="ceasefire"]) .help-glossary-symbol .help-monochrome-icon { filter: brightness(0) invert(1); }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) footer { color: var(--muted); }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) dialog::backdrop { background: #0009; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .skip-link { color: #111; }
@@ -290,7 +295,7 @@
   .home-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .95fr); align-items: center; gap: 30px; min-height: 325px; margin-bottom: 25px; padding: 25px 36px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--paper); }
   .home-hero-copy { min-width: 0; }
   .home-hero .page-heading { display: block; margin: 0; }
-  .home-hero h1 { max-width: 600px; font-size: clamp(30px, 3.2vw, 48px); font-weight: 800; letter-spacing: -1.3px; }
+  .home-hero h2 { max-width: 600px; font-size: clamp(30px, 3.2vw, 48px); font-weight: 800; letter-spacing: -1.3px; line-height: 1.2; }
   .home-hero .subtitle { max-width: 470px; margin-top: 18px; line-height: 1.8; }
   .home-laser-art { display: block; width: 100%; max-width: 520px; height: 310px; max-height: 360px; justify-self: end; object-fit: cover; object-position: center 72%; border-radius: 10px; pointer-events: none; }
   :root:is(:not([data-theme]), [data-theme="ceasefire"]) .home-hero { background: radial-gradient(ellipse at 77% 85%, #b9001818, transparent 54%), linear-gradient(120deg, #13171d, #090c10); border-color: #45404a; box-shadow: inset 0 1px #ed001b33, 0 16px 35px #0002; }

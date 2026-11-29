@@ -10,7 +10,7 @@ let logs='',browser,page;server.stderr.on('data',value=>logs+=value);
 const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);
   server.stdout.on('data',value=>{text+=value;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});
   server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error('Fixture exited '+code));});});
-const {observeQuoteSound,exerciseQuoteSound}=require('./quote_acceptance_audio.cjs');
+const {observeQuoteSound,exerciseQuoteSound,signQuoteBoardStep}=require('./quote_acceptance_audio.cjs');
 const errors=[],checks=[],writes=[];
 async function idle(){await page.waitForFunction(()=>{const value=window.CeasefireDesktop?.status();return value?.ready&&!value.busy;});}
 async function save(host){await host.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();await expect(host.locator('.commercial-message')).toContainText('Document saved.');await idle();}
@@ -18,13 +18,18 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
 (async()=>{
   const info=await ready;browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1600,height:1000}});page.setDefaultTimeout(60000);
   await observeQuoteSound(page);
-  page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.method()==='POST')writes.push({path:new URL(request.url()).pathname,body:request.postDataJSON()});});
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',request=>{
+    const path=new URL(request.url()).pathname;
+    // Navigation persists its resume location independently of commercial actions.
+    if(request.method()==='POST'&&path!=='/api/dashboards/resume')writes.push({path,body:request.postDataJSON()});
+  });
   await page.goto(`http://127.0.0.1:${info.port}/`);await idle();
   for(const [section,name] of [['quote','Quote'],['work-orders','Work Order'],['purchase-orders','Purchase Order']]){
     await openProjectSection(page,section);const before=writes.length;
     await page.getByRole('button',{name:'New '+name,exact:true}).click();
     await expect(page.locator('#app-message')).toContainText('Create or load a project before creating documents.');
-    assert.equal(writes.length,before,'Blocked creation makes no document/default POST request');
+    assert.deepEqual(writes.slice(before).map(write=>write.path),[],'Blocked creation makes no document/default POST request');
     await expect(page.locator('.commercial-editor')).toHaveCount(0);
   }
   checks.push('all commercial New actions notify without creating drafts or making mutation/default requests when no project exists');
@@ -38,11 +43,12 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   await openProjectSection(page,'quote');const quote=page.locator('#commercial-quote-root'),card=quote.locator('.commercial-card');
   await quote.getByRole('button',{name:'New Quote',exact:true}).click();await expect(quote.locator('.commercial-lines tbody tr')).toHaveCount(1);
   const projectTabs=await page.locator('#project-pages').evaluate(nav=>[nav,...nav.children].map(control=>control.getBoundingClientRect().height));
-  assert.deepEqual(projectTabs,[42,42,42,42,42],'The project strip and all four tabs stay 42px high inside the Quote editor');
+  assert.deepEqual(projectTabs,[42,42,42,42,42,42,42],'The project strip and all six tabs stay 42px high inside the Quote editor');
   await quote.locator('.commercial-editor-footer').getByRole('button',{name:'Create WO',exact:true}).click();
   await expect(quote.locator('.commercial-message')).toHaveText('Save this Quote before creating a Work Order.');
   assert.equal((await state()).documents.filter(doc=>doc.kind==='work_order').length,0);
-  await expect(quote.getByLabel('Site address',{exact:true})).toHaveCount(0);
+  await expect(quote.getByLabel('Site address',{exact:true})).toHaveValue('17 Procurement Road');
+  await expect(quote.getByLabel('Site address',{exact:true})).not.toBeEditable();
   const identityBoxes=await Promise.all(['Document date','Linked Project','Client','Client contact'].map(label=>quote.locator('.commercial-details').getByLabel(label,{exact:true}).boundingBox()));
   assert.ok(Math.abs(identityBoxes[0].y-identityBoxes[1].y)<2 && identityBoxes[1].x>identityBoxes[0].x);
   assert.ok(identityBoxes[2].y>identityBoxes[0].y && Math.abs(identityBoxes[2].y-identityBoxes[3].y)<2);
@@ -101,6 +107,7 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();
   await card.locator('summary').click();
   await card.getByLabel('Move to').selectOption('Review');
+  await signQuoteBoardStep(page);
   await expect(card.locator('..')).toHaveAttribute('data-status','Review');
   await expect.poll(()=>JSON.parse(fs.readFileSync(info.project)).project_status).toBe('Quote');
   assert.equal(await page.evaluate(()=>window.CeasefireProject.projectPaneSnapshot().file.project_status),'Quote');
@@ -108,7 +115,7 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   assert.equal(writes.filter(write=>write.path==='/api/project/save').length,beforeStageSave+1);
   checks.push('Moving a Quote on its board updates the owning project file and its current board metadata');
   await card.locator('.project-title-button').click();
-  await exerciseQuoteSound(page,quote,{initialStatus:'Review',saveEndpoint:'/api/commercial/save',statusEndpoint:'/api/commercial/status'});
+  await exerciseQuoteSound(page,quote,{initialStatus:'Review',saveEndpoint:'/api/commercial/save'});
   checks.push('Confirmed board acceptance plays the supplied MP3 once per transition by menu or drag; mute, rejected writes, opening and ordinary saves stay silent');
   const issue=page.waitForResponse(response=>response.url().endsWith('/api/commercial/issue'));
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Download PDF',exact:true}).click();assert.equal((await issue).status(),200);await expect(quote.locator('.commercial-message')).toContainText('PDF saved');await idle();
@@ -139,8 +146,16 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   // A second real saved Quote makes the board ownership check meaningful.
   const workspace=await page.evaluate(()=>window.CeasefireCertification.sessionId());
   const capturedForOther=await page.evaluate(()=>window.CeasefireEstimates.capture({readOnly:true,commercial:true}));
-  const otherQuoteResponse=await page.request.post(new URL('/api/commercial/save',page.url()).href,{data:{...capturedForOther,workspace_id:workspace,id:require('node:crypto').randomUUID(),version:0,kind:'quote',status:'Draft',fields:{...sourceQuote.fields,introduction:'Another saved Quote'}}});
+  const otherQuoteFields={...sourceQuote.fields,introduction:'Another saved Quote',signatures:{},
+    order:{...sourceQuote.fields.order,quoted_by:'',quoted_date:'',reviewed_by:'',review_date:''}};
+  const otherQuoteResponse=await page.request.post(new URL('/api/commercial/save',page.url()).href,{data:{...capturedForOther,workspace_id:workspace,id:require('node:crypto').randomUUID(),version:0,kind:'quote',status:'Draft',fields:otherQuoteFields}});
   assert.equal(otherQuoteResponse.status(),200,await otherQuoteResponse.text());const otherQuote=await otherQuoteResponse.json();
+  await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Refresh Records',exact:true}).click();
+  const peerQuotes=quote.locator('details').filter({has:page.locator('summary').filter({hasText:'Linked Quotes (1)'})});
+  await expandPanels(quote,'Linked Quotes');
+  await expect(peerQuotes.getByRole('button')).toHaveCount(1);await expect(peerQuotes.getByRole('button')).toContainText(otherQuote.reference);
+  await peerQuotes.getByRole('button').click();
+  await expect(quote.getByLabel('Introduction',{exact:true})).toHaveValue('Another saved Quote');
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();await page.evaluate(()=>window.CeasefireCommercial.activate('quote'));
   const sourceCard=quote.locator(`[data-document-id="${sourceQuote.id}"]`),otherCard=quote.locator(`[data-document-id="${otherQuote.id}"]`);
   await expect(otherCard).toBeVisible();deferred=await deferWorkOrderDefaults();intentWrites=writes.length;
@@ -158,13 +173,13 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   await expect(work.getByLabel('Linked Quote',{exact:true})).toHaveValue(sourceQuote.id);
   await expect(work.getByLabel('Client',{exact:true})).toHaveValue('Quoted Company');await expect(work.getByLabel('Client contact',{exact:true})).toHaveValue('Quoted Person');await expect(work.getByLabel('Client email',{exact:true})).toHaveValue('quoted@example.test');
   await expect(work.getByLabel('Document title',{exact:true})).toHaveCount(0);
-  await work.getByLabel('Description of works',{exact:true}).fill('Manual works description');await work.getByLabel('Estimated cost (AUD)',{exact:true}).fill('987');
+  await work.getByLabel('Description of works',{exact:true}).fill('Manual works description');await work.getByLabel('Estimated cost (including GST)',{exact:true}).fill('987');
   let before=writes.length;await work.locator('.commercial-editor-actions').getByRole('button',{name:'Create PO',exact:true}).click();
-  await expect(work.locator('.commercial-message')).toHaveText('Save this Work Order before creating a Purchase Order.');assert.equal(writes.length,before);
+  await expect(work.locator('.commercial-message')).toHaveText('Save this Work Order before creating the linked document.');assert.equal(writes.length,before);
   await expect(work.getByLabel('Description of works',{exact:true})).toHaveValue('Manual works description');await save(work);
   const firstWork=(await state()).documents.find(doc=>doc.kind==='work_order'),workTitle=firstWork.reference+': '+firstWork.fields.details.client;assert.ok(firstWork.reference);assert.equal(firstWork.last_number,'');
   await work.getByLabel('Description of works',{exact:true}).fill('Uncommitted manual works change');before=writes.length;
-  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Create PO',exact:true}).click();await expect(work.locator('.commercial-message')).toHaveText('Save this Work Order before creating a Purchase Order.');assert.equal(writes.length,before);
+  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Create PO',exact:true}).click();await expect(work.locator('.commercial-message')).toHaveText('Save this Work Order before creating the linked document.');assert.equal(writes.length,before);
   await expect(work.getByLabel('Description of works',{exact:true})).toHaveValue('Uncommitted manual works change');
   assert.equal((await state()).documents.filter(doc=>doc.kind==='purchase_order').length,0);
   await save(work);
@@ -189,11 +204,25 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   const linkedWork = purchase.locator('details').filter({has:page.locator('summary').filter({hasText:'Linked Work Orders (1)'})}).getByRole('button');
   await expect(linkedWork).toHaveText(source.reference + ': ' + source.fields.details.client + '-' + source.fields.details.site_address);
   await checkLinkedRecordAppearance(linkedWork);
-  await expect(purchase.locator('.commercial-sidebar').first().locator('summary')).toHaveText(['Linked Companies','Linked Contacts',/^Linked Projects/,/^Linked Work Orders/,/^Linked Quotes/]);
-  await expect(purchase.locator('.commercial-details [data-project-detail=site_address]')).toHaveCount(0);
+  await expect(purchase.locator('.commercial-sidebar').first().locator('summary')).toHaveText([/^Linked Companies \(\d+\)$/, /^Linked Contacts \(\d+\)$/, /^Linked Projects/,/^Linked Quotes/,/^Linked Work Orders/,/^Linked Purchase Orders/,/^Linked Invoices/]);
+  const purchaseAddress=purchase.locator('.commercial-details [data-project-detail=site_address]');
+  await expect(purchaseAddress).toHaveValue('17 Procurement Road');await expect(purchaseAddress).not.toBeEditable();
   await expect(purchase.getByRole('combobox',{name:'Site contact',exact:true})).toHaveValue('');
   await expect(purchase.getByLabel('Site contact number',{exact:true})).toHaveValue('');
   await expect(purchase.getByLabel('Ship to address',{exact:true})).toHaveValue('17 Procurement Road');
+  const supplierGroup=purchase.getByRole('group',{name:'Supplier details',exact:true});
+  for(const label of ['Supplier company','Payment terms','Supplier contact','Supplier email'])await expect(supplierGroup.getByLabel(label,{exact:true})).toBeVisible();
+  const siteGroup=purchase.getByRole('group',{name:'Site contact',exact:true});
+  for(const label of ['Site contact','Site contact number'])await expect(siteGroup.getByLabel(label,{exact:true})).toBeVisible();
+  const followGroup=purchase.getByRole('group',{name:'Follow-up',exact:true});
+  await expect(followGroup.locator('.follow-up-add')).toBeVisible();
+  const deliveryGroup=purchase.getByRole('group',{name:'Delivery details',exact:true});
+  const deliveryChoice=deliveryGroup.getByLabel('Delivery or pickup',{exact:true});
+  await expect(deliveryGroup.getByLabel('Ship to address',{exact:true})).toBeVisible();
+  await deliveryChoice.selectOption('Delivery');await expect(deliveryGroup.getByLabel('Delivery time',{exact:true})).toBeVisible();
+  await deliveryChoice.selectOption('Pickup');await expect(deliveryGroup.getByLabel('Delivery time',{exact:true})).toBeHidden();
+  await deliveryChoice.selectOption('');
+  await expect(purchase.locator('.commercial-purchase-information > .field').getByLabel('Type of expense',{exact:true})).toBeVisible();
   for(const label of ['Supplier company','Supplier email','Supplier contact','Payment terms','Requested by name'])await expect(purchase.getByLabel(label,{exact:true})).toHaveValue('');
   await expect(purchase.getByLabel('Purchase Order No.',{exact:true})).toHaveValue('');
   assert.equal(fs.readFileSync(info.project,'utf8'),sourceFile,'Creating the PO draft leaves the source project file unchanged');
@@ -273,13 +302,25 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   const unrelatedFields=JSON.parse(JSON.stringify(directFields));unrelatedFields.title='Same Company unrelated PO';unrelatedFields.order.quote_id='';
   const unrelated=await page.request.post(new URL('/api/commercial/save',page.url()).href,{data:{workspace_id:await page.evaluate(()=>window.CeasefireCertification.sessionId()),kind:'purchase_order',status:'Draft',fields:unrelatedFields,project_details:projectDetails}});
   assert.equal(unrelated.status(),200);
-  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();await openProjectSection(page,'quote');
+  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();
+  // The seed requests wrote workspace drafts. Save their owning project before testing its linked records.
+  const publishPurchases=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/project/save');
+  await clickProjectControl(page,'Save');
+  const published=await publishPurchases;assert.equal(published.status(),200,await published.text());await idle();
+  const savedPurchases=JSON.parse(fs.readFileSync(info.project)).commercial_documents.documents.filter(doc=>doc.kind==='purchase_order');
+  assert.equal(savedPurchases.length,3);
+  await openProjectSection(page,'quote');
   await card.locator('.project-title-button').click();
+  // The two API inserts bypassed the open browser's document-register updates.
+  await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Refresh Records',exact:true}).click();
   const relatedPurchases=quote.locator('.commercial-side-panel').filter({has:page.locator('summary').filter({hasText:'Linked Purchase Orders (2)'})});
   await expandPanels(quote,'Linked Purchase Orders');
   await expect(relatedPurchases).toHaveCount(1);await expect(relatedPurchases.getByRole('button')).toHaveCount(2);await expect(relatedPurchases).not.toContainText((await unrelated.json()).reference);
   await checkLinkedRecordAppearance(relatedPurchases.getByRole('button').first());
   await relatedPurchases.getByRole('button').filter({hasText:directPurchase.reference}).click();
+  const peerPurchases=purchase.locator('details').filter({has:page.locator('summary').filter({hasText:'Linked Purchase Orders (2)'})});
+  await expandPanels(purchase,'Linked Purchase Orders');
+  await expect(peerPurchases.getByRole('button')).toHaveCount(2);await expect(peerPurchases).not.toContainText(directPurchase.reference);
   await expect(purchase.locator('.commercial-side-panel summary').filter({hasText:'Linked Work Orders (0)'})).toHaveCount(1);await expect(purchase.locator('.commercial-side-panel summary').filter({hasText:'Linked Quotes (1)'})).toHaveCount(1);
   await purchase.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Purchase Orders',exact:true}).click();await openProjectSection(page,'quote');await card.locator('.project-title-button').click();
   await expandPanels(quote,'Linked Purchase Orders');
@@ -294,9 +335,11 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   await page.goto(`http://127.0.0.1:${info.port}/`);await idle();await previousPage.close();
   assert.equal(await page.evaluate(()=>window.CeasefireProject.hasCreatedProject()),false);
   const sourceWork=page.locator('#commercial-work-order-root'),sourcePurchase=page.locator('#commercial-purchase-order-root');
-  await openProjectSection(page,'work-orders');await sourceWork.getByRole('button',{name:workTitle,exact:true}).click();
+  await openProjectSection(page,'work-orders');
+  const nativeWorkCard=sourceWork.locator(`.commercial-card[data-document-id="${source.id}"]`);
+  await nativeWorkCard.locator('summary').click();
   const ownerFile=fs.readFileSync(info.project,'utf8'),nativeDefaults=page.waitForResponse(response=>response.url().endsWith('/api/commercial/saved-purchase-order-defaults'));
-  await sourceWork.locator('.commercial-editor-actions').getByRole('button',{name:'Create PO',exact:true}).click();assert.equal((await nativeDefaults).status(),200);
+  await nativeWorkCard.getByRole('button',{name:'Create PO',exact:true}).click();assert.equal((await nativeDefaults).status(),200);
   await expect(sourcePurchase.getByLabel('Linked Work Order',{exact:true})).toHaveValue(source.id);
   for(const label of ['Supplier company','Supplier contact','Site contact'])await expect(sourcePurchase.getByRole('combobox',{name:label,exact:true})).toHaveValue('');
   await expect(sourcePurchase.getByLabel('Ship to address',{exact:true})).toHaveValue('17 Procurement Road');

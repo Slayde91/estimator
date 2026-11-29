@@ -4,6 +4,7 @@ Source and variant validation completes before these overlays are published.
 Revisions prevent stale editors overwriting a newer save. Supplier files and
 calculator inputs are never written by this module.
 """
+from collections import OrderedDict
 from copy import deepcopy
 import hashlib
 import json
@@ -13,26 +14,41 @@ from .catalog import ValidationError
 from .firestopping_library import (FirestoppingLibrary, LibraryConflict, MAX_DIAGRAM_BYTES,
                                    diagram_upload, encoded, timestamp, empty_library)
 from .firefly_reference_review import fingerprint
-from .reference_library import ReferenceNotFound, identifier
+from .reference_library import ReferenceNotFound, identifier, record_image_ids
+from .illustration_contacts import present_illustration_contacts
 from .technical_variant_presentation import variant_display
-from .technical_discovery import ALLPROOF_MANUAL_SOURCE, SNAP_FILTER_SOURCE
+from .technical_discovery import ALLPROOF_MANUAL_SOURCE, BOSS_SELECTOR_SOURCE, SNAP_FILTER_SOURCE
 from .technical_prose import public_prose_fields
+from .technical_rating_fields import separate_rating_fields, split_rating
+from .technical_installation_text import ryanfire_editor_fields
 from .technical_manufacturers import discovery_manufacturers
-from .technical_public_ids import bondek, install_public_ids, public_item
-from .library_opening_types import project_opening_types
+from .technical_service_classification import NON_SERVICE_CATEGORIES, project_classifications
+from .technical_physical_fields import canonical_barrier_type, compile_selector_constructions, technical_browse_substrates
+from .technical_field_layout import order_technical_fields
+from .technical_image_assignments import ASSIGNMENT_REVISION_INDEX, apply_image_assignments, assignment_stamp
+from .technical_public_ids import PUBLIC_ID_TABLE, assign_public_ids, bondek, index_card_lines, index_public_records, public_item
+from .trafalgar_remaining_early import project_narrowed_maxilite
+from .trafalgar_beam_ratings import project_wrap_free_beams
+from .library_opening_types import OPENING_TYPES, project_opening_types
 from .library_report_links import valid_manual_report_url
-from .library_facets import (MOVED_SERVICE_CATEGORIES, canonical_services,
+from .library_facets import (canonical_services,
                              SERVICE_DISCOVERY_GENERALIZATIONS)
 from .library_classifications import FACETS, classification_filters
-from .library_filter_groups import discovery_categories, display_category, grouped_filter_options
+from .library_filter_groups import discovery_categories, display_category, grouped_filter_options, technical_report_options
+from .library_substrates import browse_substrates, substrate_options
+from .scope_review_publication import apply_publication, publication_stamp, revised_fields
+from .library_entry_fields import public_library_entry, retired_review_label
+from .technical_frl_presentation import compact_frl_wording
 
 PENETRATION_KEYS = {'type': 'penetration_type', 'services': 'service_type'}
 FIELD_FACETS = {'Manufacturer': 'manufacturer', 'Substrate': 'substrate',
                 'Orientation': 'orientation', 'Type': 'type', 'Category': 'category',
                 'Services': 'services', 'FRL': 'frl', 'Report Number': 'report'}
-NEW_FIELDS = ('Manufacturer', 'System Products', 'Installation Type', 'Barrier Type',
-              'Barrier Construction', 'Service', 'Service Size / Configuration',
+NEW_FIELDS = ('Manufacturer', 'System Products', 'Barrier Type', 'Barrier Construction',
+              'Category', 'Services', 'Service', 'Service Size / Configuration',
               'Installation Details')
+REQUIRED_PHYSICAL_FIELDS = ('System Products', 'Barrier Type', 'Barrier Construction')
+_EMPTY_DETAIL = {'', '-', '—', 'n/a', 'none', 'unknown', 'not specified', 'not recorded'}
 UNASSESSED_FRL = 'Not assessed'
 MAX_UPLOADED_DIAGRAMS = 16
 SOURCE_IMAGE_PREFIX = 'technical-source-'
@@ -118,6 +134,9 @@ class TechnicalEdits:
             if 'revision' not in {row[1] for row in db.execute('PRAGMA table_info(technical_library_links)')}:
                 db.execute('ALTER TABLE technical_library_links ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
             db.execute(SOURCE_IMAGE_TABLE)
+            db.execute(PUBLIC_ID_TABLE)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='technical_library_image_assignments'").fetchone():
+                db.execute(ASSIGNMENT_REVISION_INDEX)
 
     def read(self):
         with self.store.connect() as db:
@@ -131,13 +150,20 @@ class TechnicalEdits:
 
     def stamp(self):
         with self.store.connect() as db:
-            return tuple(db.execute('SELECT count(*),COALESCE(sum(revision),0) FROM technical_library_items').fetchone()) + tuple(
-                db.execute('SELECT count(*),COALESCE(sum(revision),0) FROM technical_library_links').fetchone())
+            items = tuple(db.execute('SELECT count(*),COALESCE(sum(revision),0) FROM technical_library_items').fetchone())
+            links = tuple(db.execute('SELECT count(*),COALESCE(sum(revision),0) FROM technical_library_links').fetchone())
+            return items + links, assignment_stamp(db)
 
-    def save(self, key, revision, source, record, *, created=False, deleted=False, diagrams=None):
+    def save(self, key, revision, source, record, *, created=False, deleted=False, diagrams=None,
+             retain_image_from=()):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             self.save_transaction(db, key, revision, source, record, created=created, deleted=deleted, diagrams=diagrams)
+            if retain_image_from:
+                sources = tuple(retain_image_from)
+                placeholders = ','.join('?' for _ in sources)
+                db.execute('UPDATE technical_library_image_assignments SET record_sha256=?, revision=revision+1 '
+                           f'WHERE item_id=? AND record_sha256 IN ({placeholders})', (fingerprint(record), key, *sources))
         return revision + 1
 
     @staticmethod
@@ -196,7 +222,9 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
 
     def _load(self):
         base = super()._load()
-        stamp = id(base), self.technical_edits.stamp()
+        edits_stamp, images_stamp = self.technical_edits.stamp()
+        decision_stamp = publication_stamp(self.directory)
+        stamp = id(base), edits_stamp, images_stamp, decision_stamp
         if stamp == self._manual_stamp:
             return self._manual_data
         saved, edges = self.technical_edits.read()
@@ -204,6 +232,9 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             base = empty_library()
             self._validate(base)
         data = dict(base)
+        data['_technical_card_lines'] = {}
+        data['_listing_matches'] = OrderedDict()
+        data['_listing_counts'] = {}
         for name in ('_records', '_searches', '_filters', '_links', '_visible'):
             data[name] = {kind: deepcopy(value) if name in ('_links', '_filters', '_visible') else dict(value)
                           for kind, value in base[name].items()}
@@ -213,7 +244,11 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             *values.get('report', []), *values.get('document', [])]))}
             for key, values in data['_technical_discovery'].items()}
         data['_manual_technical_sources'] = {}
+        former = {key: set(choices) for key, choices in base['_technical_former_classifications'].items()}
+        data['_technical_former_classifications'] = former
         data['_manual_technical_images'] = set()
+        # Preserve catalogue order while applying thousands of manual additions and removals.
+        visible = dict.fromkeys(data['_visible']['technical'])
         for key, edit in saved.items():
             if edit['created']:
                 if key in base['_technical_public_records']:
@@ -226,7 +261,7 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 members = set(data['_groups'].get(key, [key]))
                 for member in members:
                     data['_technical_public_records'].pop(member, None)
-                data['_visible']['technical'] = [value for value in data['_visible']['technical'] if value not in members]
+                    visible.pop(member, None)
                 continue
             record = deepcopy(edit['record'])
             data['_manual_technical_images'].update(image['id'] for image in record.get('images', [])
@@ -235,6 +270,15 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             data['_technical_public_records'][key] = record
             data['_records']['technical'][key] = record
             data['_technical_discovery'][key] = deepcopy(record['filter_values'])
+            if 'frl' in record['filter_values']:
+                data['_technical_discovery'][key]['frl'] = list(dict.fromkeys(
+                    split_rating(value)[0] for value in record['filter_values']['frl']))
+            for facet in ('category', 'services'):
+                previous = record.get('former_inspection_choices', {}).get(facet)
+                if previous:
+                    former[key, facet] = set(previous)
+                else:
+                    former.pop((key, facet), None)
             display = variant_display(data, key)
             data['_searches']['technical'][key] = '\n'.join([
                 *data['_groups'].get(key, [key]), record['title'],
@@ -245,9 +289,17 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             if edit['created']:
                 data['_aliases'][key] = key
                 data['_groups'][key] = [key]
+                parent = record.get('alternative_to')
+                if parent and parent != key:
+                    related = data['_technical_related_records']
+                    for owner, target in ((parent, key), (key, parent)):
+                        related[owner] = list(dict.fromkeys([*related.get(owner, []), target]))
             data['_links']['technical'].setdefault(key, [])
-            if key not in data['_visible']['technical']:
-                data['_visible']['technical'].append(key)
+            visible[key] = None
+        data['_visible']['technical'] = list(visible)
+        assign_public_ids(data, self.technical_edits.store)
+        project_narrowed_maxilite(data)
+        original_beams = project_wrap_free_beams(data)
         present = set(data['_technical_public_records'])
         data['_technical_related_records'] = {key: [target for target in values if target in present]
             for key, values in data['_technical_related_records'].items() if key in present}
@@ -271,33 +323,55 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                     target_kind = 'technical' if kind == 'penetration' else 'penetration'
                     target_record = data['_technical_public_records'][target] if target_kind == 'technical' else data['_records']['penetration'][target]
                     values.append({'kind': target_kind, 'id': target, 'title': target_record['title'], 'relationship': 'Manually linked.', 'origin': 'user'})
+        selector_constructions = compile_selector_constructions(data, data['_technical_public_records'],
+                                                                data['_technical_variant_lineage'])
+        data['_technical_selector_constructions'] = selector_constructions
         for key, values in data['_technical_discovery'].items():
-            values['category'] = discovery_categories(values.get('category', []), values.get('services', []))
             if key in data['_technical_public_records']:
-                values['type'] = project_opening_types(data['_technical_public_records'][key], values.get('type', []))
-                values['manufacturer'] = discovery_manufacturers(data['_technical_public_records'][key],
-                                                                values.get('manufacturer', []))
+                item = data['_technical_public_records'][key]
+                values = data['_technical_discovery'][key] = project_classifications(item, values, former)
+                if 'substrate' in values:
+                    values['substrate'] = technical_browse_substrates(item, values['substrate'], selector_constructions.get(key, ()))
+                values['type'] = project_opening_types(item, values.get('type', []))
+                values['manufacturer'] = discovery_manufacturers(item, values.get('manufacturer', []))
         canonical = self._canonical(data)
         # New reports/manufacturers are user-authored metadata, not new
         # passive-fire classifications. Classification values stay canonical.
+        visible_records = [data['_technical_public_records'][key] for key in data['_visible']['technical']]
         for definition in canonical:
             facet = definition['key']
+            if facet == 'type':
+                continue  # Opening Types always use the two editor choices.
+            if facet == 'report':
+                definition['options'] = technical_report_options(visible_records, data['_technical_discovery'])
+                continue
             known = {option['value'] for option in definition['options']}
             keys = data['_visible']['technical'] if facet == 'manufacturer' else data['_manual_technical_sources']
+            if facet == 'frl':
+                keys = keys.keys() | original_beams.keys()
             for key in keys:
                 record = data['_technical_public_records'][key]
                 # These suppliers publish assessed values outside the original catalogue.
                 source = record.get('source_label')
                 values = data['_technical_discovery'][key].get(facet, [])
                 snap_option = source == SNAP_FILTER_SOURCE and facet in ('substrate', 'frl', 'services')
-                if (facet not in ('report', 'manufacturer') and source != ALLPROOF_MANUAL_SOURCE
-                        and not snap_option):
-                    continue
+                selector_option = source == BOSS_SELECTOR_SOURCE and facet in ('substrate', 'frl', 'services', 'category', 'orientation')
                 for value in values:
+                    exact_rating = facet == 'frl' and ('45' in value.split('/') or value == '-/300/300')
+                    if (facet not in ('report', 'manufacturer') and source != ALLPROOF_MANUAL_SOURCE
+                            and not (snap_option or selector_option or exact_rating)):
+                        continue
                     if value not in known and value != UNASSESSED_FRL:
                         definition['options'].append({'value': value, 'label': value})
                         known.add(value)
-            if facet == 'services':
+            if facet == 'substrate':
+                observed = {value for key in data['_visible']['technical']
+                            for value in data['_technical_discovery'][key].get('substrate', ())}
+                known.update(observed.intersection({'AAC block wall', 'WALSC Wall', 'FIREFLYBatt wall'}))
+                if 'Not specified' not in observed:
+                    known.discard('Not specified')
+                definition['options'] = substrate_options(known)
+            elif facet in ('services', 'frl'):
                 definition['options'] = grouped_filter_options(facet, definition['options'])
         data['_canonical_library_filters'] = canonical
         data['_filters']['technical'] = deepcopy(canonical)
@@ -330,8 +404,17 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             for facet, spellings in facet_spellings.items():
                 if facet in values:
                     values[facet] = list(dict.fromkeys(spellings.get(value.casefold(), value) for value in values[facet]))
+            if 'substrate' in values:
+                values['substrate'] = browse_substrates(record, values['substrate'])
             data['_records']['penetration'][key] = record
-        install_public_ids(data, self.technical_edits.store)
+        index_public_records(data)
+        if images_stamp[0]:
+            with self.technical_edits.store.connect() as db:
+                data['_original_technical_image_records'] = apply_image_assignments(data, db, original_beams)
+        if decision_stamp is not None:
+            apply_publication(data, self.directory)
+        data['_technical_image_ids'] = record_image_ids(data['_technical_public_records'].values())
+        index_card_lines(data)
         self._manual_stamp, self._manual_data, self._manual_base = stamp, data, base
         return data
 
@@ -344,6 +427,15 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 if data and not data.get('_index_sha256'):
                     library['source_count'] = 0
             return result
+
+    def calculator_classifications(self):
+        # The composer reads the published listing before calculating. Reading
+        # its last complete snapshot here avoids acquiring the library lock
+        # while a pricing calculation holds the shared evaluation gate.
+        data = self._manual_data
+        fields = data['_filters']['technical'] if data is not None else classification_filters()
+        return {field['key']: {option['value'].casefold() for option in field['options']}
+                for field in fields if field['key'] in ('category', 'services', 'type', 'orientation', 'frl', 'substrate')}
 
     def listing(self, kind, **query):
         with self._lock:
@@ -365,7 +457,7 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             result = super().listing(kind, **query)
             if kind == 'technical':
                 for record in result['items']:
-                    record['editable'] = True
+                    record['editable'] = False
             return result
 
     def detail(self, kind, key):
@@ -374,7 +466,8 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 key = self._technical_key(key, self._load())
             result = super().detail(kind, key)
             if kind == 'technical':
-                result['editable'] = True
+                result.pop('former_inspection_choices', None)
+                result['editable'] = False
                 result['user_authored'] = key in self._load().get('_manual_technical_sources', {})
             return result
 
@@ -404,7 +497,8 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             data = self._load()
             saved, _ = self.technical_edits.read()
             if key is None:
-                record = {'title': '', 'fields': [{'label': label, 'value': ''} for label in NEW_FIELDS],
+                fields = order_technical_fields([{'label': label, 'value': ''} for label in NEW_FIELDS])
+                record = {'title': '', 'fields': fields,
                           'filter_values': {key: [] for key, _ in FACETS}, 'sources': []}
                 revision, source = 0, None
             else:
@@ -413,25 +507,36 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 source = self._identity(key, base, saved)
                 if key in saved and saved[key]['source_sha256'] != source:
                     raise LibraryConflict('The supplier record changed. Review its source before editing the retained overlay.')
-                record = deepcopy(data['_technical_public_records'][key])
+                # Saving a form must never bake an assigned drawing into its supplier record.
+                originals = {} if for_display else data.get('_original_technical_image_records', {})
+                record = deepcopy(originals.get(key, data['_technical_public_records'][key]))
+                if (decision := data.get('_scope_decisions', {}).get(key)) and not for_display:
+                    record['fields'] = revised_fields(record['fields'], decision)
+                    record['scope_review_origin'] = decision['guard']
+                    record.update(decision.get('caption', {}))
+                record['fields'] = separate_rating_fields(record.get('fields', []))
                 record['filter_values'] = deepcopy(data['_technical_discovery'][key])
                 revision = saved.get(key, {}).get('revision', 0)
                 if for_display:
-                    record['fields'] = public_prose_fields(record)
+                    record['fields'] = ryanfire_editor_fields(public_prose_fields(record))
                 if for_display and (display := variant_display(data, key)):
                     record.update(display)
                     for field in record.get('fields', []):
                         if field['label'] == 'ID' and field.get('value') == key:
                             field['value'] = display['source_code']
                 if for_display:
-                    record = public_item(data, key, record)
+                    record = public_item(data, key, record, for_editor=True)
+                    present_illustration_contacts(record, for_editor=True)
+                    record = public_library_entry(record, technical=True)
+                    record.pop('former_inspection_choices', None)
             # A technical reference can document a test outside an assessment's scope.
             # This editor choice is deliberately absent from rated system searches.
             filters = deepcopy(data['_canonical_library_filters'])
             ratings = next(entry['options'] for entry in filters if entry['key'] == 'frl')
             if not any(option['value'] == UNASSESSED_FRL for option in ratings):
                 ratings.append({'value': UNASSESSED_FRL, 'label': UNASSESSED_FRL})
-            return {'record': record, 'revision': revision, 'source_sha256': source, 'filters': filters}
+            return {'record': record, 'revision': revision, 'source_sha256': source, 'filters': filters,
+                    'categories_allowing_na_services': sorted(NON_SERVICE_CATEGORIES)}
 
     def technical_save(self, key, body):
         with self._lock:
@@ -447,9 +552,10 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             original = context['record']
             data = self._load()
             display = variant_display(data, original['id']) if key is not None else {}
-            displayed = {**original, **display, 'fields': public_prose_fields(original)}
+            displayed = {**original, **display, 'fields': ryanfire_editor_fields(public_prose_fields(original))}
             if key is not None:
-                displayed = public_item(data, original['id'], displayed)
+                displayed = public_item(data, original['id'], displayed, for_editor=True)
+                displayed = public_library_entry(displayed, include_basis=False, technical=True)
             displayed_fields = {field['label']: field.get('value', '') for field in displayed['fields']}
             # An unchanged generated caption follows the selected configuration on
             # subsequent edits. Only a title explicitly changed in the form is stored.
@@ -459,30 +565,65 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             if not isinstance(fields, list) or len(fields) > 80:
                 raise ValidationError('Include at most 80 Technical Library fields.')
             old_fields = {field['label']: field for field in context['record'].get('fields', [])}
+            wrap_pair = ('Service Wrap', 'Installation Details')
+            submitted_pair = {f['label']: f.get('value') for f in fields
+                              if isinstance(f, dict) and f.get('label') in wrap_pair}
+            shown_pair = {label: displayed_fields[label] for label in wrap_pair if label in displayed_fields}
+            # A source wrap field can supply both displayed fields. Editing either
+            # side materializes the pair so the next read cannot undo that edit.
+            save_wrap_pair = ('Service Wrap' in old_fields and submitted_pair != shown_pair
+                              and old_fields['Service Wrap'].get('value', '') != shown_pair.get('Service Wrap'))
+            # The editor uses the short RISF label while the imported field retains its source name.
+            if 'RISF' in displayed_fields and 'RISF' not in old_fields and 'Source service RISF' in old_fields:
+                old_fields['RISF'] = old_fields.pop('Source service RISF')
             normalized, labels = [], set()
             for field in fields:
                 if not isinstance(field, dict) or set(field) != {'label', 'value'}:
                     raise ValidationError('Technical fields accept a label and text value only.')
                 label = text(field['label'], 120, blank=False).strip()
+                if retired_review_label(label):
+                    if label not in old_fields:
+                        raise ValidationError('This field has been removed from library entries.')
+                    continue
                 if label in labels:
                     raise ValidationError('Use each Technical Library field label once.')
                 labels.add(label)
                 value = text(field['value'], 40000)
+                if (label in REQUIRED_PHYSICAL_FIELDS and value.strip().casefold() in _EMPTY_DETAIL
+                        and (key is None or displayed_fields.get(label, '').strip().casefold() not in _EMPTY_DETAIL)):
+                    raise ValidationError(f'Enter {label} before saving.')
+                if label == 'Barrier Type' and (key is None or value != displayed_fields.get(label)):
+                    value = canonical_barrier_type(value)
+                    if not value:
+                        raise ValidationError('Choose a Barrier Type from Walls, Floors, Ceilings or Shaft Walls, or a combination of these.')
+                if label == 'Installation Type':
+                    if label in old_fields:
+                        normalized.append(deepcopy(old_fields[label]))
+                    continue
                 if label == 'ID' and key is not None:
                     code = data.get('_technical_public_ids', {}).get(original['id'], '')
                     if code and (code.startswith('CF-') or value == code):
                         if label in old_fields:
                             normalized.append(deepcopy(old_fields[label]))
                         continue
-                previous = deepcopy(old_fields.get(label, {'label': label}))
+                paired_edit = save_wrap_pair and label in wrap_pair
+                if key is not None and label not in old_fields and value == displayed_fields.get(label) and not paired_edit:
+                    continue
+                previous = deepcopy(old_fields.get(label, {'label': label, 'value': ''}))
                 # An unchanged projected field must not rewrite the source text on an unrelated edit.
-                if value != displayed_fields.get(label) and not (
+                if (paired_edit or value != displayed_fields.get(label)) and not (
                         display and label == 'ID' and previous.get('value') == original['id'] and value == display['source_code']):
                     previous['value'] = value
                 normalized.append(previous)
-            # Display cleanup can omit source fields from the editor entirely.
+            if key is None:
+                for label in REQUIRED_PHYSICAL_FIELDS:
+                    if label not in labels:
+                        raise ValidationError(f'Enter {label} before saving.')
+            # Keep hidden source evidence used to derive other fields and bind the artwork.
+            # Older forms cannot change retired fields and new forms cannot add them.
             normalized.extend(deepcopy(field) for label, field in old_fields.items()
-                              if label not in labels and (label not in displayed_fields or label == 'ID'))
+                              if label not in labels and (label not in displayed_fields or label == 'ID'
+                                                          or label in REQUIRED_PHYSICAL_FIELDS))
             facets = body['facets']
             if not isinstance(facets, dict) or set(facets) != {key for key, _ in FACETS}:
                 raise ValidationError('Choose all Technical Library classifications.')
@@ -492,6 +633,8 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 values = facets[facet]
                 if not isinstance(values, list) or len(values) > 100 or any(not isinstance(value, str) for value in values) or len(set(values)) != len(values):
                     raise ValidationError('Choose each classification once.')
+                if facet == 'type' and (len(values) != 1 or values[0] not in OPENING_TYPES):
+                    raise ValidationError('Choose exactly one Type: Core hole or Oversized core hole.')
                 allowed = {option['value'] for option in definitions[facet]['options']}
                 retained = context['record'].get('filter_values', {}).get(facet, [])
                 for value in values:
@@ -501,6 +644,9 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                 if facet not in ('report',) and not values:
                     raise ValidationError('Assign Manufacturer, Substrate, Orientation, Type, Category, Services and FRL before saving.')
                 chosen[facet] = list(values)
+            if 'N/A' in chosen['services'] and (len(chosen['services']) != 1
+                    or not set(chosen['category']) <= NON_SERVICE_CATEGORIES):
+                raise ValidationError('Choose a service for each service-bearing category. Use N/A alone only for an opening or structural category without a service.')
             if UNASSESSED_FRL in chosen['frl'] and len(chosen['frl']) > 1:
                 raise ValidationError('An unassessed reference cannot also have an assessed FRL.')
             report = body['report']
@@ -517,10 +663,12 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             if not retain_reports and ('\n' in report_number or '\r' in report_number):
                 raise ValidationError('Enter one report number and URL, or retain the existing complete report set.')
             chosen['report'] = ([value.strip() for value in old_report['value'].splitlines() if value.strip()] if retain_reports else [report_number])
-            if set(chosen['category']) & MOVED_SERVICE_CATEGORIES and chosen['services'] != ['N/A']:
-                raise ValidationError('Choose N/A Services for this non-service Category.')
             old_rating = old_fields.get('FRL')
-            retain_rating = bool(old_rating and old_rating.get('table_links')
+            decision = data.get('_scope_decisions', {}).get(key, {})
+            reviewed_rating = 'FRL' in decision.get('set', {}) or 'FRL' in decision.get('tables', {})
+            source_rating = old_rating.get('value', '') if old_rating else ''
+            wording_compacted = compact_frl_wording(source_rating) != source_rating
+            retain_rating = bool(old_rating and (old_rating.get('table_links') or reviewed_rating or wording_compacted)
                                  and chosen['frl'] == original.get('filter_values', {}).get('frl', [])
                                  and all(field['value'] == displayed_fields.get('FRL')
                                          for field in fields if field['label'] == 'FRL'))
@@ -541,6 +689,17 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
             else:
                 key = context['record']['id']
                 source = context['source_sha256']
+                # Retain saved inspection aliases only while their original selection still applies.
+                former = data['_technical_former_classifications']
+                previous = {facet: sorted(former[key, facet]) for facet in ('category', 'services')
+                            if (key, facet) in former
+                            and set(chosen[facet]) == set(original['filter_values'].get(facet, []))}
+                if previous:
+                    record['former_inspection_choices'] = previous
+                else:
+                    record.pop('former_inspection_choices', None)
+            if created or set(chosen['category']) != set(original['filter_values'].get('category', [])):
+                record['authored_categories'] = list(chosen['category'])
             record.update(title=title, fields=normalized, filter_values=chosen, editable=True)
             diagrams = prepare_diagrams(key, record, body['diagrams']) if 'diagrams' in body else None
             record['notice'] = ('User-created Technical Library item.' if created else
@@ -551,7 +710,20 @@ class ManualTechnicalLibrary(FirestoppingLibrary):
                     if previous['created'] and not previous['deleted'] and previous['record'] == record:
                         return {'saved': True, 'id': key, 'revision': previous['revision']}
                     raise LibraryConflict('This new-item request was already used. Start a new form.')
-            revision = self.technical_edits.save(key, context['revision'], source, record, created=created, diagrams=diagrams)
+            retained = data.get('_original_technical_image_records', {}).get(key)
+            retain_image_from = None
+            if retained and retain_reports:
+                # The editor regenerates classification fields and stores them in its own order.
+                # Keep a reviewed drawing for an unrelated edit only if the installation is identical.
+                def technical_fields(item):
+                    return {f['label']: f for f in item['fields'] if f['label'] not in FIELD_FACETS}
+                same_facets = all(set(chosen[facet]) == set(original['filter_values'].get(facet, []))
+                                  for facet in chosen if facet != 'report')
+                if (same_facets and technical_fields(original) == technical_fields(record)
+                        and original.get('images', []) == record.get('images', [])):
+                    retain_image_from = data.get('_technical_image_source_hashes', {}).get(key, {fingerprint(retained)})
+            revision = self.technical_edits.save(key, context['revision'], source, record, created=created,
+                                                 diagrams=diagrams, retain_image_from=retain_image_from)
             return {'saved': True, 'id': key, 'revision': revision}
 
     def technical_delete(self, key, body):

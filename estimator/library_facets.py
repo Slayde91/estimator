@@ -55,6 +55,19 @@ def _key(value):
         str.maketrans({c: '-' for c in '‐‑‒–—−'}))
 
 
+# A descriptor attached to a pipe or duct identifies that component, even
+# when another part of the same service description mentions cables.
+_CABLE_DESCRIPTOR = r'(?:data|comm(?:unication)?s?|cat\s?[3-8][ae]?|tps|fire[- ]alarm|power)'
+_NON_CABLE_NOUN = r'(?:pipes?|conduits?|ducts?|floor\s?wastes?)'
+_NON_CABLE_DESCRIPTION = re.compile(
+    rf'\b{_CABLE_DESCRIPTOR}[ -]+{_NON_CABLE_NOUN}\b|'
+    rf'\b{_NON_CABLE_NOUN}\s*[-:]\s*{_CABLE_DESCRIPTOR}\b(?=\s*(?:$|[,;.]|\b(?:and|with)\b))')
+
+
+def cable_evidence_text(text):
+    return _NON_CABLE_DESCRIPTION.sub(';', text)
+
+
 UNWRAPPED_RATING = re.compile(r'\bwithout\s+(?:the\s+)?(?:T\s*Wrap|Servo\s*wrap)\b', re.I)
 
 
@@ -231,21 +244,23 @@ def service_values(item):
     bundle = has(r'bundle|\b[2-9][0-9]*\s*[×x]\s*(?:cat|rg|optic)|\bbundles')
     if pair:
         result.add('Pair Coils')
-    data = has(r'\bcat\s?[5-7]|data|comm(?:unication)?s?\b')
-    power = has(r'power|electri(?:c|cal)|aluminium cable|cables - aluminium|\btps\b|twin and earth|\b[234]c\s*\+\s*e')
-    cable = has(r'\bcables?\b|\bcat\s?[5-7]|\brg6\b')
-    if cable:
-        if has(r'\b(?:data|communications?|comms|cat\s?[5-7][a-z]?)\s+cables?(?:\s+bundles?)?\b|\bcables?\s*[-,:]\s*(?:data|communications?|comms)\b'):
+    cable_text = cable_evidence_text(text)
+    def cable_has(pattern):
+        return bool(re.search(pattern, cable_text))
+    data = cable_has(r'\bcat\s?[5-7]|data|comm(?:unication)?s?\b')
+    power = cable_has(r'power|electri(?:c|cal)|aluminium cable|cables - aluminium|\btps\b|twin and earth|\b[234]c\s*\+\s*e')
+    if cable_has(r'\bcables?\b|\bcat\s?[5-7]|\brg6\b'):
+        if cable_has(r'\b(?:data|communications?|comms|cat\s?[5-7][a-z]?)\s+cables?\b|\bcables?\s*[-,:]\s*(?:data|communications?|comms)\b'):
             result.add('Data Cables')
         if bundle:
             result.add('Cable Bundles')
             if data: result.add('Data Cable Bundles')
             if power: result.add('Power Cable Bundles')
         if power: result.add('Power Cables')
-        if data and not bundle and not has(r'\bd2\b') and has(r'data|\bcat\s?[5-7]|communication cables'):
+        if data and not bundle and not cable_has(r'\bd2\b') and cable_has(r'data|\bcat\s?[5-7]|communication cables'):
             result.add('Communications Cables')
-        if has(r'\btps\b|fire alarm|alarm / fire|alarm cable'):
-            if has(r'\b(?:tps|fire[- ]alarm|alarm)\s+cables?(?:\s+bundles?)?\b|\bcables?\s*[-,:]\s*(?:tps|fire[- ]alarm|alarm)\b'):
+        if cable_has(r'\btps\b|fire alarm|alarm / fire|alarm cable'):
+            if cable_has(r'\b(?:tps|fire[- ]alarm|alarm)\s+cables?\b|\bcables?\s*[-,:]\s*(?:tps|fire[- ]alarm|alarm)\b'):
                 result.add('TPS & Fire Alarm Cables')
             result.add('TPS & Fire Alarm Cable Bundles' if bundle or has(r'cables\b') else 'Single Cables')
         if has(r'\bsingle cable|\b1\s*[×x]\s.*cable|\b1 of,|\bone of,'):
@@ -316,7 +331,7 @@ def category_values(item, services):
         if service in {'Access Panel', 'Structural Steel', 'Structural Timber'}: result.add(service)
         elif service in {'Blank Seal', 'Linear Joints', 'Movement Joints'}: result.add('Blank Seal')
         elif service in {'Pair Coil Bundle', 'Pair Coils', 'Fire Dampers', 'Flexible Ducts', 'Air Transfer Grilles'}: result.add('HVAC')
-        elif service in {'Lagged Pipes', 'Unlagged Pipes', 'Plastic Pipes',
+        elif service in {'Lagged Pipes', 'Unlagged Pipes', 'Plastic Pipes', 'Water Valves and Tap Sets',
                          *PLASTIC_PIPE_TYPES, *UNLAGGED_PIPE_TYPES, *LAGGED_PIPE_TYPES}: result.add('Plumbing & Hydraulic')
         elif service in {'Mixed Services', 'Mixed Service Bundle', 'Multi-service Bundle'}:
             result.update(('Electrical & Communications', 'Mechanical', 'Plumbing & Hydraulic'))

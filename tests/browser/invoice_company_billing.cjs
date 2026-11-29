@@ -1,0 +1,71 @@
+const {chromium,expect} = require('@playwright/test');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const {createInterface} = require('node:readline');
+const assert = require('node:assert/strict');
+const {createNewProject} = require('./project_actions.cjs');
+
+const root = path.resolve(__dirname,'../..');
+const directory = path.join(root,'.runtime/browser-qa','invoice-company-'+Date.now());
+fs.mkdirSync(directory,{recursive:true});
+const fixture = spawn(process.env.CEASEFIRE_PYTHON || 'python',['-B','tests/browser/fixtures.py',
+  '--directory',directory,'--sample-reference-library'],{cwd:root,windowsHide:true});
+let browser;
+async function run() {
+  const [line] = await once(createInterface({input:fixture.stdout}),'line',{signal:AbortSignal.timeout(60000)});
+  const {port} = JSON.parse(line);
+  assert.notEqual(port,8765);
+  browser = await chromium.launch({headless:true});
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+  const base = 'http://127.0.0.1:'+port;
+  await page.goto(base);
+  await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
+  const read = async()=> (await page.request.get(base+'/api/contacts/directory')).json();
+  const companyName='Synthetic Invoicing Ltd';
+  const company = async()=> (await read()).accounts.find(account=>account.company===companyName);
+  async function create(kind,fields) {
+    const response=await page.request.post(base+'/api/contacts/'+kind,{data:{version:(await read()).version,fields}});
+    assert.equal(response.status(),200,await response.text());
+  }
+  await create('accounts',{company:companyName,billing_address:'Original accounts address'});
+  await create('contacts',{company:companyName,name:'Existing Accounts',email:'existing@example.test',phone:'0400 000 041'});
+  await create('contacts',{company:'Other Company',name:'Other Person',email:'other@example.test',phone:'0400 000 051'});
+  await createNewProject(page,{client:companyName});
+  await page.locator('#projects-navigation-toggle').hover();
+  await page.locator('#projects-navigation-menu [data-project-section="invoices"]').click();
+  const pane=page.locator('#commercial-invoice-root');
+  await pane.getByRole('button',{name:'New Invoice',exact:true}).click();
+  const billing=pane.locator('.commercial-claim-billing');
+  const name=billing.getByRole('combobox',{name:'Accounts name',exact:true});
+  await expect(billing.getByLabel('Billing address',{exact:true})).toHaveValue('Original accounts address');
+  await name.focus();
+  await expect(billing.getByRole('option',{name:'Other Person'})).toHaveCount(0);
+  await billing.getByRole('option',{name:'Existing Accounts',exact:true}).click();
+  await expect(billing.getByLabel('Accounts phone')).toHaveValue('0400 000 041');
+  await expect(billing.getByLabel('Accounts email')).toHaveValue('existing@example.test');
+  await name.fill('New Accounts');
+  await billing.getByRole('button',{name:'New Contact'}).click();
+  const dialog=page.getByRole('dialog',{name:'New Contact'});
+  await expect(dialog.getByLabel('Company',{exact:true})).toHaveValue(companyName);
+  await dialog.getByLabel('Phone',{exact:true}).fill('0400 000 081');
+  await dialog.getByLabel('Email',{exact:true}).fill('new.accounts@example.test');
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await expect(billing.getByLabel('Accounts email')).toHaveValue('new.accounts@example.test');
+  await expect(billing.getByLabel('Accounts phone')).toHaveValue('0400 000 081');
+  await billing.getByLabel('Billing address',{exact:true}).fill('New accounts address');
+  await billing.getByLabel('ABN',{exact:true}).fill('Company reference');
+  assert.equal((await company()).billing_address,'Original accounts address');
+  const receipt=page.waitForResponse(r=>r.url().endsWith('/api/commercial/complete-invoice-billing'));
+  await pane.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).first().click();
+  const reply=await receipt;
+  assert.equal(reply.status(),200,await reply.text());
+  assert.equal((await company()).billing_address,'New accounts address');
+  assert.equal((await company()).abn_acn,'Company reference');
+  assert.deepEqual(errors,[]);
+  console.log('PASS invoice Company defaults, scoped contact list, new Contact, saved-file address update and ABN fill.');
+}
+run().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();fixture.kill();});

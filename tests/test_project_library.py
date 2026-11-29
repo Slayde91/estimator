@@ -16,7 +16,7 @@ from estimator.active_pricing import active_configuration
 from estimator.catalog import ValidationError, baseline, validate_configuration
 from estimator.commercial_sources import source_id
 from estimator.native_dialogs import NativeDialogs, SaveSelection
-from estimator.project_file import export_project, project_filename, project_download_header, LEGACY_CALCULATOR_IDS
+from estimator.project_file import export_project, project_filename, project_download_header, LEGACY_CALCULATOR_IDS, MAX_PROJECT_FILE, PROJECT_FILE_LIMIT_LABEL
 from estimator.schedule_rows import blank_schedule_defaults
 from estimator.project_library import ProjectLibrary, file_fingerprint, _DIALOG_LOCK, _linked
 from estimator.server import create_server
@@ -96,7 +96,7 @@ class ProjectLibraryTests(unittest.TestCase):
         path = self.folder / 'Alpha.cf.json'
         copy_path = self.folder / 'Copy.cf.json'
         first = {"id":"ab317c67-92ff-4063-812b-e8089511ff8d", "next_action":"Book visit", "follow_up_date":"2027-01-05", "status":""}
-        second = {"id":"d396b89a-c4e1-40a8-9539-894db34b97c4", "next_action":"Request plans", "follow_up_date":"", "status":""}
+        second = {"id":"d396b89a-c4e1-40a8-9539-894db34b97c4", "next_action":"Request plans", "follow_up_date":"2027-02-05", "status":""}
         self.dialogs.selection = SaveSelection(str(path), None)
         created = self.library.save_as({**self.request, "project_follow_up":{"actions":[first, second]}})
         completed = {**first, "status":"Completed"}
@@ -620,6 +620,21 @@ class ProjectLibraryTests(unittest.TestCase):
         self.assertIsNone(self.store.project_folder())
         self.assertEqual([path.name for path in self.folder.iterdir()], [target.name])
 
+    def test_first_save_preserves_file_created_after_the_final_fingerprint(self):
+        target = self.folder / "Concurrent.cf.json"
+        self.dialogs.selection = SaveSelection(str(target), None)
+        def competing_save(path):
+            previous = file_fingerprint(path)
+            if list(self.folder.glob(".cf-*.tmp")):
+                target.write_bytes(b"Other writer's completed save")
+            return previous
+        with patch("estimator.project_library.file_fingerprint", side_effect=competing_save):
+            with self.assertRaisesRegex(ValidationError, "changed"):
+                self.library.save_as(self.request)
+        self.assertEqual(target.read_bytes(), b"Other writer's completed save")
+        self.assertEqual(list(self.folder.iterdir()), [target])
+        self.assertIsNone(self.store.project_folder())
+
     def test_listing_errors_limits_unavailable_folder_and_opaque_ids(self):
         (self.folder / "valid.cf.json").write_bytes(self.payload)
         (self.folder / "broken.cf.json").write_text('{"format":"ceasefire-project","version":1}', encoding="utf-8")
@@ -806,6 +821,28 @@ class ProjectLibraryTests(unittest.TestCase):
         target.write_bytes(b'{')
         self.assertEqual(self.library.listing(refresh=True)["errors"], [])
 
+    def test_large_multi_estimate_save_scan_and_reopen(self):
+        target = self.folder / 'Large multi-estimate project.cf.json'
+        self.dialogs.selection = SaveSelection(str(target), None)
+        initial = self.library.save_as(self.request)
+        estimates = [{"id": "estimate-1" if index == 1 else f"estimate-{index:032x}", "name": f"Floor {index}", "workspace": self.request}
+                     for index in range(1, 21)]
+        saved = self.library.save({**self.request, "save_token": initial["file"]["save_token"],
+                                   "estimates": estimates, "active_estimate_id": estimates[0]["id"]})
+        self.assertGreater(target.stat().st_size, 16 * 1_048_576)
+        self.assertEqual(len(saved["project"]["estimates"]), len(estimates))
+        # A single project can now be larger than a folder scan's batch budget.
+        # Use a small batch beside another real file to test progress across both.
+        (self.folder / 'Second.cf.json').write_bytes(self.payload)
+        with patch("estimator.project_library.MAX_LIST_BYTES", len(self.payload)):
+            listing = self.complete_listing(refresh=True)
+        self.assertEqual(listing["errors"], [])
+        self.assertEqual({row["name"] for row in listing["files"]}, {target.name, "Second.cf.json"})
+        row = next(row for row in listing["files"] if row["name"] == target.name)
+        reopened = self.library.load(row['id'])
+        self.assertEqual([e["name"] for e in reopened["estimates"]], [e["name"] for e in estimates])
+        self.assertEqual(reopened["calculators"]["steel_vermiculite"]["inputs"]["SCHEDULE"]["AA1009"], "Last location")
+
     def test_oversized_scan_reads_one_bounded_prefix_and_charges_each_read(self):
         (self.folder / "unrelated.cf.json").write_bytes(b'{"export":"' + b'x' * 1000 + b'"}')
         (self.folder / "project.cf.json").write_bytes(self.payload)
@@ -828,7 +865,7 @@ class ProjectLibraryTests(unittest.TestCase):
             self.assertEqual(read_sizes, [257, 257])
             self.assertEqual(listing["files"], [])
             self.assertEqual([item["name"] for item in listing["errors"]], ["project.cf.json"])
-            self.assertIn("16 MB", listing["errors"][0]["error"])
+            self.assertIn(PROJECT_FILE_LIMIT_LABEL, listing["errors"][0]["error"])
             self.assertEqual(listing["scanned_files"], 2)
 
     def test_ignored_json_still_counts_toward_scan_batch_limits(self):
@@ -858,7 +895,7 @@ class ProjectLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "different calculator source"):
             self.library.load(identifier)
         with patch("estimator.project_library.MAX_PROJECT_FILE", 100):
-            with self.assertRaisesRegex(ValidationError, "16 MB"):
+            with self.assertRaisesRegex(ValidationError, PROJECT_FILE_LIMIT_LABEL):
                 self.library.load(identifier)
 
     def test_reparse_files_and_directories_are_rejected(self):
@@ -897,7 +934,9 @@ class ProjectLibraryTests(unittest.TestCase):
         with patch("estimator.native_dialogs.subprocess.Popen", return_value=process) as run:
             self.assertIsNone(native.choose_save(str(self.folder), '$(bad); title.cf.json'))
             self.assertNotIn("shell", run.call_args.kwargs)
-            self.assertEqual(json.loads(process.communicate.call_args.args[0])["filename"], '$(bad); title.cf.json')
+            request = json.loads(process.communicate.call_args.args[0])
+            self.assertEqual(request["filename"], '$(bad); title.cf.json')
+            self.assertEqual(request['max_project_bytes'], MAX_PROJECT_FILE)
             self.assertNotIn('$(bad)', ' '.join(run.call_args.args[0]))
             self.assertEqual(process.communicate.call_args.kwargs['timeout'], 20)
         process.communicate.return_value = (json.dumps({"path": str(self.folder / "Selected.cf.json")}), '')
@@ -1087,6 +1126,31 @@ class ProjectLibraryApiTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_saved_address_search_continues_until_every_linked_project_is_visible(self):
+        folder = self.root / 'projects'
+        folder.mkdir()
+        expected = []
+        for index in range(3):
+            address = f'{index + 1} Shared Test Street, Sydney NSW 2000'
+            expected.append(address)
+            payload = export_project(self.store, {'estimate':complete_estimate({'billing_address':address})})
+            (folder / f'test-{index}.cf.json').write_bytes(payload)
+        self.store.set_project_folder(folder)
+        with patch('estimator.project_library.MAX_PROJECT_FILES', 1):
+            query = {'query':'Shared Test Street', 'source':'saved'}
+            status, first = self.request('POST', '/api/addresses/search', query)
+            self.assertEqual(status, 200)
+            self.assertTrue(first['scan_pending'])
+            self.assertLess(len(first['addresses']), len(expected))
+            result = first
+            for _ in range(8):
+                if not result.get('scan_pending'):
+                    break
+                status, result = self.request('POST', '/api/addresses/search', query)
+                self.assertEqual(status, 200)
+        self.assertNotIn('scan_pending', result)
+        self.assertCountEqual(result['addresses'], expected)
+
     def test_native_routes_cancel_validate_methods_and_origins_without_writes(self):
         before = database_rows(self.store)
         self.assertEqual(self.request("GET", "/api/projects")[1]["folder"], None)
@@ -1170,8 +1234,9 @@ class ProjectLibraryApiTests(unittest.TestCase):
         closed = {'id':'8fd24429-942d-4097-b73e-f8fa9c213a16', 'next_action':'Email',
                   'follow_up_date':'', 'status':'Completed'}
         rows = [first, second, closed]
+        history = [{**closed, 'at':'2026-01-02T00:00:00+00:00'}]
         status, saved = self.request('POST', '/api/project/save-as',
-                                     {'estimate':estimate, 'project_follow_up':{'actions':rows}})
+                                     {'estimate':estimate, 'project_follow_up':{'actions':rows,'history':history}})
         self.assertEqual(status, 200, saved)
         self.dialogs.opened = str(path)
         status, opened = self.request('POST', '/api/project/open', {})

@@ -1,3 +1,4 @@
+const {themeIds}=require('./theme_navigation.cjs');
 // Report/System selection in the shared Firestopping schedules, using only a
 // disposable library, database and project. No production port or files.
 const { chromium, expect } = require('@playwright/test');
@@ -22,6 +23,17 @@ async function choose(id) { await row(id).locator('[data-penetration-references]
 async function itemColumn(body, theme, width, entry='calculator') {
   await page.setViewportSize({ width, height: 850 }); await page.evaluate(() => document.fonts.ready);
   const table = page.locator(`#${body}`).locator('..'); await expect(table).toBeVisible();
+  const chooseReports = table.locator('.penetration-choose-references:enabled').first();
+  await page.mouse.move(0,0);
+  const normal = await chooseReports.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {color:style.color, background:style.backgroundColor, decoration:style.textDecorationLine};
+  });
+  assert.equal(normal.decoration,'none');
+  await chooseReports.hover();
+  await expect(chooseReports).toHaveCSS('text-decoration-line','underline');
+  await expect(chooseReports).toHaveCSS('color',normal.color);
+  await expect(chooseReports).toHaveCSS('background-color',normal.background);
   const layout = await table.evaluate(table => {
     const header = table.querySelector('thead th'), cell = table.querySelector('tbody tr td'), context = document.createElement('canvas').getContext('2d');
     const hs = getComputedStyle(header), cs = getComputedStyle(cell), number = value => parseFloat(value) || 0;
@@ -43,6 +55,28 @@ async function itemColumn(body, theme, width, entry='calculator') {
   await prepareProjectForSave(page);
   const initialized = page.waitForResponse(response => response.url().endsWith('/api/project/save-as')); await clickProjectControl(page, 'Save'); assert.equal((await initialized).status(), 200); await settled();
   await chooseCalculator(page, 'Firestopping'); await settled();
+  const diagramPicker = page.getByLabel('Choose image/diagram', { exact: true });
+  const discardDiagram = page.getByRole('button', { name: 'Discard selected image/diagram', exact: true });
+  const diagramPreview = page.locator('#penetration-diagram-preview');
+  const originalViewport = page.viewportSize();
+  for (const width of [1399, 390]) {
+    await page.setViewportSize({ width, height: 893 });
+    await expect(discardDiagram).toBeHidden();
+    const fileChooser = page.waitForEvent('filechooser');
+    await diagramPicker.click();
+    await (await fileChooser).setFiles(path.join(root, 'static/icons/document.png'));
+    await expect(diagramPreview.locator('img')).toBeVisible();
+    await expect(discardDiagram.locator('.trash-artwork')).toBeVisible();
+    const [picker, trash] = await Promise.all([diagramPicker.boundingBox(), discardDiagram.boundingBox()]);
+    assert.equal(trash.width, 42); assert.equal(trash.height, 42);
+    assert.ok(trash.x >= picker.x + picker.width && trash.x + trash.width <= width);
+    assert.ok(Math.abs(trash.y + trash.height / 2 - picker.y - picker.height / 2) <= 1);
+    await discardDiagram.click();
+    await expect(diagramPreview).toBeHidden();
+    await expect(discardDiagram).toBeHidden();
+  }
+  await page.setViewportSize(originalViewport);
+  evidence.pendingDiagramDiscard = true;
   await page.evaluate(async () => {
     const api = window.CeasefirePenetrations, state = api.projectSnapshot();
     const inputs = { J: 'Plumbing & Hydraulic', K: 'Copper Pipes', L: 'Core hole', M: 'Vertical', N: '-/120/120', P: 'Concrete/masonry wall', O: 2.34567890123456, T: 'Synthetic reference item' };
@@ -53,7 +87,8 @@ async function itemColumn(body, theme, width, entry='calculator') {
     await expect(row('line-1', body).locator('.register-report-references')).toHaveText('SYN-00 Rev A | SYN-01 Rev A');
     await expect(row('line-1', body).locator('[data-technical-reference]')).toHaveCount(2);
     assert.deepEqual(await row('line-1', body).locator('[data-technical-reference]').allTextContents(), ['1', '2']);
-    await expect(row('line-1', body).locator('.register-report-references a').first()).toHaveAttribute('href', '/api/libraries/documents/report-a.pdf');
+    await expect(row('line-1', body).locator('.register-report-references a')).toHaveCount(0);
+    await expect(row('line-1', body).locator('.register-report-references')).toContainText('SYN-00 Rev A');
   }
   evidence.sharedScheduleAndInheritedLinks = true;
   const original = await snapshot(); await choose('line-2'); assert.ok(requests.some(query => query.includes('orientation=Vertical')), 'Recorded orientation automatically filters the picker');
@@ -67,7 +102,11 @@ async function itemColumn(body, theme, width, entry='calculator') {
   }
   if (!await system('system-02').isVisible()) await switchResultPage();
   await system('system-02').check();
-  await dialog().locator('.penetration-reference-choice:has([data-penetration-reference-choice="system-02"])').getByRole('button', { name: 'View item', exact: true }).click();
+  await expect(dialog().getByRole('button', {name:'Clear filters'}).locator('.form-clear-icon')).toBeVisible();
+  await expect(dialog().getByRole('button', {name:'Next',exact:true}).locator('svg')).toHaveCSS('width','22px');
+  await expect(dialog().getByRole('button', {name:'Use selected references'})).toHaveClass(/\bprimary\b/);
+  await expect(dialog().getByRole('button', {name:/^Remove system /}).first().locator('.trash-artwork')).toBeVisible();
+  await dialog().locator('.penetration-reference-choice:has([data-penetration-reference-choice="system-02"])').getByRole('button', { name: 'View', exact: true }).click();
   await expect(dialog().locator('.penetration-reference-preview').filter({ hasText: 'SYN-02 Rev A' })).toBeVisible();
   await expect(system('system-02')).toBeChecked(); evidence.previewRetainsSelection = true;
   await switchResultPage();
@@ -103,7 +142,10 @@ async function itemColumn(body, theme, width, entry='calculator') {
   const systemDetail = page.waitForResponse(response => response.url().endsWith('/api/libraries/technical/system-22'));
   await row('line-2').locator('[data-technical-reference="system-22"]').click(); assert.equal((await (await systemDetail).json()).id, 'system-22'); await expect(page.locator('#technical-library-detail-heading')).toBeVisible(); assert.deepEqual(await snapshot(), retained); evidence.systemNavigationExact = true;
   await chooseCalculator(page, 'Firestopping'); await settled(); await choose('line-1'); await dialog().getByRole('button', { name: /^Remove system / }).first().click(); await dialog().getByRole('button', { name: 'Use selected references', exact: true }).click(); await expect(dialog()).toHaveCount(0); await settled();
-  await expect(row('line-1').locator('.register-report-references')).toHaveText('SYN-01 Rev A'); await choose('line-1'); await dialog().getByRole('button', { name: 'Use linked references', exact: true }).click(); await expect(dialog()).toHaveCount(0); await settled(); await expect(row('line-1').locator('.register-report-references')).toHaveText('SYN-00 Rev A | SYN-01 Rev A'); assert.equal(Object.hasOwn((await snapshot()).draft.rows[0], 'technical_reference_ids'), false); evidence.restoreInheritance = true;
+  await expect(row('line-1').locator('.register-report-references')).toHaveText('SYN-01 Rev A'); await choose('line-1');
+  await expect(dialog().getByRole('button', { name: 'Use linked references', exact: true })).toHaveCount(0);
+  await expect(dialog().getByRole('button', { name: /^Remove system / })).toHaveCount(1);
+  await dialog().getByRole('button',{name:'Cancel',exact:true}).click();
   // The schedule picker retains the main-library Report choices; the composer
   // no longer exposes a separate dropdown that can overwrite saved metadata.
   await page.evaluate(() => window.CeasefireLibraryNavigation.open('technical', { list: true }));
@@ -136,7 +178,7 @@ async function itemColumn(body, theme, width, entry='calculator') {
   const beforeLayout = await snapshot();
   for (const theme of ['ceasefire', 'midnight']) {
     await page.setViewportSize({ width: 1450, height: 960 }); await page.locator('nav [data-view="settings"]').click();
-    for (let n = 0; n < 5 && await page.locator('html').getAttribute('data-theme') !== theme; n++) await page.locator('#theme-toggle').click(); await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (let n = 0; n < themeIds.length && await page.locator('html').getAttribute('data-theme') !== theme; n++) await page.locator('#theme-toggle').click(); await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await chooseCalculator(page, 'Firestopping'); await settled(); for (const width of [1084, 390]) await itemColumn('penetration-estimator-schedule-body', theme, width);
     await page.evaluate(() => window.CeasefirePenetrationNavigation.showSchedule()); await settled();
     await expect(page.locator('#view-calculators')).toBeVisible();await expect(page.locator('#main-tab-firestopping-schedule')).toHaveCount(1);await expect(page.locator('#main-panel-firestopping-schedule')).toBeHidden();

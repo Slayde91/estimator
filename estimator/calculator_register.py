@@ -1,5 +1,6 @@
 """Values-only Excel registers using the same calculated snapshot as the PDF."""
 
+from copy import copy
 import textwrap
 
 from openpyxl import Workbook
@@ -14,6 +15,7 @@ from .pricing_workbook import _serialize_exact
 from .assessment_references import UNAVAILABLE_RESULT, report_reference_text
 from .download_disclosure import calculator_download_data, duct_schedule_outputs
 from .workbook_runtime import DUCT_LOCATION_COLUMN
+from . import pyrocrete60
 
 
 _PALE = 'FFF1CE'
@@ -22,12 +24,17 @@ _NUMBER = '#,##0.00'
 _SNAPSHOT = 'Current calculated snapshot. Recalculate in the app and download again to update this register.'
 
 
-def _cell(sheet, row, column, value, *, heading=False, number_format=_NUMBER):
+def _value_cell(sheet, row, column, value):
     cell = sheet.cell(row, column, value)
     # User references and source status/error text must never become executable
     # formulas, hyperlinks, or native Excel error cells.
     if isinstance(value, str):
         cell.data_type = 's'
+    return cell
+
+
+def _cell(sheet, row, column, value, *, heading=False, number_format=_NUMBER):
+    cell = _value_cell(sheet, row, column, value)
     cell.font = Font(name='Arial', size=10, color='FFFFFF' if heading else _INK, bold=heading)
     cell.alignment = Alignment(horizontal='center',
                                vertical='center', wrap_text=True)
@@ -79,13 +86,24 @@ def _table(sheet, row, labels, records, widths, *, formats=None, filtered=False)
         _cell(sheet, row, index, label, heading=True).border = Border(right=Side(style='thin', color='FFFFFF'))
     _height(sheet, row, labels, widths, minimum=42)
     first = row
+    # All data cells in a band use the same workbook-local style IDs. Copy
+    # the small StyleArray so later per-cell precision changes stay local.
+    styles = {}
+    formats = formats or {}
     for values in records:
         row += 1
         for index, value in enumerate(values, 1):
-            cell = _cell(sheet, row, index, value, number_format=(formats or {}).get(index, _NUMBER))
-            cell.border = Border(right=Side(style='thin', color='E4DBDD'))
-            if row % 2 == 0:
-                cell.fill = PatternFill('solid', fgColor='F8F4F4')
+            number_format = formats.get(index, _NUMBER)
+            key = row % 2, number_format
+            if key in styles:
+                cell = _value_cell(sheet, row, index, value)
+                cell._style = copy(styles[key])
+            else:
+                cell = _cell(sheet, row, index, value, number_format=number_format)
+                cell.border = Border(right=Side(style='thin', color='E4DBDD'))
+                if row % 2 == 0:
+                    cell.fill = PatternFill('solid', fgColor='F8F4F4')
+                styles[key] = cell._style
         _height(sheet, row, values, widths)
     if filtered:
         sheet.auto_filter.ref = f'A{first}:{get_column_letter(len(labels))}{row}'
@@ -98,10 +116,10 @@ def _schedule(data, workbook):
     identity = data['id']
     if identity == 'ductwork':
         labels = ['Line', 'Product', 'Duct dimensions (mm)', 'Length (m)', 'Quantity', 'FRL', 'Thickness (mm)',
-                  'Thickness basis', 'Duct surface (m²)', 'Net spray bags', 'Wrap material (m²)', 'Roll equivalents', 'Status / estimating basis']
-        widths = [9, 26, 23, 16, 14, 18, 17, 19, 19, 18, 20, 18, 65]
+                  'Thickness basis', 'Duct surface (m²)', 'Net spray bags', 'Wrap material (m²)', 'Roll equivalents', 'Status / estimating basis', 'Location']
+        widths = [9, 26, 23, 16, 14, 18, 17, 19, 19, 18, 20, 18, 65, 28]
         records = [[item['line'], v['C'], v['B'], v['D'], v['CM'], v['E'],
-                    *duct_schedule_outputs(item), v['J']]
+                    *duct_schedule_outputs(item), v['J'], v.get(DUCT_LOCATION_COLUMN)]
                    for item in data['rows'] for v in [item['values']]]
     elif identity == 'steel_intumescent':
         labels = ['Line', 'Location', 'Mark', 'Product', 'Member case', 'Section', 'Period (min)',
@@ -119,6 +137,12 @@ def _schedule(data, workbook):
         records = [[item['line'], v['AA'], v['A'], v['B'], v['F'], v['I'], v['J'], v['O'], v['R'],
                     '\n'.join(str(value) for value in (v['V'], v['W'], item.get('assessment_source') or item.get('source_reference')) if value not in (None, '')) or 'No calculated status returned']
                    for item in data['rows'] for v in [item['values']]]
+        if any(item.get('estimating_thickness_basis') for item in data['rows']):
+            insert_at = labels.index('Published thickness (mm)') + 1
+            labels.insert(insert_at, 'Estimating thickness (mm)')
+            widths.insert(insert_at, 21)
+            for values, item in zip(records, data['rows']):
+                values.insert(insert_at, item['values']['P'])
     else:
         labels = ['Line', 'Mark', 'Location', 'Product', 'Section', 'Lineal metres', 'Quantity', 'Design period (min)', 'Critical temperature (°C)', 'Board stack (mm)',
                   'Total thickness (mm)', 'Box reference area (m²)', 'Net board area (m²)', 'Area with waste (m²)',
@@ -140,11 +164,6 @@ def _schedule(data, workbook):
             widths.pop(index)
             for values in records:
                 values.pop(index)
-    if identity == 'ductwork':
-        labels.append('Location')
-        widths.append(28)
-        for values, item in zip(records, data['rows']):
-            values.append(item['values'][DUCT_LOCATION_COLUMN])
     labels.append('Report')
     widths.append(32)
     for values, item in zip(records, data['rows']):
@@ -157,6 +176,13 @@ def _schedule(data, workbook):
     sheet = _sheet(workbook, 'Schedule', data['title'] + ' — Schedule', widths)
     _band(sheet, 3, f"{len(records)} used schedule items. {data['incomplete_rows']} item(s) have incomplete or unavailable primary quantities.", len(widths))
     _table(sheet, 5, labels, records, widths, formats={1: '0'}, filtered=True)
+    if identity == 'steel_vermiculite':
+        thickness_columns = [i for i, label in enumerate(labels, 1)
+                             if label in {'Published thickness (mm)', 'Estimating thickness (mm)'}]
+        for target_row, item in enumerate(data['rows'], 6):
+            if pyrocrete60.is_product(item['values']['B']) and not item.get('result_unavailable'):
+                for column in thickness_columns:
+                    sheet.cell(target_row, column).number_format = '0.0'
     if not records:
         _band(sheet, 6, 'No schedule inputs are entered.', len(widths))
 

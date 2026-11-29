@@ -16,7 +16,8 @@ from reportlab.pdfgen.canvas import Canvas
 
 from estimator.catalog import ValidationError
 from estimator.document_theme import document_theme
-from estimator.commercial_documents import CommercialConflict, CommercialDocuments, default_fields, validate_fields
+from estimator.commercial_documents import (CommercialConflict, CommercialDocuments, commercial_cards,
+                                          default_fields, validate_commercial_documents, validate_fields)
 from estimator.commercial_http import CommercialHTTP
 from tests.test_commercial_documents import Projects
 from tests.commercial_ready_fixtures import complete_quote, complete_work_order, INK
@@ -42,7 +43,8 @@ class CommercialPaneSignerTests(unittest.TestCase):
     def test_reissued_quote_uses_new_theme_and_retains_original_download(self):
         document = self.save('quote', complete_quote(default_fields('quote')))
         revisions = []
-        for theme, rgb in [('midnight', (36, 74, 117)), ('forest', (22, 101, 52))]:
+        for theme, rgb in [('midnight', (36, 74, 117)), ('forest', (22, 101, 52)),
+                           ('cyberpunk', (0, 105, 112))]:
             with document_theme(theme):
                 result = self.store.issue(self.workspace, document['id'], document['version'], str(uuid4()))
             document = result['document']
@@ -67,7 +69,7 @@ class CommercialPaneSignerTests(unittest.TestCase):
         self.assertEqual(restored['order']['prepared_date'], '')
         self.assertNotIn('signatures', restored)
 
-    def test_quote_signers_are_independent_preserved_with_legacy_saves_and_printed_on_new_revisions(self):
+    def test_quote_signers_advance_in_order_remain_on_legacy_saves_and_print_on_new_revisions(self):
         fields = complete_quote(default_fields('quote'))
         fields['order'].pop('quoted_by')
         fields['order'].pop('quoted_date')
@@ -78,8 +80,8 @@ class CommercialPaneSignerTests(unittest.TestCase):
         def save(draft, actions=()):
             return self.store.save(self.workspace, dict(kind='quote', id=document['id'], version=document['version'],
                 status=document['status'], fields=draft, signature_actions=list(actions)))
-        status = document['status']
-        for key, date_key, person in [('reviewed_by','review_date','Reviewer One'),('quoted_by','quoted_date','Estimator Two')]:
+        for key, date_key, person, status in [('quoted_by','quoted_date','Estimator Two','Review'),
+                                             ('reviewed_by','review_date','Reviewer One','Presented')]:
             action = dict(key=key, date='2026-11-14', name=person, signature=INK)
             document = save(document['fields'], [action])
             self.assertEqual(document['status'], status)
@@ -102,69 +104,120 @@ class CommercialPaneSignerTests(unittest.TestCase):
         self.assertEqual(self.store.view(reopened)['documents'][0]['fields']['signatures'],document['fields']['signatures'])
         document = signed['document']
         document = save(document['fields'], [{'key':'quoted_by', 'clear':True}])
-        self.assertEqual(document['fields']['signatures'], {'reviewed_by':INK})
+        self.assertNotIn('signatures', document['fields'])
         self.assertEqual(document['fields']['order']['quoted_by'], '')
         self.assertEqual(document['fields']['order']['quoted_date'], '')
 
     def test_quote_signature_clears_reset_the_correct_stage_and_retain_other_signoffs(self):
         document = self.save('quote', complete_quote(default_fields('quote')))
-        document = self.store.status(self.workspace, document['id'], document['version'], 'Accepted')
-
-        def sign_action(action, before=None):
+        def sign_action(action, before=None, target=None):
             source = before or document
             return self.store.save(self.workspace, dict(kind='quote', id=source['id'], version=source['version'],
-                status=source['status'], fields=source['fields'], signature_actions=[action]))
+                status=source['status'], fields=source['fields'], signature_actions=[action] if action else [],
+                quote_board_target=target))
 
-        for key in ('reviewed_by', 'quoted_by'):
-            document = sign_action(dict(key=key, date='2026-11-14', name=key, signature=INK))
-            self.assertEqual(document['status'], 'Accepted')
+        with self.assertRaisesRegex(ValidationError, 'one status at a time'):
+            sign_action(None, target='Accepted')
+        for key, target in (('quoted_by','Review'), ('reviewed_by','Presented')):
+            document = sign_action(dict(key=key, date='2026-11-14', name=key, signature=INK), target=target)
+            self.assertEqual(document['status'], target)
+        acceptance = dict(key='accepted_by', name='Client', title='Owner', signature='Client signature', date='2026-11-15')
+        document = sign_action(acceptance, target='Accepted')
+        self.assertEqual(document['fields']['rate_schedule']['acceptance']['signature'], 'Client signature')
+        document = sign_action(None, target='Lost')
+        self.assertEqual(document['status'], 'Lost')
+        self.assertFalse(any(document['fields']['rate_schedule']['acceptance'].values()))
+        with self.assertRaisesRegex(ValidationError, 'Clear the later signatures'):
+            sign_action(dict(key='reviewed_by', name='Revised reviewer', date='2026-11-15', signature=INK))
+        client_ink = dict(version=1, ratio=2, strokes=[[[.1, .3], [.7, .8]]])
+        with self.assertRaises(ValidationError):
+            sign_action({**acceptance, 'signature': {**client_ink, 'strokes': [[[.1, .3], [.1, .3]]]}}, target='Accepted')
+        acceptance['signature'] = client_ink
+        document = sign_action(acceptance, target='Accepted')
         signed_issue = self.store.issue(self.workspace, document['id'], document['version'], str(uuid4()))
         document = signed_issue['document']
+        reopened = self.projects.add(self.project)
+        self.store.restore(reopened, self.store.capture(self.workspace))
+        restored = self.store.view(reopened)['documents'][0]
+        self.assertEqual(restored['status'], 'Accepted')
+        self.assertEqual(restored['fields']['rate_schedule']['acceptance'],
+                         dict(accepted_by='Client', title='Owner', date=acceptance['date'], signature=client_ink))
+        acceptance_page = next(page for page in PdfReader(BytesIO(signed_issue['pdf'])).pages
+                               if 'Accepted by' in page.extract_text())
+        for value in ('Client', 'Owner', '15/11/2026'):
+            self.assertIn(value, acceptance_page.extract_text())
+        operations = acceptance_page.get_contents().operations
+        segments = [(round(float(end[0] - start[0]), 1), round(float(end[1] - start[1]), 1))
+                    for (start, move), (end, line) in zip(operations, operations[1:]) if move == b'm' and line == b'l']
+        self.assertIn((55.2, -23.0), segments)  # The client stroke drawn in the 92 by 46 pt preview.
         stale = document
-        document = sign_action(dict(key='reviewed_by', clear=True))
+        document = sign_action(dict(key='reviewed_by', clear=True), target='Review')
         self.assertEqual(document['status'], 'Review')
         self.assertEqual(self.store.capture_project(self.workspace)[1], 'Quote')
         fields = document['fields']
+        self.assertFalse(any(fields['rate_schedule']['acceptance'].values()))
         self.assertEqual(fields['signatures'], {'quoted_by':INK})
         self.assertEqual((fields['order']['quoted_by'], fields['order']['quoted_date']), ('quoted_by', '2026-11-14'))
         self.assertEqual((fields['order']['reviewed_by'], fields['order']['review_date']), ('', ''))
         with self.assertRaises(CommercialConflict):
             sign_action(dict(key='quoted_by', clear=True), before=stale)
         document = sign_action(dict(key='reviewed_by', name='New reviewer', date='2026-11-15', signature=INK))
-        self.assertEqual(document['status'], 'Review')
+        self.assertEqual(document['status'], 'Presented')
         document = sign_action(dict(key='quoted_by', clear=True))
         self.assertEqual(document['status'], 'Draft')
         self.assertEqual(self.store.capture_project(self.workspace)[1], 'New')
-        self.assertEqual(document['fields']['signatures'], {'reviewed_by':INK})
-        self.assertEqual(document['fields']['order']['reviewed_by'], 'New reviewer')
-        self.assertEqual(document['fields']['order']['review_date'], '2026-11-15')
-        document = self.store.status(self.workspace, document['id'], document['version'], 'Presented')
-        document = sign_action(dict(key='quoted_by', clear=True))
-        self.assertEqual(document['status'], 'Presented')
+        self.assertNotIn('signatures', document['fields'])
+        self.assertEqual(document['fields']['order']['reviewed_by'], '')
+        self.assertEqual(document['fields']['order']['review_date'], '')
         self.assertEqual(self.store.read_pdf(self.workspace, signed_issue['id'])[1], signed_issue['pdf'])
+
+    def test_older_quote_signatures_are_reflected_on_saved_cards_and_local_drafts(self):
+        document = self.save('quote', complete_quote(default_fields('quote')))
+        original = self.store.capture(self.workspace)
+        cases = [('Draft', (), 'Draft'), ('Draft', ('reviewed_by',), 'Draft'),
+                 ('Draft', ('quoted_by',), 'Review'), ('Draft', ('quoted_by','reviewed_by'), 'Presented'),
+                 ('Review', ('quoted_by','reviewed_by'), 'Presented'), ('Accepted', ('quoted_by',), 'Accepted'),
+                 ('Lost', ('quoted_by','reviewed_by'), 'Lost')]
+        for stage, signers, expected in cases:
+            with self.subTest(stage=stage,signers=signers):
+                snapshot = deepcopy(original)
+                row = snapshot['documents'][0]
+                row['status'] = stage
+                row['fields']['order'].update(quoted_by='Estimator', quoted_date='2026-11-14',
+                                              reviewed_by='Reviewer', review_date='2026-11-14')
+                row['fields']['signatures'] = {key:INK for key in signers}
+                self.assertEqual(commercial_cards(snapshot)[0]['status'], expected)
+                self.assertEqual(validate_commercial_documents(snapshot)['documents'][0]['status'], expected)
+                with self.store._connect() as connection:
+                    connection.execute('UPDATE commercial_drafts SET data=? WHERE workspace=? AND id=?',
+                                       (json.dumps(row), self.workspace, document['id']))
+                self.assertEqual(self.store.document_context(self.workspace, document['id'])[1]['status'], expected)
+                self.assertEqual(self.store.view(self.workspace)['documents'][0]['status'], expected)
+                self.assertEqual(row['status'], stage)
 
     def test_incomplete_quote_can_withdraw_signature_but_cannot_manually_advance(self):
         document = self.save('quote', default_fields('quote'))
         payload = dict(kind='quote', id=document['id'], version=document['version'], status='Draft', fields=document['fields'])
-        document = self.store.save(self.workspace, dict(payload, signature_actions=[
-            dict(key='reviewed_by', date='2026-11-14', name='Reviewer', signature=INK)]))
+        with self.assertRaisesRegex(ValidationError, 'preceding sections'):
+            self.store.save(self.workspace, dict(payload, signature_actions=[
+                dict(key='reviewed_by', date='2026-11-14', name='Reviewer', signature=INK)]))
         with self.assertRaisesRegex(ValidationError, 'Complete required Quote fields'):
             self.store.status(self.workspace, document['id'], document['version'], 'Review')
         cleared = self.store.save(self.workspace, dict(payload, version=document['version'], fields=document['fields'],
-                                                       signature_actions=[dict(key='reviewed_by', clear=True)]))
-        self.assertEqual(cleared['status'], 'Review')
+                                                       signature_actions=[dict(key='quoted_by', clear=True)]))
+        self.assertEqual(cleared['status'], 'Draft')
         self.assertNotIn('signatures', cleared['fields'])
         with self.assertRaisesRegex(ValidationError, 'Complete required Quote fields'):
             self.store.status(self.workspace, cleared['id'], cleared['version'], 'Presented')
 
-    def test_three_signer_names_dates_and_vector_ink_persist_in_pdf_without_global_defaults(self):
+    def test_review_and_safety_signer_names_dates_and_vector_ink_persist_in_pdf_without_global_defaults(self):
         fields = complete_work_order(default_fields('work_order'))
         quote_fields = complete_quote(default_fields('quote')); quote_fields['terms'] = '<p>N / A</p>'
         quote = self.save('quote', quote_fields)
         issued_quote = self.store.issue(self.workspace, quote['id'], quote['version'], str(uuid4()))
         fields['order']['quote_id'] = issued_quote['document']['id']
-        names = {'reviewed_by':'Review Person','prepared_by':'Prepare Person','client_approved_by':'Approve Person'}
-        dates = {'review_date':'2026-11-09','prepared_date':'2026-11-10','client_approval_date':'2026-11-11'}
+        names = {'reviewed_by':'Review Person','prepared_by':'Prepare Person'}
+        dates = {'review_date':'2026-11-09','prepared_date':'2026-11-10'}
         fields['order'].update(names | dates)
         ink = {'version':1,'ratio':3,'strokes':[[[0,0],[.5,1],[1,0]]]}
         fields = complete_work_order(fields, 'Review')
@@ -174,7 +227,7 @@ class CommercialPaneSignerTests(unittest.TestCase):
         operation = str(uuid4())
         issued = self.store.issue(self.workspace, document['id'], document['version'], operation)
         content = '\n'.join(page.extract_text() for page in PdfReader(BytesIO(issued['pdf'])).pages)
-        for text in (*names.values(), '09/11/2026', '10/11/2026', '11/11/2026'):
+        for text in (*names.values(), '09/11/2026', '10/11/2026'):
             self.assertIn(text, content)
         self.assertEqual(document['fields']['signatures'], fields['signatures'])
         portable = self.store.capture(self.workspace)
@@ -500,14 +553,19 @@ class SavedQuotePaneTests(unittest.TestCase):
         card = next(row for row in self.register()['documents'] if row['source_path'] == str(copy_path))
         self.source = {'file_id':card['source_file'], 'revision':card['source_revision']}
         doc = self.document
-        presented = self.perform('status', id=doc['id'], version=doc['version'], status='Presented')
-        self.source['revision'] = presented['revision']
-        doc = presented['result']
-        for key, clear, stage, project in [('quoted_by',False,'Presented','Engage'), ('reviewed_by',False,'Presented','Engage'),
-                                           ('reviewed_by',True,'Review','Quote'), ('quoted_by',True,'Draft','New')]:
-            action = {'key':key, 'clear':True} if clear else {'key':key, 'name':key, 'date':'2026-11-14', 'signature':INK}
+        with self.assertRaisesRegex(ValidationError, 'one status at a time'):
+            self.perform('save', id=doc['id'], version=doc['version'], kind='quote', status=doc['status'],
+                         fields=doc['fields'], quote_board_target='Presented')
+        self.assertEqual(copy_path.read_bytes(), original)
+        for key, clear, stage, project in [('quoted_by',False,'Review','Quote'), ('reviewed_by',False,'Presented','Engage'),
+                                           ('accepted_by',False,'Accepted','Won'), ('reviewed_by',True,'Review','Quote'),
+                                           ('reviewed_by',False,'Presented','Engage'), ('quoted_by',True,'Draft','New')]:
+            if key == 'accepted_by':
+                action = dict(key=key, name='Client', title='Owner', signature='Client signature', date='2026-11-14')
+            else:
+                action = {'key':key, 'clear':True} if clear else {'key':key, 'name':key, 'date':'2026-11-14', 'signature':INK}
             saved = self.perform('save', id=doc['id'], version=doc['version'], kind='quote',
-                                 status=doc['status'], fields=doc['fields'], signature_actions=[action])
+                                 status=doc['status'], fields=doc['fields'], signature_actions=[action], quote_board_target=stage)
             self.source['revision'] = saved['revision']
             doc = saved['result']
             snapshot = json.loads(copy_path.read_bytes())
@@ -606,15 +664,19 @@ class CommercialPricingRouteTests(unittest.TestCase):
             valid = Handler('/api/commercial/pricing?search=known%20item')
             self.assertTrue(http.dispatch(valid, '/api/commercial/pricing'))
             self.assertEqual(valid.result, (200, {'items':[item]}))
-            search.assert_called_once_with(pricing.return_value, 'known item')
-            for suffix, command, status in [('?workspace=foreign', 'GET', 400),('?search=one&search=two','GET',400),
+            search.assert_called_once_with(pricing.return_value, 'known item', invoice=False)
+            invoice = Handler('/api/commercial/pricing?search=known%20item&kind=invoice')
+            self.assertTrue(http.dispatch(invoice, '/api/commercial/pricing'))
+            self.assertEqual(invoice.result, (200, {'items':[item]}))
+            search.assert_called_with(pricing.return_value, 'known item', invoice=True)
+            for suffix, command, status in [('?workspace=foreign', 'GET', 400),('?kind=unknown','GET',400),('?search=one&search=two','GET',400),
                                              ('?search='+'x'*501,'GET',400),('', 'POST',405)]:
                 with self.subTest(suffix=suffix,command=command):
                     invalid = Handler('/api/commercial/pricing'+suffix, command)
                     self.assertTrue(http.dispatch(invalid, '/api/commercial/pricing'))
                     self.assertEqual(invalid.result[0], status)
-            self.assertEqual(search.call_count, 1)
-            pricing.assert_called_once_with()
+            self.assertEqual(search.call_count, 2)
+            self.assertEqual(pricing.call_count, 2)
             self.assertFalse(service.mock_calls, 'Search does not read, mutate or create a document workspace.')
 
 

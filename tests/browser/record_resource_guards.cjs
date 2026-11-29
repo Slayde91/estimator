@@ -28,11 +28,16 @@ const assert=require('node:assert/strict'),path=require('node:path');
     return respond(testState);
    };
   });
-  for (const script of ['dates.js','commercial-panels.js','commercial-documents.js','record-resources.js']) {
+  for (const script of ['dates.js','form-controls.js','commercial-panels.js','commercial-documents.js','record-resources.js']) {
     await page.addScriptTag({path:path.resolve(__dirname,'../../static',script)});
   }
   const attach=()=>page.evaluate(()=>{window.helper?.close();window.helper=ClassifireRecordResources.attach(document.getElementById('resources'),{owner:{kind:'contacts',id:'a3318d52-adad-4176-9468-b4183ea00a6d'},canEdit:()=>true});});
   await attach();const host=page.locator('#resources'),create=host.getByRole('button',{name:'New note',exact:true});
+  for (const name of ['New note','Add files']) {
+    const control=host.getByRole('button',{name,exact:true});
+    await expect(control).toHaveAttribute('title',name);
+    await expect(control.locator('.add-symbol[aria-hidden="true"]')).toHaveText('+');
+  }
   await expect(create).toBeEnabled();await create.click();
   const note=page.getByRole('dialog',{name:'New note',exact:true});
   const body=note.getByRole('textbox',{name:'Compose text',exact:true}),done=note.getByRole('button',{name:'Done',exact:true});

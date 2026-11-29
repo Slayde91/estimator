@@ -6,11 +6,96 @@ const root=path.resolve(__dirname,'../..'),out=path.join(root,'.runtime/browser-
 const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',out,'--real-auth'],{cwd:root,windowsHide:true});
 let logs='',text='',browser;server.stderr.on('data',x=>logs+=x);
 const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',x=>{text+=x;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});server.once('error',reject);server.once('exit',x=>{clearTimeout(timer);reject(Error('Fixture exited '+x));});});
+
+async function checkSharedAccountSwitch(browser, base) {
+  const context = await browser.newContext();
+  const observer = await context.newPage();
+  const actor = await context.newPage();
+  const errors = [];
+  for (const tab of [observer, actor]) tab.on('pageerror', error => errors.push(error.message));
+  const team = observer.locator('#settings-team-members');
+  const admin = {email:'manager@example.test', password:'Fixture-manager-password'};
+  const worker = {email:'viewer@example.test', password:'Fixture-viewer-password'};
+  let releaseAudit, releaseSession;
+  const auditGate = new Promise(resolve => { releaseAudit = resolve; });
+  const sessionGate = new Promise(resolve => { releaseSession = resolve; });
+  const login = async credentials => {
+    const form = actor.locator('#staff-login');
+    await form.getByLabel('Email', {exact:true}).fill(credentials.email);
+    await form.getByLabel('Password', {exact:true}).fill(credentials.password);
+    await form.getByRole('button', {name:'Sign in', exact:true}).click();
+  };
+  const confirmSignOut = async () => {
+    await actor.getByRole('dialog', {name:'Sign out'}).getByRole('button', {name:'Sign out', exact:true}).click();
+    await expect(actor.locator('#staff-login')).toBeVisible();
+  };
+  try {
+    const loginResponse = await context.request.post(base + '/api/access/login', {data:admin});
+    assert.equal(loginResponse.status(), 200);
+    let auditStarted = false;
+    await observer.route('**/api/access/audit', async route => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      auditStarted = true;
+      await auditGate;
+      await route.fulfill({response});
+    }, {times:1});
+    await observer.goto(base);
+    await observer.locator('#settings-navigation-toggle').click();
+    await expect(team.locator('.scheduler-team')).toBeVisible();
+    await expect(team).toContainText(worker.email);
+    await expect.poll(() => auditStarted).toBe(true);
+    await actor.goto(base);
+    await actor.locator('#settings-navigation-toggle').hover();
+    await actor.locator('#settings-navigation-menu').getByRole('button', {name:'Sign out', exact:true}).click();
+    let sessionChecked = false;
+    await observer.route('**/api/access/session', async route => {
+      sessionChecked = true;
+      await sessionGate;
+      await route.continue();
+    });
+    await confirmSignOut();
+    await expect.poll(() => sessionChecked).toBe(true);
+    await expect(team.locator('.scheduler-team')).toHaveCount(0);
+    await expect(team).not.toContainText(worker.email);
+    const oldAudit = observer.waitForResponse(response => new URL(response.url()).pathname === '/api/access/audit');
+    releaseAudit();
+    await (await oldAudit).finished();
+    await observer.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(team.locator('details')).toHaveCount(0);
+    await expect(team.getByRole('button', {name:'Save', exact:true})).toHaveCount(0);
+    releaseSession();
+    await expect(observer.locator('#staff-login')).toBeVisible();
+    await login(worker);
+    // Both tabs replace their entire document when the shared login changes.
+    await expect(actor.locator('#staff-scheduler-page')).toBeVisible({timeout:45000});
+    await expect(observer.locator('#staff-scheduler-page')).toBeVisible({timeout:45000});
+    await expect(observer.locator('#settings-team-members')).toHaveCount(0);
+    assert.equal((await context.request.get(base + '/api/access/members')).status(), 403);
+    // Check both directions when a suspended tab misses the notification.
+    const restored = await context.request.post(base + '/api/access/login', {data:admin});
+    assert.equal(restored.status(), 200);
+    await observer.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})));
+    await observer.locator('#settings-navigation-toggle').click();
+    await expect(team.locator('.scheduler-team')).toBeVisible();
+    await expect(team).toContainText(admin.email);
+    const switched = await context.request.post(base + '/api/access/login', {data:worker});
+    assert.equal(switched.status(), 200);
+    await observer.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})));
+    await expect(observer.locator('#staff-scheduler-page')).toBeVisible({timeout:45000});
+    await expect(observer.locator('#settings-team-members')).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally {
+    releaseAudit();
+    releaseSession();
+    await context.close();
+  }
+}
 (async()=>{
  const info=await ready;assert.notEqual(info.port,8765);const base='http://127.0.0.1:'+info.port;
  browser=await chromium.launch({headless:true});const admin=await browser.newContext(),page=await admin.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(45000);
- async function post(context,route,data){let headers={};if(['/api/access/settings','/api/access/roles'].includes(route)){const session=await(await context.request.get(base+'/api/access/session')).json();if(session.user)headers={'X-CRM-Member':session.user.id};}const r=await context.request.post(base+route,{data,headers});assert.equal(r.status(),200,await r.text());return r.json();}
+ async function post(context,route,data){let headers={};if(['/api/access/settings','/api/access/roles'].includes(route) || route.startsWith('/api/forms/')){const session=await(await context.request.get(base+'/api/access/session')).json();if(session.user)headers={'X-CRM-Member':session.user.id};}const r=await context.request.post(base+route,{data,headers});assert.equal(r.status(),200,await r.text());return r.json();}
  await page.goto(base);await expect(page.getByRole('heading',{name:'Create administrator account'})).toBeVisible();
  for(const path of ['/api/bootstrap','/api/contacts/directory','/api/scheduler/organization','/api/projects']){
    assert.equal((await admin.request.get(base+path)).status(),401,path);
@@ -29,6 +114,10 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
  await page.goto(base);await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready);
  await page.locator('nav [data-view=settings]').click();const access=page.locator('#settings-team-members');
  await expect(access.getByRole('heading',{name:'Team members'})).toBeVisible();await expect(access).toContainText('CRM Manager');
+ await expect(access.getByRole('button',{name:'Sign out',exact:true})).toHaveCount(0);
+ await expect(access.locator(':scope > .section-heading + .scheduler-team')).toBeVisible();
+ await expect(page.getByLabel('Company logo (PNG or JPEG)',{exact:true})).toHaveCount(1);
+ await expect(page.getByLabel('Main PDF cover sheet',{exact:true})).toHaveCount(1);
  await expect(page.locator('#staff-access-settings')).toHaveCount(0);
  await expect(access.getByRole('checkbox')).toHaveCount(0);
  await expect(access.locator(':scope > button')).toHaveCount(0);
@@ -49,6 +138,21 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
      return control.width>=125 && control.left>=bounds.left && control.right<=bounds.right
        && control.top>=label.bottom && control.bottom<=bounds.bottom;
    })), 'Team member account type fits inside each card at '+width+' px');
+   const history=access.locator(':scope > details');
+   const summary=history.locator('summary');
+   await expect(summary).toHaveText('Access history');
+   for(const open of [false,true]){
+     if(open)await summary.click();
+     const gaps=await access.evaluate(panel=>{
+       const bounds=selector=>panel.querySelector(selector).getBoundingClientRect();
+       const cards=bounds('.scheduler-team'), history=bounds('details');
+       return {above:history.top-cards.bottom, below:bounds('.actions button').top-history.bottom,
+         inside:bounds('details .table-scroll').top-bounds('summary').bottom};
+     });
+     assert.ok(gaps.above>=16 && gaps.below>=16, 'Space around Access history at '+width+' px');
+     if(open)assert.ok(gaps.inside>=10, 'Space above the expanded audit table at '+width+' px');
+   }
+   await summary.click();
  }
  await page.setViewportSize(desktopSize);
  await expect(save).toBeDisabled();
@@ -56,11 +160,14 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
  await access.getByRole('button',{name:'Add team member',exact:true}).click();
  const addMember=page.getByRole('dialog',{name:'Add team member'});
  await expect(addMember.getByLabel('Email / sign-in')).toBeVisible();
+ assert.deepEqual(await addMember.getByLabel('Account type',{exact:true}).locator('option:not([disabled])').allTextContents(),
+   ['Administrator','Estimator','Coordinator','Technician','Technician+']);
  await addMember.getByRole('button',{name:'Close',exact:true}).click();
  const viewerCard=access.locator('.scheduler-team > section').filter({has:page.getByRole('heading',{name:'CRM Viewer',exact:true})});
  await viewerCard.getByRole('button',{name:'Edit member',exact:true}).click();
  const editMember=page.getByRole('dialog',{name:'Edit team member'});
  await expect(editMember.getByLabel('Name',{exact:true})).toHaveValue('CRM Viewer');
+ await expect(editMember.getByLabel('Account type',{exact:true})).toHaveValue('');
  await editMember.getByRole('button',{name:'Close',exact:true}).click();
  const third=await post(admin,'/api/scheduler/members/save',{name:'CRM Third',email:'third@example.test',password:'Fixture-third-password',role:'worker',active:true,base_rate:'0'});
  await page.reload();await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready);
@@ -129,15 +236,36 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
  const fieldUser=await browser.newContext();
  await post(fieldUser,'/api/access/login',{email:'second@example.test',password:'Fixture-second-password'});
  const fieldPage=await fieldUser.newPage();
+ await fieldPage.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1','modern-simple'));
  await fieldPage.goto(base);
  await expect(fieldPage.getByRole('button',{name:'Technical Library',exact:true})).toBeVisible();
  await fieldPage.getByRole('button',{name:'Technical Library',exact:true}).click();
  await expect(fieldPage.locator('[data-library-search="technical"]')).toBeVisible();
  await expect(fieldPage.getByRole('button',{name:'Add Technical Library item'})).toHaveCount(0);
+ const template=await post(admin,'/api/forms/template/save',{id:require('node:crypto').randomUUID(),version:0,
+   name:'Portal draft check',status:'published',roles:['admin','editor'],mode:'timeline',settings:{},
+   fields:[{id:'notes',type:'text',label:'Visit notes',required:true}]});
+ await post(admin,'/api/forms/entry/assign',{id:require('node:crypto').randomUUID(),template_id:template.id,
+   template_version:template.version,member_id:second.id});
  await fieldPage.getByRole('button',{name:'Forms',exact:true}).click();
  await expect(fieldPage.locator('#forms-root .forms-register')).toBeVisible();
  await expect(fieldPage.getByRole('button',{name:'Templates',exact:true})).toHaveCount(0);
+ await fieldPage.getByRole('button',{name:template.name,exact:true}).click();
+ const palette=fieldPage.locator('#forms-root').getByLabel('PDF colour theme');
+ await expect(palette).toHaveValue('ceasefire');
+ await expect(palette.locator('option[value="ocean"]')).toHaveCount(1);
+ assert.notEqual(await fieldPage.locator('html').getAttribute('data-theme-layout'),'sidebar');
+ assert.equal(await fieldPage.evaluate(() => window.CeasefireTheme.downloadHeaders()['X-Estimator-Document-Theme']),'ceasefire');
+ const visitNotes=fieldPage.getByLabel('Visit notes');
+ await visitNotes.fill('Awaiting approval');
+ assert.equal(await fieldPage.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),false);
+ await fieldPage.locator('#staff-portal-sign-out').click();
+ const fieldSignOut=fieldPage.getByRole('dialog',{name:'Sign out',exact:true});
+ await expect(fieldSignOut).toContainText('Signing out will discard unsaved changes.');
+ await fieldSignOut.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(visitNotes).toHaveValue('Awaiting approval');
  assert.equal((await fieldUser.request.get(base+'/api/projects')).status(),403);
- assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:true,manager_id:identity.user.id,errors,viewer_responses:requests,checks:['first-run project data gate and one-time setup','mandatory sign-in without an opt-out control','real sign-in','HttpOnly root cookie','staff roles','viewer boot','server mutation denial','role revocation','phone layout']},null,2));console.log('PASS CRM access '+out);
+ await checkSharedAccountSwitch(browser, base);
+ assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:true,manager_id:identity.user.id,errors,viewer_responses:requests,checks:['first-run project data gate and one-time setup','mandatory sign-in without an opt-out control','real sign-in','HttpOnly root cookie','staff roles','viewer boot','server mutation denial','role revocation','phone layout','shared-tab account switches clear Team settings and pending administrator responses','restored tab follows current cookie into worker portal']},null,2));console.log('PASS CRM access '+out);
 })().catch(e=>{console.error(e);console.error(logs);process.exitCode=1;}).finally(async()=>{await browser?.close();server.kill();});
 

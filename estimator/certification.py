@@ -29,7 +29,7 @@ MAX_REVISION_BYTES = 40 * 1024 * 1024
 SIGNER_FIELDS = ('name', 'position', 'qualification', 'accreditation')
 REQUIRED_GENERATION_FIELDS = tuple(key for key in FIELDS if key not in ('qualification', 'accreditation'))
 SCOPE_IDS = frozenset(('structural_steel', 'structural_steel_columns', 'ductwork', 'service_penetrations'))
-DEFAULT_OPTIONS = {'cover_pdf': None, 'cover_pdf_name': '', 'scopes': []}
+DEFAULT_OPTIONS: dict[str, object] = {'cover_pdf': None, 'cover_pdf_name': '', 'scopes': []}
 _MISSING = object()
 
 

@@ -1,0 +1,16 @@
+{
+  "The Company billing address changed. Reopen the invoice and review the address.": [
+    "公司账单地址已更改。请重新打开发票并核对地址。",
+    "कंपनी का बिलिंग पता बदल गया है। इनवॉइस फिर से खोलें और पता जाँचें।",
+    "La dirección de facturación de la empresa ha cambiado. Vuelva a abrir la factura y revise la dirección.",
+    "تغيّر عنوان فواتير الشركة. أعد فتح الفاتورة وراجع العنوان.",
+    "ที่อยู่เรียกเก็บเงินของบริษัทมีการเปลี่ยนแปลง โปรดเปิดใบแจ้งหนี้อีกครั้งและตรวจสอบที่อยู่"
+  ],
+  "Reopen the saved invoice before updating the billing Company.": [
+    "请重新打开已保存的发票，然后再更新开票对象的公司资料。",
+    "बिलिंग कंपनी का विवरण अपडेट करने से पहले सहेजा गया इनवॉइस फिर से खोलें।",
+    "Vuelva a abrir la factura guardada antes de actualizar los datos de la empresa de facturación.",
+    "أعد فتح الفاتورة المحفوظة قبل تحديث بيانات شركة الفوترة.",
+    "โปรดเปิดใบแจ้งหนี้ที่บันทึกไว้อีกครั้งก่อนอัปเดตข้อมูลบริษัทที่เรียกเก็บเงิน"
+  ]
+}

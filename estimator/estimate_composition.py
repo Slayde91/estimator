@@ -180,8 +180,8 @@ def calculate_for_load(inputs=None, configuration=None, penetration=None, work_i
         snapshot = normalize_penetration(penetration)
         schedule = calculate_firestopping(snapshot['draft'], configuration)
         result['firestopping'] = {**snapshot, 'result': schedule}
-        for index, error in enumerate(schedule['errors']):
-            result['errors'][f'firestopping:{index}:{error["cell"]}'] = error['message']
+        for index, row_error in enumerate(schedule['errors']):
+            result['errors'][f'firestopping:{index}:{row_error["cell"]}'] = row_error['message']
     result['error_details'] = calculation_error_details(result, catalog=catalog)
     return result
 

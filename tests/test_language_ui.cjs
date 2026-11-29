@@ -18,16 +18,32 @@ class Element {
   matches(){return false;}
   querySelectorAll(){return [];}
 }
-function harness(saved=null,denied=false,messages=null){
+function harness(saved=null,denied=false,messages=null,fetchPack=null){
   const root=new Element('HTML'),select=new Element('SELECT'),status=new Element(),events=[],writes=[],listeners={};let observer;
   const store={getItem(){if(denied)throw Error('denied');return saved;},setItem(k,v){if(denied)throw Error('denied');writes.push([k,v]);}};
   const document={documentElement:root,body:new Element(),querySelectorAll(){return[];},getElementById(id){return id==='application-language'?select:id==='language-status'?status:null;},createTextNode(text){return new Element('#text',text);},createElement(tag){return new Element(tag.toUpperCase());}};
   const notices=[];
   const window={CeasefireNotifications:{show:element=>notices.push(element)},CeasefireMessages:{Home:['主页','मुखपृष्ठ','Inicio','الرئيسية','หน้าหลัก'],'Open {0}':['打开 {0}','{0} खोलें','Abrir {0}','فتح {0}','เปิด {0}']},addEventListener(k,fn){listeners[k]=fn;},dispatchEvent(e){events.push(e);}};
   if(messages)window.CeasefireMessages=messages;
+  if(fetchPack)delete window.CeasefireMessages;
   const context={window,document,localStorage:store,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},MutationObserver:class{constructor(fn){observer=fn;}observe(){}}};
+  if(fetchPack)context.fetch=fetchPack;
   vm.createContext(context);vm.runInContext(runtime,context);return {ui:window.CeasefireI18n,context,root,select,status,events,writes,listeners,notices,observe:n=>observer([{addedNodes:[n]}])};
 }
+test('only requested language packs load and an older response cannot change the selected language',async()=>{
+  const downloads=new Map();
+  const app=harness(null,false,null,url=>new Promise(resolve=>downloads.set(url,resolve)));
+  assert.equal(downloads.size,0);
+  const french=app.ui.setLanguage('fr'), spanish=app.ui.setLanguage('es');
+  assert.deepEqual([...downloads.keys()],['/locale-packs/fr.json','/locale-packs/es.json']);
+  downloads.get('/locale-packs/es.json')({ok:true,json:async()=>({Home:'Inicio'})});
+  assert.equal(await spanish,true);
+  downloads.get('/locale-packs/fr.json')({ok:true,json:async()=>({Home:'Accueil'})});
+  assert.equal(await french,false);
+  assert.equal(app.ui.translate('Home'),'Inicio');
+  assert.equal(app.ui.setLanguage('fr'),true);
+  assert.equal(app.ui.translate('Home'),'Accueil');
+});
 function catalogs(){const extra=['fr','bn','ur'].map(locale=>JSON.parse(fs.readFileSync(path.join(__dirname,`../static/locales/extra/${locale}.json`),'utf8')));return Object.assign({},...fs.readdirSync(path.join(__dirname,'../static/locales')).filter(name=>name.endsWith('.json')).sort().map(name=>{
   const base=JSON.parse(fs.readFileSync(path.join(__dirname,'../static/locales',name),'utf8')), additions=JSON.parse(fs.readFileSync(path.join(__dirname,'../static/locales/additions',name),'utf8'));
   return Object.fromEntries(Object.entries(base).map(([source,translations])=>[source,translations.concat(additions[source],extra.map(catalog=>catalog[source]))]));
@@ -82,7 +98,8 @@ test('session changes work with blocked storage; storage sync and unknown keys a
   h.listeners.storage({key:'unrelated',newValue:'es'});assert.equal(h.ui.language,'th');h.listeners.storage({key:'ceasefire.ui.language.v1',newValue:'ar'});assert.equal(h.ui.language,'ar');
 });
 test('Mandarin breakdown tables translate owned tasks and contexts while retaining source products, precision and data',()=>{
-  const h=harness(null,false,catalogs());vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/penetration-breakdown.js'),'utf8'),h.context);
+  const h=harness(null,false,catalogs());
+  for(const script of ['currency','penetration-breakdown'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/'+script+'.js'),'utf8'),h.context);
   const labels=['Additional Labour','Register allowance','Board','Collars','Mastic','Framing','Wrap','Other'];
   const rows=labels.map(label=>({label,unit_prices:[],material_quantities:[],material_costs:12.3456789012345,labour_costs:0,task_hours:null}));
   rows[2].unit_prices=['Board','Primer','Home'].map(product=>({column:'CX',label:product,product,value:2.1234567890123}));
@@ -98,8 +115,8 @@ test('Mandarin breakdown tables translate owned tasks and contexts while retaini
   assert.deepEqual(body.children[2].children[2].children.map(entry=>entry.children[0].textContent),['Board · 基材','第 2 行 · 封堵隔板','Home']);
   assert.deepEqual(body.children[6].children[2].children.map(entry=>entry.children[0].textContent),['管道','电缆桥架']);
   assert.equal(body.children[6].children[2].children[1].children[1].textContent,'检查输入');
-  assert.equal(foot.children[0].children[0].textContent,'小计');assert.equal(foot.children[0].children[1].textContent,'$77.78');
-  assert.equal(foot.children[0].children[3].textContent,'检查输入');assert.equal(output.children.length,1,'schedule helper note is omitted');
+  assert.deepEqual(foot.children[0].children.map(cell=>cell.textContent),['小计','','$77.78','$0.00','检查输入']);
+  assert.equal(output.children.length,1,'schedule helper note is omitted');
   for(const locale of ['hi','es','ar','th','en']){h.ui.setLanguage(locale);assert.equal(JSON.stringify(result),before);assert.deepEqual(body.children[2].children[1].children.map(entry=>entry.children[0].textContent),['Board','Primer','Home']);}
   assert.deepEqual(body.children.map(row=>row.children[0].textContent),labels);assert.equal(body.children[2].children[2].children[0].children[0].textContent,'Board · Substrate');
   const item=api.render({}, {errors:[],breakdown:projection});assert.equal(item.children.length,1,'current-item helper note is omitted');
@@ -116,23 +133,23 @@ test('Generated estimate material descriptions translate without altering select
   h.ui.setLanguage('en');assert.deepEqual(cells.map(cell=>cell.textContent),records.map(record=>record.name));assert.equal(JSON.stringify(records),before);
 });
 test('Firestopping settings tables translate schema routes and band context while preserving raw option text and thresholds',()=>{
-  const h=harness(null,false,catalogs()),source=fs.readFileSync(path.join(__dirname,'../static/penetration.js'),'utf8').replace(/\r\n/g,'\n');
+  const h=harness(null,false,catalogs()),source=fs.readFileSync(path.join(__dirname,'../static/library-editor.js'),'utf8').replace(/\r\n/g,'\n');
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/penetration-presentation.js'),'utf8'),h.context);
   h.context.node=(tag,cls,text)=>{const element=new Element(tag.toUpperCase(),text??'');element.className=cls;return element;};
   h.context.uiNode=(tag,cls,source,args)=>h.ui.text(h.context.node(tag,cls),source,args);h.context.uiAttr=h.ui.attr;h.context.uiTerm=h.ui.term;
   const routes=['Unlagged Pipes','Lagged Pipes','Plastic Pipes','Cables/Bundles','Cabletrays'];
-  h.context.state={definition:{settings:{service_routes:routes.map(label=>({key:label,label})),labour_bands:[{key:'pipe',label:'Pipe Labour',basis:'Pipe diameter',overflow:'manual',units:'mm'}]}},schedule:{draft:{globals:{service_routes:Object.fromEntries(routes.map(key=>[key,['Board','Home']])),labour_bands:{pipe:[{maximum:75.1234567890123,hours:.3456789012345}]}}}}};
+  h.context.state={definition:{settings:{service_routes:routes.map(label=>({key:label,label})),labour_bands:[{key:'pipe',label:'Pipe Labour',basis:'Pipe diameter',overflow:'manual',units:'mm'}]}},draft:{globals:{service_routes:Object.fromEntries(routes.map(key=>[key,['Board','Home']])),labour_bands:{pipe:[{maximum:75.1234567890123,hours:.3456789012345}]}}}};
   h.context.state.expandedSettings=new Set();
-  h.context.state.schedule.invalid=new Map();
+  h.context.state.invalid=new Map();
   h.context.uiText=h.ui.text;
-  for(const name of ['keyFor','structuredSettingKey'])vm.runInContext(source.match(new RegExp(`^  const ${name} = [^\\n]+;`,'m'))[0],h.context);
+  vm.runInContext(source.match(/^  const structuredSettingKey = [^\n]+;/m)[0],h.context);
   for(const name of ['renderServiceRoutes','renderLabourBands'])vm.runInContext(source.match(new RegExp(`  function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}\\n`))[0],h.context);
   const before=JSON.stringify(h.context.state),routing=h.context.renderServiceRoutes(),bands=h.context.renderLabourBands(),descendants=node=>[node,...node.children.flatMap(descendants)];
   h.ui.setLanguage('zh-Hans');const routeRows=routing.children[1].children[0].children[1].children;
   assert.ok(routeRows.every(row=>/[\u3400-\u9fff]/.test(row.children[0].textContent)));
   assert.ok(routeRows.every(row=>row.children[1].children[0].value==='Board; Home'));
   const bandNodes=descendants(bands),context=bandNodes.find(node=>node.className==='helper');assert.ok(/[\u3400-\u9fff]/.test(context.textContent));assert.doesNotMatch(context.textContent,/Pipe diameter|Values above the final band/);
-  const maximum=bandNodes.find(node=>node.dataset.penetrationBand==='labour_bands.pipe.0.maximum');assert.equal(maximum.value,'75.1234567890123');assert.ok(/[\u3400-\u9fff]/.test(maximum.getAttribute('aria-label')));assert.match(maximum.getAttribute('aria-label'),/mm/);
+  const maximum=bandNodes.find(node=>node.dataset.libraryEditorBand==='labour_bands.pipe.0.maximum');assert.equal(maximum.value,'75.1234567890123');assert.ok(/[\u3400-\u9fff]/.test(maximum.getAttribute('aria-label')));assert.match(maximum.getAttribute('aria-label'),/mm/);
   h.ui.setLanguage('en');assert.deepEqual(routeRows.map(row=>row.children[0].textContent),routes.map(label=>label.toUpperCase()));assert.equal(JSON.stringify(h.context.state),before);
 });
 test('Operational calculator START prose translates its actual display wording and retains source ownership on language changes',()=>{

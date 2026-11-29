@@ -23,7 +23,7 @@
   function rng(seed) { let n = (Number(seed) >>> 0) || 1; return () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; }; }
   function gateRect(i) { const g = GATES[i]; return i % 2 ? { x: g.x - 10, y: g.y - 39, w: 20, h: 78 } : { x: g.x - 39, y: g.y - 10, w: 78, h: 20 }; }
   function inRect(p, r, radius = 0) { return p.x > r.x - radius && p.x < r.x + r.w + radius && p.y > r.y - radius && p.y < r.y + r.h + radius; }
-  function create({ seed = 1 } = {}) {
+  function create({ seed = 1, translate = (key, args = []) => key.replace(/\{(\d+)\}/g, (_, i) => args[i]), number = value => value.toLocaleString("en-AU") } = {}) {
     let random, visualRandom, s;
     function reset() {
       random = rng(seed);
@@ -321,20 +321,34 @@
     function snapshot() {
       const p = s.player;
       const stats = [
-        { label: "Health", value: `${Math.ceil(p.health)}%` }, { label: "Building", value: `${Math.ceil(s.integrity)}%` },
-        { label: "Pressure", value: `${Math.floor(p.pressure)}%` }, { label: "Wave", value: s.wave === 4 ? "BOSS" : `${s.wave} / 4` },
-        { label: "Combo", value: s.combo > 1 ? `${s.combo} STREAK` : "BUILD A STREAK" }, { label: "Overdrive", value: p.boost > 0 ? "ACTIVE" : `${Math.floor(p.overdrive)}%` }
+        { label: "Health", value: `${number(Math.ceil(p.health))}%` }, { label: "Building", value: `${number(Math.ceil(s.integrity))}%` },
+        { label: "Pressure", value: `${number(Math.floor(p.pressure))}%` }, { label: "Wave", value: s.wave === 4 ? "BOSS" : `${number(s.wave)} / ${number(4)}` },
+        { label: "Combo", value: s.combo > 1 ? translate("{0} STREAK", [number(s.combo)]) : "BUILD A STREAK" }, { label: "Overdrive", value: p.boost > 0 ? "ACTIVE" : `${number(Math.floor(p.overdrive))}%` }
       ];
       let actions = [], subtitle;
       if (s.phase === "brief") { actions = [{ id: "start", label: "Start shift" }]; subtitle = "WASD move · mouse aim · hold left click to spray · Space dash · Q foam · E firestop · R Overdrive. Clear three quick waves, then stop the Pink Foam Monster. Blast pink plugs off penetrations before firestopping."; }
-      else if (s.phase === "upgrade") { actions = UPGRADES.map(u => ({ id: u.id, label: `${u.label} — ${u.detail}` })); subtitle = "Choose one upgrade. +20 health, pressure refilled, and extra supplies arrive for the next wave."; }
-      else if (s.phase === "result") { actions = [{ id: "retry", label: "Another shift" }]; subtitle = `${s.kills} attackers stopped · Best streak ${s.bestCombo} · ${s.foamCleared} pink plugs cleared · ${s.sealed} firestops placed · Score ${s.score.toLocaleString("en-US")}`; }
-      else { actions = [{ id: "foam", label: `Foam [Q] · ${p.foam}`, disabled: !p.foam }, { id: "barricade", label: `Firestop [E] · ${p.supplies}`, disabled: !p.supplies }, { id: "overdrive", label: "Overdrive [R]", disabled: p.overdrive < 100 || p.boost > 0 }]; subtitle = `${s.wave < 4 ? `Reinforcements end in ${Math.max(0, Math.ceil(WAVE_SECONDS[s.wave - 1] - s.waveTime))}s` : "Pink Foam Monster: dodge pink shots; attack while he deflates; spray plugs clear before E"} · ${s.enemies.length} threats · Release fire to recharge · Space dash${p.dashCooldown > 0 ? ` (${p.dashCooldown.toFixed(1)}s)` : " ready"}`; }
-      return { phase: s.phase, title: "FIRELINE", subtitle, stats, actions, messages: s.radio.slice(), ...(s.result ? { result: { ...s.result } } : {}) };
+      else if (s.phase === "upgrade") { actions = UPGRADES.map(u => ({ id: u.id, label: `${translate(u.label)} — ${translate(u.detail)}` })); subtitle = "Choose one upgrade. +20 health, pressure refilled, and extra supplies arrive for the next wave."; }
+      else if (s.phase === "result") { actions = [{ id: "retry", label: "Another shift" }]; subtitle = translate("{0} attackers stopped · Best streak {1} · {2} pink plugs cleared · {3} firestops placed · Score {4}", [s.kills, s.bestCombo, s.foamCleared, s.sealed, s.score].map(number)); }
+      else {
+        actions = [
+          { id: "foam", label: translate("Foam [Q] · {0}", [number(p.foam)]), disabled: !p.foam },
+          { id: "barricade", label: translate("Firestop [E] · {0}", [number(p.supplies)]), disabled: !p.supplies },
+          { id: "overdrive", label: "Overdrive [R]", disabled: p.overdrive < 100 || p.boost > 0 }
+        ];
+        const warning = s.wave < 4
+          ? translate("Reinforcements end in {0}s", [number(Math.max(0, Math.ceil(WAVE_SECONDS[s.wave - 1] - s.waveTime)))])
+          : translate("Pink Foam Monster: dodge pink shots; attack while he deflates; spray plugs clear before E");
+        const dash = p.dashCooldown > 0 ? translate("Space dash ({0}s)", [number(Number(p.dashCooldown.toFixed(1)))]) : translate("Space dash ready");
+        subtitle = [warning, translate("Threats: {0}", [number(s.enemies.length)]), translate("Release fire to recharge"), dash].join(" · ");
+      }
+      return { phase: s.phase, title: "FIRELINE", subtitle: translate(subtitle),
+        stats: stats.map(stat => ({label:translate(stat.label), value:translate(stat.value)})),
+        actions: actions.map(action => ({...action, label:translate(action.label)})), messages:s.radio.slice(),
+        ...(s.result ? {result:{...s.result, message:translate(s.result.message)}} : {}) };
     }
     function rect(ctx, x, y, w, h, fill, stroke) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h); } }
     function circle(ctx, x, y, r, fill, stroke) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); } }
-    function text(ctx, value, x, y, colour = "#edf6fc", size = 13, weight = "600", align = "left") { ctx.font = `${weight} ${size}px sans-serif`; ctx.fillStyle = colour; ctx.textAlign = align; ctx.fillText(value, x, y); }
+    function text(ctx, value, x, y, colour = "#edf6fc", size = 13, weight = "600", align = "left") { ctx.font = `${weight} ${size}px sans-serif`; ctx.fillStyle = colour; ctx.textAlign = align; ctx.fillText(translate(value), x, y, align === "center" ? Math.min(x, W - x) * 2 - 8 : W - 24); }
     function cone(ctx, x, y, a, range, spread, colour) { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, range, a - spread, a + spread); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); }
     function draw(ctx) {
       const p = s.player; ctx.save();
@@ -392,7 +406,7 @@
       rect(ctx, 415, 242, 130, 108, "#1a2934", "#4e6674");
       text(ctx, "CLASSIFIRE", 480, 280, "#e8f0f4", 18, "800", "center"); text(ctx, "PROTECT THE BUILDING", 480, 300, "#b2c4cf", 10, "700", "center");
       rect(ctx, 424, 317, 112, 8, "#09131b"); rect(ctx, 424, 317, 112 * s.integrity / 100, 8, s.integrity < 30 ? "#ff6654" : "#64d5b3");
-      text(ctx, `${Math.ceil(s.integrity)}% INTEGRITY`, 480, 341, "#c5d5dc", 10, "600", "center");
+      text(ctx, translate("{0}% INTEGRITY", [number(Math.ceil(s.integrity))]), 480, 341, "#c5d5dc", 10, "600", "center");
       for (const m of s.markers) {
         const pink = m.kind === "clog", colour = pink ? "#ff98d2" : "#ff7354";
         circle(ctx, m.x, m.y, m.radius, pink ? "#f96cbf20" : "#ed5a3d22", colour);
@@ -436,12 +450,12 @@
         text(ctx, "PINK FOAM MONSTER", 20, 16, "#ffd1e9", 12, "800");
         rect(ctx, 205, 7, 260, 9, "#481d38"); rect(ctx, 205, 7, 260 * Math.max(0,boss.hp) / boss.max, 9, "#f087bc");
         text(ctx, boss.recovery > 0 ? "DEFLATING · ATTACK!" : boss.enraged ? "ENRAGED" : "INFLATED", 480, 16, boss.recovery > 0 ? "#99f3db" : "#f4a4d1", 10, "800");
-        text(ctx, `${s.barriers.filter(b => b.foam > 0).length} / 4 PENETRATIONS CLOGGED`, 940, 16, "#f7afd4", 10, "700", "right");
+        text(ctx, translate("{0} / 4 PENETRATIONS CLOGGED", [number(s.barriers.filter(b => b.foam > 0).length)]), 940, 16, "#f7afd4", 10, "700", "right");
       } else {
         text(ctx, "SCORCHING", 672, 45, "#e5a85b", 10); text(ctx, "BURNING", 760, 45, "#ff9655", 10); text(ctx, "INFERNO", 837, 45, "#ff6757", 10);
         if (s.phase === "playing") { rect(ctx, 37, 49, 180, 3, "#28444e"); rect(ctx, 37, 49, 180 * Math.min(1,s.waveTime / WAVE_SECONDS[s.wave - 1]), 3, "#83d6c1"); }
       }
-      if (s.combo > 1) text(ctx, `${s.combo} STREAK +${Math.min(4,s.combo - 1) * 25}`, 480, 553, "#ffe2a0", 15, "800", "center");
+      if (s.combo > 1) text(ctx, translate("{0} STREAK +{1}", [number(s.combo), number(Math.min(4,s.combo - 1) * 25)]), 480, 553, "#ffe2a0", 15, "800", "center");
       if (s.sputter) text(ctx, "PRESSURE LOW — RELEASE TO RECHARGE", 480, 576, "#ffd381", 13, "800", "center");
       else text(ctx, "WASD move   ·   SPACE dash   ·   Q foam   ·   E firestop   ·   R Overdrive", 480, 579, "#91a8b7", 11, "600", "center");
       if (s.phase !== "playing") {
@@ -449,7 +463,7 @@
         const title = s.phase === "brief" ? "SURVIVE THE SHIFT" : s.phase === "upgrade" ? "BREATHING ROOM" : s.result?.won ? "SITE SECURED" : "SHIFT OVER";
         text(ctx, title, 480, 242, "#f3f8fb", 38, "800", "center");
         text(ctx, s.phase === "brief" ? "Seal the breach. Fight the fire." : s.phase === "upgrade" ? "Choose an upgrade below, then get back out there." : s.result?.message || "", 480, 279, "#bbd4e2", 17, "500", "center");
-        text(ctx, s.phase === "brief" ? "Three quick waves. One Pink Foam Monster. Absolutely no pink foam approval." : s.phase === "upgrade" ? "The site is paused. Reinforcements arrive when you are ready." : `SCORE  ${s.score.toLocaleString("en-US")}`, 480, 318, "#f0ba6c", s.phase === "result" ? 24 : 14, "700", "center");
+        text(ctx, s.phase === "brief" ? "Three quick waves. One Pink Foam Monster. Absolutely no pink foam approval." : s.phase === "upgrade" ? "The site is paused. Reinforcements arrive when you are ready." : translate("Score {0}", [number(s.score)]), 480, 318, "#f0ba6c", s.phase === "result" ? 24 : 14, "700", "center");
       }
       ctx.restore();
     }

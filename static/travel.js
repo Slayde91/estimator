@@ -69,7 +69,7 @@
     panel=node('section',null,'travel-details');panel.id='project-travel';panel.setAttribute('aria-labelledby','project-travel-heading');
     const title=node('h3','Project travel');title.id='project-travel-heading';
     const fields=node('div',null,'travel-locations'),current=node('label',null,'field');
-    current.append(node('span','Current location'));origin=node('input');origin.type='text';origin.id='travel-current-location';origin.maxLength=400;origin.autocomplete='off';origin.placeholder='Enter your current address';window.CeasefireI18n?.attr(origin,'placeholder','Enter your current address');current.append(origin);
+    current.append(node('span','Current location'));origin=node('input');origin.type='text';origin.id='travel-current-location';origin.maxLength=400;origin.autocomplete='section-travel street-address';origin.dataset.addressSearch='';origin.placeholder='Enter your current address';window.CeasefireI18n?.attr(origin,'placeholder','Enter your current address');current.append(origin);
     location=node('button','Use current location','button secondary');location.type='button';location.id='travel-use-location';
     const project=node('div',null,'travel-project-location');project.append(node('span','Project location','travel-field-label'));map=node('a');map.id='travel-project-map';map.target='_blank';map.rel='noopener noreferrer';map.setAttribute('aria-describedby','travel-project-info');
     destination=node('span');map.append(destination);tooltip=node('div',null,'travel-location-popover');tooltip.id='travel-project-info';tooltip.setAttribute('role','tooltip');tooltip.setAttribute('translate','no');project.append(map,tooltip);

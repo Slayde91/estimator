@@ -11,6 +11,19 @@ _SIZE_LABEL = re.compile(r'^(?:' + '|'.join(map(re.escape, sorted(SIZE_COLUMNS))
 _REPEATED_WRAP = re.compile(r';\s*(?:' + '|'.join(sorted(WRAP_COLUMNS)) + r'):\s*([^;\r\n]+)$', re.I)
 _ESTABLISHED_FRL = re.compile(r';\s*established FRL\s+([^;\r\n]+)$', re.I)
 _PLASTIC_PIPE_LABEL = re.compile(r'^Service Type:\s*Plastic Pipes\s*;\s*Service Detail:\s*', re.I)
+_CEILING_FRAME = re.compile(
+    r'(?P<ceiling>2-way\s+(?:1\s*HR|90\s+Minute)\s+FR Plasterboard Ceiling\s*'
+    r'\(Minimum overall Thickness 230\s*mm\))\s+Frame:\s*Minimum 150\s*mm High\s*\(0\.75 BMT\)\s+Steel'
+    r'(?:…|\s+Purlins & C-\s*Track\.\s*Purlins to be spaced at a maximum of 600\s*mm centres\.\s*'
+    r'Fire Grade Plasterboard\s+Minimum 3\s*[x×]\s*layers of minimum 16\s*mm thick Fire Grade Plasterboard '
+    r'mechanically fixed to the underside of the frame\.\s*Minimum 2\s*[x×]\s*layers of minimum 16\s*mm '
+    r'thick Fire Grade Plasterboard mechanically fixed to the topside of the frame\.\s*System Minimum 230\s*mm thick'
+    r'\s+Capable of minimum FRL\s*-/(?:60/60|90/90)(?:\s*\(Item (?:78|79)\))?\.?)', re.I)
+
+
+def concise_ceiling_description(text):
+    """Keep the rated ceiling name and thickness in descriptions and prebuilt headings."""
+    return _CEILING_FRAME.sub(r'\g<ceiling>', text) if 'frame:' in text.lower() else text
 
 
 def same_words(left, right):

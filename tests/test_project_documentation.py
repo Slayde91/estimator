@@ -67,6 +67,36 @@ class ProjectDocumentationTests(unittest.TestCase):
         workspace = workspace or self.workspace
         return self.docs.capture({'workspace_id': workspace, 'expected_revision': self.docs.view(workspace)['workspace_revision']})
 
+    def test_shared_statements_import_saved_projects_once_and_preserve_other_document_scope(self):
+        from estimator.statement_history import StatementHistory
+        self.docs.kinds['statements.pdf'] = 'Statements'
+        first = self.record(kind='statements.pdf', logical_key='', filename='First.pdf')['item']
+        other = self.record(kind='schedule', logical_key='', filename='Statements.pdf')['item']
+        self.capture()
+        archive = StatementHistory(self.docs)
+        first_item, = archive.list()
+        self.assertEqual(archive.read(first_item['url'].rsplit('/',1)[1])[1], self.body)
+        with self.assertRaises(DocumentationNotFound):
+            archive.read(other['id'])
+
+        # A portable project saved on another machine has no local workspace.
+        remote = ProjectDocumentation(self.certificates, kinds=self.docs.kinds, root=self.root / 'other machine')
+        workspace = self.certificates.new()
+        second_pdf = pdf('SECOND STATEMENT')
+        remote.record(workspace['workspace_id'], 'statements.pdf', '', 'Second.pdf', PDF, second_pdf,
+                      str(uuid.uuid4()), fingerprint('second'))
+        snapshot = remote.capture({'workspace_id': workspace['workspace_id'], 'expected_revision': 1})
+        project_file = self.root / 'Portable.cf.json'
+        remote.publish(snapshot, project_file)
+        sources = [(workspace['project_id'], project_file, snapshot)]
+        self.assertTrue(archive.import_history(sources))
+        self.assertFalse(archive.import_history(sources))
+        reopened = StatementHistory(self.docs)
+        self.assertEqual(len(reopened.list()),2)
+        self.assertEqual({reopened.read(i['url'].rsplit('/',1)[1])[1] for i in reopened.list()},
+                         {self.body, second_pdf})
+        self.assertEqual(self.docs.read(self.workspace, first['id'])['payload'],self.body)
+
     def portable(self):
         path = self.root / 'Project.cf.json'
         certificate = self.certificates.capture({'workspace_id': self.workspace, 'draft': None})
@@ -105,6 +135,16 @@ class ProjectDocumentationTests(unittest.TestCase):
                 self.assertEqual(archived['item']['filename'], legacy)
                 self.assertEqual(archived['payload'], self.body)
 
+    def test_quote_archive_keeps_the_issued_name_even_when_its_ordinal_differs(self):
+        self.docs = ProjectDocumentation(self.certificates, kinds={'commercial.quote': 'Quote'})
+        for ordinal, filename in enumerate(('QU-20.pdf', 'QU-20-1.pdf', 'QU-20-15.pdf'), 1):
+            request_id, stamp = str(uuid.uuid4()), fingerprint(filename)
+            item = self.record(kind='commercial.quote', filename=filename, request_id=request_id,
+                               input_fingerprint=stamp)['item']
+            self.assertEqual((item['revision'], item['filename']), (ordinal, filename))
+            self.assertEqual(self.docs.read(self.workspace, item['id'])['item']['filename'], filename)
+            self.assertEqual(self.docs.replay(self.workspace, request_id, stamp)['item']['filename'], filename)
+
     def test_revision_numbers_bind_kind_source_and_format_not_display_filename(self):
         first = self.record()
         second = self.record(filename='Renamed.pdf')
@@ -116,7 +156,7 @@ class ProjectDocumentationTests(unittest.TestCase):
         self.assertEqual([first['item']['revision'], second['item']['revision'], spreadsheet['item']['revision'], other['item']['revision']], [1, 2, 1, 1])
         self.assertEqual(second['workspace_revision'], 2)
         self.assertEqual(self.docs.read(self.workspace, first['item']['id'])['payload'], self.body)
-        self.assertEqual(self.docs.read(self.workspace, second['item']['id'])['item']['filename'], 'Renamed.pdf')
+        self.assertEqual(self.docs.read(self.workspace, second['item']['id'])['item']['filename'], 'Renamed-R2.pdf')
 
     def test_requested_pdf_names_keep_the_existing_export_identities_and_xlsx_labels(self):
         names = {
@@ -157,6 +197,23 @@ class ProjectDocumentationTests(unittest.TestCase):
         for kind in ('../escape', '.leading', 'trailing.', 'doubled..part', 'a' * 81, 'Uppercase'):
             with self.subTest(kind=kind), self.assertRaises(ValidationError):
                 ProjectDocumentation(self.certificates, kinds={kind: 'Invalid'})
+
+    def test_legacy_public_revision_names_leave_stored_metadata_and_pdf_bytes_exact(self):
+        registry={row['id']:row['label'] for row in document_catalog('full')}
+        documents=ProjectDocumentation(self.certificates,kinds=registry,root=self.root/'legacy-names')
+        request_id=str(uuid.uuid4());stamp=fingerprint('unchanged source inputs')
+        receipt=documents.record(self.workspace,'estimate.summary.pdf','','Old.pdf',PDF,self.body,request_id,stamp)
+        item=receipt['item'];self.assertEqual(item['filename'],'BREAKDOWN-R1.pdf')
+        current=documents._workspace(self.workspace)
+        with documents._connect(current) as db:
+            db.execute('UPDATE documentation_revisions SET filename=? WHERE id=?',('CEASEFIRE-Estimate.pdf',item['id']))
+        before=documents._history(current)
+        self.assertEqual(documents.view(self.workspace)['items'][0]['filename'],'BREAKDOWN-R1.pdf')
+        self.assertEqual(documents.replay(self.workspace,request_id,stamp)['item']['filename'],'BREAKDOWN-R1.pdf')
+        self.assertEqual(documents.read(self.workspace,item['id'])['payload'],self.body)
+        self.assertEqual(documents._history(current),before)
+        next_item=documents.record(self.workspace,'estimate.summary.pdf','','Changed caller name.pdf',PDF,self.body,str(uuid.uuid4()),fingerprint('next'))['item']
+        self.assertEqual(next_item['filename'],'BREAKDOWN-R2.pdf')
 
     def test_frozen_full_edition_history_can_be_read_with_standard_generation_catalog(self):
         registry = {row['id']: row['label'] for row in document_catalog('full')}

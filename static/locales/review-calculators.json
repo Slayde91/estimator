@@ -1,4 +1,9 @@
 {
+  "Products and labour": ["产品及人工","उत्पाद और श्रम","Productos y mano de obra","المنتجات والعمالة","ผลิตภัณฑ์และแรงงาน"],
+  "Unlagged pipes": ["未保温管道","बिना इन्सुलेशन वाले पाइप","Tuberías sin aislamiento","أنابيب غير معزولة","ท่อไม่หุ้มฉนวน"],
+  "Lagged pipes": ["保温管道","इन्सुलेटेड पाइप","Tuberías aisladas","أنابيب معزولة","ท่อหุ้มฉนวน"],
+  "Bundles": ["管束","बंडल","Haces","الحزم","มัดรวม"],
+  "Cable trays": ["电缆桥架","केबल ट्रे","Bandejas de cables","حوامل الكابلات","รางเคเบิล"],
   "Item / mark": [
     "项目 / 标记",
     "मद / चिह्न",
@@ -896,25 +901,25 @@
     "พื้นที่แผ่นเพิ่มเติมสุทธิ m2"
   ],
   "Net total sqm": [
-    "净总面积 sqm",
-    "शुद्ध कुल sqm",
-    "Total neto sqm",
-    "الإجمالي الصافي sqm",
-    "พื้นที่สุทธิรวม sqm"
+    "净总面积 m²",
+    "शुद्ध कुल m²",
+    "Total neto m²",
+    "الإجمالي الصافي m²",
+    "พื้นที่สุทธิรวม m²"
   ],
   "With waste sqm": [
-    "含损耗面积 sqm",
-    "बर्बादी सहित sqm",
-    "Con merma sqm",
-    "شامل الهدر sqm",
-    "พื้นที่รวมสูญเสีย sqm"
+    "含损耗面积 m²",
+    "बर्बादी सहित m²",
+    "Con merma m²",
+    "شامل الهدر m²",
+    "พื้นที่รวมสูญเสีย m²"
   ],
   "Purchase sqm": [
-    "采购面积 sqm",
-    "खरीद sqm",
-    "Compra sqm",
-    "مساحة الشراء sqm",
-    "พื้นที่จัดซื้อ sqm"
+    "采购面积 m²",
+    "खरीद m²",
+    "Compra m²",
+    "مساحة الشراء m²",
+    "พื้นที่จัดซื้อ m²"
   ],
   "Stock source": [
     "库存来源",
@@ -1288,11 +1293,11 @@
     "ข้อจำกัด"
   ],
   "Working m³/bag": [
-    "作业 m³/bag",
-    "कार्यशील m³/bag",
-    "Rendimiento m³/bag",
-    "الإنتاجية m³/bag",
-    "อัตราผลผลิต m³/bag"
+    "实际产量（m³/袋）",
+    "व्यावहारिक उपज (m³/बैग)",
+    "Rendimiento práctico (m³/saco)",
+    "المردود العملي (م³/كيس)",
+    "ผลผลิตใช้งานจริง (m³/ถุง)"
   ],
   "Reference quantity": [
     "参考数量",
@@ -1645,39 +1650,39 @@
     "ความสูงตามตาราง"
   ],
   "60-min L2": [
-    "60-min L2",
-    "60-min L2",
-    "60-min L2",
-    "60-min L2",
-    "60-min L2"
+    "60分钟 L2",
+    "60 मिनट L2",
+    "60 min L2",
+    "60 دقيقة L2",
+    "60 นาที L2"
   ],
   "120-min L2": [
-    "120-min L2",
-    "120-min L2",
-    "120-min L2",
-    "120-min L2",
-    "120-min L2"
+    "120分钟 L2",
+    "120 मिनट L2",
+    "120 min L2",
+    "120 دقيقة L2",
+    "120 นาที L2"
   ],
   "120-min L3": [
-    "120-min L3",
-    "120-min L3",
-    "120-min L3",
-    "120-min L3",
-    "120-min L3"
+    "120分钟 L3",
+    "120 मिनट L3",
+    "120 min L3",
+    "120 دقيقة L3",
+    "120 นาที L3"
   ],
   "180-min L2": [
-    "180-min L2",
-    "180-min L2",
-    "180-min L2",
-    "180-min L2",
-    "180-min L2"
+    "180分钟 L2",
+    "180 मिनट L2",
+    "180 min L2",
+    "180 دقيقة L2",
+    "180 นาที L2"
   ],
   "180-min L3": [
-    "180-min L3",
-    "180-min L3",
-    "180-min L3",
-    "180-min L3",
-    "180-min L3"
+    "180分钟 L3",
+    "180 मिनट L3",
+    "180 min L3",
+    "180 دقيقة L3",
+    "180 นาที L3"
   ],
   "Selection order": [
     "选择顺序",
@@ -2786,18 +2791,18 @@
     "ความหนากำหนดเอง (mm)"
   ],
   "Yield used (m³/bag)": [
-    "采用产出率 (m³/bag)",
-    "प्रयुक्त उपज (m³/bag)",
-    "Rendimiento utilizado (m³/bag)",
-    "الإنتاجية المستخدمة (m³/bag)",
-    "อัตราผลผลิตที่ใช้ (m³/bag)"
+    "采用产出率 (m³/袋)",
+    "प्रयुक्त उपज (m³/बैग)",
+    "Rendimiento utilizado (m³/saco)",
+    "الإنتاجية المستخدمة (m³/كيس)",
+    "อัตราผลผลิตที่ใช้ (m³/ถุง)"
   ],
   "Coverage (m²/bag)": [
-    "覆盖面积 (m²/bag)",
-    "कवरेज (m²/bag)",
-    "Cobertura (m²/bag)",
-    "التغطية (m²/bag)",
-    "พื้นที่ครอบคลุม (m²/bag)"
+    "覆盖面积 (m²/袋)",
+    "कवरेज (m²/बैग)",
+    "Cobertura (m²/saco)",
+    "التغطية (m²/كيس)",
+    "พื้นที่ครอบคลุม (m²/ถุง)"
   ],
   "Area entered (m²)": [
     "已输入面积 (m²)",
@@ -3325,11 +3330,11 @@
     "ปริมาตรพ่นตัวท่อ (m³)"
   ],
   "Working yield (m³/bag)": [
-    "作业产出率 (m³/bag)",
-    "कार्यशील उपज (m³/bag)",
-    "Rendimiento de trabajo (m³/bag)",
-    "الإنتاجية العملية (m³/bag)",
-    "อัตราผลผลิตใช้งาน (m³/bag)"
+    "作业产出率 (m³/袋)",
+    "कार्यशील उपज (m³/बैग)",
+    "Rendimiento de trabajo (m³/saco)",
+    "الإنتاجية العملية (m³/كيس)",
+    "อัตราผลผลิตใช้งาน (m³/ถุง)"
   ],
   "Duct area (m²)": [
     "风管面积 (m²)",
@@ -3416,11 +3421,11 @@
     "ปริมาณแผ่นรวม (m²)"
   ],
   "Cut strips (pieces)": [
-    "切割板条 (pieces)",
-    "कटी पट्टियाँ (pieces)",
-    "Tiras cortadas (pieces)",
-    "الشرائط المقطوعة (pieces)",
-    "แถบที่ตัด (pieces)"
+    "切割板条 （条）",
+    "कटी पट्टियाँ (नग)",
+    "Tiras cortadas (piezas)",
+    "الشرائط المقطوعة (قطعة)",
+    "แถบที่ตัด (ชิ้น)"
   ],
   "Cut strip length (lm)": [
     "切割板条长度 (lm)",
@@ -3507,39 +3512,39 @@
     "ระยะศูนย์ถึงศูนย์สูงสุด (mm)"
   ],
   "60-min L2 (mm)": [
-    "60-min L2 (mm)",
-    "60-min L2 (mm)",
-    "60-min L2 (mm)",
-    "60-min L2 (mm)",
-    "60-min L2 (mm)"
+    "60分钟 L2 (mm)",
+    "60 मिनट L2 (mm)",
+    "60 min L2 (mm)",
+    "60 دقيقة L2 (mm)",
+    "60 นาที L2 (mm)"
   ],
   "120-min L2 (mm)": [
-    "120-min L2 (mm)",
-    "120-min L2 (mm)",
-    "120-min L2 (mm)",
-    "120-min L2 (mm)",
-    "120-min L2 (mm)"
+    "120分钟 L2 (mm)",
+    "120 मिनट L2 (mm)",
+    "120 min L2 (mm)",
+    "120 دقيقة L2 (mm)",
+    "120 นาที L2 (mm)"
   ],
   "120-min L3 (mm)": [
-    "120-min L3 (mm)",
-    "120-min L3 (mm)",
-    "120-min L3 (mm)",
-    "120-min L3 (mm)",
-    "120-min L3 (mm)"
+    "120分钟 L3 (mm)",
+    "120 मिनट L3 (mm)",
+    "120 min L3 (mm)",
+    "120 دقيقة L3 (mm)",
+    "120 นาที L3 (mm)"
   ],
   "180-min L2 (mm)": [
-    "180-min L2 (mm)",
-    "180-min L2 (mm)",
-    "180-min L2 (mm)",
-    "180-min L2 (mm)",
-    "180-min L2 (mm)"
+    "180分钟 L2 (mm)",
+    "180 मिनट L2 (mm)",
+    "180 min L2 (mm)",
+    "180 دقيقة L2 (mm)",
+    "180 นาที L2 (mm)"
   ],
   "180-min L3 (mm)": [
-    "180-min L3 (mm)",
-    "180-min L3 (mm)",
-    "180-min L3 (mm)",
-    "180-min L3 (mm)",
-    "180-min L3 (mm)"
+    "180分钟 L3 (mm)",
+    "180 मिनट L3 (mm)",
+    "180 min L3 (mm)",
+    "180 دقيقة L3 (mm)",
+    "180 นาที L3 (mm)"
   ],
   "Assessed spray thickness": [
     "评估喷涂厚度",
@@ -4214,11 +4219,11 @@
     "ความกว้างเหล็กต่ำสุด XS บนผนัง"
   ],
   "Unfilled trapezoid 90 minute HpA multiplier": [
-    "未填充梯形 90 minute HpA 乘数",
-    "खाली समलंब 90 minute HpA गुणक",
-    "Multiplicador HpA de trapecio sin relleno 90 minute",
-    "معامل HpA لشبه منحرف غير مملوء 90 minute",
-    "ตัวคูณ HpA ทรงคางหมูไม่บรรจุ 90 minute"
+    "未填充梯形 90分钟 HpA 乘数",
+    "खाली समलंब 90 मिनट HpA गुणक",
+    "Multiplicador HpA de trapecio sin relleno 90 min",
+    "معامل HpA لشبه منحرف غير مملوء 90 دقيقة",
+    "ตัวคูณ HpA ทรงคางหมูไม่บรรจุ 90 นาที"
   ],
   "Boundary numerical tolerance": [
     "边界数值容差",
@@ -4263,32 +4268,32 @@
     "ระยะเวลาสูงสุดชั้นเดียว COREX"
   ],
   "COREX 120-minute maximum published Hp/A": [
-    "COREX 120-minute 最大公布 Hp/A",
-    "COREX 120-minute अधिकतम प्रकाशित Hp/A",
-    "Hp/A máximo publicado COREX 120-minute",
-    "Hp/A المنشور الأقصى COREX 120-minute",
-    "Hp/A สูงสุดที่เผยแพร่ COREX 120-minute"
+    "COREX 120分钟 最大公布 Hp/A",
+    "COREX 120 मिनट अधिकतम प्रकाशित Hp/A",
+    "Hp/A máximo publicado COREX 120 min",
+    "Hp/A المنشور الأقصى COREX 120 دقيقة",
+    "Hp/A สูงสุดที่เผยแพร่ COREX 120 นาที"
   ],
   "COREX 180-minute / 620 C maximum Hp/A": [
-    "COREX 180-minute / 620 C 最大 Hp/A",
-    "COREX 180-minute / 620 C अधिकतम Hp/A",
-    "Hp/A máximo COREX 180-minute / 620 C",
-    "Hp/A الأقصى COREX 180-minute / 620 C",
-    "Hp/A สูงสุด COREX 180-minute / 620 C"
+    "COREX 180分钟 / 620 °C 最大 Hp/A",
+    "COREX 180 मिनट / 620 °C अधिकतम Hp/A",
+    "Hp/A máximo COREX 180 min / 620 °C",
+    "Hp/A الأقصى COREX 180 دقيقة / 620 °C",
+    "Hp/A สูงสุด COREX 180 นาที / 620 °C"
   ],
   "COREX 180-minute / 550 C stock maximum Hp/A": [
-    "COREX 180-minute / 550 C 库存最大 Hp/A",
-    "COREX 180-minute / 550 C स्टॉक अधिकतम Hp/A",
-    "Hp/A máximo de existencias COREX 180-minute / 550 C",
-    "Hp/A الأقصى للمخزون COREX 180-minute / 550 C",
-    "Hp/A สูงสุดวัสดุคงคลัง COREX 180-minute / 550 C"
+    "COREX 180分钟 / 550 °C 库存最大 Hp/A",
+    "COREX 180 मिनट / 550 °C स्टॉक अधिकतम Hp/A",
+    "Hp/A máximo de existencias COREX 180 min / 550 °C",
+    "Hp/A الأقصى للمخزون COREX 180 دقيقة / 550 °C",
+    "Hp/A สูงสุดวัสดุคงคลัง COREX 180 นาที / 550 °C"
   ],
   "COREX 90-minute / 550 C maximum published Hp/A": [
-    "COREX 90-minute / 550 C 最大公布 Hp/A",
-    "COREX 90-minute / 550 C अधिकतम प्रकाशित Hp/A",
-    "Hp/A máximo publicado COREX 90-minute / 550 C",
-    "Hp/A المنشور الأقصى COREX 90-minute / 550 C",
-    "Hp/A สูงสุดที่เผยแพร่ COREX 90-minute / 550 C"
+    "COREX 90分钟 / 550 °C 最大公布 Hp/A",
+    "COREX 90 मिनट / 550 °C अधिकतम प्रकाशित Hp/A",
+    "Hp/A máximo publicado COREX 90 min / 550 °C",
+    "Hp/A المنشور الأقصى COREX 90 دقيقة / 550 °C",
+    "Hp/A สูงสุดที่เผยแพร่ COREX 90 นาที / 550 °C"
   ],
   "COREX upper-band lower boundary": [
     "COREX 上段下边界",
@@ -4298,18 +4303,18 @@
     "ขอบเขตล่างช่วงบน COREX"
   ],
   "COREX 90-minute / 550 C upper-band stock": [
-    "COREX 90-minute / 550 C 上段库存",
-    "COREX 90-minute / 550 C ऊपरी बैंड स्टॉक",
-    "Existencias de banda superior COREX 90-minute / 550 C",
-    "مخزون النطاق العلوي COREX 90-minute / 550 C",
-    "วัสดุคงคลังช่วงบน COREX 90-minute / 550 C"
+    "COREX 90分钟 / 550 °C 上段库存",
+    "COREX 90 मिनट / 550 °C ऊपरी बैंड स्टॉक",
+    "Existencias de banda superior COREX 90 min / 550 °C",
+    "مخزون النطاق العلوي COREX 90 دقيقة / 550 °C",
+    "วัสดุคงคลังช่วงบน COREX 90 นาที / 550 °C"
   ],
   "COREX 120-minute / 550 C upper-band stock": [
-    "COREX 120-minute / 550 C 上段库存",
-    "COREX 120-minute / 550 C ऊपरी बैंड स्टॉक",
-    "Existencias de banda superior COREX 120-minute / 550 C",
-    "مخزون النطاق العلوي COREX 120-minute / 550 C",
-    "วัสดุคงคลังช่วงบน COREX 120-minute / 550 C"
+    "COREX 120分钟 / 550 °C 上段库存",
+    "COREX 120 मिनट / 550 °C ऊपरी बैंड स्टॉक",
+    "Existencias de banda superior COREX 120 min / 550 °C",
+    "مخزون النطاق العلوي COREX 120 دقيقة / 550 °C",
+    "วัสดุคงคลังช่วงบน COREX 120 นาที / 550 °C"
   ],
   "SCHEDULE = members  |  SUMMARY = ordering  |  Open FACTOR CALCS for the Section Factor Helper.": [
     "清单 = 构件 | 汇总 = 订购 | 打开“系数计算”使用截面系数助手。",

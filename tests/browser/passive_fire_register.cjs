@@ -140,7 +140,7 @@ async function run() {
   const labels = await page.request.post(new URL('/api/libraries/inspection-labels', page.url()).href,
     {data:{ids:['report-a-v1','missing-item']}});
   assert.equal(labels.status(), 200);
-  assert.deepEqual(await labels.json(), {'report-a-v1':{category:'Plumbing & Hydraulic', substrate:'Concrete/masonry wall', services:'Copper pipe'}});
+  assert.deepEqual(await labels.json(), {'report-a-v1':{category:'Plumbing & Hydraulic', substrate:'Concrete/masonry wall', services:'Copper Pipes'}});
   await expect(picker.locator('select:required')).toHaveCount(7);
   await expect(picker.locator('[data-library-filter="report"]')).toHaveCount(0);
   for (const filter of filters.filter(f => f.key !== 'report')) {
@@ -187,6 +187,9 @@ async function run() {
   }
   await chosen.check();
   await expect(picker.getByRole('img')).toHaveJSProperty('naturalWidth', 240);
+  const illustrationCell = picker.locator('td:has(img)');
+  await expect(illustrationCell).toHaveText('');
+  await expect(illustrationCell.locator(':scope > img')).toHaveCount(1);
   await chosen.uncheck();
   await expect(picker.locator('select:required:visible')).toHaveCount(7);
   await chosen.check();
@@ -252,7 +255,7 @@ async function run() {
   await page.getByRole('dialog').getByRole('button',{name:'Cancel'}).click();
   await expect(signerName).toHaveValue('Inspection signer');
   staleSigner = true;
-  await drawSignature();
+  await form.getByRole('button',{name:'Insert signature'}).click();
   await expect(form.getByRole('status')).toHaveText('Your signature profile changed. Reopen the signature pad.');
   await expect(signerName).toHaveValue('Inspection signer');
   staleSigner = false;

@@ -62,6 +62,33 @@ class AccessBoundaryTests(unittest.TestCase):
         self.assertEqual(status,200)
         return headers['Set-Cookie'].split(';',1)[0]
 
+    def test_personal_dashboard_period_is_limited_to_the_current_account_and_its_visible_tabs(self):
+        route = '/api/dashboards/tab-period'
+        detail = '/api/dashboards/detail?id=operations'
+        body = {'dashboardId': 'operations', 'tabId': 'pipeline', 'period': {'preset': 'last_month'}}
+        def headers(cookie):
+            user = self.call('/api/access/session', cookie=cookie)[2]['user']
+            return {'X-Dashboard-Access': user['role'] + ':' + (user['account_type'] or '')}
+        self.assertEqual(self.call(route, body)[0], 401)
+        self.assertEqual(self.call('/api/access/roles', {'member_id': self.editor_id, 'role': 'viewer', 'version': 1},
+                                   cookie=self.admin, member=self.admin_id)[0], 200)
+        viewer = headers(self.editor)
+        self.assertEqual(self.call(route, body, cookie=self.editor, member=self.editor_id,
+                                   extra_headers={'X-Dashboard-Access': 'admin:admin'})[0], 409)
+        self.assertEqual(self.call(route, body, cookie=self.editor, member=self.editor_id, extra_headers=viewer)[0], 200)
+        self.assertEqual(self.call(detail, cookie=self.editor)[2]['tab_periods'], {'pipeline': body['period']})
+        self.assertEqual(self.call(detail, cookie=self.admin)[2]['tab_periods'], {})
+        token = self.access.scheduler.write('login', {'email': 'admin@example.test', 'password': self.password})['token']
+        tech = self.access.scheduler.write('members/save', {'name': 'Site tech', 'email': 'field@example.test',
+            'password': self.password, 'role': 'worker', 'active': True, 'base_rate': '0'}, token)
+        self.access.assign_account_types({'changes': [{'member_id': tech['id'], 'account_type': 'technician',
+                                                       'version': tech['version']}]}, token, self.admin_id)
+        cookie = self.login('field@example.test')
+        kwargs = {'cookie': cookie, 'member': tech['id'], 'extra_headers': headers(cookie)}
+        self.assertEqual(self.call(route, body, **kwargs)[0], 404)
+        self.assertEqual(self.call(route, {**body, 'tabId': 'my-work'}, **kwargs)[0], 200)
+        self.assertEqual(self.call(detail, cookie=cookie)[2]['tab_periods'], {'my-work': body['period']})
+
     def test_numbering_settings_belong_to_signed_in_member_at_all_endpoints(self):
         url = '/api/numbering-settings'
         _,_,saved = self.call(url,cookie=self.admin,member=self.admin_id)

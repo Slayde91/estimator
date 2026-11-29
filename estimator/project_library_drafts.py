@@ -11,6 +11,8 @@ import json
 import re
 
 from .catalog import ValidationError, validate_configuration
+from .currency import current_currency
+from .illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
 from .penetration_calculator import calculate, definition, normalize_draft, source_model
 
 MAX_RECORDS = 100
@@ -30,7 +32,7 @@ def normalize_library_drafts(value):
     from .project_file import _check_tree
     _check_tree(value)
     if len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode('utf-8')) > MAX_BYTES:
-        raise ValidationError('Project library drafts exceed the project file size limit.')
+        raise ValidationError(f'The Firestopping Library drafts for this estimate exceed their {MAX_BYTES // 1_048_576} MB limit.')
     if not isinstance(value, dict) or set(value) != {'version', 'source_sha256', 'records'}:
         raise ValidationError('Project library drafts must contain their version, source and records only.')
     source = source_model()['source']['sha256']
@@ -73,7 +75,7 @@ def normalize_library_drafts(value):
             diagram_upload(diagram)
             diagram_bytes += len(diagram['content_base64'])
             if diagram_bytes > MAX_BYTES:
-                raise ValidationError('Project library diagrams exceed the project file size limit.')
+                raise ValidationError(f'The Firestopping Library diagrams for this estimate exceed their {MAX_BYTES // 1_048_576} MB limit.')
             diagram = deepcopy(diagram)
         output.append({'id': key, 'title': title, 'library_id': alias,
                        'source_sha256': fingerprint, 'draft': draft,
@@ -90,7 +92,9 @@ def prepare_library_drafts(value, *, service_types=None):
         current_definition = definition(record['configuration'], service_types=service_types)
         result['definition'] = current_definition
         image = record['diagram']
-        diagram = {'available': image is not None, 'custom': image is not None, 'url': None}
+        owner = record['draft']['rows'][0]['inputs'].get('V')
+        diagram = {'available': image is not None, 'custom': image is not None, 'url': None,
+                   'caption': CONTACT_CAPTION, 'caption_url': manufacturer_contact_url({'manufacturers': [owner]})}
         if image is not None:
             # Pillow validates actual content; the existing editor supports the
             # same three raster formats. No arbitrary URL is ever accepted.
@@ -103,6 +107,6 @@ def prepare_library_drafts(value, *, service_types=None):
         records.append({**deepcopy(record), 'project_local': True, 'definition': current_definition,
                         'result': result, 'diagram': diagram, 'pricing_basis': 'project',
                         'pricing_label': 'Pricing captured in this project',
-                        'price': {'amount': amount, 'currency': 'AUD', 'label': 'Project draft price'},
+                        'price': {'amount': amount, 'currency': current_currency(), 'label': 'Project draft price'},
                         'source_price': None})
     return {'library_drafts': snapshot, 'records': records}

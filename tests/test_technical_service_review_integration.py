@@ -65,17 +65,23 @@ class ServicesReviewIntegrationTests(unittest.TestCase):
         self.assertEqual(review_fingerprint(source, after['_records']['technical'][key], after['_assets']),
                          original_fingerprint)
         self.assertEqual(self.library.listing('technical', services='Copper Pipes')['total'], 1)
-        self.assertEqual(self.library.listing('technical', services='Unlagged Pipes')['total'], 0)
+        # Legacy group links resolve against the reviewed component assignment.
+        self.assertEqual(self.library.listing('technical', services='Unlagged Pipes')['total'], 1)
+        self.assertEqual(self.library.listing('technical', services='Lagged Pipes')['total'], 0)
 
     def test_changed_private_plan_invalidates_the_loaded_services_cache(self):
         source, _, plan = self.prepare()
         self.save_plan(plan)
         first = self.library._load()
+        self.assertEqual(self.library.listing('technical', services='Copper Pipes')['total'], 1)
         plan['items'][0]['services'] = ['Steel Pipes']
         self.save_plan(plan)
         second = self.library._load()
         self.assertIsNot(first, second)
         self.assertEqual(second['_technical_discovery'][source['id']]['services'], ['Steel Pipes'])
+        self.assertEqual(self.library.listing('technical', services='Copper Pipes')['total'], 0)
+        self.assertEqual(self.library.listing('technical', services='Steel Pipes')['total'], 1)
+        self.assertEqual(self.library.listing('technical', services='Unlagged Pipes')['total'], 1)
 
     def test_imported_json_cannot_forge_a_validated_review_marker(self):
         forged = deepcopy(self.data)
@@ -114,10 +120,12 @@ class ServicesReviewIntegrationTests(unittest.TestCase):
         store = Store(self.root.parent / 'services-overlay.sqlite3')
         library = FirestoppingLibrary(self.root, store)
         self.assertEqual(library.listing('technical', services='Copper Pipes')['total'], 1)
-        self.assertEqual(library.listing('technical', services='Unlagged Pipes')['total'], 0)
+        self.assertEqual(library.listing('technical', services='Unlagged Pipes')['total'], 1)
         source_bytes = (self.root / 'library.json').read_bytes()
         library.remove_link('pkb-001', {'technical_id': source['id']})
         self.assertEqual(library.listing('technical', services='Copper Pipes')['total'], 1)
+        self.assertEqual(library.listing('technical', services='Unlagged Pipes')['total'], 1)
+        self.assertEqual(library.listing('technical', services='Steel Pipes')['total'], 0)
         self.assertEqual((self.root / 'library.json').read_bytes(), source_bytes)
 
     def test_actual_server_library_keeps_capability_during_full_overlay_validation(self):

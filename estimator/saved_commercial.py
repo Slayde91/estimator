@@ -82,14 +82,14 @@ class SavedCommercial:
             raise ValidationError('Saved document estimates and downloads come from their own project.')
         if isinstance(file_id, str) and file_id.startswith('local-'):
             self.projects.recover_commercial_publications()
-            if action in {'activity','follow-up'}:
+            if action in {'open','activity','follow-up'}:
                 return self.projects.commercial.unfiled.perform(action, source, body, execute, ignored=self.projects._commercial_sources.ignored_owners())
             return self.projects.commercial.unfiled.perform(action, source, body, execute)
         # The library holds its lock through the conditional file write. Other
         # open project tabs keep their original save fingerprints and cannot
         # accidentally overwrite a newer commercial document revision.
         with self.projects.commercial_file(file_id, revision, find_issued=action == 'issue') as (path, snapshot, actual_revision, commit):
-            if action in {'activity','follow-up'} and (snapshot.get('commercial_documents') or {}).get('project_id') in self.projects._commercial_sources.ignored_owners():
+            if action in {'open','activity','follow-up'} and (snapshot.get('commercial_documents') or {}).get('project_id') in self.projects._commercial_sources.ignored_owners():
                 raise ValidationError('This commercial document is unavailable in the current project.')
             session = self._session(file_id, actual_revision, snapshot, path)
             workspace = session['workspace']
@@ -108,14 +108,19 @@ class SavedCommercial:
                 document = next((d for d in model['documents'] if d['id'] == body['id']), None)
                 if document is None:
                     raise CommercialConflict('This document is no longer available. Reopen its board.')
+                if 'workflow_status' in document:
+                    document['status'] = document.pop('workflow_status')
                 bound_number = document['fields']['details']['project_no'] if document['kind']=='work_order' else None
-                apply_project_document_details(document['fields'], details)
+                if document['kind']!='invoice' or document['status']=='Draft':
+                    apply_project_document_details(document['fields'], details)
                 if bound_number:
                     document['fields']['details']['project_no'] = bound_number
                 quote_total = model['quote_totals'].get(document['id'], {}).get(document['last_number'], '')
                 return {'document': document, 'details': details, 'project_details': {
                             key: snapshot['estimate'].get(key, '') for key in QUOTE_DETAIL_LIMITS}, 'quote_total': quote_total,
                         'created_project': self.projects.certifications.view(workspace)['created_project'],
+                        'linked_project': {'source': source_id(path), 'owner': model['project_id'], 'project_no': details['project_no']},
+                        'linked_project': {'source': source_id(path), 'owner': model['project_id'], 'project_no': details['project_no']},
                         'related': commercial_cards(model['snapshot'], include_quote_files=True), 'quote_totals': model['quote_totals'], 'quote_rows':model['quote_rows'],
                         'estimates': [{'id': item['id'], 'name': item['name']} for item in captured['estimates']]}
             if action == 'save':
@@ -147,7 +152,9 @@ class SavedCommercial:
                     raise CommercialConflict('The saved project changed. Reopen its board and select the document again.')
             modified = action in {'save', 'status', 'delete', 'issue', 'notes','follow-up'}
             try:
-                result = execute(action, {**body, **captured, 'workspace_id': workspace}, owner_key=file_id + ':' + revision)
+                wording = body.get('quote_wording') if action == 'save' else None
+                result = execute(action, {**body, **captured, 'workspace_id': workspace}, owner_key=file_id + ':' + revision,
+                                 **({'defer_wording': True} if wording else {}))
                 if action == 'issue':
                     receipt = self.projects.documentation.record(workspace, 'commercial.' + body['kind'], body['id'],
                         result['filename'], 'application/pdf', result['pdf'], body['request_id'], fingerprint)
@@ -159,7 +166,9 @@ class SavedCommercial:
                     if quote_stage:
                         snapshot['project_status'] = quote_stage
                     self.projects.commercial.files.transfer(snapshot['commercial_documents'], path)
-                    with self.projects.commercial.publishing(workspace, snapshot['commercial_documents'], snapshot.get('project_status'), path=path):
+                    with self.projects.commercial.publishing(workspace, snapshot['commercial_documents'], snapshot.get('project_status'), path=path) as db:
+                        if wording:
+                            self.projects.commercial.remember_quote_wording(db, result['fields'], wording)
                         session['revision'] = commit()
             except Exception:
                 # An abandoned workspace cannot leak an uncommitted edit into

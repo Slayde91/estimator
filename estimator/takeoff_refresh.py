@@ -5,9 +5,10 @@ import math
 import re
 
 from .catalog import ValidationError
+from . import pyrocrete60
 from .schedule_rows import normalize_schedule_rows
 from .takeoff_model import digest, item_digest, is_count_item, validate_item
-from .takeoff_transfer import DESTINATIONS, row_values
+from .takeoff_transfer import DESTINATIONS, row_values, validate_pyrocrete_member
 from .workbook_calculators import source_model, normalize_calculator_inputs
 
 
@@ -59,6 +60,9 @@ def refresh_preview(snapshot, request, registered):
         if is_count_item(item):
             raise ValidationError('Refresh shared count details in the count editor; calculator edits cannot rewrite part of a retained count group.')
         fields = {}; details = []; row = str(binding['row'])
+        field_columns = FIELD_COLUMNS[calculator_id]
+        if calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(current.get(f'B{row}')):
+            field_columns = {**field_columns, 'E': 'input_method', 'G': 'factor'}
         for address in sorted(set(current) | set(binding['values'])):
             value = current.get(address); previous = binding['values'].get(address)
             if value == previous:
@@ -70,8 +74,8 @@ def refresh_preview(snapshot, request, registered):
                     raise ValidationError('Use an explicit positive rectangular duct size before refreshing the register.')
                 fields.update(width_mm=float(match[1]), height_mm=float(match[2]))
                 field = 'duct_size'
-            elif column in FIELD_COLUMNS[calculator_id]:
-                field = FIELD_COLUMNS[calculator_id][column]
+            elif column in field_columns:
+                field = field_columns[column]
                 if field in ('wall_penetrations', 'floor_penetrations') and (type(value) is not int or value < 0):
                     raise ValidationError('Wall and floor penetration counts must be non-negative integers before refresh.')
                 fields[field] = value
@@ -82,6 +86,8 @@ def refresh_preview(snapshot, request, registered):
             raise ValidationError('The linked calculator row identity changed without supported field changes. Review its link.')
         proposed = deepcopy(item); proposed['fields'].update(fields)
         validate_item(proposed, snapshot, copy_result=False)
+        if calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(proposed['fields'].get('product')):
+            validate_pyrocrete_member(proposed['fields'])
         changes.append({'item_id': item['id'], 'binding_id': binding['id'], 'row': binding['row'],
                         'fields': fields, 'details': details, 'values': current})
     if changes and pending_source:

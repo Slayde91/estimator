@@ -59,7 +59,6 @@ class ReferenceOverlayTests(unittest.TestCase):
         self.assertEqual(choices, list(SERVICES))
         self.assertEqual(len(choices), 30)
         self.assertCountEqual(technical_choices, TECHNICAL_SERVICES)
-        self.assertEqual(len(technical_choices), 45)
         self.assertIsNone(self.library._effective)
 
     def test_overlay_edits_links_aliases_and_deletions_equal_full_validation(self):

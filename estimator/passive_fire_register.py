@@ -4,16 +4,16 @@ import binascii
 from io import BytesIO
 
 from PIL import Image as PillowImage, UnidentifiedImageError
-from reportlab.lib.colors import HexColor
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import PageBreak, SimpleDocTemplate, Spacer
 
 from .catalog import ValidationError
+from .certification_signature import validate_signature as validate_signature_image
 from .company_settings import company_logo
 from .date_display import display_date
 from .documentation_catalog import register_options
-from .document_theme import THEMES
+from .document_theme import brand_accent
 from .inspection_photo_layout import inspection_detail_width, inspection_photo_grid, inspection_photo_layout
 from .library_filter_groups import display_category
 from .pdf_fonts import FONT_REGULAR
@@ -59,6 +59,12 @@ def _photos(value):
     if not isinstance(value, list) or len(value) > 20:
         raise ValidationError('Each register photo field accepts up to 20 photos.')
     return list(value)
+
+
+def normalize_register_signature(value):
+    if isinstance(value, str):
+        return validate_signature_image(value)[0]
+    return validate_signature(value)
 
 
 def normalize_signature_details(value, signature):
@@ -110,7 +116,7 @@ def _entry(raw, position, numbered):
     entry['solution'] = _text(raw.get('solution', ''), 'Solution', 100)
     entry['photos'] = _photos(raw.get('photos', []))
     entry['comments'] = _text(raw.get('comments', ''), 'Comments', 4000).strip()
-    entry['signature'] = validate_signature(raw.get('signature'))
+    entry['signature'] = normalize_register_signature(raw.get('signature'))
     if 'technical_item_id' in entry and not entry['signature']:
         selected = entry.get('technical_filters', {})
         entry['technical_filters'] = {facet: selected.get(facet, '') for facet in INSPECTION_FILTERS}
@@ -307,7 +313,6 @@ _INSPECTION_ORDER = ('Location', 'Substrate', 'Type', 'Orientation', 'Manufactur
                      'Penetration ID', 'System ID', 'Category', 'Service')
 _INSTRUCTION_FIELDS = {'service wrap', 'local protection', 'installation details', 'installation instructions'}
 _OMITTED_INSPECTION_FIELDS = _INSTRUCTION_FIELDS | {'barrier construction'}
-_INSPECTION_RED = HexColor(THEMES['ceasefire'])
 
 
 def _inspection_fields(report, entry, item):
@@ -362,6 +367,7 @@ def render_register_pdf(register, details, *, library=None, company, plan_append
         _ready(entry, options)
     title = 'Passive Fire Inspections'
     _register_fonts()
+    accent = brand_accent()
     report = _Report({})
     report.styles['photo_caption'] = report.styles['subheading'].clone(
         'InspectionPhotoCaption', alignment=TA_CENTER, fontSize=9, leading=11, spaceBefore=0, spaceAfter=4)
@@ -380,7 +386,7 @@ def render_register_pdf(register, details, *, library=None, company, plan_append
                     if details.get(key)]
     if project_rows:
         report.story.append(report.table(None, project_rows, [content * .3, content * .7],
-                                         compact=True, row_header_color=_INSPECTION_RED, grid_color=_INSPECTION_RED))
+                                         compact=True, row_header_color=accent, grid_color=accent))
         report.story.append(Spacer(1, 10))
     for number, entry in enumerate(entries, 1):
         if number > 1:
@@ -397,13 +403,13 @@ def render_register_pdf(register, details, *, library=None, company, plan_append
             append_technical_heading(report, item)
         table = report.table(None, _inspection_fields(report, entry, item),
                              [details_width * .39, details_width * .61], compact=True,
-                             row_header_color=_INSPECTION_RED, grid_color=_INSPECTION_RED)
+                             row_header_color=accent, grid_color=accent)
         beside, first_side_below = _side_photos(entry['side1'], 'side1')
-        report.story.extend(inspection_photo_layout(report, table, beside, [], content, _INSPECTION_RED))
+        report.story.extend(inspection_photo_layout(report, table, beside, [], content, accent))
         if item:
             append_technical_tables(report, (table for table in item['tables']
                                              if table['label'].casefold() not in _INSTRUCTION_FIELDS),
-                                    content, row_header_color=_INSPECTION_RED, grid_color=_INSPECTION_RED)
+                                    content, row_header_color=accent, grid_color=accent)
         for side in (('side1', 'side2') if entry['access'] == 'Yes' else ('side1',)):
             values = entry[side]
             report.story.append(Spacer(1, 6))
@@ -411,16 +417,16 @@ def render_register_pdf(register, details, *, library=None, company, plan_append
                 report.story.append(report.p(f'Side {side[-1]} previous ID: {values["previous_id"]}', 'small'))
             below = first_side_below if side == 'side1' else _side_photos(values, side)[1]
             if below:
-                report.story.append(inspection_photo_grid(report, below, content, _INSPECTION_RED))
+                report.story.append(inspection_photo_grid(report, below, content, accent))
         if entry['access'] == 'No':
             photos = _captioned_photos('Additional photos', 'Access', entry['photos'])
-            report.story.extend((Spacer(1, 6), inspection_photo_grid(report, photos, content, _INSPECTION_RED)))
+            report.story.extend((Spacer(1, 6), inspection_photo_grid(report, photos, content, accent)))
 
     def decorate(canvas, doc):
         canvas.saveState()
         first_page = doc.page == 1
         _company_header(canvas, logo, width, height, margin, title.upper() if first_page else '',
-                        company=company, centered_title_color=_INSPECTION_RED if first_page else None)
+                        company=company, centered_title_color=accent if first_page else None)
         canvas.setStrokeColor(_LINE)
         canvas.line(margin, 32, width - margin, 32)
         canvas.setFillColor(_MUTED)

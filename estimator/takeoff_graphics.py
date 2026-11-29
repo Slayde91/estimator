@@ -70,12 +70,27 @@ def validate_graphic(value, snapshot, *, verified_stamp_images=None):
             if not .001 <= geometry['text_scale'] <= 1000:
                 raise ValidationError('PDF markup text resize scale must be between 0.001 and 1,000.')
     elif kind in POINT_KINDS:
-        geometry_fields = {'points', 'exclusions'} if kind == 'area' else {'points', 'lengths_m'} if kind == 'count' else {'points'}
+        geometry_fields = {'points'}
+        if kind == 'area':
+            geometry_fields.add('exclusions')
+        if kind == 'count':
+            named_count = isinstance(geometry, dict) and 'item_names' in geometry
+            geometry_fields.add('item_names' if named_count else 'lengths_m')
         object_fields(geometry, geometry_fields, 'PDF markup path geometry', geometry_fields)
         path = points(geometry['points'], 'PDF markup path', page,
                       1 if kind == 'count' else 3 if kind in ('polygon', 'area') else 2,
                       10000 if kind == 'count' else 2 if kind in ('line', 'arrow') else MAX_GRAPHIC_POINTS)
-        if kind == 'count':
+        if kind == 'count' and named_count:
+            if value['mode'] not in ('defect_reports', 'service_plans'):
+                raise ValidationError('Item counts belong to Defect Reports or Service Plans.')
+            names = geometry['item_names']
+            if not isinstance(names, list) or len(names) != len(path):
+                raise ValidationError('Enter an item for each count marker.')
+            for name in names:
+                text(name, 'PDF Count item', 200)
+                if not name.strip() or any(char in name for char in '\r\n\t') or len(name.splitlines()) != 1:
+                    raise ValidationError('Enter an item for each count marker.')
+        elif kind == 'count':
             lengths = geometry['lengths_m']
             if not isinstance(lengths, list) or len(lengths) != len(path):
                 raise ValidationError('Every PDF Count marker requires its own manual length.')

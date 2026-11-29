@@ -1,0 +1,6 @@
+{
+  "WO Reference": ["작업 지시서 번호","Sanggunian ng utos sa trabaho","Mã lệnh công việc"],
+  "Sign Sent": ["발송자 서명","Lagdaan bilang nagpadala","Ký người gửi"],
+  "Change Sent": ["발송자 서명 변경","Palitan ang lagda ng nagpadala","Đổi chữ ký người gửi"],
+  "Clear Sent": ["발송자 서명 지우기","Burahin ang lagda ng nagpadala","Xóa chữ ký người gửi"]
+}

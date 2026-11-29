@@ -17,7 +17,9 @@ from .workbook_runtime import (DUCT_LOCATION_COLUMN, _application_catalog, list_
 from .calculator_defaults import (default_calculator_inputs, yield_review,
                                   MONOKOTE_APPLICATION_BASIS_CELLS, MONOKOTE_APPLICATION_BASES)
 from .ductwork_policy import canonical_ductwork_value, normalize_schedule_choices
-from .assessment_references import UNAVAILABLE_RESULT, schedule_report_references, schedule_result_available, steel_calculation_note
+from .assessment_references import (UNAVAILABLE_RESULT,
+                                    schedule_report_references, schedule_result_available, steel_calculation_note)
+from . import pyrocrete60
 
 
 FYREWRAP_DIRECTION_NOTE = (
@@ -35,14 +37,14 @@ FYREWRAP_SETTINGS_NOTE = (
 # in docs/CALCULATOR_PRESENTATION_MAPPING.md; these affect styling only.
 _PRESENTATION_HEADERS = {
     'steel_vermiculite': {'CALCULATOR': [28], 'BAGS': [19],
-                         'SETTINGS': [35, 54, 68, 86, 100, 123, 177, 196, 233, 259, 560]},
+                         'SETTINGS': [35, 54, 68, 86, 100, 123, 177, 196, 233, 259, 560, 572]},
     'steel_board': {'EXTRA BOARDS': [5], 'BOARD SUMMARY': [11], 'SETTINGS': [5]},
     'ductwork': {'SUMMARY': [8, 18, 30, 39],
                  'PRODUCT SETTINGS': [7, 36, 49, 74, 95, 116, 117, 123, 129, 136]},
 }
 _PRESENTATION_SECTIONS = {
     'steel_vermiculite': {'CALCULATOR': ['A5', 'H5', 'A26'], 'BAGS': ['A17'],
-                         'SETTINGS': [f'A{row}' for row in (9, 17, 31, 64, 96, 173, 229, 270, 341, 356, 370, 559)]},
+                         'SETTINGS': [f'A{row}' for row in (9, 17, 31, 64, 96, 173, 229, 270, 341, 356, 370, 559, 571)]},
     'steel_board': {'START': [f'A{row}' for row in (8, 15, 21, 25, 30, 34)]},
     'ductwork': {'SUMMARY': ['A17', 'A29', 'A38'],
                  'PRODUCT SETTINGS': ['A6', 'A48', 'A94', 'J94', 'J115', 'A153']},
@@ -52,7 +54,8 @@ _PRESENTATION_SECTIONS = {
 # report data. In particular, SCHEDULE W still gates complete bag quantities.
 _OMITTED_ROWS = {
     'steel_vermiculite': {
-        'SETTINGS': [3, 4, 32, 33, 34, 65, 66, 67, 97, 98, 99, 174, 175, 176, 230, 231, 232,
+        'SETTINGS': [3, 4, 32, 33, 34, *range(46, 64), 65, 66, 67, *range(79, 96),
+                     97, 98, 99, 174, 175, 176, 230, 231, 232,
                      *range(304, 308), *range(316, 320)],
         'SCHEDULE': [1, 2, 3, 8],
         'CALCULATOR': [3, *range(33, 42)],
@@ -146,7 +149,7 @@ _DISPLAY_TEXT = {
 _DISPLAY_CELLS = {
     'steel_vermiculite': {
         'BAGS': {'H6': {'merge': 'H6:N10'},
-                 **{f'A{row}': {'bold': True} for row in range(20, 26)}},
+                 **{f'A{row}': {'bold': True} for row in range(20, 27)}},
         'CALCULATOR': {'D10': {'control': 'select'},
                        'H6': {'align': 'left', 'suffix': ' mm', 'highlight': 'published-thickness'},
                        **{f'{column}{row}': {'align': 'center'} for row in range(28, 31) for column in 'ABCDEFGHI'}},
@@ -155,6 +158,7 @@ _DISPLAY_CELLS = {
                      **{f'F{row}': {'control': 'select'} for row in range(10, 1010)}},
         'SETTINGS': {
             **{address: {'control': 'select'} for address in MONOKOTE_APPLICATION_BASIS_CELLS.values()},
+            'D574': {'control_exact': True},
             **{f'A{row}': {'role': 'column_header'} for row in (48, 81, 113, 190, 246, 560)},
             **{f'D{row}': {'bold': False} for row in (42, 75, 107, 184, 240)},
             **{f'A{row}': {'bold': True} for row in (
@@ -213,7 +217,7 @@ _DUCT_SETTINGS_COLUMNS = {
     'A6': [1, 2, 3, 4], 'A48': [1, 2, 3, 4],
     'J94': [10, 13, 14, 15], 'J115': [10, 11, 12],
 }
-_DUCT_SETTINGS_ROW_LAYOUT = {
+_DUCT_SETTINGS_ROW_LAYOUT: dict[str, dict[str, object]] = {
     # Browser order only. The cells keep their workbook addresses so formulas,
     # project files and exports continue to use the original references.
     'A6': {'header_row': 7, 'promote_rows': [35, 44, 45, 46, 161, 162, 25]},
@@ -221,17 +225,22 @@ _DUCT_SETTINGS_ROW_LAYOUT = {
     'A94': {'move_after': [{'row': 100, 'rows': [111, 112]}]},
 }
 
+_SPRAY_SETTINGS_ROW_LAYOUT: dict[int, dict[str, object]] = {
+    229: {'move_after': [{'row': 237, 'rows': [569]}]},
+    559: {'move_after': [{'row': 564, 'rows': [570]}]},
+    571: {'responsive_form': True},
+}
+
 # Sections are browser panels, not alternate calculation/input scopes. Their
 # rectangles follow the original merged cells, including side-by-side tables.
-_SETTINGS_SECTIONS = {
+_SETTINGS_SECTIONS: dict[tuple[str, str], list[dict[str, object]]] = {
     ('steel_vermiculite', 'SETTINGS'): [
         {'id': f'A{first}', 'title_address': f'A{first}',
          'ranges': [f'A{first}:N{last}', *({229: ['A569:N569'], 559: ['A570:N570']}.get(first, []))],
-         **({229: {'move_after': [{'row': 237, 'rows': [569]}]},
-             559: {'move_after': [{'row': 564, 'rows': [570]}]}}.get(first, {}))}
+         **_SPRAY_SETTINGS_ROW_LAYOUT.get(first, {})}
         for first, last in ((9, 16), (17, 30), (31, 63), (64, 95), (96, 172),
                             (173, 228), (229, 269), (270, 340), (341, 355), (356, 369),
-                            (370, 374), (559, 568))
+                            (370, 374), (559, 568), (571, 578))
     ],
     ('ductwork', 'PRODUCT SETTINGS'): [
         {'id': address, 'title_address': address, 'ranges': ranges,
@@ -261,7 +270,7 @@ _DISPLAY_PAGES = {
         {'id': 'SCHEDULE', 'label': 'SCHEDULE', 'sheet': 'SCHEDULE'},
         {'id': 'BAGS', 'label': 'SUMMARY', 'sheet': 'BAGS'},
         {'id': 'SETTINGS', 'label': 'SETTINGS', 'sheet': 'SETTINGS',
-         'section_ids': ['A9', 'A17', 'A31', 'A64', 'A96', 'A173', 'A229', 'A559'], 'include_common': True,
+         'section_ids': ['A9', 'A17', 'A31', 'A64', 'A96', 'A173', 'A229', 'A559', 'A571'], 'include_common': True,
          'hidden_common_addresses': ['A7']},
         {'id': 'FACTOR CALCS', 'label': 'FACTOR CALCS', 'sheet': 'SETTINGS',
          'section_ids': ['A341', 'A356', 'A370'], 'include_common': False},
@@ -411,8 +420,11 @@ def _missing_schedule_fields(model, inputs):
             continue
         area = values.get(f'L{row}') if model['id'] in {'steel_vermiculite', 'steel_intumescent'} else None
         area_valid = type(area) in (int, float) and math.isfinite(area) and area > 0
+        named_pyrocrete = (model['id'] == 'steel_vermiculite' and pyrocrete60.is_product(values.get(f'B{row}'))
+                           and values.get(f'F{row}'))
         columns = [column for column in required
                    if not (area_valid and column in {'I', 'J'})
+                   and not (named_pyrocrete and column == 'E')
                    and not (column == schedule.get('quantity_column') and f'{column}{row}' not in values)
                    and values.get(f'{column}{row}') in (None, '')]
         if columns:
@@ -586,7 +598,7 @@ def validate_calculator_edits(calculator_id, inputs, saved_inputs):
 
 
 def calculator_engine(calculator_id, normalized_inputs, *, assessment=None, perlifoc_assessment=None,
-                      firetex_assessments=None, promat_assessment=None):
+                      firetex_assessments=None, promat_assessment=None, pyrocrete_assessment=None):
     """One application evaluation path for the UI, PDF and XLSX projection."""
     model = source_model(calculator_id)
     overrides = approved_formula_overrides(calculator_id)
@@ -616,11 +628,14 @@ def calculator_engine(calculator_id, normalized_inputs, *, assessment=None, perl
     if calculator_id == 'steel_vermiculite':
         from .monokote_hollow import load_assessment
         from .perlifoc_assessment import load_assessment as load_perlifoc_assessment
-        from .promat_spray_assessment import PromatSprayEngine, load_assessment as load_promat_assessment
-        engine = PromatSprayEngine(model, normalized_inputs, overrides,
+        from .promat_spray_assessment import load_assessment as load_promat_assessment
+        from .pyrocrete60 import load_assessment as load_pyrocrete_assessment
+        from .steel_spray_engine import SteelSprayEngine
+        engine = SteelSprayEngine(model, normalized_inputs, overrides,
                                assessment=load_assessment() if assessment is None else assessment,
                                perlifoc_assessment=load_perlifoc_assessment() if perlifoc_assessment is None else perlifoc_assessment,
-                               promat_assessment=load_promat_assessment() if promat_assessment is None else promat_assessment)
+                               promat_assessment=load_promat_assessment() if promat_assessment is None else promat_assessment,
+                               pyrocrete_assessment=load_pyrocrete_assessment() if pyrocrete_assessment is None else pyrocrete_assessment)
     elif calculator_id == 'steel_board':
         from .promat_board_assessment import PromatBoardEngine
         engine = PromatBoardEngine(model, engine_inputs, overrides)
@@ -634,16 +649,17 @@ def calculator_engine(calculator_id, normalized_inputs, *, assessment=None, perl
 
 
 @lru_cache(maxsize=6)
-def _session(calculator_id, serialized_inputs, assessment=None, perlifoc_assessment=None, firetex_assessments=None, promat_assessment=None):
+def _session(calculator_id, serialized_inputs, assessment=None, perlifoc_assessment=None, firetex_assessments=None,
+             promat_assessment=None, pyrocrete_assessment=None):
     return calculator_engine(calculator_id, json.loads(serialized_inputs), assessment=assessment,
                              perlifoc_assessment=perlifoc_assessment,
                              firetex_assessments=firetex_assessments,
-                             promat_assessment=promat_assessment), EvaluationLock()
+                             promat_assessment=promat_assessment, pyrocrete_assessment=pyrocrete_assessment), EvaluationLock()
 
 
 def calculator_session(calculator_id, inputs):
     normalized = normalize_calculator_inputs(calculator_id, inputs)
-    assessment = perlifoc_assessment = firetex_assessments = promat_assessment = None
+    assessment = perlifoc_assessment = firetex_assessments = promat_assessment = pyrocrete_assessment = None
     if calculator_id == 'steel_intumescent':
         from .sc902_assessment import load_assessment
         from .firetex_assessment import load_assessments
@@ -656,8 +672,10 @@ def calculator_session(calculator_id, inputs):
         perlifoc_assessment = load_perlifoc_assessment()
         from .promat_spray_assessment import load_assessment as load_promat_assessment
         promat_assessment = load_promat_assessment()
+        from .pyrocrete60 import load_assessment as load_pyrocrete_assessment
+        pyrocrete_assessment = load_pyrocrete_assessment()
     engine, lock = _session(calculator_id, json.dumps(normalized, sort_keys=True, ensure_ascii=False, allow_nan=False),
-                             assessment, perlifoc_assessment, firetex_assessments, promat_assessment)
+                             assessment, perlifoc_assessment, firetex_assessments, promat_assessment, pyrocrete_assessment)
     return normalized, engine, lock
 
 
@@ -671,6 +689,13 @@ def validation_options(engine, sheet, address, validation, cache=None):
     first = validation['sqref'].split()[0].split(':')[0].replace('$', '')
     translated = Translator('=' + formula, origin=first).translate_formula(address).lstrip('=')
     key = (sheet, translated)
+    if engine.model['id'] == 'steel_vermiculite' and formula.casefold() in ('caselist', 'methodlist', 'templist', 'periodlist'):
+        from . import pyrocrete60
+        product = (engine.value('CALCULATOR', 'D6') if sheet == 'CALCULATOR'
+                   else engine.value('SCHEDULE', f'B{coordinates(address)[0]}'))
+        if pyrocrete60.is_product(product):
+            return list({'caselist': pyrocrete60.EXPOSURES, 'methodlist': pyrocrete60.METHODS,
+                         'templist': pyrocrete60.TEMPERATURES, 'periodlist': pyrocrete60.PERIODS}[formula.casefold()])
     if engine.model['id'] == 'steel_vermiculite' and formula.casefold() in ('templist', 'periodlist'):
         row = coordinates(address)[0]
         product = str(engine.value('CALCULATOR', 'D6') if sheet == 'CALCULATOR'
@@ -933,31 +958,39 @@ def _render_sheet(calculator_id, inputs, source, metadata, start_row, end_row,
                         **{f'L{row}': 'ASSESSMENT DATA UNAVAILABLE - Perlifoc results blocked' for row in range(197, 201)}}}
         perlifoc_active = calculator_id == 'steel_vermiculite' and sheet == 'CALCULATOR' and engine.perlifoc_scope_active(2)
         promat_active = calculator_id == 'steel_vermiculite' and sheet == 'CALCULATOR' and engine.promat_scope_active(2)
-        if calculator_id == 'steel_vermiculite' and sheet == 'CALCULATOR' and (engine.hollow_scope_active(2) or perlifoc_active or promat_active):
+        pyrocrete_active = calculator_id == 'steel_vermiculite' and sheet == 'CALCULATOR' and engine.pyrocrete_scope_active(2)
+        if calculator_id == 'steel_vermiculite' and sheet == 'BAGS' and engine.has_pyrocrete_schedule:
+            metadata = deepcopy(metadata)
+            metadata['presentation_tables'][1]['last_row'] = 26
+        if calculator_id == 'steel_vermiculite' and sheet == 'CALCULATOR' and (engine.hollow_scope_active(2) or perlifoc_active or promat_active or pyrocrete_active):
             # The assessment replaces the formerly hidden manual citation.
             # Its scope and blocked outcomes must be visible with the result.
             metadata = {**metadata, 'omitted_ranges': [value for value in metadata['omitted_ranges']
                                                      if value != 'H23:N24']}
-        if perlifoc_active:
+        if perlifoc_active or pyrocrete_active:
             metadata = deepcopy(metadata)
             metadata['merges'] = [value for value in metadata['merges'] if value != 'J28:N30']
             metadata['omitted_ranges'] = [value for value in metadata['omitted_ranges']
                                           if value not in ('J28:N30', 'B28:B30', 'D28:D30')]
-            metadata['omitted_ranges'].append('K28:N30')
+            metadata['omitted_ranges'].append('N28:N30' if pyrocrete_active else 'K28:N30')
             comparison = metadata['presentation_tables'][2]
-            comparison['columns'] = list(range(1, 11))
-            comparison['column_widths'] = [190, *([100] * 9)]
+            comparison['columns'] = list(range(1, 14 if pyrocrete_active else 11))
+            comparison['column_widths'] = [190, *([100] * (len(comparison['columns']) - 1))]
         for row in range(start_row, end_row + 1) if selected_rows is None else selected_rows:
             cells = []
             schedule_row = sheet == schedule['sheet'] and schedule['first_row'] <= row <= schedule['last_row']
             row_entered = schedule_row and row in entered_rows
             result_unavailable = row_entered and not schedule_result_available(calculator_id, engine, row)
+            pyrocrete_schedule = (calculator_id == 'steel_vermiculite' and row_entered
+                                  and str(engine.value(sheet, f'B{row}')).strip().upper() == 'PYROCRETE 60')
             area_override = normalized.get(sheet, {}).get(f'L{row}') if model['id'] in {'steel_vermiculite', 'steel_intumescent'} and schedule_row else None
             area_override_valid = type(area_override) in (int, float) and math.isfinite(area_override) and area_override > 0
             for column in columns:
                 address = column_name(column) + str(row)
                 original = source['cells'].get(address, {})
                 value = engine.value(sheet, address)
+                if pyrocrete_schedule and column == 5 and not value and engine.value(sheet, f'F{row}'):
+                    value = 'Section'
                 field = input_field(calculator_id, source, address) if address in allowed else {}
                 if field.get('quantity') and not row_entered:
                     value = None
@@ -966,9 +999,22 @@ def _render_sheet(calculator_id, inputs, source, metadata, start_row, end_row,
                 cell = {'column': column, 'address': address, 'value': value, 'editable': editable,
                         'type': field.get('type', 'number' if isinstance(value, (int, float)) else 'text'),
                         'number_format': style.get('number_format', 'General'), 'calculated': 'formula' in original}
+                if (pyrocrete_schedule and column == 3) or (pyrocrete_active and address == 'D7'):
+                    exposure = pyrocrete60.canonical_exposure(value)
+                    if value != exposure:
+                        cell.update(value=exposure, legacy_value=value)
+                if ((pyrocrete_schedule and column in (15, 16))
+                        or (pyrocrete_active and (address == 'H6' or row == 29 and 2 <= column <= 13))):
+                    thickness = value
+                    if pyrocrete_schedule and column == 15:
+                        thickness = engine.value(sheet, f'P{row}')
+                    elif pyrocrete_active and address == 'H6':
+                        thickness = engine.pyrocrete_result(2).thickness
+                    if pyrocrete60.number(thickness):
+                        cell.update(number_format='0.0', display_value=f'{thickness:.1f}', display_type='number')
                 if (result_unavailable and not editable and column_name(column) != schedule.get('line_id_column')
                         and not (calculator_id == 'ductwork' and column_name(column) == 'J')):
-                    cell['display_value'] = UNAVAILABLE_RESULT
+                    cell.update(display_value=UNAVAILABLE_RESULT, display_type='text')
                 if editable and metadata['display_cells'].get(address, {}).get('control_exact'):
                     cell['control_exact'] = True
                 if shared_options:
@@ -981,6 +1027,8 @@ def _render_sheet(calculator_id, inputs, source, metadata, start_row, end_row,
                         cell['quantity'] = True
                     required = schedule_row and column_name(column) in _REQUIRED_SCHEDULE_COLUMNS.get(calculator_id, ())
                     if area_override_valid and column_name(column) in {'I', 'J'} and calculator_id in {'steel_vermiculite', 'steel_intumescent'}:
+                        required = False
+                    if pyrocrete_schedule and column == 5 and engine.value(sheet, f'F{row}'):
                         required = False
                     cell['required'] = required
                     cell['required_active'] = bool(required and row_entered)
@@ -1041,7 +1089,7 @@ def _render_sheet(calculator_id, inputs, source, metadata, start_row, end_row,
              'net_bags': engine.value('BAGS', f'E{row}'),
              'whole_bags': engine.value('BAGS', f'G{row}'),
              'status': engine.value('BAGS', f'I{row}')}
-            for row in range(20, 26)
+            for row in range(20, 27 if engine.has_pyrocrete_schedule else 26)
         ] if shared_options and calculator_id == 'steel_vermiculite' and sheet in ('SCHEDULE', 'BAGS') else None
         spray_schedule_totals = [
             {'label': engine.value('SCHEDULE', label), 'value': engine.value('SCHEDULE', value)}

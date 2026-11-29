@@ -9,8 +9,8 @@ library assignments, source workbooks or purchasing calculations.
 Report and System appear in Defect Reports and Service Plans; Source evidence is
 hidden in the register only. Manual rows require the shared Choose reports / Change
 reports picker. Their facets prefilter choices without selecting them. Explicit
-choices persist through preview/apply, history, Save/reopen and transfer. An explicit
-empty selection blocks library inheritance; Use linked references restores it.
+choices persist through preview/apply, history, Save/reopen and transfer. The picker
+starts with the linked systems until a user saves an explicit selection, which may be empty.
 An existing Firestopping Library assignment uses its Technical links, including
 an assignment without links. Parents union real descendant contexts; fields from
 different services never combine into a fictitious configuration.
@@ -26,6 +26,13 @@ native snapshot. Project revision and library revision guards reject stale
 requests. It does not write assignments, inputs, pricing or Takeoff state.
 
 ## Steel and duct reports
+
+PERLIFOC HP ECO+ rows identify FC21278-01-1 even if an unavailable or unsupported
+lookup leaves the assessment-source cell blank. This is a report caption only;
+it does not enable a thickness or material quantity. On 1 November 2026, BRANZ's
+public listing identified that report but offered no download, and Tremco's
+public product page linked an older edition. Keep FC21278-01-1 as plain text;
+do not substitute an older edition or link the private retained copy.
 
 The worksheet, PDF/XLSX projection and linked Takeoff result share
 `schedule_report_references`. It reads the evaluated row under the existing

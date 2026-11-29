@@ -11,6 +11,8 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .catalog import ValidationError
+from .business_numbers import BusinessNumbers
+from .currency import business_number_label
 from . import crm_identity
 from . import crm_activity
 from .account_relations import AccountRelations
@@ -23,8 +25,9 @@ TEMPLATES = {"contacts": PERSON_FIELDS, "accounts": ACCOUNT_FIELDS}
 MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def headers(kind):
-    return ["ABN/ACN" if field == "abn_acn" else field.replace("_", " ").title() for field in TEMPLATES[kind]]
+def headers(kind, registration_label=None):
+    registration_label = registration_label or business_number_label("ABN/ACN")
+    return [registration_label if field == "abn_acn" else field.replace("_", " ").title() for field in TEMPLATES[kind]]
 
 
 def template(kind):
@@ -75,7 +78,7 @@ def read_template(kind, filename, encoded):
         fields = TEMPLATES[kind]
         if kind == "accounts" and actual_headers == ["Company", "Billing Address"]:
             fields = ACCOUNT_FIELDS[:2]  # Previously exported workbooks remain importable.
-        elif actual_headers != headers(kind):
+        elif actual_headers not in (headers(kind, "ABN/ACN"), headers(kind, "NZBN")):
             raise ValidationError(f"Use the columns from the {kind.title()} template in their original order.")
         records = []
         for number, row in enumerate(rows, 2):
@@ -104,12 +107,14 @@ def read_template(kind, filename, encoded):
 
 
 class ContactsHTTP:
-    def __init__(self, path, projects, staff_provider=None):
+    def __init__(self, path, projects, staff_provider=None, company_registration=None):
         self.store = ContactsStore(path, staff_provider=staff_provider)
         self.projects = projects
         self.relations = AccountRelations(self.store, projects)
         self.contact_relations = ContactRelations(self.store, projects)
         self.participants = None
+        self.business_numbers = BusinessNumbers()
+        self.company_registration = company_registration
 
     def dispatch(self, handler, route):
         prefix = "/api/contacts/"
@@ -119,7 +124,11 @@ class ContactsHTTP:
         actor = getattr(handler,'crm_actor',None)
         try:
             workbook = re.fullmatch(r"(accounts|contacts)/(template\.xlsx|import)", action)
-            if handler.command == "GET" and action == "directory":
+            if handler.command == "POST" and action == "business-numbers":
+                user = handler.crm_user
+                profile = self.company_registration if user['role'] == 'admin' or not user['account_type'] else None
+                handler.send_payload(200, self.business_numbers.lookup(handler.read_json(), self.store.business_number_rows, profile))
+            elif handler.command == "GET" and action == "directory":
                 board = parse_qs(urlsplit(handler.path).query).get('board') == ['1']
                 handler.send_payload(200, self.store.list(lead_board=board))
             elif handler.command == 'GET' and action == 'staff':

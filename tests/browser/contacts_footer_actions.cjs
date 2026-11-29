@@ -66,7 +66,26 @@ async function run(){
     await bottom.getByRole('button',{name:'Refresh Records',exact:true}).click();
     await expect(pane.locator('[data-contacts-notice]')).toContainText('Synthetic refresh failure');
     await expect(top.getByRole('button',{name:'Refresh Records',exact:true})).toBeEnabled();await expect(bottom.getByRole('button',{name:'Save',exact:true})).toBeEnabled();await page.unroute(directoryRoute);
-    for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await bottom.scrollIntoViewIfNeeded();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(output,model.kind+'-'+width+'.png')});}
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:1000});
+      const heights = await pane.locator('details').evaluateAll(panels => {
+        const initial = panels.map(panel => panel.open);
+        for (const panel of panels) panel.open = true;
+        try {
+          return panels.filter(panel => panel.getClientRects().length).map(panel => {
+            panel.open = false;
+            const size = {section: panel.querySelector('summary').textContent, height: panel.getBoundingClientRect().height};
+            panel.open = true;
+            return size;
+          });
+        } finally {
+          panels.forEach((panel, index) => { panel.open = initial[index]; });
+        }
+      });
+      assert.ok(heights.length > 0);
+      for (const {section,height} of heights) assert.equal(height,54,`${model.title} / ${section} at ${width}px`);
+      await bottom.scrollIntoViewIfNeeded();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(output,model.kind+'-'+width+'.png')});
+    }
     await page.setViewportSize({width:1440,height:1000});await bottom.getByRole('button',{name:'Back to '+model.tab,exact:true}).click();await expect(pane).toHaveCount(0);
     checks.push(model.title+': matching action rows, guarded Back, single save, shared busy state, refresh recovery, Cancel preserved, desktop/mobile layout');
   }

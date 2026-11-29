@@ -1,6 +1,17 @@
 (() => {
   'use strict';
   const views = new Map();
+  // Keep the stage keys used by saved documents, sign-offs and filters.
+  function workOrderStageLabel(stage) {
+    if (stage === 'OHS Docs') return 'Safety';
+    if (stage === 'In progress') return 'In Progress';
+    return stage;
+  }
+  function setCountedLabel(element, title, count) {
+    if (window.CeasefireI18n) window.CeasefireI18n.text(element, '{0} ({1})', [window.CeasefireI18n.term(title), count]);
+    else element.textContent = title + ' (' + count + ')';
+    return element;
+  }
   function linkedRecordLabel(reference, details = {}, project = {}) {
     const clean = value => String(value || '').trim().replace(/\s+/g, ' ');
     const identity = [clean(details.client) || clean(project.client),
@@ -87,7 +98,7 @@
     wrapper.append(table);
     return wrapper;
   }
-  function render(host, {items, stages, stageOf, cardFor, move, locked, onError, emptyLabel}) {
+  function render(host, {items, stages, stageOf, cardFor, move, locked, onError, emptyLabel, stageCounts, emptyPageLabel}) {
     let dragging = null;
     host.replaceChildren();
     const board = document.createElement('div');
@@ -100,12 +111,14 @@
       header.className = 'project-column-heading';
       const heading = document.createElement('h2'), count = document.createElement('span');
       heading.textContent = stage; window.CeasefireI18n?.text(heading, stage);
-      count.className = 'badge'; count.textContent = rows.length;
+      const total = stageCounts?.get(stage) ?? rows.length;
+      count.className = 'badge status-label'; count.textContent = total;
       header.append(heading, count); column.append(header);
       if (!rows.length) {
         const empty = document.createElement('p');
-        empty.className = 'project-column-empty'; empty.textContent = emptyLabel;
-        window.CeasefireI18n?.text(empty, emptyLabel); column.append(empty);
+        const text = total && emptyPageLabel ? emptyPageLabel : emptyLabel;
+        empty.className = 'project-column-empty'; empty.textContent = text;
+        window.CeasefireI18n?.text(empty, text); column.append(empty);
       }
       for (const row of rows) {
         const card = cardFor(row);
@@ -128,7 +141,14 @@
       board.append(column);
     }
   }
-  let followUpTimer;
+  function followUpsDue(items, dateFor) {
+    const today = window.CeasefireScheduler.organizationToday();
+    return items.filter(item => {
+      const date = dateFor(item);
+      return date && date <= today;
+    }).sort((a, b) => dateFor(b).localeCompare(dateFor(a)) || a.id.localeCompare(b.id));
+  }
+  let followUpTimer, lastFollowUpDay;
   function addFollowUpMarker(card, date, onClick) {
     if (!date) return;
     const marker = document.createElement('button');
@@ -144,15 +164,17 @@
   }
   function refreshFollowUps() {
     clearTimeout(followUpTimer);
-    if (document.hidden) return;
+    if (document.hidden || !window.CeasefireScheduler) return;
     const visible = [...document.querySelectorAll('.board-follow-up-due')].filter(marker => !marker.parentElement.closest('[hidden]'));
-    if (!visible.length) return;
     const today = window.CeasefireScheduler.organizationToday();
+    const dayChanged = lastFollowUpDay && lastFollowUpDay !== today;
+    lastFollowUpDay = today;
     for (const marker of visible) marker.hidden = marker.dataset.followUpDate > today;
     followUpTimer = setTimeout(refreshFollowUps, 60000 - Date.now() % 60000);
+    if (dayChanged) window.dispatchEvent(new Event('classifire:follow-up-day-changed'));
   }
   document.addEventListener('visibilitychange', refreshFollowUps);
   window.addEventListener('pageshow', refreshFollowUps);
   window.addEventListener('ceasefire:organization-timezone-changed', refreshFollowUps);
-  window.ClassifireDocumentBoard = {render, viewFor, viewPicker, recordTable, linkedRecordLabel, linkedDocumentLabel, addFollowUpMarker, refreshFollowUps};
+  window.ClassifireDocumentBoard = {render, viewFor, viewPicker, recordTable, workOrderStageLabel, linkedRecordLabel, linkedDocumentLabel, setCountedLabel, addFollowUpMarker, refreshFollowUps, followUpsDue};
 })();

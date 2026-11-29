@@ -9,7 +9,7 @@ from .catalog import ValidationError
 
 
 SERIES = {'quote': ('Q', 2), 'work_order': ('WO', 2), 'purchase_order': ('PO', 2),
-          'swms': ('SWMS', 2), 'certification': ('CERT', 2)}
+          'invoice': ('INV', 2), 'swms': ('SWMS', 2), 'certification': ('CERT', 2)}
 LIMIT = 9999999999
 LABEL = re.compile(r'([A-Z]{1,12})-([0-9]{2,10})\Z')
 
@@ -33,6 +33,16 @@ def numbering_member():
 
 def valid_reference(label):
     return isinstance(label, str) and bool(LABEL.fullmatch(label)) and 0 < int(label.rsplit('-', 1)[1]) <= LIMIT
+
+
+def quote_issue_parts(label):
+    """Return the assigned quote number and its revision (zero for the original issue)."""
+    if not isinstance(label, str):
+        return None
+    reference, separator, revision = label.partition(' Rev ')
+    if not valid_reference(reference) or separator and not re.fullmatch(r'[1-9][0-9]{0,9}', revision):
+        return None
+    return reference, int(revision) if separator else 0
 
 
 def validated_counters(value, kinds):
@@ -163,7 +173,7 @@ class DocumentNumbers:
 
     @staticmethod
     def validated_settings(values):
-        if not isinstance(values, dict) or set(values) != set(SERIES):
+        if not isinstance(values, dict) or not set(SERIES)-{'invoice'} <= set(values) <= set(SERIES):
             raise ValidationError('Include the prefix and starting number for every document type.')
         rows = []
         for k, value in values.items():

@@ -29,12 +29,10 @@
 .contacts-account-pane .contacts-form { padding:18px; gap:16px; }
 .contacts-account-heading { display:flex; align-items:start; justify-content:space-between; gap:12px; }
 .contacts-account-heading h2 { min-width:0; overflow-wrap:anywhere; }
-.contacts-account-close { flex:none; width:36px; min-width:36px; height:36px; min-height:36px; padding:0; font-size:22px; line-height:1; }
 .contacts-account-pane .contacts-group { grid-template-columns:1fr; }
 .contacts-account-pane .contacts-link-controls .button { width:100%; }
 .contacts-account-pane .contacts-form input,.contacts-account-pane .contacts-form textarea { min-width:0; }
 @media(max-width:1000px) { .contacts-directory-layout.contacts-account-open { grid-template-columns:minmax(0,1fr); } }
-.contacts-board { display:flex; overflow-x:auto; gap:12px; padding-bottom:14px; }
 .contacts-board .project-kanban-card { position:relative; }
 #project-list .project-list-row { position:relative; }
 .contacts-board .project-kanban-card[draggable="true"] { cursor:grab; }
@@ -43,7 +41,6 @@
 .contacts-conversion { min-width:0; }
 .contacts-conversion-fields { grid-template-columns:minmax(0,.6fr) minmax(0,1fr); margin:10px 0; }
 .contacts-conversion-fields .text-button { padding:0; max-width:100%; font:inherit; text-align:start; overflow-wrap:anywhere; }
-.contacts-conversion-snapshot>summary { cursor:pointer; font-size:11px; }
 .contacts-lead-actions { display:flex; justify-content:flex-end; margin-top:12px; }
 #contacts-root .button.contacts-lead-convert { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:0 0 48px; width:48px; min-width:48px; height:48px; min-height:48px; padding:8px; border:1px solid #fff; border-radius:9px; background:#d0001b; color:#fff; box-shadow:none; }
 #contacts-root .button.contacts-lead-convert:hover:not(:disabled) { background:#b90018; }
@@ -55,9 +52,6 @@
 .contacts-lookup-option { display:block; width:100%; min-height:36px; padding:8px; border:0; border-radius:4px; color:var(--ink); background:transparent; font:inherit; text-align:start; white-space:normal; overflow-wrap:anywhere; cursor:pointer; }
 .contacts-lookup-option:hover,.contacts-lookup-option[aria-selected=true] { background:var(--accent); color:#fff; }
 .contacts-lookup-options .helper { margin:8px; }
-.contacts-board [data-status="Qualified"] .project-column-heading { border-color:#36ad7d; }
-.contacts-board [data-status="Disqualified"] .project-column-heading { border-color:#d96373; }
-.contacts-board [data-status="Converted"] .project-column-heading { border-color:#5a9ce8; }
 .contacts-table { width:100%; }
 .contacts-table th,.contacts-table td { text-align:left; padding:12px; overflow-wrap:anywhere; }
 .contacts-dialog { width:min(680px,94vw); max-height:85vh; overflow:auto; margin:auto; padding:0; border:1px solid var(--line); border-top:3px solid var(--accent); border-radius:12px; color:var(--ink); background:var(--paper); }
@@ -98,7 +92,11 @@
 .contacts-link-option { display:flex; align-items:start; gap:8px; min-width:0; cursor:pointer; }
 .contacts-link-option input[type=checkbox] { width:17px; height:17px; min-height:0; padding:0; flex:0 0 17px; margin:2px 0 0; accent-color:var(--accent); }
 .contacts-link-row .text-button { text-align:left; overflow-wrap:anywhere; }
-.contacts-link-row>p { flex-basis:100%; padding-left:25px; }
+.contacts-link-row>p { flex-basis:100%; }
+.contacts-link-option:first-child ~ p { padding-inline-start:25px; }
+.contacts-company-linked-record { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+.contacts-company-linked-record > .project-title-button { justify-self:start; }
+.contacts-company-linked-record > :is(p,dl) { grid-column:1 / -1; padding-inline-start:0; }
 .contacts-reassignment { color:#ffbe65; font-size:12px; }
 @media(max-width:560px) { .contacts-group { grid-template-columns:1fr; } .contacts-form { padding:16px; } .contacts-link-controls .button { width:100%; } }
 .contacts-field-error{color:var(--error,#ff6377);font-size:12px;font-weight:500;line-height:1.4}
@@ -118,23 +116,25 @@
 .contacts-record-layout .commercial-side-panel{margin:0;min-width:0}
 .contacts-record-details{display:grid;gap:18px;margin:0;min-width:0}
 .contacts-record-actions{margin:0;min-width:0}
-.contacts-record-actions>.contacts-account-close{width:42px;height:42px;min-height:42px;min-width:42px;font-size:20px}
 .contacts-record-actions>.button{height:42px;min-height:42px}
 .contacts-record-workspace .contacts-record-details>.contacts-group{grid-template-columns:repeat(2,minmax(0,1fr))}
 .contacts-record-workspace .contacts-group.contacts-follow-up,.contacts-form .contacts-follow-up{grid-template-columns:minmax(0,1fr)}
 .follow-up-action-list{container-type:inline-size;display:grid;gap:14px;min-width:0}
-.follow-up-action-row{display:grid;grid-template-columns:minmax(0,1fr) 10.5rem minmax(7.5rem,9rem);align-items:start;gap:8px 12px}
-.follow-up-action-row>.field{display:grid;min-width:0;gap:6px;margin:0}
+.follow-up-action-row{display:grid;grid-template-columns:minmax(0,1fr) 10.5rem 12rem;align-items:start;gap:8px 12px}
+.follow-up-action-row>.field{display:grid;grid-row:span 2;grid-template-rows:subgrid;min-width:0;gap:6px;margin:0}
 .follow-up-action-row :is(textarea,input,select){box-sizing:border-box;width:100%;min-width:0;min-height:42px;margin:0}
 .follow-up-action-row textarea{field-sizing:content;resize:vertical;padding-block:9px;line-height:1.45}
 .follow-up-action-row :is(input,select){height:42px;padding-block:0}
-.follow-up-add{margin-top:12px}
+.follow-up-action-row .classifire-date-control,.follow-up-status-controls{align-self:start}
+.follow-up-status-controls{display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center;gap:6px;min-width:0}
+.follow-up-status-controls .trash-button{width:38px;min-width:0;justify-self:end}
+.follow-up-add{--add-icon-size:42px;margin-top:12px}
 @container (max-width:540px){
-  .follow-up-action-row{grid-template-columns:minmax(0,1fr) minmax(0,10.5rem)}
-  .follow-up-action-row>.field:last-child{grid-column:1/-1;max-width:10.5rem}
+  .follow-up-action-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .follow-up-action-row>.field:first-child{grid-column:1/-1}
 }
 @container (max-width:285px){
-  .follow-up-action-row{grid-template-columns:minmax(0,1fr)}
+  .follow-up-status-controls{grid-template-columns:minmax(0,1fr)}
 }
 .contacts-record-workspace .contacts-dialog-actions{margin:0}
 .contacts-record-workspace .contacts-related>h3{display:none}
@@ -157,14 +157,17 @@
 .contacts-board .project-card-heading:has(.board-follow-up-due:not([hidden])),#project-list .project-row-heading:has(.board-follow-up-due:not([hidden])){align-items:center;gap:4px}
 .contacts-board .project-card-heading>.project-title-button{flex:1;min-width:0}
 #project-list .project-row-heading>.board-follow-up-due:not([hidden])+.project-card-menu{margin-inline-start:0}
+#project-list .project-row-heading>.board-follow-up-due{box-sizing:border-box;padding-block-start:6px}
 .follow-up-dialog{width:min(760px,94vw);max-width:none;padding:clamp(14px,3vw,24px)}
-.follow-up-dialog .follow-up-action-row{grid-template-columns:minmax(0,1fr) min(35%,10.5rem) min(28%,9rem);gap:6px 8px}
-.follow-up-dialog .follow-up-action-row>.field{grid-column:auto;grid-row:span 2;grid-template-rows:subgrid;max-width:none}
+.follow-up-dialog .follow-up-action-row{grid-template-columns:minmax(0,1fr) min(35%,10.5rem) min(36%,12rem);gap:6px 8px}
+.follow-up-dialog .follow-up-action-row>.field{grid-column:auto;grid-row:span 2;grid-template-rows:subgrid;width:100%}
 @container (max-width:540px){
   .follow-up-dialog .follow-up-action-row{grid-template-columns:minmax(0,1fr) min(40%,8.3rem) min(34%,7.2rem)}
+  .follow-up-dialog .follow-up-status-controls{grid-template-columns:minmax(0,1fr)}
   .follow-up-dialog .follow-up-action-row :is(input,select){padding-inline:5px}
 }
 .follow-up-dialog form{display:grid;gap:16px}
 .follow-up-dialog h2,.follow-up-dialog p{margin:0;overflow-wrap:anywhere}
 .follow-up-dialog fieldset{border:0;padding:0;margin:0;min-inline-size:0}
 .follow-up-dialog fieldset>.follow-up-add{margin-block-start:12px}
+.leads-table :is(th,td):nth-child(-n+2),.leads-table td:first-child .project-title-button{white-space:nowrap;overflow-wrap:normal}

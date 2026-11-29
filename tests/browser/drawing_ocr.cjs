@@ -64,6 +64,17 @@ function equalOriginalQuads(actual, expected) {
     return route.continue();
   });
   await context.addInitScript(() => {
+    // Install before the workspace creates its OCR controller. This journey
+    // exercises worker cancellation. ocr_layer.cjs covers persistent caching.
+    let ocrLayer;
+    Object.defineProperty(window, 'CeasefireTakeoffOcrLayer', {
+      configurable: true, get: () => ocrLayer,
+      set(original) {
+        ocrLayer = Object.freeze({...original, create: dependencies => original.create({
+          ...dependencies, store: {get: async () => null, put: async result => ({result, persistent: false})},
+        })});
+      },
+    });
     window.ocrCsp = []; document.addEventListener('securitypolicyviolation', event => window.ocrCsp.push({directive: event.effectiveDirective, blocked: event.blockedURI}));
     const OriginalWorker = window.Worker; window.ocrWorkerQa = {created: 0, terminated: 0, recognitions: 0, holdAfterFirst: false, held: false};
     window.Worker = class extends OriginalWorker {
@@ -81,17 +92,6 @@ function equalOriginalQuads(actual, expected) {
   });
   page = await context.newPage(); page.setDefaultTimeout(30000); page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${info.port}/`); await page.waitForFunction(() => window.CeasefireDesktop?.status().ready);
-  // This journey deliberately holds/restarts the recognition worker. Isolate
-  // its engine ownership from the new durable presentation cache; the separate
-  // ocr_layer journey verifies real IndexedDB restoration and cached searches.
-  await page.evaluate(() => {
-    const original = window.CeasefireTakeoffOcrLayer;
-    window.CeasefireTakeoffOcrLayer = Object.freeze({ ...original,
-      create: dependencies => original.create({ ...dependencies, store: {
-        get: async () => null, put: async result => ({ result, persistent: false }),
-      } }),
-    });
-  });
   evidence.durableCacheIsolatedForForcedRecognition = true;
   await page.getByRole('button', {name: 'Takeoffs', exact: true}).click();
   await expect(page.getByLabel('Include drawing labels', {exact: true})).toBeChecked();

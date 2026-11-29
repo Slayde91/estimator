@@ -133,6 +133,25 @@ class TakeoffGraphicTests(unittest.TestCase):
         single = self.create('count', geometry={'points': [[30, 90]], 'lengths_m': [2]})
         self.assertEqual(self.record(single)['geometry']['lengths_m'], [2])
 
+    def test_item_count_modes_roundtrip_and_legacy_manual_lengths(self):
+        geometry = {'points': [[30, 90], [100, 50]], 'item_names': ['Access hatch', 'Riser opening 2']}
+        for mode in ('defect_reports', 'service_plans'):
+            with self.subTest(mode=mode):
+                record = self.record(self.create('count', mode=mode, geometry=geometry))
+                self.assertEqual(record['geometry'], geometry)
+                saved = deepcopy(self.case.session['snapshot'])
+                self.assertEqual(self.case.service.open(saved)['snapshot'], saved)
+                for names in (None, ['One'], ['', 'Two'], [' ', 'Two'], ['One\nTwo', 'Two'], ['X'*201, 'Two']):
+                    with self.subTest(names=names), self.assertRaises(ValidationError):
+                        validate_graphic({**record, 'geometry': {**geometry, 'item_names': names}}, saved)
+                mixed = {**geometry, 'lengths_m': [1, 2]}
+                with self.assertRaises(ValidationError):
+                    validate_graphic({**record, 'geometry': mixed}, saved)
+                legacy = {'points': geometry['points'], 'lengths_m': [1, 2]}
+                self.assertEqual(self.record(self.create('count', mode=mode, geometry=legacy))['geometry'], legacy)
+        with self.assertRaises(ValidationError):
+            self.create('count', mode='wall', geometry=geometry)
+
     def test_all_tools_have_separate_ids_bounded_styles_and_no_measurement_or_review_effect(self):
         before = deepcopy(self.case.session['snapshot'])
         ids = [self.create(kind) for kind in KINDS]

@@ -60,6 +60,76 @@ class ProductServicePricingTests(unittest.TestCase):
 
     test_simplified_import_matches_216_native_excel_scenarios = pricing_fixtures.LegacyPricingWorkbookTests.test_unchanged_import_preserves_every_calculator_cell_and_reports_no_changes
 
+    def test_bundled_default_import_uses_all_displayed_prices_exactly(self):
+        from estimator.active_pricing import DEFAULT_PRICING_WORKBOOK
+
+        payload = DEFAULT_PRICING_WORKBOOK.read_bytes()
+        book = load_workbook(BytesIO(payload))
+        try:
+            sheet = book[COMBINED_SHEET]
+            headers = {cell.value: cell.column for cell in sheet[1]}
+            expected = {
+                json.loads(saved.value)['product']['id']: tuple(
+                    sheet.cell(row, headers[field]).value for field in ('Supplier price', 'Markup', 'Sell price')
+                )
+                for row, saved in pricing_fixtures.product_service_saved_cells(sheet, headers)
+            }
+        finally:
+            book.close()
+
+        current = import_pricing_workbook(payload, 'default.xlsx', {'catalog': baseline()},
+                                          active_library=True)['configuration']
+        for content in (payload, edit(payload, [('112', {'Manufacturer': 'Updated manufacturer'})])):
+            result = import_pricing_workbook(content, 'renamed.xlsx', current, active_library=True)
+            if content == payload:
+                self.assertEqual(result['summary'], {kind: {'added': 0, 'removed': 0, 'updated': 0}
+                                                     for kind in ('inventory', 'rates')})
+            current = result['configuration']
+            catalog = effective_catalog(current)
+            actual = {p['id']: (p['supplier_price'], p['markup'], p['sales_price']) for p in catalog['inventory']}
+            self.assertEqual(actual, expected)
+            for group in catalog['rate_groups'].values():
+                for rate in group:
+                    self.assertEqual(rate['price'], expected[rate['inventory_id']][2])
+
+    def test_custom_manual_basis_with_same_displayed_prices_as_default_survives_import(self):
+        from estimator.active_pricing import default_pricing_configuration
+
+        custom = default_pricing_configuration()
+        product = next(item for item in custom['catalog']['inventory'] if item['id'] == '0')
+        product.update(supplier_price=None, markup=.47, pricing_mode='manual')
+        result = import_pricing_workbook(export_pricing_workbook(custom), 'custom.xlsx',
+                                         default_pricing_configuration(), active_library=True)
+        imported = next(item for item in result['configuration']['catalog']['inventory'] if item['id'] == '0')
+        self.assertEqual((imported['supplier_price'], imported['markup'], imported['sales_price']), (None, .47, 0))
+
+    def test_editing_default_price_fields_uses_the_original_visible_prices(self):
+        from estimator.active_pricing import DEFAULT_PRICING_WORKBOOK, default_pricing_configuration
+
+        payload = DEFAULT_PRICING_WORKBOOK.read_bytes()
+        current = default_pricing_configuration()
+        cost, markup = 388.12788, .3  # Product 204 in the distributed template.
+        cases = (
+            ({'Supplier price': 300}, (300, markup, 390)),
+            ({'Markup': .2}, (cost, .2, cost * 1.2)),
+            ({'Sell price': 600}, (cost, 600 / cost - 1, 600)),
+            ({'Supplier price': 300, 'Markup': .2}, (300, .2, 360)),
+            ({'Supplier price': 300, 'Sell price': 420}, (300, .4, 420)),
+            ({'Markup': .25, 'Sell price': cost * 1.25}, (cost, .25, cost * 1.25)),
+            ({'Supplier price': 300, 'Markup': .25, 'Sell price': 375}, (300, .25, 375)),
+        )
+        for changes, expected in cases:
+            with self.subTest(changes=changes):
+                result = import_pricing_workbook(edit(payload, [('204', changes)]), 'edited.xlsx', current, active_library=True)
+                catalog = result['configuration']['catalog']
+                product = next(item for item in catalog['inventory'] if item['id'] == '204')
+                for key, value in zip(('supplier_price', 'markup', 'sales_price'), expected):
+                    self.assertAlmostEqual(product[key], value)
+                self.assertAlmostEqual(catalog['rate_groups']['primers'][0]['price'], expected[2])
+        with self.assertRaisesRegex(ValidationError, 'Markup and Sell price must agree'):
+            import_pricing_workbook(edit(payload, [('204', {'Markup': .2, 'Sell price': 600})]),
+                                    'conflicting.xlsx', current, active_library=True)
+
     def test_older_mastics_assignment_imports_and_exports_as_mastic(self):
         current = self.imported(edit(self.exported, [('204', {'Firestopping groups': 'mastics;materials'})]))['configuration']
         product = next(item for item in current['catalog']['inventory'] if item['id'] == '204')

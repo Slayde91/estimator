@@ -48,7 +48,8 @@ const association = {
     assert.match(links.description(association, candidate), /Service size: 25\.123456789012 mm 100\.234567890123 mm wide$/);
   });
   await test("the actual search setup writes six-field labels with textContent only", async () => {
-    const originalFetch = global.fetch, originalI18n = global.CeasefireI18n, captured = [];
+    const originalFetch = global.fetch, originalI18n = global.CeasefireI18n, originalLibraries = global.CeasefireLibraries, captured = [];
+    global.CeasefireLibraries = {technicalFilters: async () => [{key: 'substrate', options: []}]};
     class Element {
       constructor(tag = "input") { this.tagName = tag; this.children = []; this.events = {}; this.value = ""; this.disabled = false; this.ownerDocument = doc; }
       set innerHTML(value) { throw new Error("Picker must never render HTML from library evidence"); }
@@ -83,7 +84,11 @@ const association = {
       assert.equal(captured[1].textContent, "FL-ID-001; Core Hole; <img src=x onerror=boom>; Vertical; Copper pipe; -/120/120");
       assert.deepEqual(captured[1].children, []);
       assert.equal(chosen.details.item_quantity, 700);
-    } finally { global.fetch = originalFetch; if (originalI18n === undefined) delete global.CeasefireI18n; else global.CeasefireI18n = originalI18n; }
+    } finally {
+      global.fetch = originalFetch;
+      if (originalI18n === undefined) delete global.CeasefireI18n; else global.CeasefireI18n = originalI18n;
+      if (originalLibraries === undefined) delete global.CeasefireLibraries; else global.CeasefireLibraries = originalLibraries;
+    }
   });
   console.log(`${passed} literal library display contracts passed.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

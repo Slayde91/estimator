@@ -45,3 +45,18 @@ class PenetrationEntryTests(unittest.TestCase):
         draft['rows'][0]['inputs'].update(J='Blank Seal', K='Blank Seal', O=4.9876543210123)
         self.assertEqual(validate_item_for_add(draft)['rows'][0]['inputs']['O'], 4.9876543210123)
 
+    def test_selected_material_requires_positive_quantity(self):
+        draft = self.draft()
+        inputs = draft['rows'][0]['inputs']
+        inputs['AE'] = 'Additional material'
+        for quantity in (None, '', 0, -1):
+            with self.subTest(quantity=quantity):
+                inputs['AF'] = quantity
+                self.assertEqual(normalize_draft(draft)['rows'][0]['inputs']['AE'], inputs['AE'])
+                with self.assertRaisesRegex(ValidationError, 'Material QTY greater than zero'):
+                    validate_item_for_add(draft)
+        inputs['AF'] = .123456789
+        self.assertEqual(validate_item_for_add(draft)['rows'][0]['inputs']['AF'], inputs['AF'])
+        inputs.update(AE=None, AF=None)
+        validate_item_for_add(draft)
+

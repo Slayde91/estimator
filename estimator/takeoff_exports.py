@@ -200,8 +200,10 @@ def _calculator_drafts(value):
 
 def _linked_results(snapshot, selected, confirmations, registered_bindings, drafts):
     """Project original result cells only after verifying each current link."""
+    from . import pyrocrete60
     from .takeoff_transfer import row_values
-    from .assessment_references import schedule_report_references, schedule_result_available
+    from .assessment_references import (pyrocrete_estimate_label, pyrocrete_schedule_result,
+                                        schedule_report_references, schedule_result_available)
     from .excel_engine import FormulaError
     from .workbook_calculators import calculator_session, source_model
     output = {}; sessions = {}
@@ -243,11 +245,18 @@ def _linked_results(snapshot, selected, confirmations, registered_bindings, draf
                     available = schedule_result_available(calculator_id, engine, binding['row'])
                     if calculator_id == 'steel_vermiculite':
                         status, published, estimating = value('W'), value('O'), value('P')
-                        if not available or not isinstance(status, str) or not status.startswith('QUANTIFIED') or not number(estimating) or estimating <= 0:
+                        # A usable Pyrocrete thickness is independent of the bag order.
+                        thickness_ready = (pyrocrete60.is_product(value('B'))
+                                           or isinstance(status, str) and status.startswith('QUANTIFIED'))
+                        if not available or not thickness_ready or not number(estimating) or estimating <= 0:
                             result['reason'] = str(status or 'The calculator has no usable coating thickness.')
                             continue
                         result.update(published_thickness_mm=published if number(published) else None,
                                       estimating_thickness_mm=estimating)
+                        if pyrocrete60.is_product(value('B')):
+                            estimate = pyrocrete_estimate_label(pyrocrete_schedule_result(engine, binding['row']))
+                            if estimate:
+                                result['estimating_thickness_basis'] = f'{estimate.capitalize()} for estimating'
                     elif calculator_id == 'steel_intumescent':
                         status, dft, source = value('V'), value('O'), value('X')
                         if (status not in ('PUBLISHED - ASSESSMENT TABLE', 'ESTIMATE - CONSERVATIVE ASSESSMENT',
@@ -329,8 +338,11 @@ def linked_result_text(results):
             sections.append(f"{label}: Unavailable. Review this item in the application.")
         elif result['calculator_id'] == 'steel_vermiculite':
             published = result['published_thickness_mm']
-            sections.append(f"Spray: {result['estimating_thickness_mm']:.2f} mm estimating"
-                            + (f"; {published:.2f} mm published" if published is not None else '; published thickness unavailable'))
+            if result.get('estimating_thickness_basis'):
+                sections.append(f"Spray: {result['estimating_thickness_mm']:.2f} mm estimating")
+            else:
+                sections.append(f"Spray: {result['estimating_thickness_mm']:.2f} mm estimating"
+                                + (f"; {published:.2f} mm published" if published is not None else '; published thickness unavailable'))
         elif result['calculator_id'] == 'steel_intumescent':
             from .takeoff_presentation import dft_micron_text
             sections.append('Intumescent: ' + dft_micron_text(result['intumescent_thickness_mm'], result.get('intumescent_dft_um')) + ' µm DFT')

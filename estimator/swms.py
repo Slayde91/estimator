@@ -31,6 +31,12 @@ WORK_TYPES = ('Protective Coatings', 'Passive Firestopping', 'Installation of Pa
 MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024
 MAX_PDF_BYTES = 64 * 1024 * 1024
 PEOPLE_DEFAULT_KEYS = ('reviewers', 'consultation')
+REMEMBERED_TEXT_FIELDS = frozenset((
+    'communication', 'toolbox', 'compliance', 'qualifications', 'duties', 'training',
+    'activity', 'requirements', 'legislation', 'codes', 'resources', 'equipment', 'maintenance',
+    'acknowledgement', 'emergency_requirements', 'emergency_access', 'emergency_notify',
+    'emergency_contacts', 'emergency_supervisor', 'emergency_call', 'emergency_stop', 'emergency_follow',
+))
 MAX_PEOPLE_DEFAULT_BYTES = 1024 * 1024
 
 
@@ -371,6 +377,7 @@ class SwmsDocuments:
                 CREATE TABLE IF NOT EXISTS swms_audit (sequence INTEGER PRIMARY KEY, workspace TEXT NOT NULL, id TEXT NOT NULL, action TEXT NOT NULL, before_data TEXT, after_data TEXT, created_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS swms_issued (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, request_id TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL, filename TEXT NOT NULL, pdf BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS swms_people_defaults (section TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS swms_text_defaults (field TEXT PRIMARY KEY, value TEXT NOT NULL);
             ''')
             seed = [{'name': '', 'position': '', 'signature': None},
                     {'name': '', 'position': '', 'signature': None}]
@@ -381,6 +388,14 @@ class SwmsDocuments:
         with self._connect() as db:
             return {row['section']: {'version': row['version'], 'rows': json.loads(row['data'])}
                     for row in db.execute('SELECT section,version,data FROM swms_people_defaults')}
+
+    def new_statement_fields(self, details, company):
+        fields = default_fields(details, company)
+        factory_text = {key: fields[key] for key in REMEMBERED_TEXT_FIELDS}
+        with self._connect() as db:
+            fields.update({key: value for key, value in db.execute('SELECT field,value FROM swms_text_defaults')
+                           if key in REMEMBERED_TEXT_FIELDS})
+        return fields, factory_text
 
     def save_people_defaults(self, workspace, section, rows, expected_version):
         if section not in PEOPLE_DEFAULT_KEYS or type(expected_version) is not int or expected_version < 1:
@@ -471,9 +486,13 @@ class SwmsDocuments:
                    (workspace, identity, action, _json(before) if before else None, _json(after) if after else None, datetime.now(timezone.utc).isoformat()))
 
     def save(self, workspace, payload):
-        if not isinstance(payload, dict) or set(payload) - {'status'} != {'id', 'version', 'fields'}:
+        if not isinstance(payload, dict) or set(payload) - {'status', 'text_default_changes'} != {'id', 'version', 'fields'}:
             raise ValidationError('SWMS save contains unsupported fields.')
         identity, fields = _identity(payload['id']), validate_fields(payload['fields'])
+        changes = payload.get('text_default_changes', {})
+        if (not isinstance(changes, dict) or changes.keys() - REMEMBERED_TEXT_FIELDS
+                or any(action not in ('set', 'reset') for action in changes.values())):
+            raise ValidationError('Choose valid SWMS text defaults to save.')
         with self._connect() as db:
             self.numbering.attach(db)
             db.execute('BEGIN IMMEDIATE')
@@ -502,6 +521,12 @@ class SwmsDocuments:
             snapshot['documents'] = [row for row in snapshot['documents'] if row['id'] != identity] + [document]
             validate_swms_snapshot(snapshot)
             db.execute('INSERT INTO swms_drafts VALUES(?,?,?) ON CONFLICT(workspace,id) DO UPDATE SET data=excluded.data', (workspace, identity, _json(document)))
+            for key, action in changes.items():
+                if action == 'reset':
+                    db.execute('DELETE FROM swms_text_defaults WHERE field=?', (key,))
+                else:
+                    db.execute('INSERT INTO swms_text_defaults VALUES(?,?) ON CONFLICT(field) DO UPDATE SET value=excluded.value',
+                               (key, fields[key]))
             self._audit(db, workspace, identity, 'save', previous, document)
         return document
 

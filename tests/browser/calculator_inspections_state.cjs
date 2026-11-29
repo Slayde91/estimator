@@ -11,9 +11,10 @@ async function checkInspectionState(browser) {
     const todayInSydney = '2026-01-02';
     const signerId = 'e8700568-3daf-4f95-8ff1-cf1e1f3c23a2';
     const signature = {version:1,ratio:2,strokes:[[[.1,.3],[.9,.7]]]};
+    let profileImage = null;
     let staleSigner = true;
     await page.route('**/api/forms/signer',route => route.fulfill({json:{id:staleSigner ? 'different-user' : signerId,
-      name:'Synthetic inspector',at:'2026-01-01T15:10:00Z'}}));
+      name:'Synthetic inspector',at:'2026-01-01T15:10:00Z',signature_image:profileImage}}));
     await page.route('**/api/scheduler/bootstrap',route => route.fulfill({json:{user:{id:signerId},timezone:'Australia/Sydney'}}));
     await page.route('http://localhost/inspection-test',route => route.fulfill({contentType:'text/html',body:
       '<section class="view"><div id="duct-inspections-root"></div></section><section class="view"><div id="structural-steel-inspections-root"></div></section>'}));
@@ -40,7 +41,7 @@ async function checkInspectionState(browser) {
       window.CeasefireEstimates = {activeId:()=>window.inspectionEstimate,list:()=>window.inspectionEstimates.map(id=>({id}))};
       window.CeasefireDialogs = {confirm:async()=>true,message(){}};
       window.ClassifireAccess = {user:{id:signerId}};
-      window.ClassifirePersonalSignature = {choose:async()=>signature,png:()=>document.createElement('canvas').toDataURL()};
+      localStorage.setItem('ceasefire.takeoff-signature.v1.' + signerId,JSON.stringify(signature));
       window.CeasefireCalculators = {captureTakeoffTarget:async()=>({
         inputs:{synthetic:true,estimate:window.inspectionEstimate,updated:window.upgradeBoard},schedule_rows:[10],fingerprint:'current'
       }),projectFingerprint:()=>'current'};
@@ -49,7 +50,7 @@ async function checkInspectionState(browser) {
         const section=el('section');section.dataset.planLabel=label(entry);section.dataset.optionalPlan=String(optional);return section;
       }};
     },{signerId,signature});
-    for (const file of ['dates.js','form-controls.js','calculator-inspections.js']) await page.addScriptTag({path:path.resolve(__dirname,'../../static',file)});
+    for (const file of ['dates.js','personal-signature.js','form-controls.js','calculator-inspections.js']) await page.addScriptTag({path:path.resolve(__dirname,'../../static',file)});
     await page.evaluate(() => window.ClassifireCalculatorInspections.open('steel'));
     const steel = page.locator('#structural-steel-inspections-root');
     const steelInspectionDate = steel.getByLabel('Inspection date',{exact:true});
@@ -165,6 +166,21 @@ async function checkInspectionState(browser) {
     await toolbar.getByRole('button',{name:'Add entry',exact:true}).click();
     await expect(picker.locator('option[value="10"]')).toHaveCount(0);
 
+    staleSigner = false;
+    await steel.getByRole('button',{name:'Insert signature',exact:true}).click();
+    await expect(steel.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Synthetic inspector');
+    await expect(steel.getByRole('textbox',{name:'Date',exact:true})).toHaveValue('02/01/2026');
+    await expect(steel.getByRole('img',{name:'Signature',exact:true})).toBeVisible();
+    profileImage = await page.evaluate(signerId => {
+      localStorage.removeItem('ceasefire.takeoff-signature.v1.' + signerId);
+      return document.createElement('canvas').toDataURL();
+    },signerId);
+    await steel.getByRole('button',{name:'Insert signature',exact:true}).click();
+    await expect(steel.getByRole('img',{name:'Signature',exact:true})).toHaveAttribute('src',profileImage);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(({signerId,signature}) => localStorage.setItem('ceasefire.takeoff-signature.v1.' + signerId,JSON.stringify(signature)),{signerId,signature});
+    profileImage = null;
+    staleSigner = true;
     await page.evaluate(() => window.ClassifireCalculatorInspections.open('duct'));
     const duct = page.locator('#duct-inspections-root');
     await duct.getByLabel('Calculator register row').selectOption('10');
@@ -211,13 +227,18 @@ async function checkInspectionState(browser) {
     await expect(signerName).toHaveValue('Synthetic inspector');
     await expect(signingDate).toHaveValue('02/01/2026');
     await expect(duct.getByRole('img',{name:'Signature',exact:true})).toBeVisible();
+    const replacement = {...signature,ratio:3};
+    await page.evaluate(({signerId,replacement}) => sessionStorage.setItem('ceasefire.takeoff-signature.v1.' + signerId,JSON.stringify(replacement)),{signerId,replacement});
+    await insertSignature.click();
+    await expect.poll(() => page.evaluate(() => window.ClassifireCalculatorInspections.capture().value.duct.entries[0].signature.ratio)).toBe(3);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(inspectionDate).toHaveValue('2025-12-19');
     await duct.locator('.register-toolbar').getByRole('button',{name:'Download PDF',exact:true}).click();
     const downloaded = await page.evaluate(() => window.lastDownload);
     assert.equal(downloaded.path,'/api/project/duct-inspections.pdf');
     assert.deepEqual(downloaded.payload.register.entries[0].readings,[61.91,64.02]);
     assert.equal(downloaded.payload.register.entries[0].inspection_date,'2025-12-19');
-    assert.deepEqual(downloaded.payload.register.entries[0].signature,signature);
+    assert.deepEqual(downloaded.payload.register.entries[0].signature,replacement);
     assert.deepEqual(downloaded.payload.register.entries[0].signature_details,{member_id:signerId,name:'Synthetic inspector',date:'2026-01-02'});
     assert.deepEqual(downloaded.payload.plan_sessions,{synthetic:'session'});
     const snapshot = await page.evaluate(() => window.ClassifireCalculatorInspections.capture().value);

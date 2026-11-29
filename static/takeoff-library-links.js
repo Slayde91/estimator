@@ -43,6 +43,10 @@
           input.maxLength=200;const info=doc.createElement("p");info.className="helper";info.setAttribute("role","status");select.after(info);
           const previous=doc.createElement("button"),next=doc.createElement("button");for(const button of [previous,next]){button.type="button";button.className="button secondary";info.after(button);}root.CeasefireI18n.text(previous, "Previous results");root.CeasefireI18n.text(next, "Next results");
           const facets=doc.createElement("div");facets.className="library-filters";input.closest("label")?.after(facets);
+          const technicalFilters = await root.CeasefireLibraries.technicalFilters();
+          const substrateOptions = technicalFilters.find(facet => facet.key === "substrate")?.options;
+          if (!Array.isArray(substrateOptions)) throw new Error("The Technical Library substrate choices are unavailable.");
+          if (closed) return;
           let offset=0,total=0;const filters={},facetControls=new Map();
           const renderFacets=data=>{
             const definitions=(Array.isArray(data.filters)?data.filters:[]).filter(value=>typeof value.key==="string"&&!['search','offset','limit','technical_reference'].includes(value.key));
@@ -51,23 +55,14 @@
               if(!/^[a-z][a-z0-9_]{0,79}$/.test(definition.key)||!Array.isArray(definition.options)||definition.options.length>10000)throw new Error("Library returned an invalid filter facet.");
               let field=facetControls.get(definition.key);
               if(!field){const label=doc.createElement("label"),caption=doc.createElement("span"),control=doc.createElement("select");label.className="field";caption.textContent=definition.label||definition.key;control.name=`library_filter_${definition.key}`;control.setAttribute("aria-label",definition.label||definition.key);control.dataset.libraryFilter=definition.key;label.append(caption,control);facets.append(label);field={control,stamp:null};facetControls.set(definition.key,field);control.addEventListener("change",()=>{filters[definition.key]=control.value;offset=0;void load();});}
-              const options=[{value:"",label:`All ${definition.label||definition.key}`},...definition.options.map(option=>typeof option==="object"?option:{value:option,label:option})];
-              const selectedValue=filters[definition.key]||"";if(selectedValue&&!options.some(option=>String(option.value)===selectedValue))options.push({value:selectedValue,label:selectedValue});
+              const options=definition.key === "substrate" ? [...substrateOptions] : [...definition.options];
+              const selectedValue=filters[definition.key]||"";if(selectedValue&&!options.some(option=>(typeof option==="string"?option:option.value)===selectedValue))options.push({value:selectedValue,label:selectedValue});
               const stamp=JSON.stringify([options,selectedValue]);if(field.stamp!==stamp){
-                field.stamp=stamp;field.control.replaceChildren();const groups=new Map();
-                for(const option of options){
-                  const value=doc.createElement("option");value.value=String(option.value);const label=option.label??option.value;value.textContent=String(definition.key==="service_type"?(root.CeasefirePenetrationPresentation?.serviceLabel(label)??label):label);
-                  const name=typeof option.group==="string"&&option.group.trim()&&(["services","service_type","report","document"].includes(definition.key)||definition.key==="frl"&&/^\d+$/.test(option.group))?option.group:null;
-                  if(!name){field.control.append(value);continue;}
-                  if(!groups.has(name)){
-                    const group=doc.createElement("optgroup");
-                    if(["report","document"].includes(definition.key))group.label=name;
-                    else if(root.CeasefireI18n?.attr)root.CeasefireI18n.attr(group,"label",definition.key==="frl"?"{0} minutes":name,definition.key==="frl"?[name]:[]);
-                    else group.label=definition.key==="frl"?`${name} minutes`:name;
-                    groups.set(name,group);field.control.append(group);
-                  }
-                  groups.get(name).append(value);
-                }
+                field.stamp=stamp;
+                const all=doc.createElement("option");all.value="";
+                root.CeasefireI18n.text(all,"All {0}",[root.CeasefireI18n.term(definition.label||definition.key)]);
+                field.control.replaceChildren(all);
+                root.CeasefireLibraries.appendFilterOptions(field.control, options, definition.key);
                 field.control.value=selectedValue;
               }
             }

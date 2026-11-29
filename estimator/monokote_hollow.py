@@ -16,7 +16,8 @@ import stat
 import sys
 
 from .catalog import ROOT
-from .excel_engine import FormulaError, WorkbookEngine, column_name, column_number
+from .excel_engine import FormulaError, column_name, column_number
+from .steel_spray_engine import SteelSprayEngine as MonokoteHollowEngine, ThicknessResult as HollowResult
 
 
 DATASET_FILENAME = 'monokote-far4856-issue2.json'
@@ -136,17 +137,6 @@ def load_assessment():
         return Assessment('invalid', error='Reviewed FAR4856 Issue2 data failed integrity validation. H4 thicknesses and quantities are withheld.')
 
 
-@dataclass(frozen=True)
-class HollowResult:
-    status: str
-    note: str
-    thickness: object = ''
-    actual_factor: object = ''
-    table_factor: object = ''
-    source: str = ''
-    exact: bool = False
-
-
 def lookup(assessment, factor, temperature, period, *, policy='Next higher (estimate)'):
     """Exact period/temperature; never interpolate or extend factor limits."""
     if assessment.error:
@@ -192,38 +182,27 @@ _FLAG_COLUMNS = dict(zip(('BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BK'), COMPA
 _INTERCEPT_COLUMNS = frozenset(column_number(c) for c in (*_OUTPUT_COLUMNS, *_PERIOD_COLUMNS, *_FLAG_COLUMNS))
 
 
-class MonokoteHollowEngine(WorkbookEngine):
-    """Application-only H4 projection over unchanged Excel inputs/formulas.
+class MonokoteHollowProjection:
+    """Monokote MK-6 HY fully exposed hollow-column assessment."""
+    output_columns = _INTERCEPT_COLUMNS
 
-Only the reviewed thickness route and its display/provenance are replaced.
-Existing girth, area, volume, yield, waste and pooled-bag formulas remain in
-the source graph and consume the corrected estimating thickness through AD.
-"""
-
-    def __init__(self, model, inputs=None, formula_overrides=None, *, assessment):
-        super().__init__(model, inputs, formula_overrides)
+    def __init__(self, workbook, assessment):
+        self.workbook = workbook
         self.assessment = assessment
-        self._hollow_cases = {}
         self._hollow_basis = {}
         self._hollow_results = {}
         self._named_factors = None
 
     def _original(self, row, column):
-        return super().cell('ENGINE', row, column_number(column))
+        return self.workbook.source_cell('ENGINE', row, column_number(column))
 
-    def _affected(self, row):
-        if row not in self._hollow_cases:
-            self._hollow_cases[row] = (str(self._original(row, 'A')).casefold() == 'monokote mk-6 hy'
-                                       and str(self._original(row, 'B')).casefold() == 'h4')
-        return self._hollow_cases[row]
-
-    def hollow_scope_active(self, row):
-        return self._affected(row)
+    def matches(self, product, row):
+        return str(product).casefold() == 'monokote mk-6 hy' and str(self._original(row, 'B')).casefold() == 'h4'
 
     def _named_factor(self, section):
         if self._named_factors is None:
             self._named_factors = {}
-            cells = self.sheets['THICKNESS DATA']['cells']
+            cells = self.workbook.sheets['THICKNESS DATA']['cells']
             prefix = 'MONOKOTE MK-6 HY|H4|550|'
             for address, cell in cells.items():
                 value = cell.get('value')
@@ -249,7 +228,7 @@ the source graph and consume the corrected estimating thickness through AD.
             elif str(self._original(row, 'BZ')).startswith('EXCLUDED'):
                 issue = ('EXCLUDED - SECTION IDENTITY', 'The retained section identity is excluded from use.')
             else:
-                family = super().cell('SECTIONS', int(index) + 5, column_number('B'))
+                family = self.workbook.source_cell('SECTIONS', int(index) + 5, column_number('B'))
                 if family not in ('SHS', 'RHS', 'CHS'):
                     issue = ('UNSUPPORTED HOLLOW SECTION', 'FAR4856 H4 requires SHS, RHS or CHS; open sections are not covered.')
                 else:
@@ -262,15 +241,15 @@ the source graph and consume the corrected estimating thickness through AD.
                     else:
                         index = self._original(row, 'P')
                         if _number(index) and index > 0:
-                            factor = super().cell('SECTIONS', int(index) + 985, column_number('R'))
-                            source = super().cell('SECTIONS', int(index) + 985, column_number('S'))
+                            factor = self.workbook.source_cell('SECTIONS', int(index) + 985, column_number('R'))
+                            source = self.workbook.source_cell('SECTIONS', int(index) + 985, column_number('S'))
                             note = f'Retained shared section factor {factor} m-1; source: {source}. Verify the actual section geometry.'
                         else:
                             issue = ('NO SHARED SECTION FACTOR', 'No retained section factor is available for this hollow member.')
         elif method_key in ('hp/a', 'esa/m'):
             factor = self._original(row, 'F')
             if method_key == 'esa/m' and _number(factor):
-                density = super().cell('SETTINGS', 13, column_number('D'))
+                density = self.workbook.source_cell('SETTINGS', 13, column_number('D'))
                 factor = factor * density / 1000 if _number(density) and density > 0 else ''
             note = f'User-entered {method} factor; verify the fully exposed hollow-column geometry and source.'
         else:
@@ -300,8 +279,7 @@ the source graph and consume the corrected estimating thickness through AD.
         return self._hollow_results[key]
 
     def cell(self, sheet, row, column):
-        canonical = self.sheet_names.get(sheet.casefold(), sheet)
-        if canonical == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS and self._affected(row):
+        if sheet == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS:
             name = column_name(column)
             if name in _PERIOD_COLUMNS or name in _FLAG_COLUMNS:
                 result = self._result(row, (_PERIOD_COLUMNS | _FLAG_COLUMNS)[name])
@@ -326,10 +304,10 @@ the source graph and consume the corrected estimating thickness through AD.
             if name == 'AS':
                 period = self._original(row, 'G')
                 return PERIODS.index(period) + 9 if period in PERIODS else ''
-        if canonical == 'CALCULATOR' and row == 30 and 2 <= column <= 9 and self._affected(2):
+        if sheet == 'CALCULATOR' and row == 30 and 2 <= column <= 9:
             result = self._result(2, COMPARISON_PERIODS[column - 2])
             return ('ASSESSMENT' if result.exact else 'UPPER ROW') if _number(result.thickness) else result.status
-        if canonical == 'CALCULATOR' and row == 23 and column == 8 and self._affected(2):
+        if sheet == 'CALCULATOR' and row == 23 and column == 8:
             result = self._result(2)
             return result.note if _number(result.thickness) else result.status + '. ' + result.note
-        return super().cell(sheet, row, column)
+        return NotImplemented

@@ -87,7 +87,9 @@ async function screenshot(name,fixture) {
   // START is intentionally hidden; its complete operating rules still exist
   // in the worksheet response and must retain the reviewed hollow scope.
   const coverageReply=await page.request.post(`http://127.0.0.1:${info.port}/api/calculators/steel_vermiculite/worksheet`,{data:{sheet:'SETTINGS'}});
-  assert.equal(coverageReply.status(),200);const coverage=(await coverageReply.json()).display_text;
+  assert.equal(coverageReply.status(),200);
+  const settingsWorksheet=await coverageReply.json();
+  const coverage={...values(settingsWorksheet),...settingsWorksheet.display_text};
   assert.match(coverage.A285,/FAR4856 Issue 2 governs thickness/);assert.match(coverage.A285,/Hp\/A and ESA\/M/);assert.match(coverage.A289,/columns only/);
   for(const address of ['A285','A289'])await expect(rendered(address)).toHaveCount(0);
   await expect(page.locator('#calculator-pages').getByRole('button',{name:'START',exact:true})).toHaveCount(0);
@@ -124,7 +126,7 @@ async function screenshot(name,fixture) {
   await prepareProjectForSave(page);
   await apiReply(()=>clickProjectControl(page,'Save'),'/api/project/save-as');
   await expect(page.locator('#project-save-state')).toHaveText('Saved project');
-  const savedPath=info.saved,savedBytes=fs.readFileSync(savedPath),savedRows=savedCalculatorRows();
+  const savedPath=info.saved,savedRows=savedCalculatorRows();
   const placements=[];
   placements.push(await selectBasis('MONOKOTE MK-6 HY','D569',237,'Injected'));
   placements.push(await selectBasis('MONOKOTE Z106','D570',564,'Injected'));
@@ -138,11 +140,16 @@ async function screenshot(name,fixture) {
   for(const [id,suffix,magic] of [['calculator-pdf','report.pdf','%PDF'],['calculator-summary-pdf','summary.pdf','%PDF'],['calculator-excel','register.xlsx','PK']]) {
     await page.getByRole('button',{name:'Document',exact:true}).click();
     const pending=page.waitForRequest(request=>new URL(request.url()).pathname.endsWith(`/steel_vermiculite/${suffix}`));
+    const autoSave=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/project/save');
     const exported=await apiReply(()=>page.locator(`#${id}`).click(),`/${suffix}`),request=await pending;
     assert.equal(exported.saved,true);assert.equal(exported.destination,'project');assert.ok(within(output,path.resolve(exported.path)));
     assert.ok(fs.readFileSync(exported.path).subarray(0,4).toString().startsWith(magic));
     assert.equal(request.postDataJSON().inputs.SETTINGS.D569,'Injected');assert.equal(request.postDataJSON().inputs.SETTINGS.D570,'Injected');
-    assert.deepEqual(fs.readFileSync(savedPath),savedBytes,'draft export does not save the selected project');assert.deepEqual(savedCalculatorRows(),savedRows,'draft export does not save calculator state');
+    assert.equal((await autoSave).status(),200);
+    await expect.poll(()=>page.evaluate(()=>window.CeasefireDownloads.hasPendingOperation() || window.CeasefireProject.hasPendingOperation()),{timeout:60000}).toBe(false);
+    const savedSettings=JSON.parse(fs.readFileSync(savedPath,'utf8')).calculators.steel_vermiculite.inputs.SETTINGS;
+    assert.equal(savedSettings.D569,'Injected');assert.equal(savedSettings.D570,'Injected');
+    assert.deepEqual(savedCalculatorRows(),savedRows,'project autosave preserves global calculator settings');
     exportedDrafts.push({suffix,path:exported.path});
   }
   const inspection=spawnSync(python,['-c','import json,sys;from openpyxl import load_workbook;from pypdf import PdfReader;w=load_workbook(sys.argv[1],data_only=False);print(json.dumps({"formulas":sum(c.data_type=="f" for s in w for r in s for c in r),"summary":list(w["Summary"].values),"pdf":" ".join(p.extract_text() or "" for p in PdfReader(sys.argv[2]).pages)}))',exportedDrafts[2].path,exportedDrafts[1].path],{cwd:root,encoding:'utf8',windowsHide:true});
@@ -150,7 +157,6 @@ async function screenshot(name,fixture) {
   const mk6Order=draftFiles.summary.find(row=>row[0]==='MONOKOTE MK-6 HY'),z106Order=draftFiles.summary.find(row=>row[0]==='MONOKOTE Z106');
   assert.ok(mk6Order && z106Order);assert.equal(mk6Order[6],Math.ceil(injected.T10));assert.equal(z106Order[6],Math.ceil(injected.T11));
   assert.match(draftFiles.pdf,/MONOKOTE MK-6 HY/);assert.match(draftFiles.pdf,new RegExp(`\\b${Math.ceil(injected.T10)}(?:\\.00)?\\b`));
-  await apiReply(()=>clickProjectControl(page,'Save'),'/api/project/save');
   await expect(page.locator('#project-save-state')).toHaveText('Saved project');
   const savedInjected=JSON.parse(fs.readFileSync(savedPath,'utf8'));assert.equal(savedInjected.calculators.steel_vermiculite.inputs.SETTINGS.D569,'Injected');assert.equal(savedInjected.calculators.steel_vermiculite.inputs.SETTINGS.D570,'Injected');
   fs.writeFileSync(path.join(output,'dialog-mode.json'),JSON.stringify({open:'saved'}));
@@ -165,7 +171,7 @@ async function screenshot(name,fixture) {
   await expect(page.getByRole('button',{name:'MONOKOTE Z106',exact:true})).toHaveAttribute('aria-expanded','false');
   await tab('SCHEDULE');const restored=await recalculate('SCHEDULE');
   for(const address of ['O10','P10','S10','T10','U10','P11','S11','T11','U11']) assert.deepEqual(restored[address],baseline[address],`uninjected restored ${address}`);
-  applicationBasis={placements,choices:['Injected','Uninjected'],mk6Factor:40/27,z106Factor:1,baselineBags:[baseline.T10,baseline.T11],injectedBags:[injected.T10,injected.T11],draftExports:exportedDrafts,savedProjectRoundtrip:true,noImplicitSave:true,restoredUninjected:true};
+  applicationBasis={placements,choices:['Injected','Uninjected'],mk6Factor:40/27,z106Factor:1,baselineBags:[baseline.T10,baseline.T11],injectedBags:[injected.T10,injected.T11],draftExports:exportedDrafts,savedProjectRoundtrip:true,projectAutosave:true,restoredUninjected:true};
   console.log('Verified exact basis selectors below Waste, MK6 40/27, independent Z106, unsaved draft PDF/XLSX and saved-project roundtrip.');
   await page.getByRole('button',{name:'Add row',exact:true}).click();
   const columnsToggle=page.locator('#calculator-toolbar-actions .schedule-column-toggle');await columnsToggle.click();
@@ -215,15 +221,17 @@ async function screenshot(name,fixture) {
   await expect(rendered('G570')).toBeVisible();
   await expect(rendered('G570')).toContainText('does not increase yield');
   await expect(rendered('D565')).toBeVisible();await expect(rendered('D565')).toHaveCSS('text-align','left');
-  await expect(rendered('D568')).toContainText('FAR4856 Issue 2');
+  assert.match(coverage.D568,/FAR4856 Issue 2/);
+  await expect(rendered('D568')).toHaveCount(0);
   await screenshot('z106-settings-alignment.png',fixture);
   await page.getByRole('button',{name:'MONOKOTE MK-6 HY',exact:true}).click();
-  for(const [address,text] of Object.entries({D261:'350–750 (discrete)',E261:'30',F261:'365',G261:'30, 60, 90, 120, 180, 240',J261:'FAR4856 Issue 2; Hp/A / converted'})) {
-    await expect(rendered(address)).toBeVisible();await expect(rendered(address)).toHaveText(text);
+  // The compact product panels omit coverage tables. Their reviewed values stay in the worksheet.
+  for(const [address,text] of Object.entries({D261:'350–750 (discrete)',E261:'30',F261:'365',G261:'30, 60, 90, 120, 180, 240',J261:'FAR4856 Issue 2; Hp/A / converted',A262:'PFC web to slab - 3 sides',E262:'Named only',F262:'Named only'})) {
+    assert.equal(String(coverage[address]),text);
+    await expect(rendered(address)).toHaveCount(0);
   }
-  await expect(rendered('A262')).toHaveText('PFC web to slab - 3 sides');
-  await expect(rendered('E262')).toHaveText('Named only');await expect(rendered('F262')).toHaveText('Named only');
-  await expect(rendered('L262')).toContainText('no generic factor table');
+  assert.match(coverage.L262,/no generic factor table/);
+  await expect(rendered('L262')).toHaveCount(0);
   await screenshot('monokote-coverage.png',fixture);
   console.log('Verified all six order products, Z106 alignment, hollow coverage and named-only PFC coverage.');
   await apiReply(()=>clickProjectControl(page, 'Save'),'/api/project/save');

@@ -480,6 +480,94 @@ def _descendants(index, identifier, parents):
     return result
 
 
+def _display_counters(graph, collections):
+    if graph['version'] == 1:
+        return {}
+    return {kind: max((_display_number(entity['display_id'], kind) for entity in graph[collection]), default=0)
+            for kind, collection in collections.items()}
+
+
+def _append_entity(graph, command, index, counters):
+    collections, parents = graph_collections(graph), graph_parents(graph)
+    kind = _kind(command['kind'], collections)
+    keys = {'id', 'fields', 'evidence', 'uncertainty'}
+    if kind in parents:
+        keys.add(parents[kind][1])
+    if kind == 'service':
+        keys.add('quantity')
+    optional = {'copied_from'} | ({'marker'} if kind == 'barrier' and graph['version'] in (2, 3) else {'annotation'} if (kind == 'defect' and graph['version'] == 2) or (kind == 'service' and graph['version'] == 3) else set())
+    if graph['version'] in (2, 3):
+        optional |= {'confirmation', 'technical_reference_ids'}
+    if kind == 'service' and graph['version'] in (2, 3):
+        optional.add('library_quantity')
+    source = _object(command['entity'], keys | optional, keys, 'New physical entity')
+    identifier = _id(source['id'])
+    if kind in parents:
+        _id(source[parents[kind][1]], 'Physical parent ID')
+    _properties(source, kind, parents)
+    if 'confirmation' in source and kind != confirmation_owner_kind(graph):
+        raise ValidationError('Confirm the owning Defect or Barrier; child records inherit its review.')
+    if 'copied_from' in source:
+        original = index.get(source['copied_from']['entity_id'])
+        if not original or original[0] != kind or original[1]['revision'] != source['copied_from']['revision'] or original[1]['deleted']:
+            raise ValidationError('A copied record requires its current active source of the same kind.')
+    if kind in parents:
+        expected_kind, field = parents[kind]
+        parent = index.get(source[field])
+        if parent is None or parent[0] != expected_kind:
+            raise ValidationError(f'Every {kind} must reference an existing {expected_kind}.')
+        if parent[1]['deleted']:
+            raise ValidationError('An active physical entity cannot reference a deleted parent.')
+    entity = deepcopy(source)
+    if 'copied_from' in entity:
+        # A copy has a new identity and has not been individually reviewed.
+        entity.pop('confirmation', None)
+    if identifier in index:
+        raise ValidationError('A physical ID cannot be reused, including a deleted ID.')
+    entity.update(revision=1, deleted=False, deleted_at_revision=None)
+    if graph['version'] in (2, 3):
+        counters[kind] += 1
+        ordinal = counters[kind]
+        entity['display_id'] = f'{_DISPLAY_PREFIXES[kind]}-{ordinal:04d}'
+    graph[collections[kind]].append(entity)
+    return identifier
+
+
+def prepare_draft_commands(graph, commands):
+    """Prepare a detached batch; the workspace binds its consolidated preview to apply."""
+    affected, descendants, changed = set(), set(), set()
+    # Unreviewed branches can be built in one pass. Creating a child of a
+    # reviewed owner uses the ordinary command path to invalidate the review.
+    all_creates = all(isinstance(command, dict) and command.get('op') == 'create'
+                      and isinstance(command.get('entity'), dict)
+                      and command['entity'].get('confirmation') != 'confirmed' for command in commands)
+    owner_kind = confirmation_owner_kind(graph)
+    collections = graph_collections(graph)
+    if all_creates and not (owner_kind and any(owner.get('confirmation') == 'confirmed'
+                                               for owner in graph[collections[owner_kind]])):
+        candidate = deepcopy(graph)
+        index = _index(candidate)
+        counters = _display_counters(candidate, collections)
+        for command in commands:
+            _object(command, {'op', 'kind', 'entity'}, {'op', 'kind', 'entity'}, 'Physical edit')
+            identifier = _append_entity(candidate, command, index, counters)
+            kind = command['kind']
+            index[identifier] = (kind, candidate[collections[kind]][-1])
+            changed.add(identifier)
+            candidate['revision'] += 1
+        # All operations only add entities. Aggregate limits grow monotonically;
+        # _append_entity checks parent and copy references in command order.
+        validate_graph(candidate, copy_result=False)
+        return candidate, changed.copy(), descendants, changed
+    candidate = graph
+    for command in commands:
+        candidate, command_affected, command_descendants, command_changed = _command(candidate, command)
+        affected.update(command_affected)
+        descendants.update(command_descendants)
+        changed.update(command_changed)
+    return candidate, affected, descendants, changed
+
+
 def _command(graph, command):
     """Return a detached candidate and impact sets. Called only on valid graphs."""
     _object(command, {'op', 'kind', 'entity', 'entity_id', 'changes', 'parent_id',
@@ -500,40 +588,7 @@ def _command(graph, command):
     candidate['revision'] += 1
     after = _index(candidate)
     if op == 'create':
-        kind = _kind(command['kind'], collections)
-        keys = {'id', 'fields', 'evidence', 'uncertainty'}
-        if kind in parents:
-            keys.add(parents[kind][1])
-        if kind == 'service':
-            keys.add('quantity')
-        optional = {'copied_from'} | ({'marker'} if kind == 'barrier' and graph['version'] in (2, 3) else {'annotation'} if (kind == 'defect' and graph['version'] == 2) or (kind == 'service' and graph['version'] == 3) else set())
-        if graph['version'] in (2, 3):
-            optional |= {'confirmation', 'technical_reference_ids'}
-        if kind == 'service' and graph['version'] in (2, 3):
-            optional.add('library_quantity')
-        source = _object(command['entity'], keys | optional, keys, 'New physical entity')
-        identifier = _id(source['id'])
-        if kind in parents:
-            _id(source[parents[kind][1]], 'Physical parent ID')
-        _properties(source, kind, parents)
-        if 'confirmation' in source and kind != confirmation_owner_kind(graph):
-            raise ValidationError('Confirm the owning Defect or Barrier; child records inherit its review.')
-        if 'copied_from' in source:
-            original = before.get(source['copied_from']['entity_id'])
-            if not original or original[0] != kind or original[1]['revision'] != source['copied_from']['revision'] or original[1]['deleted']:
-                raise ValidationError('A copied record requires its current active source of the same kind.')
-        entity = deepcopy(source)
-        if 'copied_from' in entity:
-            # A copy has a new identity and has not been individually reviewed.
-            entity.pop('confirmation', None)
-        if identifier in before:
-            raise ValidationError('A physical ID cannot be reused, including a deleted ID.')
-        entity.update(revision=1, deleted=False, deleted_at_revision=None)
-        if graph['version'] in (2, 3):
-            ordinal = max((_display_number(entry['display_id'], kind)
-                           for entry in candidate[collections[kind]]), default=0) + 1
-            entity['display_id'] = f'{_DISPLAY_PREFIXES[kind]}-{ordinal:04d}'
-        candidate[collections[kind]].append(entity)
+        identifier = _append_entity(candidate, command, before, _display_counters(candidate, collections))
         affected, descendants = {identifier}, set()
     else:
         identifier = _id(command['entity_id'])

@@ -64,6 +64,9 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.assertEqual({row['id'] for row in after['libraries']['technical']['items']}, {key})
         self.assertEqual(set(after['_visible']['technical']), {key, child})
         self.assertEqual([row['id'] for row in self.library.listing('technical', search='AAC')['items']], [child])
+        for substrate in ('Hebel wall', 'AAC block wall'):
+            self.assertEqual([row['id'] for row in self.library.listing('technical', substrate=substrate)['items']],
+                             [child], substrate)
         self.assertEqual([row['id'] for row in self.library.listing('technical', frl='-/60/60')['items']], [key])
         detail = self.library.detail('technical', child)
         self.assertEqual(detail['id'], child)
@@ -71,14 +74,17 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.assertIn('AAC wall 150 mm', detail['configuration'])
         self.assertIn('-/90/90', detail['configuration'])
         self.assertIn('Vertical', detail['configuration'])
-        self.assertIn(detail['configuration'], detail['title'])
+        self.assertEqual(detail['title'], 'V1 — Copper pipe')
+        self.assertEqual(detail['subtitle'], 'AAC wall 150 mm · Vertical · FRL -/90/90')
         self.assertNotIn(child, detail['title'])
         result = self.library.listing('technical', search='V1 AAC ' + child)['items']
         self.assertEqual([(item['id'], item['title']) for item in result], [(child, detail['title'])])
         self.assertEqual(next(f['value'] for f in detail['fields'] if f['label'] == 'ID'), 'V1')
         private = after['_technical_public_records'][child]
         self.assertEqual(next(f['value'] for f in private['fields'] if f['label'] == 'ID'), child)
-        self.assertEqual(source_fingerprint([private, after['_technical_discovery'][child]]),
+        reviewed_facets = {**before['_technical_discovery'][key], **plan['families'][0]['variants'][1]['facets']}
+        self.assertEqual(private['filter_values']['substrate'], reviewed_facets['substrate'])
+        self.assertEqual(source_fingerprint([private, reviewed_facets]),
                          after['_technical_variant_lineage'][child]['variant_sha256'])
         self.assertEqual(self.library.technical_source_record(key, after), source)
         self.assertEqual(self.library.technical_source_record(child, after)['variant_source']['parent_id'], key)
@@ -95,7 +101,7 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         child = variant_id(parent['id'], 'row-1')
         result = self.library.detail('technical', child)
         self.assertEqual(result['source_code'], 'sys_var_101_au')
-        self.assertIn('Promat: sys_var_101_au', result['title'])
+        self.assertEqual(result['title'], 'sys_var_101_au — Promat — Copper pipe')
         self.assertNotIn('sys_var_100_au', result['title'])
         self.assertEqual(self.library.listing('technical', search='sys_var_101_au AAC')['items'][0]['id'], child)
 
@@ -127,7 +133,7 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.assertEqual(library.listing('technical', search=previous[duplicate], frl='-/120/120')['total'], 0)
         self.assertEqual(library.listing('technical', search=previous[canonical])['total'], 1)
 
-    def test_matching_headings_use_distinguishing_reviewed_fixing(self):
+    def test_matching_headings_show_distinguishing_reviewed_fixing_on_the_card(self):
         parent = self.data['libraries']['technical']['items'][0]
         parent['fields'] = [{'label': 'ID', 'value': '8495'}, {'label': 'Manufacturer', 'value': 'Trafalgar'}]
         _, _, plan = self.prepare(table={'columns': ['Barrier Construction', 'FRL', 'Fixing'],
@@ -135,7 +141,9 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.save_plan(plan)
         child = variant_id(parent['id'], 'row-1')
         result = self.library.detail('technical', child)
-        self.assertIn('Trafalgar: 8495', result['title'])
+        self.assertEqual(result['title'], '8495 — Trafalgar — Copper pipe')
+        self.assertIn('Fixing: 8g screw', result['subtitle'])
+        self.assertNotIn('M6 anchor', result['subtitle'])
         self.assertIn('Fixing: 8g screw', result['configuration'])
         self.assertNotIn('M6 anchor', result['configuration'])
 
@@ -151,6 +159,26 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.save_plan(changed)
         with self.assertRaises(ValidationError):
             self.library.listing('technical')
+
+    def test_current_and_legacy_discovery_are_bound_to_the_same_parent(self):
+        source, before, plan = self.prepare()
+        key = source['id']
+        current = before['_technical_discovery'][key]
+        self.assertEqual(current['services'], ['Copper Pipes'])
+        self.assertEqual(current['substrate'], ['Concrete/masonry wall', 'Hebel wall', 'AAC block wall'])
+        before_alias = {**current, 'substrate': ['Concrete/masonry wall', 'Hebel wall']}
+        legacy = {**before_alias, 'services': ['Copper Pipes', 'Unlagged Pipes']}
+        for basis in (legacy, before_alias, current):
+            plan['families'][0]['discovery_sha256'] = discovery_fingerprint(basis)
+            self.save_plan(plan)
+            self.assertEqual(self.library.listing('technical', services='Copper Pipes')['total'], 2)
+        for unrelated in ({**current, 'services': ['Power Cables']},
+                          {**current, 'substrate': ['AAC block wall']},
+                          {**legacy, 'orientation': ['Horizontal']}):
+            plan['families'][0]['discovery_sha256'] = discovery_fingerprint(unrelated)
+            self.save_plan(plan)
+            with self.assertRaises(ValidationError):
+                self.library.listing('technical')
 
     def test_only_reviewed_response_and_exports_show_selected_caption_while_identities_stay_exact(self):
         from estimator.technical_item_exports import prepare_technical_item
@@ -232,7 +260,8 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.assertEqual(reopened.technical_edits.read()[0][key]['record']['title'], stored_title)
         self.assertEqual(reopened.technical_edit(key)['source_sha256'], edit['source_sha256'])
         detail = reopened.detail('technical', key)
-        self.assertEqual(detail['title'], record['title'])
+        self.assertEqual(detail['title'], 'V285 — Sample supplier — Copper pipe')
+        self.assertEqual(detail['subtitle'], 'AAC wall 150 mm · Vertical · FRL -/90/90')
         matches = reopened.listing('technical', search='V285 AAC')['items']
         self.assertIn(key, [match['id'] for match in matches])
         self.assertEqual(reopened.listing('technical', search=key)['total'], 0)

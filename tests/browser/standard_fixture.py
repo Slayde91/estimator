@@ -56,7 +56,8 @@ def main():
     server = create_server(0, store.path, project_dialogs=Dialogs(),
                            library_directory=folder / 'reference-library', edition='standard')
     print(json.dumps({'port': server.server_port, 'directory': str(folder),
-                      'legacy': str(legacy_path), 'saved': str(saved_path), 'protected': str(protected_path)}), flush=True)
+                      'legacy': str(legacy_path), 'saved': str(saved_path), 'protected': str(protected_path),
+                      'comparison_rate': rate['id']}), flush=True)
     try:
         server.serve_forever()
     finally:

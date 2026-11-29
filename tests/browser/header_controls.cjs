@@ -1,3 +1,4 @@
+const {themeIds}=require('./theme_navigation.cjs');
 // Layout and guarded navigation use disposable fixtures, never the live project.
 const { chromium, expect } = require('@playwright/test');
 const { chooseCalculator } = require('./calculator_actions.cjs');
@@ -8,7 +9,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), crypto = require('node:crypto');
 const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `header-controls-${Date.now()}`);
 fs.mkdirSync(output, { recursive: true });
-const assets = ['static/index.html', 'static/app.js', 'static/styles.css', 'static/calculators.css', 'static/takeoffs.js', 'static/takeoff-physical.js'];
+const assets = ['static/index.html', 'static/app.js', 'static/styles.css', 'static/header-layout.css', 'static/home-dashboards.js', 'static/home-dashboards.css', 'static/calculators.css', 'static/takeoffs.js', 'static/takeoff-physical.js'];
 const assetHashes = Object.fromEntries(assets.map(name => [name, crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex')]));
 const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'project_library_fixture.py'), '--directory', output], { cwd: root, windowsHide: true });
 let logs = '', browser, page;
@@ -19,7 +20,7 @@ const ready = new Promise((resolve, reject) => {
   server.once('error', reject); server.once('exit', code => { clearTimeout(timer); reject(new Error(`Fixture exited ${code}`)); });
 });
 const steelChoices = ['Steel (spray)', 'Steel (intumescent)', 'Steel (board)', 'Factor Calcs'];
-const errors = [], evidence = { widths: [], headerOnlyWidths: [320], headerGeometry: [], calculators: [], libraries: [], takeoffs: [], steelKeyboardWidths: [] };
+const errors = [], evidence = { widths: [], headerOnlyWidths: [320], headerGeometry: [], projectToolbarHeights: [], calculators: [], libraries: [], takeoffs: [], steelKeyboardWidths: [] };
 async function idle(target = page) { await target.waitForFunction(() => { const s = window.CeasefireDesktop?.status(); return s?.ready && !s.busy; }); }
 async function snapshot() { await idle(); return page.evaluate(() => ({ calculators: window.CeasefireCalculators.projectSnapshot(), penetration: window.CeasefirePenetrations.projectSnapshot(), pricing: window.CeasefireProject.configuration(), takeoffs: window.CeasefireTakeoffs.projectSnapshot() })); }
 const box = locator => locator.boundingBox();
@@ -90,11 +91,15 @@ async function inspectHeader(width) {
   await expect(page.locator('#cursor-position')).toHaveCount(0);
   evidence.cursorCoordinates = { removed: true };
   await page.getByRole('button',{name:'Settings',exact:true}).click(); await idle();
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']) {
+  for(const theme of themeIds) {
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    const homeButton = page.locator('.app-header nav').getByRole('button',{name:'Home',exact:true});
+    await expect(homeButton).toHaveCSS('cursor','default');
+    await expect(homeButton.locator('svg,img').first()).toHaveCSS('cursor','default');
     await expect(page.locator('#cursor-position')).toHaveCount(0);
     await page.locator('#theme-toggle').click();
   }
+  await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   // Compare fully initialized drafts, including the lazily loaded composer.
   await page.evaluate(async () => { await window.CeasefireCalculators.completeProjectSnapshot(); await window.CeasefirePenetrations.completeProjectSnapshot(); }); await idle();
   await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await idle();
@@ -123,6 +128,8 @@ async function inspectHeader(width) {
     }
     for (const id of ['estimate', 'calculator', 'library', 'takeoff']) {
       const toggle = page.locator(`#${id}-navigation-toggle`), menu = page.locator(`#${id}-navigation-menu`);
+      // Resizing can place the next toggle under the pointer while its menu is dismissed.
+      await page.mouse.move(0, 0);
       await toggle.hover(); await expect(menu).toBeVisible();
       const bounds = await box(menu); assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1, `${id} menu escaped ${width}: ${JSON.stringify(bounds)}`);
       if (id !== 'calculator') await expect(page.locator('#calculator-navigation-menu')).toBeHidden();
@@ -173,10 +180,13 @@ async function inspectHeader(width) {
         }
         const controls = page.locator('.project-workspace-actions');
         const columns = await box(page.locator('#project-columns summary'));
+        const heights = {Columns:columns.height};
         for (const name of ['Load', 'Link Project Folder', 'Refresh']) {
           const action = await box(controls.getByRole('button', {name, exact:true}));
           assert.equal(action.height, columns.height, `${name} matches Columns at ${width}px`);
+          heights[name] = action.height;
         }
+        if (section === 'Projects') evidence.projectToolbarHeights.push({width, heights});
         const create = page.locator('#new-quote'), sort = await box(page.locator('#project-sort')), b = await box(create);
         await expect(create).toHaveAccessibleName('New');assert.equal(b.height,sort.height);assert.equal(b.width,b.height);
         assert.equal(await create.evaluate(el=>el.closest('.project-list-controls')===document.querySelector('#project-sort').closest('.project-list-controls')),true,'New retains the Sort row owner');
@@ -184,7 +194,10 @@ async function inspectHeader(width) {
         const sameRow=Math.abs(b.y+b.height-sort.y-sort.height)<2;
         assert.ok(sameRow?sort.x+sort.width<=b.x+1:b.y>=sort.y+sort.height-1,'Sort precedes the project action group; narrow layouts may wrap');
         assert.ok(sort.x>=0&&sort.x+sort.width<=width+1,'Sort remains in the viewport alongside or above its project action group');
-      } else for (const name of ['New', 'Load']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+      } else {
+        await expect(page.locator('#new-quote')).toBeHidden();
+        await expect(page.locator('.project-workspace-actions').getByRole('button', {name:'Load',exact:true})).toBeHidden();
+      }
     }
     evidence.widths.push(width);
   }
@@ -261,7 +274,7 @@ async function inspectHeader(width) {
       await page.setViewportSize({width:1440,height:1000});
       await pricingScroll.evaluate(el=>{el.scrollLeft=0;});
     }
-    if(kind==='technical')await expect(page.locator('[data-library-summary="technical"]')).toBeVisible();
+    if(kind!=='pricing')await expect(page.locator(`[data-library-summary="${kind}"]`)).toHaveCount(0);
     if(kind==='pricing')await expect(page.locator('#pricing-heading-slot > [data-library-heading="pricing"] .subtitle')).toHaveCount(0);
     else {
       const heading=page.locator(`#pricing-heading-slot [data-library-heading="${kind}"]`);
@@ -302,7 +315,7 @@ async function inspectHeader(width) {
   await chooseLibrary(page, 'technical'); await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click(); await expect(page.locator('#library-technical')).toBeVisible(); assert.deepEqual(await snapshot(), guarded);
   evidence.pricingGuard = true;
   const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const mobile = await touch.newPage(); await mobile.goto(`http://127.0.0.1:${info.port}/`); await idle(mobile);
-  assert.match(await mobile.locator('#takeoff-navigation-toggle').evaluate(el=>getComputedStyle(el).cursor),/laser-reticle\.svg/,'Reticle remains available to a mouse in browsers reporting touch hardware');
+  await expect(mobile.locator('#takeoff-navigation-toggle')).toHaveCSS('cursor','default');
   for (const [id, choice, view] of [['library', 'Technical Library', '#library-technical'], ['takeoff', 'Service Plans', '.takeoff-physical-register']]) {
     await mobile.locator(`#${id}-navigation-toggle`).tap(); await idle(mobile); const menu = mobile.locator(`#${id}-navigation-menu`); await expect(menu).toBeVisible();
     if (id === 'takeoff') await mobile.locator('#penetration-navigation-toggle').tap();

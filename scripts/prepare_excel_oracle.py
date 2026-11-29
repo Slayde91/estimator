@@ -73,7 +73,7 @@ def prepare(source: pathlib.Path, output: pathlib.Path) -> None:
         })
 
     add("saved-defaults")
-    active = {
+    active: dict[str, float | str] = {
         "B8": 123.45, "B15": 37.25, "B16": 42.5, "B17": 51.25,
         "B18": 3.5, "B19": 12.75, "B20": 85.5, "B21": 68.25,
         "B22": 18.75, "B23": 47.125,

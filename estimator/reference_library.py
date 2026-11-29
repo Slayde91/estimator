@@ -4,6 +4,7 @@ Source documents and extracted supplier content live outside the distribution.
 Only registered, fingerprinted PDFs and raster images can be served.
 """
 
+from collections import OrderedDict
 from copy import deepcopy
 import hashlib
 import json
@@ -12,17 +13,21 @@ import re
 from threading import RLock
 
 from .catalog import ROOT, ValidationError
+from .library_replicas import ReplicaRegistry
 from .technical_configuration_review import validate_configuration_review
 from .technical_duplicates import reviewed_groups, consolidate_links
 from .technical_catalog_policy import public_records
 from .technical_table_navigation import validate_table_navigation
 from .technical_public_ids import exact_classifire_match, public_caption, public_item
+from .technical_product_names import product_text
+from .technical_physical_fields import compile_selector_constructions, technical_browse_substrates
 from .technical_orientation import prepare_selector_orientation_context
-from .library_substrates import canonical_substrate, classify_substrates, substrate_options
+from .library_substrates import browse_substrate_name, canonical_substrate, classify_substrates, substrate_options
 from .technical_record_corrections import correct_report_captions
 from .library_opening_types import opening_type
 from .firestopping_taxonomy import canonical_opening_type
 from .library_display import display_subtitle, remove_resolved_source_notices
+from .illustration_contacts import manufacturer_contact_url, present_illustration_contacts
 from .technical_barrier_text import present_barrier_text
 from .technical_brand_presentation import present_manufacturer_fields
 from .technical_table_presentation import present_redundant_tables
@@ -32,16 +37,21 @@ from .trafalgar_fyre_batt_installation import present_verified_fyre_batt_service
 from .trafalgar_other_installation import present_verified_intrwall_pex_scope
 from .technical_prose import public_prose_fields
 from .library_diagram_names import validate_drawing_name, drawing_source_names, apply_drawing_names
-from .library_report_links import FIREFLY_REPORTS_URL, validate_report_links
-from .library_facets import FACETS, classify_facets, facet_options
-from .library_filter_groups import grouped_filter_options
+from .library_report_links import FIREFLY_REPORTS_URL, validate_report_links, report_href
+from .library_facets import FACETS, SERVICE_DISCOVERY_GENERALIZATIONS, classify_facets, facet_options
+from .library_filter_groups import display_category, grouped_filter_options, service_group
+from .technical_service_classification import project_classifications
 from .technical_service_options import options as technical_service_options
 from .technical_presentation import present_options, technical_title
-from .technical_discovery import (ALLPROOF_MANUAL_SOURCE, HIDDEN_FRL_CHOICES, canonical_frl, discovery_facets, matches_browse_service,
+from .technical_discovery import (ALLPROOF_MANUAL_SOURCE, BOSS_SELECTOR_SOURCE,
+                                  HIDDEN_FRL_CHOICES,
+                                  canonical_frl, discovery_facets,
                                   present_frl_text, present_technical,
                                   project_smoke_sampling_services)
+from .technical_rating_fields import split_rating
 from .technical_fields import (FIELD_LABELS, LEGACY_LABELS,
                                is_hidden_technical_label, normalize_technical_item)
+from .library_entry_fields import public_library_entry, public_library_fields
 from .firefly_reference_review import plan_stamp, load_review
 from .firefly_technical_review import (REVIEW_KEY, ValidatedReview,
     plan_stamp as technical_plan_stamp, load_review as load_technical_review,
@@ -83,6 +93,11 @@ _HIDDEN_REVIEW_LABELS = {
 
 class ReferenceNotFound(Exception):
     pass
+
+
+def record_image_ids(records):
+    return {image['id'] for item in records for part in (item, *item.get('fields', []))
+            for image in part.get('images', []) if image.get('id')}
 
 
 def identifier(value):
@@ -164,6 +179,7 @@ class ReferenceLibrary:
         self._lock = RLock()
         self._stamp = None
         self._data = None
+        self._replica_registry = ReplicaRegistry()
 
     def _load(self):
         index = self.directory / 'library.json'
@@ -313,7 +329,13 @@ class ReferenceLibrary:
                 text = [string(item['title'], 2000)]
                 for name in ('subtitle', 'summary', 'source_label'):
                     text.append(string(item.get(name, ''), 20000))
-                text += field_text(item.get('fields', []), assets)
+                fields = item.get('fields', [])
+                validated_text = field_text(fields, assets)
+                if kind == 'penetration':
+                    public_fields = public_library_fields(fields)
+                    if public_fields is not fields:
+                        validated_text = field_text(public_fields, assets, projected=True)
+                text += validated_text
                 if kind == 'technical' and 'technical_field_review' in item:
                     reviewed_fields = item['technical_field_review']['fields']
                     field_text(reviewed_fields, assets, projected=True)
@@ -358,7 +380,7 @@ class ReferenceLibrary:
                     present_verified_fyre_batt_service_sizes(item)
                     present_verified_intrwall_pex_scope(item)
                     text = [item.get(name, '') for name in ('title', 'subtitle', 'summary', 'source_label')]
-                    text += field_text(public_prose_fields(item), assets, projected=True)
+                    text += field_text(public_library_fields(public_prose_fields(item)), assets, projected=True)
                     for source in item.get('sources', []):
                         text.extend((source.get('label', ''), source.get('filename', '')))
                 else:
@@ -401,6 +423,8 @@ class ReferenceLibrary:
                 searches[kind][key] = '\n'.join(text).casefold()
             filters[kind] = [{'key': key, 'label': label, 'options': (substrate_options(filter_values[key]) if kind == 'technical' and key == 'substrate' else [{'value': value, 'label': value} for value in (facet_options(key, filter_values[key]) if kind == 'technical' else sorted(filter_values[key], key=str.casefold))])} for key, label in filter_labels.items()
                              if kind != 'technical' or key != 'trafalgar_category']
+        data['_technical_source_records'] = (validated_source['_technical_source_records'] if reuse_technical
+            else {item['id']: item for item in data['libraries']['technical']['items']})
         aliases, groups = ((validated_source['_aliases'], validated_source['_groups']) if reuse_technical
                            else reviewed_groups(data, records['technical'], assets))
         visible = {kind: [key for key in records[kind]
@@ -436,6 +460,7 @@ class ReferenceLibrary:
         # fingerprints and duplicate reviews still see their original inputs.
         if reuse_technical:
             discovery = validated_source['_technical_discovery']
+            former_classifications = validated_source['_technical_former_classifications']
         else:
             imported_services = {item['id']: item.get('filter_values', {}).get('services', [])
                                  for item in data['libraries']['technical']['items']}
@@ -443,9 +468,18 @@ class ReferenceLibrary:
                                **discovery_facets(item, imported_services=imported_services[key])}
                          for key, item in public_technical.items()}
             discovery = project_service_review(public_technical, discovery, data.get(SERVICE_REVIEW_KEY))
+            explicit_smoke_ids = {key for key, values in imported_services.items()
+                                  if 'Smoke Sampling Tubes' in values}
+            if data.get(SERVICE_REVIEW_KEY) is not None:
+                explicit_smoke_ids.update(row['id'] for row in json.loads(data[SERVICE_REVIEW_KEY].payload)['items']
+                                          if 'Smoke Sampling Tubes' in row['services'])
             variant_projection = project_variants(public_technical, discovery, data.get(VARIANT_REVIEW_KEY),
-                source_records={item['id']: item for item in data['libraries']['technical']['items']}, assets=assets)
+                source_records=data['_technical_source_records'],
+                assets=assets, explicit_smoke_ids=explicit_smoke_ids, selector_context=selector_context)
             public_technical, discovery = variant_projection.records, variant_projection.discovery
+            for key, lineage in variant_projection.lineage.items():
+                if lineage.get('inherit_related') and lineage['parent_id'] in technical_related:
+                    technical_related[key] = list(technical_related[lineage['parent_id']])
             # Synthetic view records are lookup targets, never supplier items.
             # Existing source projections remain unchanged for old review and
             # durable manual-link identities.
@@ -458,7 +492,7 @@ class ReferenceLibrary:
                 if key not in searches['technical'] or key in variant_projection.lineage:
                     searches['technical'][key] = ('\n'.join(str(item.get(name, '')) for name in ('id', 'title', 'subtitle', 'summary')) + '\n' + '\n'.join(
                         field.get('value', '') + '\n' + json.dumps([field.get('table'), field.get('tables')], ensure_ascii=False)
-                        for field in public_prose_fields(item))).casefold()
+                        for field in public_library_fields(public_prose_fields(item)))).casefold()
             if variant_projection.aliases:
                 aliases = dict(aliases)
                 aliases.update(variant_projection.aliases)
@@ -482,21 +516,27 @@ class ReferenceLibrary:
                     if key in public_technical:
                         public_technical[key] = {**public_technical[key], 'canonical_id': canonical, 'consolidated_ids': list(members)}
             visible['technical'] = [key for key in public_technical if aliases.get(key, key) == key]
-            explicit_smoke_ids = {key for key, values in imported_services.items()
-                                  if 'Smoke Sampling Tubes' in values}
-            if data.get(SERVICE_REVIEW_KEY) is not None:
-                explicit_smoke_ids.update(row['id'] for row in json.loads(data[SERVICE_REVIEW_KEY].payload)['items']
-                                          if 'Smoke Sampling Tubes' in row['services'])
             discovery = project_smoke_sampling_services(public_technical, discovery,
                 explicit_ids=explicit_smoke_ids, lineage=variant_projection.lineage)
+            former_classifications = {}
+            selector_constructions = compile_selector_constructions(data, public_technical, variant_projection.lineage)
+            for key, values in discovery.items():
+                discovery[key] = project_classifications(public_technical[key], values, former_classifications)
+                if 'substrate' in values:
+                    discovery[key]['substrate'] = technical_browse_substrates(
+                        public_technical[key], values['substrate'], selector_constructions.get(key, ()))
             for entry in filters['technical']:
                 observed = {value for values in discovery.values() for value in values.get(entry['key'], [])}
                 if entry['key'] == 'frl':
                     observed -= HIDDEN_FRL_CHOICES
-                entry['options'] = (substrate_options(observed) if entry['key'] == 'substrate' else
-                                    [{'value': value, 'label': value}
-                                     for value in (technical_service_options(observed) if entry['key'] == 'services'
-                                                   else facet_options(entry['key'], observed))])
+                if entry['key'] == 'substrate':
+                    entry['options'] = substrate_options(observed)
+                    continue
+                choices = (technical_service_options(observed) if entry['key'] == 'services'
+                           else facet_options(entry['key'], observed))
+                if entry['key'] == 'category':
+                    choices = dict.fromkeys(display_category(value) for value in choices)
+                entry['options'] = [{'value': value, 'label': value} for value in choices]
         # Group only filter metadata, after source-bound duplicate reviews and
         # discovery construction. Record fields/facets and link identities stay
         # unchanged, including when a saved Firestopping overlay is loaded.
@@ -533,14 +573,43 @@ class ReferenceLibrary:
                 entry['title'] = public_technical[entry['id']]['title']
         data['_aliases'], data['_groups'], data['_visible'] = aliases, groups, visible
         data['_technical_discovery'] = discovery
+        data['_technical_former_classifications'] = former_classifications
+        # Outbound navigation is presentation, after every source-bound review
+        # has validated its unchanged projection. Never rewrite _records or a
+        # fingerprinted capability to change a public hyperlink.
+        if not reuse_technical:
+            public_technical = deepcopy(public_technical)
+            for item in public_technical.values():
+                for field in item.get('fields', []):
+                    if field.get('label') == 'Report Number':
+                        old_links = {link['label']: link['url'] for link in field.get('report_links', [])}
+                        outbound_links = [{'label': label.strip(), 'url': url}
+                                 for label in field.get('value', '').splitlines() if label.strip()
+                                 if (url := report_href(label.strip(), old_links.get(label.strip()),
+                                                        user_authored=item.get('user_authored') is True))]
+                        if outbound_links:
+                            field['report_links'] = outbound_links
+                        else:
+                            field.pop('report_links', None)
         data['_technical_public_records'] = public_technical
+        data['_technical_card_lines'] = {}
         data['_technical_related_records'] = technical_related
         data['_technical_reviewed_substrates'] = reviewed_substrates
         data['_technical_variant_lineage'] = (validated_source['_technical_variant_lineage'] if reuse_technical else variant_projection.lineage)
+        if reuse_technical:
+            data['_technical_selector_constructions'] = validated_source['_technical_selector_constructions']
+        else:
+            data['_technical_selector_constructions'] = selector_constructions
         data['_technical_variant_sources'] = (validated_source['_technical_variant_sources'] if reuse_technical else variant_projection.sources)
         data['_technical_variant_table_scopes'] = (validated_source.get('_technical_variant_table_scopes', {})
                                                    if reuse_technical else variant_projection.table_scopes)
+        if not reuse_technical:
+            searches['technical'] = {key: product_text(value).casefold() for key, value in searches['technical'].items()}
         data['_records'], data['_searches'], data['_filters'], data['_links'], data['_assets'] = records, searches, filters, links, assets
+        data['_penetration_image_ids'] = record_image_ids(records['penetration'].values())
+        data['_technical_image_ids'] = record_image_ids(data['_technical_public_records'].values())
+        data['_listing_matches'] = OrderedDict()
+        data['_listing_counts'] = {}
         data['_technical_variant_display'] = (validated_source['_technical_variant_display'] if reuse_technical
                                                else build_variant_displays(data))
         if not reuse_technical:
@@ -550,10 +619,9 @@ class ReferenceLibrary:
     @staticmethod
     def technical_source_record(key, data):
         """Resolve an immutable original or its reviewed synthetic descriptor."""
-        for source in data['libraries']['technical']['items']:
-            if source['id'] == key:
-                return source
-        source = data.get('_technical_variant_sources', {}).get(key)
+        source = data['_technical_source_records'].get(key)
+        if source is None:
+            source = data.get('_technical_variant_sources', {}).get(key)
         if source is None:
             raise ReferenceNotFound()
         return source
@@ -561,13 +629,31 @@ class ReferenceLibrary:
     def overview(self):
         with self._lock:
             data = self._load()
+            counts = {kind: self._listing_counts(data, kind) for kind in KINDS}
             return {'libraries': [{'id': kind, 'title': title, 'available': data is not None,
-                     'count': len(data['_visible'][kind]) if data else 0,
-                     'linked_count': sum(bool(data['_links'][kind][key]) for key in data['_visible'][kind]) if data else 0,
-                     'unlinked_count': sum(not data['_links'][kind][key] for key in data['_visible'][kind]) if data else 0,
+                     'count': counts[kind]['total'], 'linked_count': counts[kind]['linked'],
+                     'unlinked_count': counts[kind]['unlinked'],
                      'source_count': len(data['documents']) if data and kind == 'technical' else 1 if data else 0,
                      'notice': data['libraries'][kind].get('notice', '') if data else 'No local reference library has been installed.'} for kind, title in KINDS.items()],
                     'notice': data.get('notice', '') if data else ''}
+
+    @staticmethod
+    def _listing_counts(data, kind):
+        if not data:
+            return {'total': 0, 'linked': 0, 'unlinked': 0, 'manufacturers': []}
+        cache = data['_listing_counts']
+        if kind not in cache:
+            visible = data['_visible'][kind]
+            linked = sum(bool(data['_links'][kind][key]) for key in visible)
+            manufacturers = {}
+            for key in visible:
+                facets = data['_technical_discovery'][key] if kind == 'technical' else data['_records'][kind][key].get('filter_values', {})
+                for name in set(facets.get('manufacturer') or ['Manufacturer not recorded']):
+                    manufacturers[name] = manufacturers.get(name, 0) + 1
+            cache[kind] = {'total': len(visible), 'linked': linked, 'unlinked': len(visible) - linked,
+                           'manufacturers': [{'name': name, 'count': count} for name, count in
+                                             sorted(manufacturers.items(), key=lambda item: item[0].casefold())]}
+        return cache[kind]
 
     @staticmethod
     def _technical_thumbnail(item):
@@ -590,30 +676,49 @@ class ReferenceLibrary:
             reference = query.get('technical_reference', 'any')
             if reference not in ('any', 'linked', 'unlinked'):
                 raise ValidationError('Choose any, linked or unlinked technical references.')
-            search = string(query.get('search', ''), 500).strip().casefold()
+            search = string(query.get('search', ''), 500).strip()
+            search = (product_text(search) if kind == 'technical' else search).casefold()
             def page_value(key, default, minimum, maximum):
                 raw = query.get(key, str(default))
                 if not isinstance(raw, str) or not re.fullmatch(r'\d{1,7}', raw):
                     raise ValidationError('Invalid library page option.')
                 return number(int(raw), minimum, maximum)
-            offset, limit = page_value('offset', 0, 0, 1000000), page_value('limit', 50, 1, 100)
+            offset, limit = page_value('offset', 0, 0, 1000000), page_value('limit', 50, 1, 200)
             chosen = {key: string(query[key], 1000) for key in filter_keys if query.get(key)}
             if kind == 'technical' and 'type' in chosen:
                 chosen['type'] = canonical_opening_type(chosen['type'])
+            if kind == 'technical' and 'category' in chosen:
+                chosen['category'] = display_category(chosen['category'])
             requested_rating = chosen.pop('frl', None) if kind == 'technical' else None
             if requested_rating:
                 assessed_rating = canonical_frl(requested_rating, source_label=ALLPROOF_MANUAL_SOURCE)
+                supplier_ratings = {ALLPROOF_MANUAL_SOURCE: assessed_rating,
+                                    BOSS_SELECTOR_SOURCE: canonical_frl(requested_rating, source_label=BOSS_SELECTOR_SOURCE)}
                 catalogue_rating = canonical_frl(requested_rating)
             if kind == 'technical' and 'substrate' in chosen:
                 chosen['substrate'] = canonical_substrate(chosen['substrate'])
+            if 'substrate' in chosen:
+                chosen['substrate'] = browse_substrate_name(chosen['substrate'])
             if kind == 'technical' and chosen.get('services') == 'Junction Box':
                 chosen['services'] = 'Conduits'
-            # Browsing may cross-list related products. An inspection requires the recorded service.
-            browse_service = chosen.pop('services', None) if kind == 'technical' and not inspection else None
-            text_query = TechnicalQuery(search) if kind == 'technical' else None
-            tokens = search.split()
+            # Saved browse links can still name a retired pipe group or a typed
+            # cable bundle. Resolve them against the current component assignments.
+            browse_service = chosen.get('services', '') if kind == 'technical' and not inspection else ''
+            bundle_type = SERVICE_DISCOVERY_GENERALIZATIONS.get(browse_service.casefold())
+            pipe_group = service_group(browse_service) if browse_service in {'Plastic Pipes', 'Lagged Pipes', 'Unlagged Pipes'} else None
+            if bundle_type or pipe_group:
+                chosen.pop('services')
             matches = []
-            if data:
+            cache_key = kind, inspection, search, reference, requested_rating, browse_service, tuple(sorted(chosen.items()))
+            if data and cache_key in data['_listing_matches']:
+                matches = data['_listing_matches'][cache_key]
+                data['_listing_matches'].move_to_end(cache_key)
+            elif data and not (search or chosen or requested_rating or browse_service) and reference == 'any':
+                visible = data['_visible'][kind]
+                matches = sorted(visible, key=tie_key) if kind == 'technical' else visible
+            elif data:
+                text_query = TechnicalQuery(search) if kind == 'technical' else None
+                tokens = search.split()
                 exact_id = exact_classifire_match(data, search) if kind == 'technical' else None
                 candidates = (exact_id,) if exact_id else data['_visible'][kind]
                 for key in candidates:
@@ -622,48 +727,49 @@ class ReferenceLibrary:
                     if (reference == 'linked' and not linked) or (reference == 'unlinked' and linked):
                         continue
                     values = data['_technical_discovery'][key] if kind == 'technical' else item.get('filter_values', {})
-                    if requested_rating:
-                        rating = assessed_rating if item.get('source_label') == ALLPROOF_MANUAL_SOURCE else catalogue_rating
-                        if rating not in values.get('frl', []):
+                    if bundle_type or pipe_group:
+                        services = values.get('services', ())
+                        if bundle_type and not ('Cable Bundles' in services and bundle_type in services):
                             continue
-                    if browse_service and not matches_browse_service(item, values, browse_service):
-                        continue
+                        if pipe_group and not any(service_group(name) == pipe_group for name in services):
+                            former = data['_technical_former_classifications'].get((key, 'services'), ())
+                            if services or browse_service not in former:
+                                continue
+                    if requested_rating:
+                        source = item.get('source_label')
+                        rating = supplier_ratings.get(source, catalogue_rating)
+                        ratings = values.get('frl', [])
+                        if rating not in ratings:
+                            continue
                     if any(value not in values.get(name, []) for name, value in chosen.items()):
                         continue
                     if text_query is not None:
                         score = (0,) if exact_id else text_query.rank(
                             item, values, data.get('_technical_public_ids', {}).get(key),
                             data['_searches'][kind][key],
-                            direct_service=bool(browse_service and browse_service in values.get('services', [])),
+                            direct_service=bool(chosen.get('services') and not inspection),
                             field_values=data.get('_technical_relevance_fields', {}).get(key))
                         if score is not None:
                             matches.append((score, tie_key(key), key))
                     elif all(token in data['_searches'][kind][key] for token in tokens):
                         matches.append(key)
+                if kind == 'technical':
+                    matches = [key for _, _, key in sorted(matches)]
+            if data and cache_key not in data['_listing_matches']:
+                data['_listing_matches'][cache_key] = matches
+                if len(data['_listing_matches']) > 8:
+                    data['_listing_matches'].popitem(last=False)
             total = len(matches)
-            if kind == 'technical':
-                matches.sort()
-                keys = [key for _, _, key in matches[offset:offset + limit]]
-            else:
-                keys = matches[offset:offset + limit]
+            keys = matches[offset:offset + limit]
             shown = []
             for key in keys:
                 item = data['_technical_public_records'][key] if kind == 'technical' else data['_records'][kind][key]
                 shown.append({**{name: item.get(name, '') for name in ('id', 'title', 'subtitle', 'summary', 'source_label')},
                               **{name: deepcopy(item[name]) for name in ('library_id', 'price', 'editable') if name in item},
+                              'illustration_contact_url': manufacturer_contact_url(item),
                               **({'thumbnail_url': self._technical_thumbnail(item)} if kind == 'technical' else {}),
                               'related_count': len(data['_links'][kind][key])})
-            counts = {'total': len(data['_visible'][kind]) if data else 0,
-                      'linked': sum(bool(data['_links'][kind][key]) for key in data['_visible'][kind]) if data else 0,
-                      'unlinked': sum(not data['_links'][kind][key] for key in data['_visible'][kind]) if data else 0}
-            manufacturers = {}
-            if data:
-                for key in data['_visible'][kind]:
-                    facets = data['_technical_discovery'][key] if kind == 'technical' else data['_records'][kind][key].get('filter_values', {})
-                    names = facets.get('manufacturer', [])
-                    for name in set(names or ['Manufacturer not recorded']):
-                        manufacturers[name] = manufacturers.get(name, 0) + 1
-            counts['manufacturers'] = [{'name': name, 'count': count} for name, count in sorted(manufacturers.items(), key=lambda item: item[0].casefold())]
+            counts = deepcopy(self._listing_counts(data, kind))
             filters = deepcopy(data['_filters'][kind]) if data else []
             if kind == 'penetration':
                 filters.append({'key': 'technical_reference', 'label': 'Technical reference', 'options': [
@@ -703,10 +809,28 @@ class ReferenceLibrary:
                     source = {field['value'].strip() for field in fields if field['label'] == label and field.get('value')}
                     if facet not in values and len(source) == 1:
                         value = source.pop()
+                        if facet == 'services' and value not in facets.get('services', ()):
+                            continue
                         values[facet] = (present_frl_text(value, rating=True, source_label=data['_technical_public_records'][key].get('source_label'))
                                          if facet == 'frl' else value)
                 result[key] = values
             return result
+
+    def was_technical_classification(self, key, facet, value):
+        """Recognise a previously saved inspection choice only on its original entry."""
+        with self._lock:
+            data = self._load()
+            if data and facet in data.get('_scope_decisions', {}).get(key, {}).get('facets', {}):
+                return False
+            if data and facet == 'frl' and key in data['_technical_public_records']:
+                current = data['_technical_discovery'][key].get('frl', ())
+                record = data['_technical_public_records'][key]
+                source_values = [field.get('value', '') for field in record.get('fields', ())
+                                 if field['label'] == 'FRL']
+                return (value in source_values or value in record.get('filter_values', {}).get('frl', ())) and (
+                    split_rating(value)[0] in current)
+            return bool(data and key in data['_technical_public_records'] and
+                        value in data['_technical_former_classifications'].get((key, facet), ()))
 
     def detail(self, kind, key):
         with self._lock:
@@ -716,7 +840,8 @@ class ReferenceLibrary:
                 raise ReferenceNotFound()
             if kind == 'technical' and key not in data['_technical_public_records']:
                 raise ReferenceNotFound()
-            item = deepcopy(data['_technical_public_records'][key] if kind == 'technical' else data['_records'][kind][key])
+            item = deepcopy(data.get('_scope_input_records', {}).get(key, data['_technical_public_records'][key])
+                            if kind == 'technical' else data['_records'][kind][key])
             if kind == 'technical':
                 display = variant_display(data, key)
                 item.update(display)
@@ -738,6 +863,7 @@ class ReferenceLibrary:
                 present_barrier_text(fields)
                 item['fields'] = reviewed_installation_details(item, fields)
                 item = public_item(data, key, item)
+            present_illustration_contacts(item)
             item.pop('filter_values', None)
             item['links'] = deepcopy(data['_links'][kind][key])
             if kind == 'technical' and key in data['_technical_related_records']:
@@ -756,24 +882,53 @@ class ReferenceLibrary:
                     link['title'] = present_frl_text(title, known_ratings=ratings,
                         source_label=data['_technical_public_records'][link['id']].get('source_label'))
                     link.update(public_caption(data, link['id'], link))
-            return item
+            return public_library_entry(item, technical=kind == 'technical')
 
-    def image_replicas(self):
-        from .library_replicas import registry
+    def require_firestopping_image(self, key, *, embedded=False):
         with self._lock:
             data = self._load()
-            return registry(self.directory, data['_assets']) if data else {}
+            if (not data or key not in data['_penetration_image_ids']
+                    or (not embedded and key in data['_technical_image_ids'])):
+                raise ReferenceNotFound()
+
+    def image_replicas(self, keys=None):
+        with self._lock:
+            data = self._load()
+            if not data:
+                return {}
+            if keys is not None:
+                keys = [key for key in keys if key in data['_assets']]
+                if not keys:
+                    return {}
+            entries = self._replica_registry.read(self.directory, data['_assets'])
+            return {key: dict(entries[key]) for key in (entries if keys is None else keys) if key in entries}
 
     def replica_asset(self, key):
         from .library_replicas import asset
         identifier(key)
-        entry = self.image_replicas().get(key)
+        entry = self.image_replicas([key]).get(key)
         if entry is None:
             raise ReferenceNotFound()
         # Validate the current source bytes as well as the derivative's bytes.
         # A replica can never bypass the original source integrity check.
         self.asset(key, False)
         return asset(self.directory, entry)
+
+    def display_asset(self, key):
+        """Use the reviewed illustration shown in the library, or its source.
+
+        Keep asset() as the original-evidence reader. A published replacement
+        must pass both source and derivative checks; never silently export an
+        old source if that replacement is missing or has changed.
+        """
+        with self._lock:
+            identifier(key)
+            entry = self.image_replicas([key]).get(key)
+            original = self.asset(key, False)
+            if entry is None:
+                return original
+            from .library_replicas import asset
+            return asset(self.directory, entry)
 
     def asset(self, key, pdf=True):
         with self._lock:

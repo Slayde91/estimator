@@ -1,4 +1,16 @@
 {
+  "Use your personal signature to fill your name and date, or enter the client’s signature below.": ["使用个人签名自动填写您的姓名和日期，或在下方输入客户签名。","अपना नाम और तारीख भरने के लिए अपने व्यक्तिगत हस्ताक्षर का उपयोग करें, या नीचे ग्राहक के हस्ताक्षर दर्ज करें।","Use su firma personal para rellenar su nombre y la fecha, o introduzca la firma del cliente a continuación.","استخدم توقيعك الشخصي لتعبئة اسمك والتاريخ، أو أدخل توقيع العميل أدناه.","ใช้ลายเซ็นส่วนตัวเพื่อกรอกชื่อของคุณและวันที่โดยอัตโนมัติ หรือป้อนลายเซ็นของลูกค้าด้านล่าง"],
+  "Add to Firestopping Schedule": ["添加到防火封堵明细表","अग्निरोधी सीलिंग अनुसूची में जोड़ें","Añadir al listado cortafuego","إضافة إلى جدول سد الفتحات","เพิ่มในตารางงานอุดปิดช่องเปิดกันไฟ"],
+  "Add to Steel Schedule": ["添加到钢结构明细表","स्टील अनुसूची में जोड़ें","Añadir al listado de acero","إضافة إلى جدول الفولاذ","เพิ่มในตารางเหล็ก"],
+  "Add to Duct Schedule": ["添加到风管明细表","डक्ट अनुसूची में जोड़ें","Añadir al cuadro de conductos","إضافة إلى جدول مجاري الهواء","เพิ่มในตารางท่อลม"],
+  "Use this item for additional counts": ["后续计数使用此项目","आगे की गिनती के लिए इसी मद का उपयोग करें","Usar esta partida en los recuentos siguientes","استخدم هذا البند لعمليات العد التالية","ใช้รายการนี้สำหรับการนับครั้งถัดไป"],
+  "Edit marker item": ["编辑标记项目","मार्कर की मद संपादित करें","Editar la partida del marcador","تعديل بند العلامة","แก้ไขรายการของเครื่องหมาย"],
+  "Click each marker and enter its item. Enter or double-click finishes the count.": ["逐个点击标记并输入项目。按回车键或双击即可结束计数。","हर मार्कर पर क्लिक करके उसकी मद दर्ज करें। गिनती पूरी करने के लिए Enter दबाएँ या डबल-क्लिक करें।","Haga clic en cada marcador e introduzca su partida. Pulse Intro o haga doble clic para finalizar el recuento.","انقر على كل علامة وأدخل بندها. اضغط على Enter أو انقر نقراً مزدوجاً لإنهاء العد.","คลิกเครื่องหมายแต่ละจุดแล้วป้อนรายการ กด Enter หรือดับเบิลคลิกเพื่อจบการนับ"],
+  "Enter an item for each count marker.": ["为每个计数标记输入一个项目。","हर गिनती मार्कर के लिए एक मद दर्ज करें।","Introduzca una partida para cada marcador de recuento.","أدخل بنداً لكل علامة عدّ.","ป้อนรายการสำหรับเครื่องหมายนับแต่ละจุด"],
+  "ON": ["开","चालू","ACTIVADO","تشغيل","เปิด"],
+  "OFF": ["关","बंद","DESACTIVADO","إيقاف","ปิด"],
+  "Toggle ON = Current pricing": ["开关打开 = 当前价格","स्विच चालू = मौजूदा कीमतें","Interruptor activado = Precios actuales","المفتاح في وضع التشغيل = الأسعار الحالية","เปิดสวิตช์ = ราคาปัจจุบัน"],
+  "Toggle OFF = Project pricing": ["开关关闭 = 项目价格","स्विच बंद = परियोजना की कीमतें","Interruptor desactivado = Precios del proyecto","المفتاح في وضع الإيقاف = أسعار المشروع","ปิดสวิตช์ = ราคาโครงการ"],
   "Older saved estimate": [
     "旧的已保存估算",
     "पुराना सहेजा अनुमान",
@@ -216,19 +228,19 @@
     "لا يوجد مشروع محفوظ. انقر على «حفظ» واختر مجلد المشروع.",
     "ไม่มีโครงการที่บันทึกไว้ โปรดคลิก \"บันทึก\" และเลือกโฟลเดอร์โครงการ"
   ],
-  "Main Estimator — {0}": [
-    "主估算器 — {0}",
-    "मुख्य अनुमानक — {0}",
-    "Estimador principal — {0}",
-    "أداة التقدير الرئيسية — {0}",
-    "เครื่องประมาณการหลัก — {0}"
+  "Estimates — {0}": [
+    "估算 — {0}",
+    "अनुमान — {0}",
+    "Presupuestos — {0}",
+    "التقديرات — {0}",
+    "ประมาณราคา — {0}"
   ],
-  "Firestopping Estimator — {0}": [
-    "防火封堵估算器 — {0}",
-    "फ़ायरस्टॉपिंग अनुमानक — {0}",
-    "Estimador cortafuego — {0}",
-    "أداة تقدير سد الفتحات المقاومة للحريق — {0}",
-    "เครื่องประมาณการอุดช่องกันไฟ — {0}"
+  "Firestopping Calculator — {0}": [
+    "防火封堵计算器 — {0}",
+    "अग्निरोधी सीलिंग कैलकुलेटर — {0}",
+    "Calculadora cortafuego — {0}",
+    "حاسبة سد الفتحات — {0}",
+    "เครื่องคำนวณงานอุดปิดช่องเปิดกันไฟ — {0}"
   ],
   "Folder": [
     "文件夹",
@@ -681,7 +693,7 @@
   "Access panels": [
     "检修口",
     "एक्सेस पैनल",
-    "Registros",
+    "Trampillas de acceso",
     "لوحات الوصول",
     "ช่องเปิดตรวจสอบ"
   ],
@@ -839,19 +851,19 @@
     "سعر البيع",
     "ราคาขาย"
   ],
-  "Main Estimator groups": [
-    "主估算器组",
-    "मुख्य अनुमानक समूह",
-    "Grupos del estimador principal",
-    "مجموعات التقدير الرئيسي",
-    "กลุ่มเครื่องประมาณการหลัก"
+  "Estimates Groups": [
+    "估算组",
+    "अनुमान समूह",
+    "Grupos de presupuestos",
+    "مجموعات التقديرات",
+    "กลุ่มประมาณราคา"
   ],
-  "Firestopping Estimator groups": [
-    "防火封堵估算器组",
-    "फ़ायरस्टॉपिंग अनुमानक समूह",
-    "Grupos del estimador cortafuego",
-    "مجموعات تقدير سد الفتحات المقاومة للحريق",
-    "กลุ่มเครื่องประมาณการอุดช่องกันไฟ"
+  "Firestopping Calculator Groups": [
+    "防火封堵计算器组",
+    "अग्निरोधी सीलिंग कैलकुलेटर समूह",
+    "Grupos de la calculadora de sellado cortafuego",
+    "مجموعات حاسبة سدّ الفتحات المقاومة للحريق",
+    "กลุ่มเครื่องคำนวณการอุดช่องกันไฟ"
   ],
   "Yield": [
     "产出率",
@@ -2651,5 +2663,12 @@
     "CALCULADORA DE CONDUCTOS",
     "حاسبة مجاري الهواء",
     "เครื่องคำนวณท่อลม"
+  ],
+  "Firestopping Calculator": [
+    "防火封堵计算器",
+    "अग्निरोधी सीलिंग कैलकुलेटर",
+    "Calculadora cortafuego",
+    "حاسبة سد الفتحات",
+    "เครื่องคำนวณงานอุดปิดช่องเปิดกันไฟ"
   ]
 }

@@ -16,8 +16,10 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, LongTable, PageBreak, PageTemplate, Paragraph, Spacer, TableStyle
 
+from .certification_signature import signature_reader
 from .company_settings import company_logo, contact_lines
 from .pdf_fonts import FONT_BOLD, FONT_REGULAR, register_pdf_fonts
+from .pdf_page_numbers import add_page_numbers
 from .swms import template_options, validate_fields
 
 PAGE = landscape(A4)
@@ -90,6 +92,10 @@ class Signature(Flowable):
 
     def draw(self):
         if not self.value:
+            return
+        if isinstance(self.value, str):
+            self.canv.drawImage(signature_reader(self.value), 0, 0, width=self.width, height=self.height,
+                                preserveAspectRatio=True, anchor='c', mask='auto')
             return
         ratio = self.value['ratio']
         width = min(self.width, self.height * ratio)
@@ -403,12 +409,10 @@ def render_swms_pdf(document, *, company):
             c.setFont(FONT_BOLD, 8); c.drawString(MARGIN, PAGE[1] - 75, attachment['name'])
             c.drawImage(ImageReader(BytesIO(data)), MARGIN, 52, width=WIDTH, height=430, preserveAspectRatio=True, anchor='c', mask='auto')
             c.save(); pages.extend(PdfReader(BytesIO(header.getvalue())).pages)
-    count = len(pages)
-    for index, page in enumerate(pages, 1):
-        overlay = BytesIO(); c = canvas.Canvas(overlay, pagesize=PAGE)
-        c.setFont(FONT_REGULAR, 6.2); c.setFillColor(colors.HexColor('#333333'))
-        c.drawString(MARGIN, 26, f'Page {index} of {count}')
-        c.save(); page.merge_page(PdfReader(BytesIO(overlay.getvalue())).pages[0]); writer.add_page(page)
+    for page in pages:
+        writer.add_page(page)
+    add_page_numbers(writer, prefix='', font_size=6.2, colour=colors.HexColor('#333333'),
+                     y=26, left=MARGIN)
     writer.add_metadata({'/Title': fields['title'], '/Author': company.get('name', '')})
     output = BytesIO(); writer.write(output)
     return output.getvalue()

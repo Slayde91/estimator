@@ -383,6 +383,38 @@ class NumberedProjectLibraryTests(unittest.TestCase):
         self.assertFalse(self.target.exists())
         self.assertEqual(self.dialogs.calls, [])
 
+    def test_damaged_non_number_fields_do_not_block_unrelated_project(self):
+        project_path = self.root / 'bad-status.cf.json'
+        archived = json.loads(export_project(self.store, {'estimate': {'project_no': 'PN-04'}}))
+        archived['project_status'] = 'broken status'
+        project_path.write_text(json.dumps(archived), encoding='utf-8')
+        self.store.set_project_folder(self.root)
+        saved = self.library.save_as(self.request)
+        self.assertEqual(saved['file']['project_no'], 'PN-05')
+        self.assertEqual(json.loads(project_path.read_text(encoding='utf-8')), archived)
+        self.assertEqual(self.library.clients()['error_count'], 1)
+
+    def test_temporarily_unreadable_file_uses_only_verified_revision(self):
+        from estimator.project_library import _read_file
+        path = self.root / 'cloud-project.cf.json'
+        payload = export_project(self.store, {'estimate': {'project_no':'PN-07'}})
+        path.write_bytes(payload)
+        self.store.set_project_folder(self.root)
+        while self.library.clients()['scan_pending']:
+            pass
+        # A fresh library has no in-memory register; only durable reservations remain.
+        library = ProjectLibrary(self.store, self.dialogs, project_details=self.details)
+        self.addCleanup(library.close)
+        def sometimes_unavailable(selected, **options):
+            if selected == path:
+                raise ValidationError('Temporarily offline')
+            return _read_file(selected, **options)
+        with patch('estimator.project_library._read_file', side_effect=sometimes_unavailable):
+            self.assertEqual(library.save_as(self.request)['file']['project_no'], 'PN-08')
+            path.write_bytes(payload + b' ')
+            with self.assertRaisesRegex(ValidationError, 'cloud-project.cf.json'):
+                library.save_as(dict(self.request, project_save_request=str(uuid4())))
+
     def test_new_file_arriving_after_client_scan_cannot_duplicate_its_number(self):
         payload = export_project(self.store, {'estimate': {'project_no': 'PN-01', 'client': 'Externally added'}})
         self.store.set_project_folder(self.root)
@@ -395,6 +427,20 @@ class NumberedProjectLibraryTests(unittest.TestCase):
         with patch('estimator.project_library.SCAN_CACHE_SECONDS', 3600):
             saved = self.library.save_as(self.request)
         self.assertEqual(saved['project']['estimate']['project_no'], 'PN-02')
+
+    def test_first_save_finishes_large_folder_scan_and_observes_numbers_once(self):
+        folder = self.root / 'Projects'
+        folder.mkdir()
+        self.store.set_project_folder(folder)
+        for index in range(110):
+            (folder / f'attachment-{index}.txt').touch()
+        (folder / 'old.cf.json').write_bytes(export_project(self.store, {
+            'estimate': {'project_no': 'PN-14', 'client': 'Previous customer'}}))
+        with patch('estimator.project_library.MAX_SCAN_ENTRIES', 1), \
+                patch.object(self.details, 'observe', wraps=self.details.observe) as observe:
+            saved = self.library.save_as(self.request)
+        self.assertEqual(saved['project']['estimate']['project_no'], 'PN-15')
+        self.assertEqual(observe.call_count, 1)
 
 
 if __name__ == "__main__":

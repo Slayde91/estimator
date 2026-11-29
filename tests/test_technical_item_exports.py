@@ -14,15 +14,18 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
+from PIL import Image
 from pypdf import PdfReader
 
 from feature_client import StaffConnection
-from estimator.catalog import ValidationError
+from estimator.catalog import ROOT, ValidationError
 from estimator.company_settings import DEFAULTS
+from estimator.document_theme import document_theme
 from estimator.reference_library import ReferenceLibrary
 from estimator.server import create_server
 from estimator.technical_item_exports import prepare_technical_item, build_technical_item_xlsx, render_technical_item_pdf
 from estimator.technical_display import display_technical_title
+from estimator.illustration_contacts import CONTACT_CAPTION, manufacturer_contact_url
 from technical_item_fixture_data import technical_library, REPORT_URL
 
 
@@ -58,6 +61,32 @@ class TechnicalItemExportsTests(unittest.TestCase):
         self.assertEqual(snapshot['tables'][0]['columns'], ['Service', 'FRL'])
         self.assertEqual(inventory(self.root), before)
 
+    def test_one_shared_image_links_to_the_manufacturer_of_each_entry(self):
+        record = self.library.detail('technical', 'report-a-v1')
+        targets = set()
+        for manufacturer in ('Trafalgar', 'Firefly'):
+            entry = deepcopy(record)
+            entry['manufacturers'] = [manufacturer]
+            entry['fields'][0] = {'label': 'Manufacturer', 'value': manufacturer}
+            with self.subTest(manufacturer=manufacturer), patch.object(self.library, 'detail', return_value=entry):
+                target = manufacturer_contact_url(entry)
+                self.assertTrue(target.startswith('https://'))
+                targets.add(target)
+                snapshot = self.capture()
+                reader = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
+                text = '\n'.join(page.extract_text() for page in reader.pages)
+                self.assertIn('Illustration', text.splitlines())
+                self.assertEqual(text.count(CONTACT_CAPTION), 1)
+                self.assertNotIn('Source diagram', text)
+                self.assertNotIn('Synthetic retained source diagram', text)
+                contact_page = next(p for p in reader.pages if CONTACT_CAPTION in p.extract_text())
+                self.assertIn(target, [a.get_object().get('/A', {}).get('/URI') for a in contact_page.get('/Annots', [])])
+                workbook = load_workbook(BytesIO(build_technical_item_xlsx(snapshot)))
+                self.addCleanup(workbook.close)
+                linked = [c for row in workbook['Source Diagrams'] for c in row if c.hyperlink]
+                self.assertEqual([(c.value, c.hyperlink.target) for c in linked], [(CONTACT_CAPTION, target)])
+        self.assertEqual(len(targets), 2)
+
     def test_pdf_and_workbook_display_complete_instructions_and_the_matching_table_cells(self):
         snapshot = self.capture()
         snapshot['fields'].append({'label': 'Seal Depth / Fillet Size', 'value':
@@ -69,8 +98,54 @@ class TechnicalItemExportsTests(unittest.TestCase):
         pdf = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
         pdf_text = ' '.join(' '.join(page.extract_text().split()) for page in pdf.pages)
         for text in (workbook_text, pdf_text):
-            for term in ('Reference figures: 1a and 1b', 'PE backing rod', 'T00169 detail G', 'FAS210123 Table 105', '10 mm', '40 mm; nominal wall 2.3 mm'):
+            for term in ('PE backing rod', 'T00169 detail G', 'FAS210123 Table 105', '10 mm', '40 mm; nominal wall 2.3 mm'):
                 self.assertIn(term, text)
+
+    def test_explicit_pdf_palette_colours_generated_reference_table(self):
+        with document_theme('forest', custom_pdf_palette=True):
+            snapshot = self.capture()
+            page = PdfReader(BytesIO(render_technical_item_pdf(snapshot))).pages[0]
+            colours = {tuple(round(float(n)*255) for n in args)
+                       for args, op in page.get_contents().operations if op == b'RG'}
+            self.assertIn((22, 101, 52), colours)
+            self.assertNotIn((189, 0, 24), colours)
+
+    def test_item_downloads_start_with_field_values_and_keep_diagrams_at_the_end(self):
+        snapshot = self.capture()
+        snapshot['record']['classifire_system_id'] = 'CF-1145'
+        snapshot['fields'].insert(0, {'label': 'ID', 'value': 'CF-1145', 'report_links': []})
+        book = load_workbook(BytesIO(build_technical_item_xlsx(snapshot)))
+        self.addCleanup(book.close)
+        sheet = book['Item Details']
+        self.assertEqual((sheet['A4'].value, sheet['B4'].value), ('CLASSIFIRE System ID', 'CF-1145'))
+        self.assertEqual(sheet.freeze_panes, 'A4')
+        self.assertEqual(len(book.worksheets[-1]._images), 1)
+        for cell in list(sheet.columns)[0][3:]:
+            self.assertEqual(cell.fill.fgColor.rgb[-6:], 'BD0018')
+            self.assertEqual(cell.font.color.rgb[-6:], 'FFFFFF')
+        for name in ('Item Details', 'Installation Table 1'):
+            for row in book[name].iter_rows(min_row=4):
+                for cell in row:
+                    for side in (cell.border.top, cell.border.right, cell.border.bottom, cell.border.left):
+                        self.assertEqual((side.style, side.color.rgb[-6:]), ('thin', 'BD0018'))
+        pdf = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
+        lines = [line.strip() for page in pdf.pages for line in page.extract_text().splitlines()]
+        self.assertIn('CLASSIFIRE System ID', lines)
+        for output in (lines, [cell.value for row in sheet for cell in row]):
+            for removed in ('Field', 'Value', 'Diagrams & Figures', 'Reference figures: 1a and 1b'):
+                self.assertNotIn(removed, output)
+
+    def test_firefly_downloads_keep_the_native_value_under_the_classifire_system_id_label(self):
+        snapshot = self.capture()
+        snapshot['record'].update(source_code='V236', system_id_label='CLASSIFIRE System ID')
+        snapshot['fields'].insert(0, {'label': 'ID', 'value': 'V236', 'report_links': []})
+        book = load_workbook(BytesIO(build_technical_item_xlsx(snapshot)))
+        self.addCleanup(book.close)
+        sheet = book['Item Details']
+        self.assertEqual((sheet['A4'].value, sheet['B4'].value), ('CLASSIFIRE System ID', 'V236'))
+        text = PdfReader(BytesIO(render_technical_item_pdf(snapshot))).pages[0].extract_text()
+        self.assertIn('CLASSIFIRE System ID', text)
+        self.assertIn('V236', text)
 
     def test_payload_cannot_supply_record_content_paths_urls_or_schedule(self):
         for body in ({'id': '../private'}, {'id': 'report-a-v1', 'record': {}}, {'id': 'report-a-v1', 'images': []},
@@ -92,14 +167,26 @@ class TechnicalItemExportsTests(unittest.TestCase):
         self.assertTrue(any(cell.value == 'Copper pipe 25 mm' for cell in cells))
         self.assertFalse(any(cell.data_type == 'f' for cell in cells))
         reader = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
+        with Image.open(ROOT / 'static/classifire-logo.png') as logo:
+            expected_logo = logo.convert('RGBA')
         for page in reader.pages:
-            self.assertIn(f"ABN: {DEFAULTS['abn']}", page.extract_text())
-            self.assertIn('TECHNICAL ITEM', page.extract_text())
+            footer = []
+            def record_position(text, cm, tm, font, size):
+                if text.strip() == 'TECHNICAL ITEM':
+                    footer.append((tm[4], tm[5]))
+            page_text = page.extract_text(visitor_text=record_position)
+            for key in ('name', 'abn', 'phone', 'email'):
+                self.assertNotIn(DEFAULTS[key], page_text)
+            self.assertTrue(any(image.image.size == expected_logo.size
+                                and image.image.convert('RGBA').tobytes() == expected_logo.tobytes()
+                                for image in page.images), 'Missing bundled CLASSIFIRE logo')
+            self.assertEqual(footer, [(32, 20)])
+            self.assertNotIn('Technical Library record snapshot', page_text)
         text = '\n'.join(page.extract_text() for page in reader.pages)
         for value in ('SYN-123', 'Unlinked source report', '=Literal source text', 'Copper pipe 25 mm'):
             self.assertIn(value, text)
         for value in ('Item ID: ', 'Source SHA256:', snapshot['images'][0]['source_sha256'],
-                      snapshot['images'][0]['filename'], snapshot['images'][0]['caption'],
+                      snapshot['images'][0]['filename'], 'Synthetic retained source diagram',
                       'Retain the original report, diagram and all source conditions.'):
             self.assertNotIn(value, text)
         self.assertFalse(any(cell.value == snapshot['images'][0]['source_sha256'] for cell in cells))
@@ -204,7 +291,8 @@ class TechnicalItemExportsTests(unittest.TestCase):
         configuration = ('Concrete wall with minimum 25 mm wrap (see Table 7). ' * 5
                          + 'End condition: use the lower rating.')
         for manufacturer, code, custom_title in (('Promat', 'sys_var_1138717_au', ''),
-                                                  ('Trafalgar', '1165', 'Site-specific reference')):
+                                                  ('Trafalgar', '1165', 'Site-specific reference'),
+                                                  ('Synthetic', 'CF-202', 'Supplier reference')):
             with self.subTest(manufacturer=manufacturer):
                 record = self.library.detail('technical', 'report-a-v1')
                 record.update(id=generated, source_code=code, configuration=configuration,
@@ -249,6 +337,54 @@ class TechnicalItemExportsTests(unittest.TestCase):
         self.assertIn('No diagram is recorded.', text)
         workbook = load_workbook(BytesIO(build_technical_item_xlsx(snapshot)))
         self.assertEqual(len(workbook['Source Diagrams']._images), 0)
+
+    def test_full_report_illustrations_preserve_the_exact_pdf_page_link_in_both_formats(self):
+        record = self.library.detail('technical', 'report-a-v2')
+        caption = 'Detail <B> & C'
+        status = 'No diagram link was present in the supplied selector record.'
+        record['diagram_status'] = status
+        record['fields'].append({'label': 'Diagrams & Figures', 'value': status})
+        reports = [
+            ('https://bossfire.com/documents/test-reports/148817%20FTR%20V2.1.pdf', 16),
+            ('https://bossfire.com/documents/test-reports/CSIRO-FSP-2084.pdf', 34),
+            ('https://media.promat.com/cert_372004_gb/original/-1398617563/ul-eu-00924-cpr---silverseal-hs-compound.pdf?brand=promatconstruction&market=gb', 12),
+        ]
+        for url, page in reports:
+            with self.subTest(url=url), patch.object(self.library, 'detail', return_value=record):
+                record['boss_report_diagram'] = {'caption': caption, 'url': url, 'page': page}
+                snapshot = self.capture({'id': record['id']})
+                target, label = f'{url}#page={page}', f'{caption} (full PDF)'
+                reader = PdfReader(BytesIO(render_technical_item_pdf(snapshot)))
+                text = '\n'.join(p.extract_text() for p in reader.pages)
+                self.assertIn(label, text)
+                self.assertNotIn(status, text)
+                self.assertNotIn('No diagram is recorded.', text)
+                urls = [ref.get_object().get('/A', {}).get('/URI') for p in reader.pages for ref in p.get('/Annots', [])]
+                self.assertIn(target, urls)
+                book = load_workbook(BytesIO(build_technical_item_xlsx(snapshot)))
+                sheet = book['Source Diagrams']
+                self.assertEqual(sheet['A5'].value, label)
+                self.assertEqual(sheet['A5'].hyperlink.target, target)
+                self.assertFalse(sheet._images)
+                self.assertFalse(any(cell.value in (status, 'No diagram is recorded.') for row in sheet for cell in row))
+
+    def test_report_diagrams_respect_capture_filter_and_url_whitelist(self):
+        record = self.library.detail('technical', 'report-a-v2')
+        url = 'https://bossfire.com/documents/test-reports/CSIRO-FSP-2084.pdf'
+        valid = {'caption': 'Synthetic figure', 'url': url, 'page': 34}
+        with patch.object(self.library, 'detail', return_value=record):
+            record['boss_report_diagram'] = valid
+            snapshot = prepare_technical_item({'id': record['id']}, library=self.library, include_diagrams=False)
+            self.assertIsNone(snapshot['report_diagram'])
+            text = '\n'.join(p.extract_text() for p in PdfReader(BytesIO(render_technical_item_pdf(snapshot))).pages)
+            self.assertNotIn('Synthetic figure', text)
+            self.assertNotIn('No diagram is recorded.', text)
+            self.assertNotIn('Source Diagrams', load_workbook(BytesIO(build_technical_item_xlsx(snapshot))).sheetnames)
+            for change in ({'url': url + '#page=2'}, {'url': 'https://example.org/file.pdf'},
+                           {'url': [url]}, {'page': 0}, {'page': True}, {'page': '34'}, {'caption': ' '}):
+                with self.subTest(change=change):
+                    record['boss_report_diagram'] = {**valid, **change}
+                    self.assertIsNone(self.capture({'id': record['id']})['report_diagram'])
 
     def test_compact_export_prose_preserves_product_identity_conditions_and_snapshot(self):
         snapshot = self.capture({'id': 'report-a-v2'})
@@ -338,7 +474,7 @@ class TechnicalItemHTTPTests(unittest.TestCase):
             status, mime, disposition, output = self.request('/api/technical/item.' + extension, {'id': 'report-a-v1'})
             self.assertEqual(status, 200)
             self.assertTrue(output.startswith(magic))
-            self.assertIn('Technical-Item.' + extension, disposition)
+            self.assertIn('TECHNICAL_ITEM.' + extension, disposition)
             self.assertIn('application/', mime)
         self.assertEqual(inventory(self.library), files)
         self.assertEqual(logical_database(self.database), database)

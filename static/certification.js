@@ -360,9 +360,12 @@
     })();updateControls();
     try{return await state.opening;}finally{state.opening=null;updateControls();}
   }
-  async function perform(kind) {
+  async function perform(kind, button) {
     if(!state.loaded||state.opening||state.busy||state.readingSignature||(state.pending&&state.pending.kind!==kind))return;
     if(!state.id && !state.pending && !window.CeasefireProject?.requireCreatedProject?.())return;
+    if(kind==='generate') {
+      try{window.CeasefireProject.downloadTarget();}catch(error){message(error.message,true);return;}
+    }
     if(!state.pending && kind==='generate' && !validateGeneration())return;
     const action=state.pending||{kind,...snapshot(),id:state.id,version:state.version,workspaceId:state.workspaceId,createRequestId:uuid(),generationRequestId:uuid()};
     state.pending=action;state.busy=true;state.mutating=true;updateControls();
@@ -384,6 +387,8 @@
         window.CeasefireNotifications?.show($('certification-status'));
         if(state.workspaceId===action.workspaceId)window.dispatchEvent(new CustomEvent('ceasefire:certification-revision-saved',
           {detail:{workspace_id:action.workspaceId,project_id:state.projectId}}));
+        const file=await window.CeasefireDownloads.save(saved.revision.pdf_url,{}, {button});
+        text($('certification-status'),'Revision {0} saved to {1}.',[saved.revision.revision,file.path]);
       }
     }catch(error){
       if(error.status&&!error.uncertain)state.pending=null;
@@ -406,7 +411,7 @@
   form.addEventListener('submit',event=>event.preventDefault());
   for (const {back, save, newDocument, generate} of toolbars) {
     save.addEventListener('click', () => perform('save'));
-    generate.addEventListener('click', event => { if (!(event.detail > 1)) return perform('generate'); });
+    generate.addEventListener('click', event => { if (!(event.detail > 1)) return perform('generate', generate); });
     newDocument.addEventListener('click', () => loadDocument(null));
     back.addEventListener('click', () => {
       if (!back.disabled) document.querySelector('#document-pages [data-document-section="documentation"]')?.click();

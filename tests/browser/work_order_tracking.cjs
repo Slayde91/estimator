@@ -12,7 +12,7 @@ let browser, page, info, stage = 'startup';
 
 async function fixture(folder) {
   fs.mkdirSync(folder, {recursive:true});
-  const process = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', folder], {cwd:root, windowsHide:true});
+  const process = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', folder, '--sample-reference-library'], {cwd:root, windowsHide:true});
   const entry = {process, logs:'', folder}; servers.push(entry);
   process.stderr.on('data', value => entry.logs += value);
   const value = await new Promise((resolve, reject) => {
@@ -31,7 +31,7 @@ async function idle() {
   await page.waitForFunction(() => {
     const desktop = window.CeasefireDesktop?.status();
     return desktop?.ready && !window.CeasefireProject.hasPendingOperation()
-      && !document.querySelector('dialog[open],.commercial-editor-actions button:disabled');
+      && ![...document.querySelectorAll('dialog[open],.commercial-editor-actions button:disabled')].some(element=>element.checkVisibility());
   });
 }
 async function openPage(fixtureInfo) {
@@ -78,18 +78,18 @@ async function openDocument(kind, title) {
   await host.locator('.commercial-card').getByRole('button', {name:title, exact:true}).click(); await idle(); return host;
 }
 async function assertTracking(host, expected, percentages) {
-  for (const key of ['completed_percent', 'claimed_percent']) {
-    const rows = trackingRows(host, key); await expect(rows).toHaveCount(expected.length);
-    const values = await rows.evaluateAll(rows => rows.map(row => ({
-      id:row.dataset.trackingLine, description:row.cells[0].textContent,
-      quantity:row.cells[1].textContent, third:row.cells[2].querySelector('textarea')?.value ?? row.cells[2].textContent,
-      percent:row.querySelector('input').value
-    })));
-    assert.deepEqual(values.map(({description, quantity}) => ({description, quantity})), expected.map(({description, quantity})=>({description,quantity})));
-    assert.deepEqual(values.map(value=>value.third), expected.map(value=>key==='completed_percent' ? value.notes || '' : new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(value.price))));
-    assert.equal(new Set(values.map(value => value.id)).size, expected.length, 'Duplicate descriptions retain distinct row identities');
-    assert.deepEqual(values.map(value => value.percent), percentages[key]);
-  }
+  const rows = trackingRows(host, 'completed_percent');
+  await expect(rows).toHaveCount(expected.length);
+  const values = await rows.evaluateAll(rows => rows.map(row => ({
+    id:row.dataset.trackingLine, description:row.cells[0].textContent, quantity:row.cells[1].textContent,
+    notes:row.querySelector('textarea').value, percent:row.querySelector('input').value
+  })));
+  assert.deepEqual(values.map(({description,quantity,notes})=>({description,quantity,notes})),
+    expected.map(({description,quantity,notes})=>({description,quantity,notes})));
+  assert.equal(new Set(values.map(row=>row.id)).size, expected.length, 'Duplicate descriptions retain distinct row identities');
+  assert.deepEqual(values.map(row=>row.percent), percentages);
+  await expect(trackingRows(host, 'claimed_percent')).toHaveCount(0);
+  await expect(host.locator('[data-claim-billing]')).toHaveCount(0);
 }
 async function download(host) {
   const done = page.waitForResponse(response => /\/api\/commercial\/(?:saved-)?issue$/.test(new URL(response.url()).pathname));
@@ -146,88 +146,62 @@ async function download(host) {
       choose:async () => ({version:1,ratio:2,strokes:[[[0,0],[1,1]]]})};
   });
   async function sign(label, next) {
+    const saving = page.waitForResponse(response => /\/api\/commercial\/(?:saved-)?save$/.test(new URL(response.url()).pathname));
     await work.getByRole('button',{name:'Sign '+label,exact:true}).click();
-    await expect.poll(() => ownedWork(info)?.status).toBe(next);
+    const reply = await saving;
+    assert.equal(reply.status(), 200, await reply.text());
     await idle();
+    await expect.poll(() => ownedWork(info)?.status).toBe(next);
   }
-  await sign('Work order details reviewed by','Review');
+  await sign('Requested by','Review');
   await work.getByLabel('Approval',{exact:true}).selectOption('Approved');
   await sign('Reviewed by','OHS Docs');
-  await sign('Prepared by','Client Approval');
-  await sign('Approved by','In progress');
+  await sign('Prepared by','In progress');
   await trackingRows(work,'completed_percent').nth(1).locator('input').fill('1');
   await sign('Progress signed by','Claim');
-  const directory=async()=>(await page.request.get(new URL('/api/contacts/directory',page.url()).href)).json();
-  const billing=work.locator('[data-claim-billing]'), initialDirectory=await directory();
-  await expect(billing.locator('input,textarea')).toHaveCount(5);
-  assert.ok(await billing.evaluate(el=>el.getBoundingClientRect().bottom <= el.parentElement.querySelector('[data-tracking-field=claimed_percent]').getBoundingClientRect().top));
-  await billing.getByLabel('Billing address',{exact:true}).fill('Level 2, 40 Claim Street');
-  await billing.getByLabel('ABN/ACN',{exact:true}).fill('ABN 11 111 111 111');
-  await billing.getByLabel('Accounts name',{exact:true}).fill('Accounts Example');
-  await billing.getByLabel('Accounts email',{exact:true}).fill('accounts@example.test');
-  await billing.getByLabel('Accounts phone',{exact:true}).fill('0400 111 222');
-  await billing.getByLabel('Accounts phone',{exact:true}).blur();
-  for(const width of [1515,390]){
-    await page.setViewportSize({width,height:940});
-    // Crop just the claim card; exclude the sticky application chrome from this capture.
-    await billing.locator('..').screenshot({path:path.join(output,'billing-claim-'+width+'.png'),
-      style:'.app-header,.skip-link,.commercial-editor-actions,.commercial-panel-actions,.project-floating-actions{visibility:hidden!important}'});
-  }
-  await page.setViewportSize({width:1515,height:1000});
-  assert.equal((await directory()).version,initialDirectory.version,'Typing never modifies the directory');
-  const percentages = {completed_percent:['', '1', '37.5', '100'], claimed_percent:['100', '', '1', '37.5']};
-  for (const [key, values] of Object.entries(percentages)) {
-    const rows = trackingRows(work, key); await expect(rows).toHaveCount(4);
-    for (const [index, value] of values.entries()) await rows.nth(index).locator('input').fill(value);
-  }
+  const percentages = ['25', '1', '37.5', '100'];
+  for (const [index, value] of percentages.entries())
+    await trackingRows(work, 'completed_percent').nth(index).locator('input').fill(value);
   for(const [index,row] of expected.entries()) {
     row.notes=['Paid progress note','Free progress note','Credit progress note','Duplicate progress note'][index];
     await trackingRows(work,'completed_percent').nth(index).locator('textarea').fill(row.notes);
   }
   const noteWidths=await work.locator('[data-tracking-field=completed_percent] th').evaluateAll(headers=>headers.slice(2).map(header=>header.getBoundingClientRect().width));
   assert.ok(Math.abs(noteWidths[0]-noteWidths[1])<2,'Notes and % completed share equal column widths');
+  await work.getByLabel('Client PO No.',{exact:true}).fill('PO-TRACK');
+  await saveDocument(work);
+  const savedWork = ownedWork(info);
+  workTitle = savedWork.reference + ': ' + savedWork.fields.details.client;
+  const claimSection = work.locator('.commercial-order-fields').filter({has:page.getByRole('heading', {name:'Work Order Claim',exact:true})});
+  const claimInvoice = claimSection.getByRole('button', {name:'Create Invoice',exact:true});
+  await expect(claimInvoice).toHaveCSS('background-color','rgb(201, 0, 25)');
+  assert.ok(await claimInvoice.evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement.querySelector('.commercial-signer-row').getBoundingClientRect().top));
+  await claimInvoice.click();
+  const invoice = page.locator('#commercial-invoice-root');
+  await expect(invoice.getByLabel('Client PO No.',{exact:true})).toHaveValue('PO-TRACK');
+  await invoice.locator('.commercial-invoice-fields').getByLabel('Due date',{exact:true}).fill('2027-01-15');
+  await saveDocument(invoice);
+  assert.deepEqual(ownedWork(info).fields.work_tracking.rows.map(row=>row.claimed_percent), percentages);
+  await invoice.locator('.commercial-editor-actions').getByRole('button', {name:'Back to Invoices',exact:true}).click();
+  work = await openDocument('work-orders', workTitle);
   await sign('Claim signed by','Certify');
+  checks.push('Saving a linked progress invoice records the claimed percentages and allows Work Order Claim signoff');
   const certification = work.getByLabel('Certification details', {exact:true}), completion = work.getByLabel('Completion', {exact:true});
   assert.deepEqual(await certification.locator('option').allTextContents(), ['', 'Certification issued', 'Certification not issued']);
   assert.deepEqual(await completion.locator('option').allTextContents(), ['', 'Completed', 'Ongoing', 'On hold', 'Not completed']);
   await certification.selectOption('Certification issued'); await completion.selectOption('Ongoing');
   await assertTracking(work, expected, percentages); await saveDocument(work);
-  const newlySavedBilling=ownedWork(info).fields.billing;
-  const immediateContact=work.locator(`.commercial-linked-contact[data-contact-id="${newlySavedBilling.contact_id}"]`);
-  const immediateButton=immediateContact.getByRole('button',{name:'Accounts Example',exact:true});
-  await expect(immediateButton).toBeVisible();
-  const newDirectoryContact=(await directory()).contacts.find(person=>person.id===newlySavedBilling.contact_id);
-  assert.equal(newDirectoryContact.account_id,newlySavedBilling.account_id);
-  const billingSnapshot=structuredClone(ownedWork(info).fields.billing);
-  await immediateButton.click();
-  const contactDialog=page.getByRole('dialog',{name:'Edit Contact',exact:true});await expect(contactDialog).toBeVisible();
-  await contactDialog.getByLabel('Title',{exact:true}).fill('Accounts coordinator');
-  await contactDialog.getByRole('button',{name:'Save',exact:true}).click();await expect(contactDialog).toBeHidden();
-  await expect(immediateContact).toContainText('Accounts coordinator');
-  const editedDirectoryContact=(await directory()).contacts.find(person=>person.id===newlySavedBilling.contact_id);
-  assert.equal(editedDirectoryContact.title,'Accounts coordinator');assert.equal(editedDirectoryContact.account_id,newlySavedBilling.account_id);
-  assert.deepEqual(ownedWork(info).fields.billing,billingSnapshot,'Editing the linked directory Contact does not rewrite the saved Work Order billing snapshot');
   await saveProject();
-  checks.push('New billing Contact is clickable immediately after Save without Refresh; exact-ID/company popup Title edit saves and refreshes while the Work Order billing snapshot stays unchanged');
-  const linkedBilling=ownedWork(info).fields.billing, afterBilling=await directory();
-  const billingPerson=afterBilling.contacts.find(person=>person.id===linkedBilling.contact_id);
-  assert.equal(billingPerson.name,'Accounts Example');assert.equal(billingPerson.account_id,linkedBilling.account_id);
-  const billingCompany=afterBilling.accounts.find(row=>row.id===linkedBilling.account_id);
-  assert.equal(billingCompany.billing_address,'Level 2, 40 Claim Street');
-  assert.equal(billingCompany.abn_acn,'ABN 11 111 111 111');
-  assert.equal(billingCompany.billing_contact_id,linkedBilling.contact_id);
-  assert.deepEqual(afterBilling.accounts.filter(row=>row.id!==billingCompany.id),
-                   initialDirectory.accounts.filter(row=>row.id!==billingCompany.id),'Other companies retain their details');
-  stage = 'editing another percentage after saving without reopening';
-  percentages.claimed_percent[1] = '25';
-  await trackingRows(work, 'claimed_percent').nth(1).locator('input').fill('25');
+  stage = 'editing completed progress after saving without reopening';
+  percentages[1] = '25';
+  await trackingRows(work, 'completed_percent').nth(1).locator('input').fill('25');
   expected[2].notes='Credit progress note updated\nSecond line';
   await trackingRows(work,'completed_percent').nth(2).locator('textarea').fill(expected[2].notes);
   await saveDocument(work); await saveProject();
-  assert.equal(ownedWork(info).fields.work_tracking.rows[1].claimed_percent, '25', 'A second percentage edit in the same open editor survives another Save');
-  assert.equal((await directory()).contacts.filter(person=>person.name==='Accounts Example').length,1,'Resaving the same claim keeps its single billing contact');
+  assert.equal(ownedWork(info).fields.work_tracking.rows[1].completed_percent, '25');
+  assert.equal(ownedWork(info).fields.work_tracking.rows[1].claimed_percent, '1');
   assert.equal(ownedWork(info).fields.work_tracking.rows[2].notes,expected[2].notes,'A later Notes edit in the same open editor survives another Save');
-  const initialWork = ownedWork(info), baseline = initialWork.fields.work_tracking;workTitle=initialWork.reference+': '+initialWork.fields.details.client;
+  const initialWork = ownedWork(info), baseline = initialWork.fields.work_tracking;
   assert.equal(baseline.project_id, stored(info).commercial_documents.project_id);
   assert.equal(baseline.quote_id, originalQuote.id); assert.equal(baseline.quote_reference, originalQuote.last_number);
   checks.push('All issued rows and independent percentages, including free/credit/duplicates, persist with selected certification/completion and their owning Project/Quote IDs');
@@ -276,49 +250,6 @@ async function download(host) {
   await page.screenshot({path:path.join(output, 'reopened-tracking.png'), fullPage:true});
   checks.push('Main Project Save and native Load reopen the exact row percentages and selected enum values');
 
-  stage = 'prefilling a new claim from its client and designated accounts contact';
-  await work.locator('.commercial-editor-actions').getByRole('button', {name:'Back to Work Orders', exact:true}).click();
-  await work.getByRole('button', {name:'New Work Order',exact:true}).click();
-  await idle();
-  const newBilling=work.locator('[data-claim-billing]');
-  await expect(newBilling.getByLabel('Billing address',{exact:true})).toHaveValue(billingCompany.billing_address);
-  await expect(newBilling.getByLabel('ABN/ACN',{exact:true})).toHaveValue(billingCompany.abn_acn);
-  await expect(newBilling.getByLabel('Accounts name',{exact:true})).toHaveValue(billingPerson.name);
-  await expect(newBilling.getByLabel('Accounts email',{exact:true})).toHaveValue(billingPerson.email);
-  await expect(newBilling.getByLabel('Accounts phone',{exact:true})).toHaveValue(billingPerson.phone);
-  checks.push('A new claim prefills the exact billing company address, ABN and its designated accounts contact');
-
-  stage = 'saved-board billing contact retry';
-  await page.close();await openPage(info);
-  assert.equal((await page.evaluate(()=>window.CeasefireProject.context())).project_token,null);
-  work=await openDocument('work-orders',workTitle);
-  const boardClaim=work.locator('[data-claim-billing]');
-  await boardClaim.getByLabel('Accounts name',{exact:true}).fill('Board accounts');
-  await boardClaim.getByLabel('Accounts email',{exact:true}).fill('board.accounts@example.test');
-  await boardClaim.getByLabel('Accounts phone',{exact:true}).fill('0400 333 444');
-  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();
-  await expect(boardClaim.getByRole('button',{name:'Apply billing choices',exact:true})).toBeVisible();
-  await boardClaim.getByRole('button',{name:'Create a separate Contact',exact:true}).click();
-  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();
-  await boardClaim.getByRole('combobox',{name:'Billing contact',exact:true}).selectOption('entered');
-  await boardClaim.getByRole('button',{name:'Apply billing choices',exact:true}).click();
-  await page.route('**/api/commercial/complete-billing',route=>route.fulfill({status:503,
-    contentType:'application/json',body:JSON.stringify({error:'Temporary accounts directory failure'})}));
-  const savedBoard=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/commercial/saved-save');
-  await work.locator('.commercial-editor-actions').getByRole('button',{name:'Save',exact:true}).click();
-  assert.equal((await savedBoard).status(),200);
-  await expect(work.locator('.commercial-message')).toContainText('Temporary accounts directory failure');
-  await expect(boardClaim).toContainText('Accounts contact link pending');
-  assert.equal((await directory()).contacts.filter(person=>person.name==='Board accounts').length,0);
-  const staged=ownedWork(info).fields.billing;
-  assert.equal(staged.name,'Board accounts');assert.ok(staged.new_contact_key);
-  await page.unroute('**/api/commercial/complete-billing');
-  await saveDocument(work);
-  assert.equal((await directory()).contacts.filter(person=>person.id===staged.contact_id).length,1);
-  await expect(work.locator(`.commercial-linked-contact[data-contact-id="${staged.contact_id}"]`).getByRole('button',{name:'Board accounts',exact:true})).toBeVisible();
-  assert.equal(ownedWork(info).fields.billing.new_contact_key,staged.new_contact_key);
-  checks.push('A saved-board work order retains its pending billing details through a directory failure, then links exactly one contact on explicit retry');
-
   stage = 'portable cold cache';
   const coldFolder = path.join(output, 'cold'); fs.mkdirSync(coldFolder, {recursive:true});
   fs.copyFileSync(info.project, path.join(coldFolder, 'browser-project.cf.json'));
@@ -328,20 +259,24 @@ async function download(host) {
   const issuedCount = Number(execFileSync(python, ['-c', 'import sqlite3,sys;db=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True);print(db.execute("SELECT count(*) FROM commercial_issued").fetchone()[0]);db.close()', database], {encoding:'utf8', windowsHide:true}));
   assert.equal(issuedCount, 0, 'The portable reopen has no warm issued-document cache');
   await assertTracking(work, expected, percentages); assert.deepEqual(ownedWork(cold).fields.work_tracking, baseline);
-  await expect(work.locator('[data-claim-billing]')).toContainText('The billing Company is unavailable in this directory');
-  await trackingRows(work, 'claimed_percent').nth(2).locator('input').fill('100');
+  await trackingRows(work, 'completed_percent').nth(2).locator('input').fill('100');
   await work.getByLabel('Completion', {exact:true}).selectOption('On hold'); await saveDocument(work); await saveProject();
   const coldWork = ownedWork(cold); assert.equal(coldWork.id, initialWork.id); assert.equal(coldWork.fields.work_tracking.source_hash, baseline.source_hash);
-  assert.deepEqual(coldWork.fields.billing,staged);assert.equal((await directory()).contacts.length,0);
-  assert.equal(coldWork.fields.work_tracking.rows[2].claimed_percent, '100'); assert.equal(coldWork.fields.order.completion, 'On hold');
+  assert.equal(coldWork.fields.order.client_po_no,'PO-TRACK');
+  assert.equal(coldWork.fields.work_tracking.rows[2].completed_percent, '100');
+  assert.equal(coldWork.fields.work_tracking.rows[2].claimed_percent, '37.5');
+  assert.equal(coldWork.fields.order.completion, 'On hold');
   const issued = await download(work), text = execFileSync(python, ['-c', 'from pypdf import PdfReader;import sys;print("\\n".join(p.extract_text() for p in PdfReader(sys.argv[1]).pages))', issued.path], {encoding:'utf8', windowsHide:true});
-  for (const value of ['Paid fixture row', 'Free fixture row', 'Credit fixture row', 'Paid progress note', 'Free progress note', 'Credit progress note updated', '37.5', '100', 'On hold', 'Certification issued','$125.25','-$5.00']) assert.ok(text.replace(/\s+/g,' ').includes(value), value);
+  for (const value of ['Paid fixture row', 'Free fixture row', 'Credit fixture row', 'Paid progress note', 'Free progress note', 'Credit progress note updated', '25', '100', 'On hold', 'Certification issued', 'PO-TRACK']) assert.ok(text.replace(/\s+/g,' ').includes(value), value);
   await saveProject(); evidence.coldPdf = issued.path; evidence.ownership = {project:baseline.project_id, quote:baseline.quote_id, workOrder:coldWork.id};
   checks.push('A second private server restores the portable baseline with no issued cache, saves new percentages in the same owner, and emits a real PDF containing original rows and updated values');
 
   stage = 'legacy narrative preservation';
   const legacy = stored(cold), legacyWork = legacy.commercial_documents.documents.find(value => value.id === initialWork.id);
+  // This pre-tracking project predates the progress invoice created above.
+  legacy.commercial_documents.documents = legacy.commercial_documents.documents.filter(doc=>doc.kind !== 'invoice');
   delete legacyWork.fields.work_tracking;
+  delete legacyWork.fields.claim_items;
   legacyWork.fields.order.progress = 'Historic progress narrative must stay unchanged'; legacyWork.fields.order.claim = 'Historic claim narrative must stay unchanged';
   legacyWork.fields.order.certification = 'Historical certification narrative'; legacyWork.fields.order.completion = 'Historical completion narrative';
   delete legacyWork.fields.signatures.details_by;

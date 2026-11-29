@@ -162,12 +162,19 @@ class PenetrationScheduleTests(unittest.TestCase):
                 self.calls.append((key, thumbnail))
                 return source.getvalue(), 'image/png', 'source.png'
 
+            def diagram_contact(self, key):
+                return 'https://example.com/manufacturer'
+
         self_path = self.temporary.name
         library = Library()
         before = deepcopy(result)
         pdf = PdfReader(BytesIO(render_penetration_pdf(result, result['definition'], {}, library=library)))
         self.assertEqual(library.calls, [('linked-source', True)])
-        self.assertIn('Diagram', '\n'.join(page.extract_text() for page in pdf.pages))
+        text = '\n'.join(page.extract_text() for page in pdf.pages)
+        self.assertIn('Illustration', text)
+        self.assertNotIn('Contact the manufacturer', text)
+        links = [link.get_object().get('/A', {}).get('/URI') for page in pdf.pages for link in page.get('/Annots', [])]
+        self.assertNotIn('https://example.com/manufacturer', links)
         images = [asset.get_object() for page in pdf.pages
                   for asset in page['/Resources']['/XObject'].values()]
         self.assertTrue(any(image.get('/Subtype') == '/Image' and image.get('/Width') == 320
@@ -176,7 +183,7 @@ class PenetrationScheduleTests(unittest.TestCase):
 
         library.diagram_asset = lambda key, thumbnail: (_ for _ in ()).throw(ReferenceNotFound())
         missing = render_penetration_pdf(result, result['definition'], {}, library=library)
-        self.assertIn('Diagram', '\n'.join(page.extract_text()
+        self.assertIn('Illustration', '\n'.join(page.extract_text()
             for page in PdfReader(BytesIO(missing)).pages))
 
     def test_schedule_page_breaks_have_one_header_with_body_and_preserve_long_rows(self):

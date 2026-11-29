@@ -28,11 +28,16 @@
   if (!root.document) return;
   const document = root.document;
   const $ = id => document.getElementById(id);
+  const tr = (source, args = []) => root.CeasefireI18n.translate(source, args);
+  const showText = (id, source, args = []) => root.CeasefireI18n.text($(id), source, args);
+  let numbers = new Intl.NumberFormat(root.CeasefireI18n.language);
+  const number = value => numbers.format(value);
   const view = $("view-play"), canvas = $("play-canvas"), context = canvas?.getContext("2d", { alpha: false });
   if (!view || !canvas || !context) return;
   // The lobby uses the same character drawings as the game, without an idle loop.
   const cover = $("fireline-cover"), art = root.ClassifireFirelineArt;
-  if (cover && art) {
+  function drawCover() {
+    if (!cover || !art) return;
     const c = cover.getContext("2d");
     const backdrop = c.createLinearGradient(0, 0, 960, 360);
     backdrop.addColorStop(0, "#142c37"); backdrop.addColorStop(1, "#35192c");
@@ -47,11 +52,13 @@
     art.drawPortrait(c, 555, 205, 2, "drone", 0.6);
     art.drawPortrait(c, 770, 198, 2.35, "boss", 0.5);
     c.font = "700 13px sans-serif"; c.textAlign = "center";
-    c.fillStyle = "#f4b9d8"; c.fillText("PINK FOAM MONSTER", 770, 328);
+    c.fillStyle = "#f4b9d8"; c.fillText(tr("Pink Foam Monster").toLocaleUpperCase(), 770, 328, 350);
   }
+  drawCover();
   let storage;
   try { storage = root.localStorage; } catch { /* Private browser mode can deny storage. */ }
-  if (!storage) $("play-storage-note").textContent = "Scores are available for this visit. This browser cannot save them.";
+  const storageWarning = "Scores are available for this visit. This browser cannot save them.";
+  if (!storage) showText("play-storage-note", storageWarning);
   let scores = readScores(storage), game = null, gameId = "", visible = false, paused = false;
   let frame = 0, previousTime = 0, hudTime = 0, lastActions = "", lastStats = "", lastPhase = "", resultRecorded = false;
   const input = { keys: new Set(), pressed: new Set(), pointer: { x: 480, y: 300, down: false, clicked: false, inside: false } };
@@ -62,11 +69,11 @@
     canvas.scrollIntoView({ block: "center", behavior: "instant" });
   }
   function updateScores() {
-    for (const id of gameIds) $("play-best-" + id).textContent = scores[id].best ? "Personal best · " + scores[id].best.toLocaleString("en-AU") : "Your next shift starts here";
+    for (const id of gameIds) showText("play-best-" + id, scores[id].best ? "Personal best · {0}" : "Your next shift starts here", [() => number(scores[id].best)]);
   }
   function saveResult(result) {
     scores = recordScore(scores, gameId, result);
-    try { storage?.setItem(STORAGE_KEY, JSON.stringify(scores)); } catch { $("play-storage-note").textContent = "Scores are available for this visit. This browser cannot save them."; }
+    try { storage?.setItem(STORAGE_KEY, JSON.stringify(scores)); } catch { showText("play-storage-note", storageWarning); }
     updateScores();
   }
   function node(tag, className, text) {
@@ -101,7 +108,7 @@
     $("play-session").dataset.phase = state.phase;
     $("play-result").hidden = !state.result;
     if (state.result) {
-      $("play-result").textContent = state.result.message + " · Score " + Math.round(state.result.score).toLocaleString("en-AU") + (state.result.eligible ? "" : " · Not eligible for a high score");
+      $("play-result").textContent = [state.result.message, tr("Score {0}", [number(Math.round(state.result.score))]), ...(state.result.eligible ? [] : [tr("Not eligible for a high score")])].join(" · ");
       if (!resultRecorded) { resultRecorded = true; saveResult(state.result); }
     } else resultRecorded = false;
     $("play-pause").disabled = !["playing", "brief", "upgrade"].includes(state.phase);
@@ -118,8 +125,9 @@
       frame = root.requestAnimationFrame(tick);
     } catch (error) {
       stopFrame(); game = null;
-      $("play-status").textContent = "This game could not continue. Choose Lobby to return to Play.";
-      $("play-result").hidden = false; $("play-result").textContent = $("play-status").textContent;
+      const warning = "This game could not continue. Use the back arrow to return to the lobby.";
+      showText("play-status", warning);
+      $("play-result").hidden = false; showText("play-result", warning);
       $("play-actions").replaceChildren(); $("play-pause").disabled = true;
       root.console?.error("Play stopped", error);
     }
@@ -130,30 +138,30 @@
     paused = value; stopFrame();
     $("play-session").dataset.paused = String(paused);
     $("play-pause-overlay").hidden = !value;
-    $("play-pause").textContent = value ? "Resume" : "Pause";
+    showText("play-pause", value ? "Resume" : "Pause");
     $("play-pause").setAttribute("aria-pressed", String(value));
-    if (value) { $("play-pause-reason").textContent = reason || "Take your time. The site can wait."; $("play-status").textContent = "Game paused."; }
-    else { $("play-status").textContent = "Game resumed."; focusArena(); startFrame(); }
+    if (value) { showText("play-pause-reason", reason || "Take your time. The site can wait."); showText("play-status", "Game paused."); }
+    else { showText("play-status", "Game resumed."); focusArena(); startFrame(); }
   }
   function chooseGame(id) {
     if (!gameIds.includes(id)) return;
     stopFrame();
     const factory = root.ClassifireGames?.[id];
-    if (!factory) { $("play-status").textContent = "This game is unavailable. Reload the page and try again."; return; }
-    gameId = id; game = factory.create({ seed: 1977 }); paused = false; resultRecorded = false;
+    if (!factory) { showText("play-status", "This game is unavailable. Reload the page and try again."); return; }
+    gameId = id; game = factory.create({ seed: 1977, translate: tr, number }); paused = false; resultRecorded = false;
     document.body.classList.add("play-game-active");
     $("play-session").dataset.game = id; $("play-session").dataset.paused = "false";
     lastActions = lastStats = lastPhase = "";
     $("play-hub").hidden = true; $("play-session").hidden = false; $("play-pause-overlay").hidden = true;
-    $("play-pause").textContent = "Pause"; $("play-pause").setAttribute("aria-pressed", "false");
-    $("play-keys").textContent = "WASD move · Mouse aim · Hold left click to fire or clear pink foam · Space dash · Q suppression foam · E firestop · R Overdrive · Esc pause";
+    showText("play-pause", "Pause"); $("play-pause").setAttribute("aria-pressed", "false");
+    showText("play-keys", "WASD move · Mouse aim · Hold left click to fire or clear pink foam · Space dash · Q suppression foam · E firestop · R Overdrive · Esc pause");
     syncHud(); game.draw(context); focusArena(); startFrame();
   }
   function showHub() {
     stopFrame(); game = null; gameId = ""; paused = false;
     document.body.classList.remove("play-game-active");
     $("play-session").hidden = true; $("play-hub").hidden = false; $("play-pause-overlay").hidden = true;
-    $("play-status").textContent = "FIRELINE is ready. Start your next shift.";
+    showText("play-status", "FIRELINE is ready. Start your next shift.");
     $("play-heading").focus({ preventScroll: true });
     root.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -191,6 +199,11 @@
   canvas.addEventListener("blur", clearInput);
   document.addEventListener("visibilitychange", () => { if (document.hidden && game) setPaused(true, "Paused while this tab was hidden."); });
   root.addEventListener("pagehide", stopFrame);
+  root.addEventListener("ceasefire:languagechange", () => {
+    numbers = new Intl.NumberFormat(root.CeasefireI18n.language);
+    drawCover();
+    if (game) { lastPhase = ""; syncHud(); game.draw(context); }
+  });
   for (const button of view.querySelectorAll("[data-game]")) button.addEventListener("click", () => chooseGame(button.dataset.game));
   $("play-actions").addEventListener("click", event => {
     const button = event.target.closest("[data-game-action]");

@@ -1,4 +1,5 @@
 const { chooseLibrary } = require('./section_navigation.cjs');
+const { modernThemes } = require('./theme_navigation.cjs');
 // Header presentation and successful navigation against a disposable fixture.
 const { chromium, expect } = require('@playwright/test');
 const { spawn } = require('node:child_process');
@@ -7,7 +8,8 @@ const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtim
 fs.mkdirSync(output, { recursive: true });
 const assets = ['static/app.js', 'static/styles.css', 'static/index.html', 'static/brand-boot.js', 'static/brand-boot.css', 'static/header-tagline-media.js', 'static/header-tagline-character.gif', 'static/header-tagline-character-still.png', 'static/sounds/classifire.mp3'];
 const assetHashes = Object.fromEntries(assets.map(name => [name, crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex')]));
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+// Opening Firestopping fetches Technical Library filters before navigation completes.
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output, '--sample-reference-library'], { cwd: root, windowsHide: true });
 let logs = '', browser, page;
 server.stderr.on('data', value => { logs += value; });
 const ready = new Promise((resolve, reject) => {
@@ -66,7 +68,7 @@ async function layout() {
       visual: rectangle('.header-tagline-visual'), typedStyle: stroke.fontStyle, prefixWeight: getComputedStyle(typed.firstElementChild).fontWeight, prefixText: typed.firstElementChild.textContent, suffixWeight: getComputedStyle(typed.lastElementChild).fontWeight,
       cursorAnimation: getComputedStyle(cursor).animationName, cursorOpacity: getComputedStyle(cursor).opacity,
       cursorHidden: cursor.hidden, cursorDisplay: getComputedStyle(cursor).display, cursorAnimationCount: cursor.getAnimations().length,
-      italic: getComputedStyle(tag).fontStyle, alignment: getComputedStyle(tag).textAlign, overflow: document.documentElement.scrollWidth - innerWidth,
+      fontStyle: getComputedStyle(tag).fontStyle, alignment: getComputedStyle(tag).textAlign, overflow: document.documentElement.scrollWidth - innerWidth,
       typed: typed.textContent, underline: stroke.animationName, strokeSize: stroke.backgroundSize, strokeFragment: stroke.boxDecorationBreak,
       textLines: new Set(Array.from(typed.getClientRects(), rect => rect.top)).size,
       accessible: document.querySelector('#header-tagline-label').textContent,
@@ -87,7 +89,7 @@ async function bootstrap(initial, expected) {
   // Wait for actual responses before advancing each existing 180ms quote debounce.
   // Async initialization can schedule another debounce after an earlier one has fired.
   for (let attempt = 0; attempt < 20; attempt++) {
-    await expect.poll(() => pendingRequests.get(page).size, { timeout: 30000 }).toBe(0);
+    await expect.poll(() => [...pendingRequests.get(page)].map(r=>new URL(r.url()).pathname), { timeout: 30000 }).toEqual([]);
     await delay(40);
     if (await page.evaluate(() => { const s = window.CeasefireDesktop.status(); return s.ready && !s.busy; })) return samples;
     await page.clock.runFor(200);
@@ -105,7 +107,11 @@ async function clean() {
 }
 function watch(current) {
   const pending = new Set(); pendingRequests.set(current, pending);
-  current.on('request', request => pending.add(request));
+  current.on('request', request => {
+    // Dashboard resume writes are background keepalives and do not gate header readiness.
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/dashboards/resume') return;
+    pending.add(request);
+  });
   current.on('requestfinished', request => pending.delete(request));
   current.on('requestfailed', request => pending.delete(request));
   current.on('pageerror', error => errors.push(error.message));
@@ -178,20 +184,22 @@ async function presentationNavigation(initial) {
     }
     await headerButton.click();
     await expect(page.locator(selector)).toBeVisible();
-    await expect.poll(() => page.locator('#header-tagline-label').textContent()).not.toBe(previous);
+    await expect.poll(() => page.locator('#header-tagline-label').textContent(), {message: name + ' navigation'}).not.toBe(previous);
     const started = await layout(), next = started.accessible; sameHeader(initial, started);
     await typeUntilFinished(started, next, await bootstrap(started, next)); await idle(); await clean();
     assert.deepEqual(await snapshot(), baseline, 'Header and navigation must retain every initialized project draft');
     changes.push({ section: name, repeated, previous, next });
   }
+  const beforeHome = await page.locator('#header-tagline-label').textContent();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.locator('#header-tagline-label')).not.toHaveText(beforeHome);
   const home = await layout(); await typeUntilFinished(home, home.accessible, await bootstrap(home, home.accessible));
-  await page.locator('[data-home-view="calculators"]').click();
+  const toggle = page.locator('#calculator-navigation-toggle'), menu = page.locator('#calculator-navigation-menu');
+  await toggle.click();
   await expect(page.locator('#view-calculators')).toBeVisible();
   await expect.poll(() => page.locator('#header-tagline-label').textContent()).not.toBe(home.accessible);
-  const card = await layout(); sameHeader(initial, card);
-  await typeUntilFinished(card, card.accessible, await bootstrap(card, card.accessible)); await clean(); assert.deepEqual(await snapshot(), baseline);
-  const toggle = page.locator('#calculator-navigation-toggle'), menu = page.locator('#calculator-navigation-menu');
+  const calculator = await layout(); sameHeader(initial, calculator);
+  await typeUntilFinished(calculator, calculator.accessible, await bootstrap(calculator, calculator.accessible)); await clean(); assert.deepEqual(await snapshot(), baseline);
   const beforeHover = await layout(); await toggle.hover(); await expect(menu).toBeVisible();
   assert.equal((await layout()).accessible, beforeHover.accessible); assert.deepEqual((await layout()).finished, beforeHover.finished);
   await page.mouse.move(0, 0); await expect(menu).toBeHidden();
@@ -231,7 +239,7 @@ async function presentationNavigation(initial) {
   const accepted = await layout(); sameHeader(initial, accepted);
   await typeUntilFinished(accepted, accepted.accessible, await bootstrap(accepted, accepted.accessible));
   assert.deepEqual(await snapshot(), guarded); await expireCursor(accepted, accepted.accessible);
-  return { changes, homeCardRefreshes: true, hoverDoesNotRefresh: true, menuSelectionRefreshes: true, canceledMainAndMenuRetainPhraseAndDeadline: true, acceptedMenuRefreshes: true, initializedDraftsRetained: true };
+  return { changes, hoverDoesNotRefresh: true, menuSelectionRefreshes: true, canceledMainAndMenuRetainPhraseAndDeadline: true, acceptedMenuRefreshes: true, initializedDraftsRetained: true };
 }
 (async () => {
   const info = await ready; assert.notEqual(info.port, 8765);
@@ -245,7 +253,7 @@ async function presentationNavigation(initial) {
     assert.match(response.headers()['content-security-policy'], /(?:^|;\s*)script-src 'self'(?:;|$)/);
     await page.evaluate(() => document.fonts.ready);
     await finishBootFrames();
-    const initial = await layout(); assert.equal(initial.accessible, phrase); assert.equal(initial.typedStyle, 'normal');
+    const initial = await layout(); assert.equal(initial.accessible, phrase); assert.equal(initial.fontStyle, 'normal'); assert.equal(initial.typedStyle, 'normal');
     const logoInkLeft = initial.logo.x + initial.logo.width * 45 / 2172;
     assert.ok(Math.abs(initial.visual.x - logoInkLeft) <= 1, 'Tagline aligns with the visible logo');
     assert.ok(phrase.startsWith(initial.typed)); assert.notEqual(initial.typed, phrase, 'Actual typing must still be in progress');
@@ -350,6 +358,81 @@ async function presentationNavigation(initial) {
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.clock.runFor(10000); const restored = await layout(); assert.equal(restored.typed, phrase);
     await bootstrap(restored, phrase); await clean(); evidence.preferenceChange = { typingFinishesImmediately: true, draftsClean: true }; csp.push(...await page.evaluate(() => window.qaCsp)); await context.close();
   }
+  {
+    const context = await browser.newContext({viewport: {width: 1280, height: 840}, reducedMotion: 'reduce'});
+    await instrument(context);
+    await context.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1', 'modern-simple'));
+    page = await context.newPage(); watch(page);
+    await page.goto(`http://127.0.0.1:${info.port}/`);
+    const tagline = page.locator('#header-tagline'), label = tagline.locator('#header-tagline-label');
+    await expect(page.locator('#main > #header-tagline')).toBeVisible();
+    const original = await tagline.elementHandle();
+    const initialPhrase = await label.textContent();
+    await page.locator('#settings-navigation-toggle').click();
+    await expect(page.locator('#view-settings')).toBeVisible();
+    await expect(label).not.toHaveText(initialPhrase);
+    await page.setViewportSize({width: 320, height: 840});
+    const paneToggle = page.locator('#modern-pane-toggle');
+    await expect(paneToggle).toHaveAttribute('aria-expanded','false');
+    await expect(tagline).toBeHidden();
+    await paneToggle.click();
+    await expect(tagline).toBeVisible();
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const typing = await tagline.evaluate(node => {
+      window.CeasefireHeaderTagline.next();
+      return {full: node.title, typed: node.querySelector('#header-tagline-typed').textContent,
+        height: node.getBoundingClientRect().height};
+    });
+    assert.ok(typing.full.startsWith(typing.typed) && typing.full !== typing.typed);
+    await page.emulateMedia({media: 'print'});
+    await expect(tagline).toHaveText(typing.full, {useInnerText: true});
+    await expect(label).toHaveCSS('position', 'static');
+    await expect(tagline.locator('.header-tagline-cursor')).toBeHidden();
+    assert.ok((await label.boundingBox()).width > 1, 'The complete sentence occupies visible print space during typing');
+    await page.emulateMedia({media: 'screen'});
+    await expect(tagline.locator('#header-tagline-typed')).toHaveText(typing.full, {timeout: 20000});
+    const finished = await layout();
+    assert.ok(finished.textLines > 1);
+    assert.equal(finished.tagline.height, typing.height, 'The workspace stays in place as a narrow tagline finishes typing');
+    const accessible = await tagline.ariaSnapshot();
+    assert.equal(accessible.split(typing.full).length, 2, 'The full tagline is exposed to accessibility once');
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const currentPhrase = typing.full;
+    for (const theme of modernThemes) {
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(tagline).toHaveCount(1);
+      await expect(label).toHaveText(currentPhrase);
+      await expect(tagline.locator('.header-tagline-visual')).toHaveAttribute('aria-hidden', 'true');
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({width, height: 840});
+        if (width === 390) {
+          await expect(paneToggle).toHaveAttribute('aria-expanded','false');
+          await expect(tagline).toBeHidden();
+          continue;
+        }
+        const position = await original.evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          const pane = document.querySelector('.app-header').getBoundingClientRect();
+          const heading = document.querySelector('#view-settings h1').getBoundingClientRect();
+          return {first: document.querySelector('main').firstElementChild === node, visible: bounds.height > 0,
+            besidePane: bounds.left >= pane.right, aboveHeading: bounds.bottom <= heading.top,
+            fits: bounds.right <= innerWidth && node.scrollWidth <= node.clientWidth};
+        });
+        for (const [check, passed] of Object.entries(position)) assert.ok(passed, `${theme} at ${width}px: ${check}`);
+      }
+      await page.emulateMedia({media: 'print'});
+      await expect(label).toBeVisible();
+      await expect(tagline).toHaveText(currentPhrase, {useInnerText: true});
+      await expect(tagline.locator('.header-tagline-visual')).toBeHidden();
+      await page.emulateMedia({media: 'screen'});
+      await page.locator('#theme-toggle').click();
+    }
+    await expect(page.locator('.header-status-row > #header-tagline')).toBeVisible();
+    assert.ok(await original.evaluate(node => document.getElementById('header-tagline') === node));
+    csp.push(...await page.evaluate(() => window.qaCsp));
+    evidence.modernThemes = {themes: modernThemes, widths: [1280, 390], sameTaglineRestored: true};
+    await context.close();
+  }
   assert.deepEqual(errors, []); assert.deepEqual(csp, []);
   for (const name of assets) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex'), assetHashes[name], `${name} changed during native acceptance`);
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ completed: true, fixturePort: info.port, assetHashes, evidence, bootReadiness, errors, csp,
@@ -358,6 +441,7 @@ async function presentationNavigation(initial) {
 })().catch(async error => {
   fs.writeFileSync(path.join(output, 'failure-evidence.json'), JSON.stringify({ completed: false, error: String(error), assetHashes, evidence, errors, csp }, null, 2));
   console.error(error); if (page && !page.isClosed()) {
+    console.error('Pending requests:', [...pendingRequests.get(page)].map(request=>new URL(request.url()).pathname));
     await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
     fs.writeFileSync(path.join(output, 'failure.txt'), await page.locator('body').innerText().catch(() => ''));
     fs.writeFileSync(path.join(output, 'failure-state.json'), JSON.stringify(await page.evaluate(() => ({ desktop: window.CeasefireDesktop?.status(),

@@ -15,7 +15,7 @@ from copy import deepcopy
 from urllib.parse import quote
 
 from .calculator import fields
-from .catalog import ValidationError, effective_catalog
+from .catalog import ValidationError, effective_catalog, freeze_pricing, validate_configuration
 from .quote_details import QUOTE_DETAIL_LIMITS, validate_quote_details
 from .follow_up import project_follow_up
 from .workbook_calculators import source_model, validate_calculator_edits
@@ -28,7 +28,8 @@ PROJECT_VERSION = 1
 TAKEOFF_PROJECT_VERSION = 2
 PROJECT_EXTENSION = ".cf.json"
 PROJECT_FILENAME = "CEASEFIRE-Project" + PROJECT_EXTENSION
-MAX_PROJECT_FILE = 16 * 1_048_576
+MAX_PROJECT_FILE = 256 * 1_048_576
+PROJECT_FILE_LIMIT_LABEL = f"{MAX_PROJECT_FILE // 1_048_576} MB"
 LEGACY_CALCULATOR_IDS = ("steel_vermiculite", "steel_board", "ductwork")
 CALCULATOR_IDS = (*LEGACY_CALCULATOR_IDS, "steel_intumescent")
 OPTIONAL_CALCULATOR_IDS = ("steel_intumescent",)
@@ -39,6 +40,25 @@ MAX_PROJECT_ESTIMATES = 50
 # Contact/account metadata is optional in historical portable files.
 ESTIMATE_REQUIRED_FIELDS = {"title", "workflow", "measurements", "inputs", "configuration", "client", "site_address", "project_no"}
 ESTIMATE_FIELDS = {*ESTIMATE_REQUIRED_FIELDS, *QUOTE_DETAIL_LIMITS, "work_items"}
+
+
+def _prepare_project_quote(store, quote_inputs, *, read_only=False):
+    selection = quote_inputs.pop("pricing_selection", None)
+    prepared = store.prepare_quote(quote_inputs, read_only=read_only)
+    if selection is not None:
+        if (not isinstance(selection, dict) or selection.get("source") not in ("project", "current")
+                or set(selection) - {"source", "project_configuration"}
+                or "project_configuration" in selection and selection["source"] != "current"):
+            raise ValidationError("Choose current or project pricing for this estimate.")
+        selection = dict(selection)
+        if "project_configuration" in selection:
+            own = validate_configuration(selection.pop("project_configuration"))
+            if own != prepared["configuration"]:
+                own = freeze_pricing(own, effective_catalog(own))
+                if own != prepared["configuration"]:
+                    selection["project_configuration"] = own
+        prepared["pricing_selection"] = selection
+    return prepared
 
 
 def validate_project_status(value):
@@ -140,6 +160,29 @@ def has_project_identity(payload, *, previously_recognized=False):
     return False
 
 
+def project_number_manifest(payload):
+    """Recover only the numbers when other saved fields fail register validation."""
+    if not payload or len(payload) > MAX_PROJECT_FILE:
+        return None
+    try:
+        project = json.loads(payload.decode('utf-8-sig'), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        if (not isinstance(project, dict) or project.get('format') != PROJECT_FORMAT
+                or type(project.get('version')) is not int or project['version'] not in (PROJECT_VERSION, TAKEOFF_PROJECT_VERSION)):
+            return None
+        estimates = [project['estimate']]
+        if 'estimates' in project or 'active_estimate_id' in project:
+            entries = estimate_descriptors(project.get('estimates'), project.get('active_estimate_id'))
+            estimates.extend(row['workspace']['estimate'] for row in entries)
+        return [project_details({'project_no': estimate['project_no']})['project_no'] for estimate in estimates]
+    except (ValueError, KeyError, TypeError, RecursionError, ValidationError):
+        return None
+
+
+def estimate_addresses(estimates):
+    return tuple(dict.fromkeys(address for estimate in estimates
+                               for key in ('site_address', 'billing_address') if (address := estimate.get(key))))
+
+
 def project_summary(payload, *, edition='full'):
     """Read display metadata without calculating or applying a project.
 
@@ -147,7 +190,7 @@ def project_summary(payload, *, edition='full'):
     validation still runs in load_project_bytes immediately before opening.
     """
     if not payload or len(payload) > MAX_PROJECT_FILE:
-        raise ValidationError("Choose a nonempty project file of at most 16 MB.")
+        raise ValidationError(f"Choose a nonempty project file of at most {PROJECT_FILE_LIMIT_LABEL}.")
     try:
         snapshot = json.loads(payload.decode("utf-8-sig"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
@@ -169,17 +212,21 @@ def project_summary(payload, *, edition='full'):
     from .directory_documents import snapshot_cards
     result = {"source_project_id": source_project_id, "commercial_cards": commercial_cards(snapshot.get("commercial_documents")), "estimate": {"title": title, **details},
               "directory_cards": snapshot_cards(snapshot, source_project_id), "certification_manifest": certificate,
+              "documentation_manifest": snapshot.get("documentation"),
               "project_status": validate_project_status(snapshot.get("project_status", "New")),
               "project_follow_up": project_follow_up(snapshot.get("project_follow_up", {})),
               "clients": [details["client"]], "project_numbers": [details["project_no"]]}
+    address_fields = [details]
     if "estimates" in snapshot or "active_estimate_id" in snapshot:
         entries = estimate_descriptors(snapshot.get("estimates"), snapshot.get("active_estimate_id"))
         result["estimates"] = [{"id": entry["id"], "name": entry["name"]} for entry in entries]
         result["active_estimate_id"] = snapshot["active_estimate_id"]
         for entry in entries:
             child = project_details({key: entry['workspace']['estimate'].get(key, '') for key in QUOTE_DETAIL_LIMITS})
+            address_fields.append(child)
             result['clients'].append(child['client'])
             result['project_numbers'].append(child['project_no'])
+    result['saved_addresses'] = estimate_addresses(address_fields)
     return result
 
 
@@ -283,10 +330,16 @@ def export_project(store, request, *, edition='full'):
 def prepare_project_export(store, request, *, edition='full'):
     """Keep the verified portable values and calculation together for linked Quote schedules."""
     snapshot, prepared = _export_project_snapshot(store, request, edition=edition)
+    return encode_project_snapshot(snapshot), snapshot, prepared
+
+
+def encode_project_snapshot(snapshot):
+    """Apply the same portable-file limit to full saves and individual document edits."""
     payload = json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
     if len(payload) > MAX_PROJECT_FILE:
-        raise ValidationError("The complete project, including all estimates, must be at most 16 MB.")
-    return payload, snapshot, prepared
+        raise ValidationError(f"The complete project, including all estimates, is {len(payload):,} bytes. "
+                              f"The project file limit is {PROJECT_FILE_LIMIT_LABEL} ({MAX_PROJECT_FILE:,} bytes).")
+    return payload
 
 
 def _export_project_snapshot(store, request, *, edition, tree_checked=False):
@@ -297,13 +350,13 @@ def _export_project_snapshot(store, request, *, edition, tree_checked=False):
     if not tree_checked:
         _check_tree(request)
     estimate = request["estimate"]
-    if not isinstance(estimate, dict) or set(estimate) - ESTIMATE_FIELDS:
+    if not isinstance(estimate, dict) or set(estimate) - ESTIMATE_FIELDS - {"pricing_selection"}:
         raise ValidationError("Project estimate contains unknown fields; include inputs and pricing, not calculated results.")
     penetration = _portable_penetration(request["penetration"]) if "penetration" in request else None
     quote_inputs = dict(estimate)
     if penetration is not None:
         quote_inputs['penetration'] = {key: penetration[key] for key in ('source_sha256', 'draft')}
-    prepared = store.prepare_quote(quote_inputs)
+    prepared = _prepare_project_quote(store, quote_inputs)
     drafts = request.get("calculators", {})
     if not isinstance(drafts, dict) or set(drafts) - set(CALCULATOR_IDS):
         raise ValidationError("Project calculators must use the available calculator names.")
@@ -337,6 +390,8 @@ def _export_project_snapshot(store, request, *, edition, tree_checked=False):
     }
     if "project_follow_up" in request:
         snapshot["project_follow_up"] = project_follow_up(request["project_follow_up"])
+    if "pricing_selection" in prepared:
+        snapshot["estimate"]["pricing_selection"] = prepared["pricing_selection"]
     if penetration is not None:
         snapshot["penetration"] = penetration
     if "library_drafts" in request:
@@ -399,7 +454,7 @@ def import_project(store, filename, content_base64, *, edition='full'):
     if not is_project_filename(filename) or len(filename) > 255:
         raise ValidationError("Choose a .cf.json project file.")
     if not isinstance(content_base64, str) or len(content_base64) > ((MAX_PROJECT_FILE + 2) // 3) * 4:
-        raise ValidationError("The complete project, including all estimates, must be at most 16 MB.")
+        raise ValidationError(f"The complete project, including all estimates, must be at most {PROJECT_FILE_LIMIT_LABEL}.")
     try:
         payload = base64.b64decode(content_base64, validate=True)
     except (ValueError, binascii.Error) as error:
@@ -411,7 +466,7 @@ def load_project_bytes(store, payload, *, edition='full'):
     """Validate a portable snapshot from either an upload or the linked folder."""
     validate_edition(edition)
     if not payload or len(payload) > MAX_PROJECT_FILE:
-        raise ValidationError("Choose a nonempty project file of at most 16 MB.")
+        raise ValidationError(f"Choose a nonempty project file of at most {PROJECT_FILE_LIMIT_LABEL}.")
     try:
         snapshot = json.loads(payload.decode("utf-8-sig"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
@@ -433,7 +488,7 @@ def _load_project_snapshot(store, snapshot, *, edition):
         raise ValidationError("Takeoff projects require version 2 and a complete takeoff snapshot.")
     estimate = snapshot["estimate"]
     if (not isinstance(estimate, dict) or not ESTIMATE_REQUIRED_FIELDS <= set(estimate)
-            or set(estimate) - ESTIMATE_FIELDS):
+            or set(estimate) - ESTIMATE_FIELDS - {"pricing_selection"}):
         raise ValidationError("The project estimate must contain its complete inputs and pricing snapshot only.")
     if not isinstance(estimate.get("configuration"), dict) or "catalog" not in estimate["configuration"]:
         raise ValidationError("The project must include its own pricing library snapshot.")
@@ -465,7 +520,7 @@ def _load_project_snapshot(store, snapshot, *, edition):
     quote_inputs = {**estimate, "work_items": estimate.get("work_items", [])}
     if penetration is not None:
         quote_inputs['penetration'] = {key: penetration[key] for key in ('source_sha256', 'draft')}
-    prepared = store.prepare_quote(quote_inputs, read_only=True)
+    prepared = _prepare_project_quote(store, quote_inputs, read_only=True)
     # This is a new active draft, never a reference to a local saved quote.
     prepared["id"] = None
     metadata = fields(effective_catalog(prepared["configuration"]))

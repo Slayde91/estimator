@@ -44,13 +44,16 @@ async function checkLibraryControlSizes(page, output) {
       await chooseLibrary(page, kind);
       const pane = page.locator('#library-' + kind), item = pane.locator('[data-library-record="' + id + '"]');
       await expect(item).toBeVisible();
-      if (kind === 'technical') await measure(pane.locator('[data-library-create]'), 'Technical Add', 1);
+      if (kind === 'technical') await expect(pane.locator('[data-library-create]')).toHaveCount(0);
       const card = pane.locator('.library-result').filter({has:page.locator('[data-library-record="' + id + '"]')});
-      await measure(card.locator('.library-item-actions > button'), kind + ' record card', 4);
+      await measure(card.locator('.library-item-actions > button'), kind + ' record card', kind === 'technical' ? 2 : 4);
       await item.click();
-      const actions = pane.locator('.library-detail .library-item-actions').first();
+      const toolbar = pane.locator('.library-detail-navigation');
+      await expect(toolbar.locator('.app-back-button')).toHaveCount(1);
+      const actions = toolbar.locator('.library-item-actions');
       await expect(actions).toBeVisible();
-      await measure(actions.locator('button'), kind + ' record detail', 4);
+      await expect(actions.locator('[data-library-add] + .library-document-menu button').first()).toHaveAccessibleName('Document');
+      await measure(toolbar.locator('button:visible'), kind + ' record detail', kind === 'technical' ? 4 : 6);
       await actions.screenshot({path:path.join(output, kind + '-actions-' + width + '.png')});
       await pane.locator('[data-library-back-to-results]').click();
     }

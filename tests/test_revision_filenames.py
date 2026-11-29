@@ -23,7 +23,6 @@ class RevisionFilenameTests(unittest.TestCase):
 
     def test_numbered_documents_use_the_actual_document_number_and_archive_revision(self):
         cases = (
-            ('commercial.quote', 'BID-040', 'Quote-BID-040.pdf'),
             ('commercial.work_order', 'INSTALL-89', 'Work-Order-INSTALL-89-R7.pdf'),
             ('commercial.purchase_order', 'SUPPLY-021', 'Purchase-Order-SUPPLY-021-R7.pdf'),
             ('swms', 'SAFEWORK-01', 'SAFE-WORK-METHOD-STATEMENT-SAFEWORK-01-R7.pdf'),
@@ -37,6 +36,12 @@ class RevisionFilenameTests(unittest.TestCase):
                 self.assertTrue(has_revision_filename(kind, issued, 7))
                 self.assertFalse(has_revision_filename(kind, issued, 3))
                 self.assertFalse(has_revision_filename(kind, legacy, 7))
+
+    def test_quote_filenames_follow_the_printed_revision_independent_of_the_archive(self):
+        for filename in ('BID-040.pdf', 'BID-040-1.pdf', 'BID-040-15.pdf'):
+            with self.subTest(filename=filename):
+                self.assertEqual(revision_filename('commercial.quote', filename, 3), filename)
+                self.assertTrue(has_revision_filename('commercial.quote', filename, 3))
 
     def test_unrelated_files_and_unrecognizable_legacy_numbers_keep_their_names(self):
         self.assertEqual(revision_filename('estimate.summary.pdf', 'BREAKDOWN-R2.pdf', 2), 'BREAKDOWN-R2.pdf')

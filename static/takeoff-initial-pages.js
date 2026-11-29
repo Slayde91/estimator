@@ -32,7 +32,9 @@
       const gesture = state.gesture;
       if (gesture?.kind !== "initial-pages" || !state.viewport) return;
       const [x,y,width,height] = rectangle(gesture);
-      overlay.append(svg("rect", { x,y,width,height, class: "takeoff-pending", "aria-label": "Initial Pages area", "pointer-events": "none" }));
+      const area = svg("rect", { x,y,width,height, class: "takeoff-pending", "aria-label": "Initial Pages area", "pointer-events": "none" });
+      root.CeasefireI18n?.attr(area, "aria-label", "Initial Pages area");
+      overlay.append(area);
     }
     function begin(event) {
       if (state.tool !== "initial-pages" || event.button !== 0) return false;

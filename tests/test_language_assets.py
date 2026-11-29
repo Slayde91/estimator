@@ -86,7 +86,9 @@ class LanguageAssetsTests(unittest.TestCase):
                 for name, value in attrs:
                     if name.startswith('data-i18n'):
                         self.assertIn(value, messages, f'Missing static translation: {value}')
-        Markers().feed((ROOT / 'static/index.html').read_text(encoding='utf-8'))
+        for page in (ROOT / 'static').glob('*.html'):
+            with self.subTest(page=page.name):
+                Markers().feed(page.read_text(encoding='utf-8'))
 
     def test_duplicate_keys_and_placeholder_multiplicity_are_rejected(self):
         builder = runpy.run_path(str(ROOT / 'scripts/build_language_catalog.py'))
@@ -151,6 +153,11 @@ class LanguageAssetsTests(unittest.TestCase):
                     status, _, body = get('/')
                     self.assertEqual(status, 200)
                     self.assertIn(b'id="application-language"', body)
+                    self.assertNotIn(b'src="/language-catalog.js"', body)
+                    status, headers, french = get('/locale-packs/fr.json')
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers['Content-Type'], 'application/json; charset=utf-8')
+                    self.assertEqual(french, (ROOT / 'static/locale-packs/fr.json').read_bytes())
                     class Picker(HTMLParser):
                         def __init__(inner):
                             super().__init__()

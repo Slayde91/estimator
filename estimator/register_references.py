@@ -7,13 +7,14 @@ Never infer dimensional/table suitability or change retained records.
 """
 from collections import OrderedDict, defaultdict
 from copy import deepcopy
+from functools import cached_property
 from hashlib import sha256
 import json
 import re
 
 from .catalog import ValidationError
 from .firestopping_taxonomy import category_service, canonical_opening_type
-from .library_report_links import valid_report_url
+from .library_report_links import report_href
 from .technical_variant_presentation import variant_display
 from .technical_public_ids import public_caption
 
@@ -148,17 +149,21 @@ def physical_contexts(snapshot, scope, identifiers, *, own_only=False):
 class ReferenceIndex:
     """One inverted index per effective library stamp; cached context matches."""
     def __init__(self, data, revision):
-        from .penetration_calculator import canonical_service_type, canonical_substrate
         self.revision, self.data = revision, data
         self.records = data.get('_technical_public_records', data['_records']['technical']) if data else {}
         self.visible = set(data['_visible']['technical']) if data else set()
-        self.facets, self.matches, self.reports = defaultdict(set), OrderedDict(), OrderedDict()
+        self.matches, self.reports = OrderedDict(), OrderedDict()
         self.match_bytes, self.report_bytes = 0, 0
         self.aliases = data.get('_aliases', {}) if data else {}
+
+    @cached_property
+    def facets(self):
+        from .penetration_calculator import canonical_service_type, canonical_substrate
+        facets = defaultdict(set)
         for identifier in self.visible:
             item = self.records[identifier]
-            values = deepcopy(item.get('filter_values', {}))
-            discovery = data.get('_technical_discovery', {}).get(identifier, {})
+            values = dict(item.get('filter_values', {}))
+            discovery = self.data.get('_technical_discovery', {}).get(identifier, {})
             for name in ('category', 'services', 'type'):
                 if name in discovery:
                     values[name] = discovery[name]
@@ -174,8 +179,14 @@ class ReferenceIndex:
                         value = frl(value)
                         parts = value.split('/')
                         if len(parts) == 3 and parts[1].isdigit():
-                            self.facets['frl_minutes', parts[1]].add(identifier)
-                    self.facets[name, token(value)].add(identifier)
+                            facets['frl_minutes', parts[1]].add(identifier)
+                    facets[name, token(value)].add(identifier)
+        return facets
+
+    @cached_property
+    def chooser_options(self):
+        return {entry['key']: {token(option['value']): option['value'] for option in entry.get('options', [])}
+                for entry in (self.data or {}).get('_filters', {}).get('technical', [])}
 
     def system_title(self, key):
         display = variant_display(self.data, key)
@@ -268,9 +279,7 @@ class ReferenceIndex:
             for context in contexts[1:]:
                 initial = {name: value for name, value in initial.items()
                            if context.get('criteria', {}).get(name) == value}
-            available = {entry['key']: {token(option['value']): option['value']
-                                       for option in entry.get('options', [])}
-                         for entry in (self.data or {}).get('_filters', {}).get('technical', [])}
+            available = self.chooser_options
             result['initial_filters'] = {name: available[name][token(value)]
                                          for name, value in initial.items()
                                          if name in available and token(value) in available[name]}
@@ -307,12 +316,14 @@ class ReferenceIndex:
                     continue
                 links = defaultdict(list)
                 for link in field.get('report_links', []):
-                    if valid_report_url(link.get('url')):
-                        links[token(link['label'])].append(link['url'])
+                    url = report_href(link.get('label', ''), link.get('url'),
+                                      user_authored=self.records[identifier].get('user_authored') is True)
+                    if url:
+                        links[token(link['label'])].append(url)
                 for label in literal(field.get('value')).splitlines():
                     label = label.strip()
                     if label:
-                        for url in links.get(token(label), [None]):
+                        for url in links.get(token(label), [report_href(label)]):
                             key = token(label)
                             existing = reports.get(key)
                             old_size = len(_encoded({'label': existing['label'], 'url': next(iter(existing['urls'])) if len(existing['urls']) == 1 else None})) if existing else 0

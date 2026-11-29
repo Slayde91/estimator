@@ -1,4 +1,7 @@
 {
+  "Safety / Insurance Documents": ["安全及保险文件","सुरक्षा / बीमा दस्तावेज़","Documentos de seguridad y seguros","مستندات السلامة والتأمين","เอกสารความปลอดภัย / ประกันภัย"],
+  "Progress claimed on a linked invoice": ["已在关联发票中申报的工程进度","संबद्ध चालान में दर्ज कार्य प्रगति का दावा","Avance reclamado en una factura vinculada","نسبة الإنجاز المطالب بها في فاتورة مرتبطة","ความคืบหน้าที่ขอเบิกในใบแจ้งหนี้ที่เชื่อมโยง"],
+  "Record a progress claim on a linked invoice before signing this claim.": ["签署此申请前，请先在关联发票中记录工程进度款申请。","इस दावे पर हस्ताक्षर करने से पहले संबद्ध चालान में कार्य प्रगति का दावा दर्ज करें।","Registre una solicitud de pago por avance en una factura vinculada antes de firmar esta solicitud.","سجّل مطالبة بدفعة مرحلية في فاتورة مرتبطة قبل توقيع هذه المطالبة.","บันทึกการเบิกเงินตามความคืบหน้าในใบแจ้งหนี้ที่เชื่อมโยงก่อนลงนามในคำขอนี้"],
   "Complete Name, Phone, Company, Email and Site address before converting this Lead.": [
     "转换此潜在客户前，请填写姓名、电话、公司、电子邮件和工地地址。",
     "इस लीड को बदलने से पहले नाम, फ़ोन, कंपनी, ईमेल और कार्यस्थल का पता भरें।",
@@ -7,7 +10,7 @@
     "กรอกชื่อ โทรศัพท์ บริษัท อีเมล และที่อยู่หน้างานให้ครบก่อนแปลงลูกค้าเป้าหมายนี้"
   ],
   "Quotes": [
-    "报价",
+    "报价单",
     "कोटेशन",
     "Cotizaciones",
     "عروض الأسعار",

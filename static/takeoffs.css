@@ -119,8 +119,27 @@
 .takeoff-tool-rail{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:center;align-self:start;gap:8px;padding:8px;margin:0;min-width:0}
 .takeoff-tool-rail .takeoff-icon-button{width:38px;min-width:38px;height:38px;padding:8px;box-sizing:border-box}
 .takeoff-tool-rail .takeoff-icon-button img{display:block;width:22px;height:22px;object-fit:contain}
-.takeoff-tool-rail .takeoff-icon-button .takeoff-measure-icon{filter:none;mix-blend-mode:multiply}
-:root[data-theme="midnight"] .takeoff-tool-rail .takeoff-icon-button .takeoff-measure-icon{filter:invert(1);mix-blend-mode:screen}
+#takeoffs-workspace .takeoff-toolbar :is(.takeoff-icon-button, .takeoff-page-controls > button) { color:#fff; }
+#takeoffs-workspace .takeoff-toolbar .takeoff-button-symbol { color:inherit; }
+#takeoffs-workspace .takeoff-toolbar .takeoff-icon-button img:where(:not(.takeoff-measure-icon)) { filter:brightness(0) invert(1); }
+#takeoffs-workspace .takeoff-toolbar .takeoff-icon-button img[src="/icons/takeoff-callout.png"]{
+  width:24px;height:24px;
+}
+/* The Measure artwork is black on opaque white. Screen the inverted image to show only its strokes. */
+#takeoffs-workspace .takeoff-tool-rail .takeoff-measure-icon { filter:invert(1); mix-blend-mode:screen; }
+@media screen {
+  :root:is([data-theme="ocean"],[data-theme-layout="sidebar"])
+  #takeoffs-workspace .takeoff-toolbar :is(.takeoff-icon-button, .takeoff-page-controls > button).secondary:enabled {
+    background:var(--theme-icon-surface,var(--theme-navigation)); color:var(--theme-on-button);
+  }
+  :root:is([data-theme="ocean"],[data-theme-layout="sidebar"])
+  #takeoffs-workspace .takeoff-toolbar :is(.takeoff-icon-button, .takeoff-page-controls > button).secondary:enabled:is(:hover,[aria-pressed=true],[aria-expanded=true],.takeoff-tool-active) {
+    background:var(--theme-button); color:var(--theme-on-button);
+  }
+}
+#takeoffs-workspace .takeoff-toolbar :is(.takeoff-icon-button, .takeoff-page-controls > button):disabled {
+  opacity:1; background:#464b54; border:1px dashed #9098a4; box-shadow:none; cursor:not-allowed;
+}
 .takeoff-workspace-title{font-size:28px;margin:0 0 16px}
 .takeoff-drawing-pane{display:flex;flex-direction:column;gap:10px;min-width:0;container-type:inline-size}
 .takeoff-navigation{display:flex;flex:.5 1 127px;margin:0;align-items:center;min-width:0}
@@ -359,8 +378,8 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 .takeoff-physical-add-menu{flex:1;min-width:0}
 .takeoff-physical-item-actions .calculator-document-toggle{display:flex;justify-content:space-between;width:100%;min-width:0;min-height:38px;height:38px;gap:8px}
 .takeoff-physical-add-menu .calculator-document-chevron,.takeoff-physical-add-menu .calculator-document-chevron svg{flex:0 0 16px;width:16px;height:16px}
-/* Leave room at both scroll boundaries, including fractional viewport rounding. */
-.takeoff-physical-add-menu .calculator-document-actions{left:0;right:auto;width:100%;max-width:none;box-sizing:border-box;scroll-margin-block:8px}
+/* The compact inspector has only a few pixels of clearance around three actions. */
+.takeoff-physical-add-menu .calculator-document-actions{left:0;right:auto;width:100%;max-width:none;box-sizing:border-box;scroll-margin-block:2px}
 .takeoff-physical-item-actions.with-visibility .calculator-document-actions{width:calc(100% + 46px)}
 .takeoff-physical-item-actions .calculator-document-actions .button.calculator-document-action{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-width:0;min-height:44px;height:auto;padding:8px;background:#fff;color:#171217;box-sizing:border-box;text-align:left;white-space:normal}
 .takeoff-physical-add-menu .calculator-document-action img,.takeoff-physical-add-menu .calculator-document-action svg{flex:0 0 30px;width:30px;height:30px}
@@ -371,6 +390,7 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 .takeoff-appearance-actions{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:wrap;min-width:0}
 .button:is(.takeoff-visibility-button,.takeoff-default-button,.takeoff-signature-button),:is(.takeoff-tool-rail,.takeoff-markup-settings,.takeoff-physical-details) .button:is(.takeoff-visibility-button,.takeoff-default-button,.takeoff-signature-button){display:inline-flex;align-items:center;justify-content:center;flex:0 0 38px;width:38px;min-width:38px;max-width:38px;height:38px;min-height:38px;padding:6px;box-sizing:border-box}
 .takeoff-icon-button img[src="/icons/takeoff-visibility.png"],.takeoff-physical-item-actions .takeoff-current-visibility img{display:block;width:24px;height:24px;object-fit:contain;flex:0 0 24px}
+:root[data-theme="cyberpunk-classifire"] .takeoff-appearance-actions .takeoff-visibility-button img { filter: brightness(0) invert(1); }
 .takeoff-action-icon{display:block;flex:0 0 24px;width:24px;height:24px;background-color:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain}
 .takeoff-default-icon{-webkit-mask-image:url('/icons/takeoff-set-default.png');mask-image:url('/icons/takeoff-set-default.png')}
 .takeoff-signature-icon{-webkit-mask-image:url('/icons/signature.svg');mask-image:url('/icons/signature.svg')}
@@ -389,6 +409,7 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 .takeoff-pdf-tools-menu .calculator-document-actions { left: auto; right: 0; min-width: 230px; }
 .takeoff-graphic-tool svg { width: 24px; height: 24px; }
 .takeoff-graphic { cursor: pointer; }
+.takeoff-viewport[data-tool="select"] .takeoff-graphic .takeoff-value-label[data-count-marker-index] { pointer-events:bounding-box; }
 .takeoff-graphic-text { grid-column: 1 / -1; }
 .takeoff-graphic-text textarea { min-height: 100px; }
 
@@ -434,6 +455,7 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 .takeoff-register-controls .takeoff-icon-button { width:38px; min-width:38px; padding:6px; }
 #takeoffs-workspace { --takeoff-control-size:42px; }
 #takeoffs-workspace :is(.takeoff-tool-rail,.takeoff-markup-rail,.takeoff-presentation-tools,.takeoff-page-controls) button,
+#takeoffs-workspace :is(.takeoff-markup-settings,.takeoff-physical-details) :is(.takeoff-visibility-button,.takeoff-default-button),
 #takeoffs-workspace .takeoff-viewer-top :is(.takeoff-scale-anchor,.takeoff-source-documents,.takeoff-search-controls) > button,
 #takeoffs-workspace .takeoff-register > .takeoff-register-controls:not(.takeoff-bulk) > :is(.takeoff-icon-button,.takeoff-undo-button,.takeoff-physical-icon-action) {
   box-sizing:border-box; width:var(--takeoff-control-size); min-width:var(--takeoff-control-size); max-width:var(--takeoff-control-size);
@@ -524,3 +546,5 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 #takeoffs-workspace .button.takeoff-preview-transfer{background:#ad001d;border-color:#fff;color:#fff}
 #takeoffs-workspace .button.takeoff-preview-transfer:hover:not(:disabled){background:#970020;border-color:#fff;color:#fff}
 #takeoffs-workspace .takeoff-preview-transfer .takeoff-transfer-icon{filter:brightness(0) invert(1)}
+
+.takeoff-visual-jump:only-child{grid-column:1/-1}

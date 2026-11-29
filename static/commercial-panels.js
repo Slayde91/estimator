@@ -5,6 +5,11 @@
     if (text !== undefined) item.textContent = text;
     return item;
   };
+  function uiNode(tag, label) {
+    const element = el(tag, label);
+    window.CeasefireI18n?.text(element, label);
+    return element;
+  }
   function action(text, run, style = "text-button") {
     const button = el("button", text);
     button.type = "button"; button.className = style;
@@ -24,7 +29,11 @@
   }
   function fieldList(container, values) {
     const list = el("dl"); list.className = "commercial-card-info";
-    for (const [name, value] of values) list.append(el("dt",name), el("dd",value || "—"));
+    for (const [name, value] of values) {
+      const label = el("dt",name);
+      window.CeasefireI18n?.text(label,name);
+      list.append(label, el("dd",value || "—"));
+    }
     container.append(list);
   }
   function plain(html) {
@@ -72,7 +81,7 @@
     return {dialog,dirty,fingerprint:()=>JSON.stringify([title.value,body])};
   }
   function openNote(existing,options,repaint) {
-    const label={quote:"Quote note",work_order:"Work Order note",purchase_order:"Purchase Order note"}[options.kind];
+    const label={quote:"Quote note",work_order:"Work Order note",purchase_order:"Purchase Order note",invoice:"Invoice note"}[options.kind];
     const id=existing?.id || crypto.randomUUID();
     return noteDialog({existing,label,richEditor:options.richEditor,
       async save(values){
@@ -112,11 +121,12 @@
     const symbol=el('span','+');symbol.className='button-symbol add-symbol';symbol.setAttribute('aria-hidden','true');add.append(symbol);
     search.append(input);if(options.allowCreate!==false)search.append(add);wrap.append(caption,search,popup);
     let records={accounts:[],contacts:[]}, matches=[],active=-1,requested=false,sequence=0,creating=false;
+    let registeredCompany=null, searchingName=false;
     const current=()=>wrap.isConnected && options.isCurrent() && !input.disabled;
     function close(){requested=false;active=-1;popup.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
-    function choose(item){if(!current())return;close();options.onSelect(item,records);input.value=options.read();}
+    function choose(item){if(!current())return;registeredCompany=null;close();options.onSelect(item,records);input.value=options.read();}
     function render(){
-      if(!requested || !current() || document.activeElement!==input)return;
+      if(!requested || searchingName || !current() || document.activeElement!==input)return;
       const query=fold(input.value);
       matches=(records[options.kind] || []).filter(item=> (!options.filter || options.filter(item,records)) && fold(options.kind==='accounts'?item.company:item.name).includes(query)).slice(0,30);active=-1;
       popup.replaceChildren(...matches.map((item,index)=>{
@@ -136,8 +146,14 @@
       try{const result=await loadDirectory();if(ticket!==sequence || !current())return;records=result;options.onDirectory?.(result);render();}
       catch(error){if(ticket===sequence && current())options.message(error.message,true);}
     }
-    input.addEventListener('focus',()=>void request());
-    input.addEventListener('input',()=>{if(!current())return;options.onInput(input.value);requested=true;render();});
+    input.addEventListener('focus',()=>{searchingName=false;void request();});
+    input.addEventListener('input',()=>{
+      if(!current())return;
+      registeredCompany=null;
+      searchingName=Boolean(options.kind==='accounts' && window.ClassifireBusinessNumbers?.attachName && input.value.trim().length>=2);
+      options.onInput(input.value);
+      if(searchingName)close();else{requested=true;render();}
+    });
     input.addEventListener('blur',close);
     input.addEventListener('keydown',event=>{
       if(event.isComposing)return;
@@ -148,19 +164,54 @@
         input.setAttribute('aria-activedescendant',popup.children[active].id);popup.children[active].scrollIntoView({block:'nearest'});
       }else if(event.key==='Enter' && !popup.hidden && active>=0){event.preventDefault();choose(matches[active]);}
     });
-    add.addEventListener('click',async()=>{
-      if(creating || !current())return;creating=true;add.disabled=true;close();const value=input.value;
+    function registrationForClient() {
+      if (options.registrationForClient) return options.registrationForClient();
+      return registeredCompany && input.value === registeredCompany.name ? registeredCompany : null;
+    }
+    async function createRecord() {
+      if(creating || !current())return false;creating=true;add.disabled=true;close();
       try {
+        if (options.kind==='accounts' && await window.ClassifireBusinessNumbers?.waitForSelection?.(wrap.closest('.commercial-work-layout') || wrap) === false) return false;
+        if (!current()) return false;
+        const value=input.value;
         const account=await options.account?.(records);
-        if(!current() || input.value!==value)return;
-        const saved=options.kind==='accounts' ? await window.ClassifireContacts.createAccount({company:value,isCurrent:current}) : await window.ClassifireContacts.createContact({name:value,isCurrent:current,...(account?{account_id:account.id}:{})});
+        const isCurrent=()=>current() && input.value===value;
+        if(!isCurrent())return false;
+        const registration=registrationForClient();
+        const saved=options.kind==='accounts' ? await window.ClassifireContacts.createAccount({company:value,isCurrent,...(registration?{registration}:{})}) : await window.ClassifireContacts.createContact({name:value,isCurrent,...(account?{account_id:account.id}:{})});
+        if(!isCurrent() || !saved)return false;
         const latest=await loadDirectory(true);
-        if(!current() || input.value!==value || !saved)return;
+        if(!isCurrent())return false;
         records=latest;options.onDirectory?.(latest);choose(saved);
-      } catch(error){if(current())options.message(error.message,true);}
+        return true;
+      } catch(error){if(current())options.message(error.message,true);return false;}
       finally{creating=false;if(wrap.isConnected)add.disabled=false;}
-    });
-    return {element:wrap,input,refresh(){if(document.activeElement!==input)input.value=options.read();if(!current())close();},close};
+    }
+    add.addEventListener('click',()=>void createRecord());
+    if (options.kind==='accounts') {
+      const lookup=window.ClassifireBusinessNumbers;
+      const match=record=>lookup.accountFor(record,records.accounts) || (record.account_id && {
+        id:record.account_id,company:record.name,abn_acn:record.saved_number || record.number,billing_address:record.billing_address});
+      const allowed=record=>{const account=match(record);return !account || !options.filter || options.filter(account,records);};
+      lookup?.attachName?.(input, {popupParent:wrap,popupClass:'commercial-directory-options',isCurrent:current,
+        registrationInput:options.registrationInput, country:options.country, savedAccounts:()=>records.accounts,
+        acceptResult:allowed, onSelect(record) {
+          if (!current() || !allowed(record)) return;
+          close();
+          const account=match(record);
+          if (account || !options.requireSavedSelection) {
+            const business={id:account?.id || '',company:account?.company || record.name,
+              abn_acn:lookup.numberFor(record,account),billing_address:lookup.billingAddress(record,account)};
+            if (options.onRegistration) options.onRegistration(record,account);
+            else options.onSelect({...account,...business},records,record);
+          }
+          registeredCompany=account ? null : record;
+          input.value=account || !options.requireSavedSelection ? options.read() : record.name;
+          if (options.requireSavedSelection && !account) queueMicrotask(()=>void createRecord());
+        }});
+    }
+    return {element:wrap,input,registrationForClient,linkRegisteredCompany:createRecord,
+      refresh(){if(document.activeElement!==input)input.value=options.read();if(!current())close();},close};
   }
   function linkedContacts(kind, fields, project, participants, directory) {
     const rows=[], seen=new Map(), contacts=new Map((directory.contacts || []).map(contact=>[contact.id,contact]));
@@ -186,7 +237,8 @@
       {name:details.contact,phone:details.phone,email:details.email},true);
     if(!samePerson && (project.contact_id || project.contact_name!==details.contact))
       add(project.contact_id,'Project contact',{name:project.contact_name,phone:project.contact_phone,email:project.contact_email});
-    add(fields.billing?.contact_id,'Billing contact',{name:fields.billing?.name,phone:fields.billing?.phone,email:fields.billing?.email});
+    const billing = kind === 'invoice' ? fields.invoice : fields.billing;
+    add(fields.billing?.contact_id,'Billing contact',{name:billing?.name,phone:billing?.phone,email:billing?.email});
     for(const participant of participants?.participants || [])if(participant.kind==='contacts')
       add(participant.id,participants.roles?.[participant.role] || participant.role,{name:participant.label});
     for(const party of participants?.linked_parties || [])if(party.kind==='contacts')
@@ -234,12 +286,23 @@
         billing_address:same ? project.billing_address || '' : account?.billing_address || '',
         abn_acn:same ? project.abn_acn || '' : account?.abn_acn || ''};
     }
-    function changeCompany(value, account = null) {
-      const changed = account ? account.id !== fields.details.account_id : value !== fields.details.client;
-      if (changed || account) change({...companyValues(account, value), ...(changed ? {contact:'', contact_id:'', phone:'', email:''} : {})});
+    function changeCompany(value, account = null, fromSearch = false) {
+      const changed = account?.id ? account.id !== fields.details.account_id : value !== fields.details.client;
+      if (changed || account) {
+        const recipient=companyValues(account,value);
+        if (fromSearch) {
+          recipient.abn_acn ||= account?.abn_acn || '';
+          recipient.billing_address ||= account?.billing_address || '';
+        }
+        change({...recipient, ...(changed ? {contact:'', contact_id:'', phone:'', email:''} : {})});
+      }
     }
     const company = directorySearch(options.companyLabel || 'Company', {...searchOptions, kind:'accounts', value:fields.details.client,
-      read:() => fields.details.client, onInput:changeCompany, onSelect:account => changeCompany(account.company, account)});
+      registrationForClient:options.registrationForClient, onRegistration:options.onRegistration,
+      registrationInput:options.registrationInput, requireSavedSelection:options.requireSavedSelection,
+      country:()=>fields.currency==='NZD'?'NZ':'AU',
+      read:() => fields.details.client, onInput:changeCompany,
+      onSelect:(account,records,selection) => changeCompany(account.company,account,Boolean(selection))});
     const name = directorySearch(options.contactLabel || 'Name', {...searchOptions, kind:'contacts', value:fields.details.contact,
       read:() => fields.details.contact,
       account(records) {
@@ -286,8 +349,8 @@
           }, "text-button project-title-button"));
         } else {
           const item=el("p",label);item.className="helper";
-          if(bid.availability==="unavailable"){const note=el("span","Saved project unavailable");window.CeasefireI18n?.text(note,"Saved project unavailable");item.append(" · ",note);}
-          else if(bid.availability==="unverified"){const note=el("span","Availability not yet verified");window.CeasefireI18n?.text(note,"Availability not yet verified");item.append(" · ",note);}
+          if(bid.availability==="unavailable"){const note=uiNode("span","Saved project unavailable");window.CeasefireI18n?.text(note,"Saved project unavailable");item.append(" · ",note);}
+          else if(bid.availability==="unverified"){const note=uiNode("span","Availability not yet verified");window.CeasefireI18n?.text(note,"Availability not yet verified");item.append(" · ",note);}
           linkedProjects.append(item);
         }
       }
@@ -312,7 +375,8 @@
       if(!current())return;
       const identity=options.participantSource?.(),key=JSON.stringify(identity);
       if(!force && key===participantsKey)return;
-      participantsKey=key;const ticket=++participantTicket;participants=null;linkedNotice.textContent='';
+      if(key!==participantsKey){participants=null;showContact();}
+      participantsKey=key;const ticket=++participantTicket;linkedNotice.textContent='';
       if(!identity){showLinkedProjects(null,"Save the Project to view linked projects.");showContact();return;}
       showLinkedProjects(null,"Loading…");
       try {
@@ -343,21 +407,24 @@
     }
     function showLinkedCompanies() {
       companyList.replaceChildren();
-      for(const row of linkedCompanies(options.kind,options.fields,projectDetails(),participants,directory)) {
+      const rows=linkedCompanies(options.kind,options.fields,projectDetails(),participants,directory);
+      window.ClassifireDocumentBoard.setCountedLabel(accountPanel.querySelector('summary'), 'Linked Companies', rows.length);
+      for(const row of rows) {
         const card=el('article');card.className='commercial-linked-company';if(row.id)card.dataset.accountId=row.id;
         card.append(row.account ? action(row.name,()=>void editAccount(row.id),'text-button project-title-button') : el('strong',row.name));
         const roles=el('p');roles.className='helper';
         row.roles.forEach((role,index)=>{if(index)roles.append(' · ');const label=el('span',role);window.CeasefireI18n?.text(label,role);roles.append(label);});card.append(roles);
         const docCompany=!isPurchaseOrder && row.primary ? options.fields.details : null;
         fieldList(card,[["Billing address",docCompany?.billing_address ?? row.account?.billing_address],
-          ["ABN/ACN",docCompany?.abn_acn ?? row.account?.abn_acn]]);
-        if(row.id && !row.account){const unavailable=el('p','The selected directory record is unavailable.');unavailable.className='helper';window.CeasefireI18n?.text(unavailable,unavailable.textContent);card.append(unavailable);}
+          [options.fields.currency === "NZD" ? "NZBN" : "ABN/ACN",docCompany?.abn_acn ?? row.account?.abn_acn]]);
+        if(row.id && !row.account){const unavailable=uiNode('p','The selected directory record is unavailable.');unavailable.className='helper';window.CeasefireI18n?.text(unavailable,unavailable.textContent);card.append(unavailable);}
         companyList.append(card);
       }
     }
     function showLinkedContacts() {
       contactList.replaceChildren();
       const rows=linkedContacts(options.kind,options.fields,projectDetails(),participants,directory);
+      window.ClassifireDocumentBoard.setCountedLabel(contactPanel.querySelector('summary'), 'Linked Contacts', rows.length);
       for(const row of rows) {
         const card=el('article');card.className='commercial-linked-contact';if(row.id)card.dataset.contactId=row.id;
         const name=row.contact ? action(row.name,()=>void editContact(row.id),'text-button project-title-button') : el('strong',row.name);
@@ -365,34 +432,29 @@
         const roles=el('p');roles.className='helper';
         row.roles.forEach((role,index)=>{if(index)roles.append(' · ');const label=el('span',role);window.CeasefireI18n?.text(label,role);roles.append(label);});card.append(roles);
         fieldList(card,[["Title",row.title],["Phone",row.phone],["Email",row.email]]);
-        if(row.id && !row.contact){const unavailable=el('p','The selected directory record is unavailable.');unavailable.className='helper';window.CeasefireI18n?.text(unavailable,unavailable.textContent);card.append(unavailable);}
+        if(row.id && !row.contact){const unavailable=uiNode('p','The selected directory record is unavailable.');unavailable.className='helper';window.CeasefireI18n?.text(unavailable,unavailable.textContent);card.append(unavailable);}
         contactList.append(card);
       }
-      if(!isPurchaseOrder && !rows.length){const empty=el('p','No linked contacts.');empty.className='helper';window.CeasefireI18n?.text(empty,'No linked contacts.');contactList.append(empty);}
+      if(!isPurchaseOrder && !rows.length){const empty=uiNode('p','No linked contacts.');empty.className='helper';window.CeasefireI18n?.text(empty,'No linked contacts.');contactList.append(empty);}
     }
     const [company, name] = isPurchaseOrder ? [] : recipientSearches(options.fields, projectDetails,
       values => { options.changeDetails(values); showContact(); }, {
-        isCurrent:options.canEdit, message:options.message, readDirectory:() => directory,
+        isCurrent:()=>options.canEdit() && !options.recipientLocked?.(), message:options.message, readDirectory:() => directory,
+        registrationForClient:options.registrationForClient,
+        onRegistration:options.onRegistration, registrationInput:options.registrationInput,
         onDirectory(data) { directory=data; showContact(); }
       });
     if(!isPurchaseOrder){accountPanel.append(company.element);contactPanel.append(name.element);controls=[company,name];}
     accountPanel.append(companyList);
-    const refreshContacts=action('',async()=>{
-      if(!current())return;
-      try {await refreshDirectory();await refreshParticipants(true);}catch(error){if(current())options.message(error.message,true);}
-    },'button secondary icon-only commercial-refresh-contacts');
-    refreshContacts.title='Refresh linked contacts';refreshContacts.setAttribute('aria-label','Refresh linked contacts');
-    window.CeasefireI18n?.attr(refreshContacts,'title','Refresh linked contacts');window.CeasefireI18n?.attr(refreshContacts,'aria-label','Refresh linked contacts');
-    const refreshSymbol=el('span');refreshSymbol.className='button-symbol pricing-action-symbol pricing-reset-symbol';refreshSymbol.setAttribute('aria-hidden','true');
-    const existingRefresh=document.querySelector('#reset-pricing svg');
-    if(existingRefresh)refreshSymbol.append(existingRefresh.cloneNode(true));
-    else refreshSymbol.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 7v5h-5"></path><path d="M4 17v-5h5"></path><path d="M6.1 8.4A7.5 7.5 0 0 1 19.2 10L20 12"></path><path d="M17.9 15.6A7.5 7.5 0 0 1 4.8 14L4 12"></path></svg>';
-    refreshContacts.append(refreshSymbol);contactPanel.append(contactList,linkedNotice,refreshContacts);
+    contactPanel.append(contactList,linkedNotice);
     contactPanel.addEventListener('toggle',()=>{if(contactPanel.open)void refreshParticipants(true);});
     linkedProjects.addEventListener('toggle',()=>{if(linkedProjects.open)void refreshParticipants(true);});
     function showContact() {
       showLinkedCompanies();showLinkedContacts();
-      controls.forEach(control=>control.refresh());
+      controls.forEach(control=>{
+        control.element.hidden=Boolean(options.recipientLocked?.());
+        control.refresh();
+      });
     }
     showContact();
     loadDirectory().then(data=>{if(!current())return;directory=data;showContact();}).catch(error=>{if(current())linkedNotice.textContent=error.message;});
@@ -401,10 +463,37 @@
     if(isPurchaseOrder)form.querySelector('[data-order-field="supplier_email"]')?.addEventListener("input",showContact);
     refreshDetails=()=>{showContact();void refreshParticipants();};
     }
-    const notes = panel("Notes",0), files = panel("Files",0);
-    right.append(notes, files, history.element);
+    const notes = panel("Notes",0), files = panel("Files",0), revisions = panel("Revisions");
+    right.append(notes, files, history.element, revisions);
+    const revisionList = el("ul"), revisionStatus = el("p");
+    revisionList.className = "commercial-revision-links";
+    revisionStatus.className = "helper"; revisionStatus.setAttribute("role","status");
+    revisions.classList.add("commercial-revisions"); revisions.append(revisionList, revisionStatus);
+    let revisionRequest = 0;
+    function revisionMessage(text) {
+      revisionStatus.hidden = !text;
+      if (text) {revisionStatus.textContent = text; window.CeasefireI18n?.text(revisionStatus,text);}
+    }
+    async function refreshRevisions() {
+      const ticket = ++revisionRequest;
+      if (!revisions.open || !panelCurrent()) return;
+      const current = () => ticket === revisionRequest && revisions.open && panelCurrent();
+      revisionList.replaceChildren(); revisionMessage("Loading…");
+      try {
+        const links = await options.readRevisions();
+        if (!current()) return;
+        for (const {filename,url} of links) {
+          const row = el("li"), link = el("a", filename);
+          link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          link.translate = false; link.title = filename;
+          row.append(link); revisionList.append(row);
+        }
+        revisionMessage(links.length ? "" : "No revisions have been generated for this document.");
+      } catch (error) {if (current()) revisionMessage(error.message);}
+    }
+    revisions.addEventListener("toggle",refreshRevisions);
     const costs = options.kind === 'work_order' ? window.ClassifireWorkOrderCosts.attach(right, {
-      estimate: () => options.fields.order.estimated_cost,
+      estimate: () => options.fields.order.estimated_cost, currency: () => options.fields.currency || "AUD",
       purchases: options.purchaseOrderCost, labour: options.readLabour, current: panelCurrent
     }) : null;
     if (costs) {
@@ -414,62 +503,89 @@
     let showAllNotes=false;
     function repaintNotes() {
       const all=[...(options.fields.notes || [])].sort((a,b)=>b.updated_at.localeCompare(a.updated_at));
-      notes.replaceChildren(panelSummary('Notes',all.length), action("New note",()=>openNote(null,options,repaintNotes),"button secondary"));
+      notes.replaceChildren(panelSummary('Notes',all.length), window.ClassifireFormControls.iconButton("New note","add",()=>openNote(null,options,repaintNotes)));
       for(const note of showAllNotes ? all : all.slice(0,3)) {
         const card=el("article"); card.className="commercial-note-card";
-        card.append(action(note.title,()=>openNote(note,options,repaintNotes)),el("small",window.ClassifireDates.dateTime(note.updated_at)+" · "+note.author),el("p",plain(note.body).slice(0,180)));
+        card.append(action(note.title,()=>openNote(note,options,repaintNotes),"text-button record-title-link"),el("small",window.ClassifireDates.dateTime(note.updated_at)+" · "+note.author),el("p",plain(note.body).slice(0,180)));
         notes.append(card);
       }
       if(all.length>3) notes.append(action(showAllNotes?"Show less":"View all notes",()=>{showAllNotes=!showAllNotes;repaintNotes();}));
     }
+    const upload=el("input"); upload.type="file"; upload.multiple=true; upload.hidden=true; upload.setAttribute("aria-label","Attach files"); window.CeasefireI18n?.attr(upload, "aria-label", "Attach files");
+    const inlineFiles=form.querySelector('.commercial-work-cost-files');
+    const inlineList=inlineFiles && el("div");
+    function attachmentRow(file) {
+      const row=el("div"); row.className="commercial-attached-file";
+      const remove=action("",()=>{options.removeFile(file);repaintFiles();},"button secondary icon-only library-delete-button trash-button");
+      remove.setAttribute("aria-label","Remove "+file.name); remove.title="Remove "+file.name;
+      for(const attr of ["aria-label","title"])window.CeasefireI18n?.attr(remove,attr,"Remove {0}",[file.name]);
+      const icon=el("span");icon.className="trash-artwork";icon.setAttribute("aria-hidden","true");remove.append(icon);
+      row.append(action(file.name,()=>options.download(file).catch(e=>options.message(e.message,true))),el("small",`${(file.size/1024).toLocaleString("en-AU",{maximumFractionDigits:1})} KB`), remove);
+      return row;
+    }
     function repaintFiles() {
       const attached = options.visibleFiles ? options.visibleFiles() : options.fields.files || [];
-      files.replaceChildren(panelSummary('Files',attached.length));
-      files.append(action("Add files",()=>upload.click(),"button secondary"));
-      for(const file of attached){
-        const row=el("div"); row.className="commercial-attached-file";
-        const remove=action("",()=>{options.removeFile(file);repaintFiles();},"button secondary icon-only library-delete-button trash-button");
-        remove.setAttribute("aria-label","Remove "+file.name); remove.title="Remove "+file.name;
-        for(const attr of ["aria-label","title"])window.CeasefireI18n?.attr(remove,attr,"Remove {0}",[file.name]);
-        const icon=el("span");icon.className="trash-artwork";icon.setAttribute("aria-hidden","true");remove.append(icon);
-        row.append(action(file.name,()=>options.download(file).catch(e=>options.message(e.message,true))),el("small",`${(file.size/1024).toLocaleString("en-AU",{maximumFractionDigits:1})} KB`), remove);
-        files.append(row);
+      files.replaceChildren(panelSummary('Files',attached.length), window.ClassifireFormControls.iconButton("Add files","add",()=>upload.click()),
+        ...attached.map(attachmentRow));
+      if(inlineList) {
+        inlineList.replaceChildren(...attached.map(attachmentRow));
+        inlineList.hidden=!attached.length;
       }
     }
-    const uploadLabel=el("label"); uploadLabel.className="field";
-    const upload=el("input"); upload.type="file"; upload.multiple=true; upload.setAttribute("aria-label","Attach files");
     upload.addEventListener("change",async()=>{
-      try {await options.upload([...upload.files]);} catch(e){options.message(e.message,true);} finally {upload.value="";repaintFiles();}
+      try {
+        await options.upload([...upload.files]);
+        if (!inlineList) files.open=true;
+      } catch(e) {
+        options.message(e.message,true);
+      } finally {
+        upload.value="";
+        repaintFiles();
+      }
     });
-    uploadLabel.append(el("span","Attach files"),upload);
-    const inlineFiles=form.querySelector('.commercial-work-cost-files');
-    if(inlineFiles)inlineFiles.append(uploadLabel);
-    else {uploadLabel.hidden=true;form.append(uploadLabel);}
-    if(options.fields.order.attachments) uploadLabel.append(el("small","Existing file references: "+options.fields.order.attachments));
+    form.append(upload);
+    if(inlineFiles) {
+      const field=el("label"), caption=uiNode("span","Attachments");
+      field.className="field";
+      window.CeasefireI18n?.text(caption,"Attachments");
+      field.append(caption,window.ClassifireFormControls.iconButton("Add files","add",()=>upload.click()));
+      inlineFiles.append(field,inlineList);
+      if(options.fields.order.attachments) {
+        const legacy=el("small","Existing file references: "+options.fields.order.attachments);
+        legacy.className="commercial-legacy-file-references"; inlineFiles.append(legacy);
+      }
+    }
     repaintNotes(); repaintFiles();
-    const relatedPanels = options.kind==='quote' ? [["Linked Work Orders",panel("Linked Work Orders",0)],["Linked Purchase Orders",panel("Linked Purchase Orders",0)]]
-      : options.kind==='purchase_order' ? [["Linked Work Orders",panel("Linked Work Orders",0)],["Linked Quotes",panel("Linked Quotes",0)]]
-      : [["Linked Quotes",panel("Linked Quotes",0)],["Linked Purchase Orders",panel("Linked Purchase Orders",0)]];
+    if(!inlineList && options.fields.files?.length) files.open=true;
+    const relatedPanels = [["quote","Linked Quotes"],["work_order","Linked Work Orders"],["purchase_order","Linked Purchase Orders"],["invoice","Linked Invoices"]]
+      .map(([kind,name]) => ({kind,name,block:panel(name,0)}));
     function showRelated() {
-      const related=options.readRelated();
-      const workOrders=related.filter(d=>d.kind==='work_order' &&
-        (options.kind==='purchase_order' ? d.id===options.fields.order.work_order_id : d.fields.order.quote_id===options.id));
-      const quoteIds=new Set(options.kind==='purchase_order' ? [options.fields.order.quote_id,...workOrders.map(d=>d.fields.order.quote_id)] : [options.fields.order.quote_id]);
+      const related=options.readRelated().filter(d=>d.id!==options.id);
+      const order=options.fields.order, project=options.linkedProjectId();
+      const workOrders=related.filter(d=>d.kind==='work_order' && (d.id===order.work_order_id ||
+        (options.kind==='quote' && d.fields.order.quote_id===options.id)));
+      const quoteIds=new Set([order.quote_id,...workOrders.map(d=>d.fields.order.quote_id)].filter(Boolean));
       const workIds=new Set(workOrders.map(d=>d.id));
-      for(const [name,block] of relatedPanels) {
-        const rows=name==='Linked Work Orders' ? workOrders : name==='Linked Quotes'
-          ? related.filter(d=>d.kind==='quote' && quoteIds.has(d.id))
-          : related.filter(d=>d.kind==='purchase_order' && (options.kind==='quote'
-            ? workIds.has(d.fields.order.work_order_id) || d.fields.order.quote_id===options.id
-            : d.fields.order.work_order_id===options.id));
+      for(const {kind,name,block} of relatedPanels) {
+        const rows=related.filter(doc=>{
+          if(doc.kind!==kind)return false;
+          const link=doc.fields.order;
+          // Active workspace documents inherit their owner's project ID; saved-file cards also carry it.
+          if(kind===options.kind)return Boolean((project && (!doc.project_id || doc.project_id===project)) ||
+            (order.work_order_id && link.work_order_id===order.work_order_id) || quoteIds.has(link.quote_id));
+          if(kind==='quote')return quoteIds.has(doc.id);
+          if(kind==='work_order')return workIds.has(doc.id);
+          return workIds.has(link.work_order_id) || link.work_order_id===options.id || (options.kind==='quote' && link.quote_id===options.id);
+        });
         block.replaceChildren(panelSummary(name,rows.length));
         for(const doc of rows) block.append(action(window.ClassifireDocumentBoard.linkedDocumentLabel(doc,options.projectDetails),()=>options.openRelated(doc),"text-button project-title-button"));
       }
     }
-    relatedPanels.forEach(([,block])=>left.append(block));showRelated();
+    relatedPanels.forEach(({block})=>left.append(block));showRelated();
     form.querySelector("[data-order-link]")?.addEventListener("change",showRelated);
-    return {refreshCosts:costs?.refresh, repaintFiles,refreshDirectory,refreshHistory:history.refresh,updateActivity:history.update,activityDirty:history.dirty,
-      refreshRecords(){showRelated();repaintFiles();return Promise.all([reloadParties(),history.refresh(),costs?.refresh()]);},
+    return {get recipientCompanyInput(){return controls[0]?.input;}, get recipientSearch(){return controls[0];},
+      refreshCosts:costs?.refresh, repaintFiles,refreshDirectory,refreshHistory:history.refresh,refreshRevisions,updateActivity:history.update,activityDirty:history.dirty,
+      refreshRecords(){showRelated();repaintFiles();return Promise.all([reloadParties(),history.refresh(),refreshRevisions(),costs?.refresh()]);},
       closeSearches(){controls.forEach(control=>control.close());},refreshProjectDetails(value){options.projectDetails=value;refreshDetails();}};
   }
   window.ClassifireWorkOrderPanels = {attach,noteDialog,plain};

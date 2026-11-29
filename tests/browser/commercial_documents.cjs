@@ -27,8 +27,13 @@ async function idle() {
   await page.waitForFunction(() => {const value=window.CeasefireDesktop?.status();return value?.ready && !value.busy;});
 }
 async function open(kind) {
-  await page.locator('#projects-navigation-toggle').hover();
-  await page.locator(`#projects-navigation-menu [data-project-section="${kind}"]`).click();
+  const target = page.locator(`#project-pages [data-project-section="${kind}"]`);
+  if (await target.isVisible()) {
+    await target.press('Enter');
+  } else {
+    await page.locator('#projects-navigation-toggle').press('ArrowDown');
+    await page.locator(`#projects-navigation-menu [data-project-section="${kind}"]`).press('Enter');
+  }
   await expect(page.locator(`#view-${kind}`)).toBeVisible();
 }
 async function save(host) {
@@ -48,11 +53,14 @@ async function download(host) {
   const issued=(await state.json()).documents.find(document=>document.id===request.id);
   const revision=value.documentation.item;
   assert.equal(revision.kind,'commercial.'+request.kind);
-  assert.equal(revision.filename,issued.last_number+'-'+revision.revision+'.pdf');
+  const expectedName = request.kind === 'quote' ? issued.last_number.replace(' Rev ', '-') : issued.reference+'-'+revision.revision;
+  assert.equal(revision.filename,expectedName+'.pdf');
   assert.equal(value.filename,revision.filename);
   assert.equal(fs.readFileSync(value.path).subarray(0,5).toString(),'%PDF-');
   files.push(value.path);
   await expect(host.locator('.commercial-message')).toContainText('PDF saved');
+  await expect(host.locator('.commercial-message .notification-file-link')).toHaveText(revision.filename);
+  await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
   await idle();
   assert.equal(await page.evaluate(()=>typeof window.ClassifireCommercialPricing?.attach),'function','Pricing helper is served and loaded in the integrated commercial page');
   return value;
@@ -88,6 +96,18 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await page.locator('#estimate-open-quote').click();
   await expect(page.locator('#view-estimate')).toBeVisible();
   await expect(page.locator('#app-message')).toContainText('Create or load a project before creating documents.');
+  // New-document creation stops earlier now, but the native download broker
+  // must still independently reject an unsaved destination before any HTTP.
+  const unsavedRequests=[];
+  const trackUnsavedDownload=request=>{if(request.url().endsWith('/api/commercial/issue'))unsavedRequests.push(request);};
+  page.on('request',trackUnsavedDownload);
+  const unsavedError=await page.evaluate(async()=>{
+    try{await window.CeasefireDownloads.save('/api/commercial/issue',{}, {button:null});return '';}
+    catch(error){return error.message;}
+  });
+  assert.match(unsavedError,/Save the current project before downloading/);
+  assert.equal(unsavedRequests.length,0,'The local download broker rejects an unsaved project before HTTP');
+  page.off('request',trackUnsavedDownload);
   const initialSave=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/project/save-as');
   await clickProjectControl(page,'Save');assert.equal((await initialSave).status(),200);await idle();
   const projectNumber=await page.locator('#project-no').inputValue();
@@ -95,7 +115,8 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await page.locator('#estimate-open-quote').click();
   const quote=page.locator('#commercial-quote-root');
   await expect(quote.getByLabel('Client',{exact:true})).toHaveValue('Unsaved project client');
-  await expect(quote.locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveCount(0);
+  await expect(quote.locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveValue('25 Current Estimate Street');
+  await expect(quote.getByLabel('Site address',{exact:true})).not.toBeEditable();
   await expect(quote.getByLabel('Project number',{exact:true})).toHaveValue(projectNumber);
   await expect(quote.getByLabel('Linked Project',{exact:true})).toHaveValue(projectNumber+': Unsaved project client-25 Current Estimate Street');
   await expect(quote.getByLabel('Linked Project',{exact:true})).toHaveAttribute('readonly','');
@@ -178,7 +199,7 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await expect(quote.locator('.commercial-lines tbody tr')).toHaveCount(1);
   await expect(quote.locator('.commercial-message')).toBeHidden();
   await expect(quote.getByLabel('Client',{exact:true})).toHaveValue('Example construction');
-  await expect(quote.locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveCount(0);
+  await expect(quote.locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveValue('10 Example Street');
   await quote.locator('.commercial-estimate-picker summary').click();
   await quote.getByRole('checkbox',{name:'Additional scope',exact:true}).check();
   await expect(quote.locator('.commercial-lines tbody tr')).toHaveCount(2);
@@ -197,8 +218,9 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await samePairRow('Document date','Project number');
   await samePairRow('Client','Client contact');
   await samePairRow('Client phone','Client email');
-  const prices=await quote.locator('.commercial-lines input[readonly]').evaluateAll(inputs=>inputs.map(input=>Number(input.value)));
-  assert.deepEqual(prices,seeded.prices);
+  const expectedPrices=seeded.prices.map(value=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(value));
+  const displayedPrices=()=>quote.locator('.commercial-lines input[readonly]').evaluateAll(inputs=>inputs.map(input=>input.value));
+  assert.deepEqual(await displayedPrices(),expectedPrices);
   await quote.getByLabel('Introduction',{exact:true}).fill('QA quotation');
   await quote.locator('.commercial-lines tbody textarea').first().fill('Supply and install the selected system');
   await quote.locator('.commercial-lines tbody input').first().fill('2');
@@ -215,10 +237,13 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   const retainedQuotePDF=fs.readFileSync(second.path);
   const quoteTotal = async () => (await quote.locator('.commercial-totals p').filter({hasText:'Grand total'}).locator('span').innerText()).replace(/[$,]/g,'');
   const originalTotal = await quoteTotal();
+  const displayedCost = value => Number(value).toLocaleString('en-AU', {minimumFractionDigits:2,maximumFractionDigits:2});
   const pdfText=execFileSync(process.env.CEASEFIRE_PYTHON||'python',['-c','from pypdf import PdfReader; import sys; print("\\n".join(page.extract_text() for page in PdfReader(sys.argv[1]).pages))',second.path],{encoding:'utf8',windowsHide:true});
   assert.ok(pdfText.replace(/\s+/g,'').includes('SCOPE-ORIGINAL-123'));
   assert.ok(pdfText.replace(/\s+/g,'').includes('SCOPE-ADDITIONAL-456'));
-  checks.push('quote uses linked estimate totals, edited descriptions/quantities and a new number for each distinct PDF download');
+  assert.match(pdfText, /Quote No\.\s+Q-\d+ Rev \d+/);
+  assert.match(pdfText, /Quote Q-\d+\s+\|\s+Page/);
+  checks.push('quote uses linked estimate totals, edited descriptions and quantities, a numbered revision beside the quote number and the original number in the footer');
   await quote.locator('.commercial-lines tbody input').first().fill('3');
   await save(quote);
   assert.notEqual(await quoteTotal(),originalTotal,'The saved quote edit has a different total to the issued PDF');
@@ -228,17 +253,23 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
     ['Client','Contact','Address','Quote No.','Total','Updated']);
   await open('work-orders');
   const work=page.locator('#commercial-work-order-root');
-  const boardBefore=await work.locator('.commercial-board').boundingBox();
+  const boardLayout=()=>work.locator('.commercial-board').evaluate(board=>{
+    const rect=board.getBoundingClientRect(), list=board.closest('.commercial-list').getBoundingClientRect();
+    return {x:rect.left-list.left,y:rect.top-list.top,width:rect.width,height:rect.height};
+  });
+  await expect(work.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
+  const boardBefore=await boardLayout();
   await work.locator('.commercial-columns-menu summary').click();
-  const boardAfter=await work.locator('.commercial-board').boundingBox();
+  await expect(work.locator('.commercial-columns-menu')).toHaveAttribute('open','');
+  const boardAfter=await boardLayout();
   assert.deepEqual(boardAfter,boardBefore,'Columns menu overlays the unchanged board');
   await page.keyboard.press('Escape');
   await work.getByRole('button',{name:'New Work Order',exact:true}).click();
   await expect(work.getByLabel('Document title',{exact:true})).toHaveCount(0);
   await work.getByLabel('Subject',{exact:true}).fill('Scheduled installation');
   await work.getByLabel('Linked Quote',{exact:true}).selectOption({label:await work.getByLabel('Linked Quote',{exact:true}).locator('option').nth(1).textContent()});
-  const cost = work.getByLabel('Estimated cost (AUD)',{exact:true});
-  await expect(cost).toHaveValue(originalTotal);
+  const cost = work.getByLabel('Estimated cost (including GST)',{exact:true});
+  await expect(cost).toHaveValue(displayedCost(originalTotal));
   await cost.fill('125.25');
   const linkedQuote = work.getByLabel('Linked Quote',{exact:true});
   const quoteId = await linkedQuote.inputValue();
@@ -257,42 +288,65 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   let releaseProjectWrite;
   const writing=new Promise(resolve=>{releaseProjectWrite=resolve;});
   await page.route('**/api/project/save',async route=>{await writing;await route.continue();},{times:1});
-  for(const label of ['Work order details reviewed by','Reviewed by','Prepared by']) {
+  for(const label of ['Requested by','Reviewed by']) {
     if(label==='Reviewed by') await work.getByLabel('Approval',{exact:true}).selectOption('Approved');
     await work.getByRole('button',{name:'Sign '+label,exact:true}).click();
     await expect(work.getByRole('img',{name:label+' signature',exact:true})).toBeVisible();
-    if(label==='Work order details reviewed by') {
+    if(label==='Requested by') {
       try {await expect(work.getByRole('button',{name:'Sign Reviewed by',exact:true})).toBeDisabled();}
       finally {releaseProjectWrite();}
     }
   }
-  await expect.poll(() => JSON.parse(fs.readFileSync(info.project,'utf8')).commercial_documents.documents.find(doc=>doc.kind==='work_order')?.status).toBe('Client Approval');
+  await expect.poll(() => JSON.parse(fs.readFileSync(info.project,'utf8')).commercial_documents.documents.find(doc=>doc.kind==='work_order')?.status).toBe('OHS Docs');
   await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();
   const signDialog=page.getByRole('dialog',{name:'Sign and move',exact:true});
   const column=(host,status)=>host.locator('.commercial-column').filter({has:page.getByRole('heading',{name:status,exact:true})});
   const currentWork=()=>JSON.parse(fs.readFileSync(info.project,'utf8')).commercial_documents.documents.find(row=>row.kind==='work_order');
-  const beforeApproval=currentWork();
+  const beforePreparation=currentWork();
   const workCard=work.locator('.commercial-card');
-  await workCard.dragTo(column(work,'In progress'));
+  async function dragWorkCard(status) {
+    await expect(work.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
+    await page.waitForFunction(() => !window.CeasefireCommercial.hasPendingOperation());
+    const target = column(work,status).locator('.project-column-heading');
+    await workCard.scrollIntoViewIfNeeded();
+    await target.scrollIntoViewIfNeeded();
+    const source = await workCard.boundingBox(), destination = await target.boundingBox();
+    const x = source.x + 5, y = source.y + source.height / 2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+16,y,{steps:4});
+    await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height/2,{steps:12});
+    await page.mouse.up();
+  }
+  await dragWorkCard('In Progress');
   await expect(signDialog.getByLabel('Name',{exact:true})).toHaveValue('Commercial fixture signer');
   await expect(signDialog.locator('input[type=date]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await signDialog.getByRole('button',{name:'Cancel',exact:true}).click();
-  await expect(column(work,'Client Approval').locator('.commercial-card')).toHaveCount(1);
-  assert.deepEqual(currentWork(),beforeApproval,'Cancelling a board move preserves the entire saved order');
-  await workCard.dragTo(column(work,'In progress'));
-  await signDialog.getByLabel('Name',{exact:true}).fill('Fixture client approver');
+  await expect(column(work,'Safety').locator('.commercial-card')).toHaveCount(1);
+  assert.deepEqual(currentWork(),beforePreparation,'Cancelling a board move preserves the entire saved order');
+  await dragWorkCard('In Progress');
+  await signDialog.getByLabel('Name',{exact:true}).fill('Fixture safety preparer');
   await signDialog.getByLabel('Date',{exact:true}).fill('2026-11-11');
   await signDialog.getByRole('button',{name:'Sign and move',exact:true}).click();
-  await expect(column(work,'In progress').locator('.commercial-card')).toHaveCount(1);
-  const approved=currentWork();
-  assert.equal(approved.status,'In progress');
-  assert.equal(approved.fields.order.estimated_cost,'125.25');
-  assert.equal(approved.fields.order.client_approved_by,'Fixture client approver');
-  assert.equal(approved.fields.order.client_approval_date,'2026-11-11');
-  assert.ok(approved.fields.signatures.client_approved_by.strokes.length);
+  await expect(column(work,'In Progress').locator('.commercial-card')).toHaveCount(1);
+  const prepared=currentWork();
+  assert.equal(prepared.status,'In progress');
+  assert.equal(prepared.fields.order.estimated_cost,'125.25');
+  assert.equal(prepared.fields.order.prepared_by,'Fixture safety preparer');
+  assert.equal(prepared.fields.order.prepared_date,'2026-11-11');
+  assert.ok(prepared.fields.signatures.prepared_by.strokes.length);
   await workCard.locator('.project-title-button').click();
-  await work.getByRole('button',{name:'Change Approved by',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  // Exercise manual-pad cancellation without the automatic Settings signature.
+  const savedInk=await page.evaluate(()=>{
+    const key='ceasefire.takeoff-signature.v1.'+window.ClassifireAccess.user.id, ink=localStorage.getItem(key);
+    localStorage.removeItem(key);return {key,ink};
+  });
+  try {
+    await work.getByRole('button',{name:'Change Prepared by',exact:true}).click();
+    await page.getByRole('dialog',{name:'Signatures',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+  } finally {
+    await page.evaluate(({key,ink})=>{if(ink!==null)localStorage.setItem(key,ink);},savedInk);
+  }
   for(const panel of ['Linked Companies','Linked Contacts','Activity history','Notes','Files','Linked Quotes','Linked Purchase Orders']) await expect(work.locator('.commercial-side-panel summary').filter({hasText:panel})).toBeVisible();
   const startBounds=await work.getByLabel('Proposed start date',{exact:true}).boundingBox(), endBounds=await work.getByLabel('Proposed end date',{exact:true}).boundingBox();
   assert.ok(endBounds.x>startBounds.x && Math.abs(startBounds.y-endBounds.y)<2,'Proposed dates share a row within one column');
@@ -303,24 +357,35 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await note.getByRole('textbox',{name:'Compose text'}).fill('Test the access route.');
   await note.getByRole('button',{name:'Done'}).click();
   await expect(work.locator('.commercial-note-card')).toContainText('Site observation');
-  await work.getByLabel('Attach files',{exact:true}).setInputFiles({name:'qa-field-record.bin',mimeType:'application/octet-stream',buffer:Buffer.from('QA portable original')});
-  await expect(work.locator('.commercial-attached-file')).toContainText('qa-field-record.bin');
-  await checkTrashAlignment(work.getByRole('button',{name:'Remove qa-field-record.bin',exact:true}));
+  const inlineAttachments=work.locator('.commercial-work-cost-files');
+  const attachmentLabel=inlineAttachments.getByText('Attachments',{exact:true});
+  const addAttachment=inlineAttachments.getByRole('button',{name:'Add files',exact:true});
+  await expect(attachmentLabel).toBeVisible();
+  await expect(addAttachment).toHaveCSS('width','42px');
+  await expect(addAttachment).toHaveCSS('height','42px');
+  await expect(addAttachment).toHaveText('+');
+  assert.ok((await attachmentLabel.boundingBox()).y < (await addAttachment.boundingBox()).y);
+  const [fileChooser]=await Promise.all([page.waitForEvent('filechooser'),addAttachment.click()]);
+  assert.ok(fileChooser.isMultiple());
+  await fileChooser.setFiles({name:'qa-field-record.bin',mimeType:'application/octet-stream',buffer:Buffer.from('QA portable original')});
+  await expect(inlineAttachments.locator('.commercial-attached-file')).toContainText('qa-field-record.bin');
+  await checkTrashAlignment(inlineAttachments.getByRole('button',{name:'Remove qa-field-record.bin',exact:true}));
   await expect(work.locator('[data-order-field=start_date]')).toHaveAttribute('type','date');
   await expect(work.getByLabel('Status',{exact:true})).toHaveCount(0);
   await save(work);
-  const assignedReference=await work.getByLabel('Work order reference',{exact:true}).inputValue();
+  const assignedReference=await work.getByLabel('WO Reference',{exact:true}).inputValue();
   assert.match(assignedReference,/^WO-\d{2,}$/);
   await expect(cost).toHaveValue('125.25');
-  await expect(work.getByLabel('Work order reference',{exact:true})).toHaveAttribute('readonly','');
+  await expect(work.getByLabel('WO Reference',{exact:true})).toHaveAttribute('readonly','');
   const workPdf=await download(work);
   const attachmentProof=execFileSync(process.env.CEASEFIRE_PYTHON||'python',['-c',
     'from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); assert r.attachments["qa-field-record.bin"][0]==b"QA portable original"; print(len(r.pages))',workPdf.path],{encoding:'utf8'});
   assert.ok(Number(attachmentProof)>1);
   await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();
-  await workCard.dragTo(column(work,'Review'));
+  await dragWorkCard('Review');
+  await expect(work.locator('.commercial-message')).toHaveText('Choose a valid next status for this order.');
   await expect(signDialog).toHaveCount(0);
-  await expect(column(work,'In progress').locator('.commercial-card')).toHaveCount(1);
+  await expect(column(work,'In Progress').locator('.commercial-card')).toHaveCount(1);
   assert.equal(currentWork().status,'In progress');
   assert.deepEqual(await work.locator('.commercial-card').first().locator('.commercial-card-info dt').allTextContents(),
     ['Client','Subject','Contact','Address','WO No.','Total','Updated']);
@@ -339,11 +404,16 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await purchase.getByLabel('Supplier company',{exact:true}).fill('Example supplier');
   await purchase.getByRole('button',{name:'Add line item',exact:true}).click();
   const catalog=await page.evaluate(async()=> (await fetch('/api/commercial/supplier-products?workspace='+window.CeasefireCertification.sessionId()).then(r=>r.json())).products);
-  const supplierProduct=catalog.find(item=>item.supplier_price>0 && catalog.filter(x=>x.label===item.label).length===1);
+  const supplierProduct=catalog.find(item=>Number(item.supplier_price) > 0 && Number(item.supplier_price) !== Number(Number(item.supplier_price).toFixed(2)) && catalog.filter(x=>x.label===item.label).length===1);
   assert.ok(supplierProduct);
   await purchase.getByLabel('Product / Service 1').fill(supplierProduct.label);
-  await page.locator('.commercial-pricing-popup:visible').getByRole('option').filter({hasText:supplierProduct.label}).first().click();
-  await expect(purchase.locator('.commercial-lines tbody input[type=number]').nth(1)).toHaveValue(String(supplierProduct.supplier_price));
+  const suggestion = page.locator('.commercial-pricing-popup:visible').getByRole('option').filter({hasText:supplierProduct.label}).first();
+  await expect(suggestion.locator('small')).toHaveText(new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(supplierProduct.supplier_price));
+  await suggestion.click();
+  const poPrice = purchase.locator('.commercial-lines tbody input[type=number]').nth(1);
+  await expect(poPrice).toHaveValue(new Intl.NumberFormat('en-AU',{useGrouping:false,maximumFractionDigits:2}).format(supplierProduct.supplier_price));
+  await poPrice.fill('78.047');
+  await expect(poPrice).toHaveValue('78.05');
   await purchase.getByLabel('Comments 1').fill('Deliver to the site store.');
   await expect(purchase.getByRole('button',{name:'Remove line item'})).toBeVisible();
   await purchase.locator('.commercial-lines tbody input[type=number]').nth(0).fill('1');
@@ -357,7 +427,10 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await download(purchase);
   await purchase.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Purchase Orders',exact:true}).click();
   await expect(purchase.locator('.commercial-card .project-title-button')).toHaveText(/^PO-\d+: Example supplier$/);
-  await purchase.locator('.commercial-card').dragTo(column(purchase,'Requested'));
+  await expect(purchase.locator('.commercial-message')).not.toContainText(/Refreshing records|Loading records/);
+  const purchaseCard = purchase.locator('.commercial-card');
+  await purchaseCard.locator('summary').click();
+  await purchaseCard.getByLabel('Move to', {exact:true}).selectOption('Requested');
   await signDialog.getByRole('button',{name:'Sign and move',exact:true}).click();
   await expect(column(purchase,'Requested').locator('.commercial-card')).toHaveCount(1);
   const requested=JSON.parse(fs.readFileSync(info.project,'utf8')).commercial_documents.documents.find(row=>row.kind==='purchase_order');
@@ -374,6 +447,8 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   assert.ok(saved.documentation,'Generated PDFs are captured in portable Documentation');
   // Open a project saved by the previous release with an empty work order cost.
   const savedWork = saved.commercial_documents.documents.find(item=>item.kind==='work_order');
+  savedWork.fields.order.quote_reference = saved.commercial_documents.documents.find(item=>item.id===savedWork.fields.order.quote_id).reference;
+  delete savedWork.fields.work_tracking;
   const oldReference = [savedWork.fields.details.project_no, savedWork.fields.order.quote_reference, '01'].join('-');
   delete savedWork.reference;
   delete saved.commercial_documents.documents.find(item=>item.kind==='purchase_order').reference;
@@ -388,16 +463,27 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await idle();
   await open('work-orders');
   await work.getByRole('button',{name:assignedReference+': '+savedWork.fields.details.client,exact:true}).click();
-  await expect(work.getByLabel('Work order reference',{exact:true})).toHaveValue(assignedReference);
-  await expect(cost).toHaveValue(originalTotal);
+  await expect(work.getByLabel('WO Reference',{exact:true})).toHaveValue(assignedReference);
+  await expect(cost).toHaveValue(displayedCost(originalTotal));
   await work.locator('.commercial-editor-actions').getByRole('button',{name:'Back to Work Orders',exact:true}).click();
   checks.push('legacy saved work order opens with compact reference and its original issued quote total after a later issue');
+  let releaseRefresh;
+  const refreshGate=new Promise(resolve=>{releaseRefresh=resolve;});
+  await page.route('**/api/commercial/register?*',async route=>{
+    await refreshGate;
+    await route.continue();
+  },{times:1});
   await open('quote');
   await expect(quote.locator('.commercial-card .project-title-button')).toHaveText(/^Q-\d+: Example construction$/);
-  await quote.locator('.commercial-card-menu summary').click();
-  await quote.getByRole('button',{name:'Open',exact:true}).click();
+  const menu=quote.locator('.commercial-card-menu');
+  const originalMenu=await menu.elementHandle();
+  try { await menu.locator('summary').click(); } finally { releaseRefresh(); }
+  await page.waitForFunction(original=>!original.isConnected,originalMenu);
+  await originalMenu.dispose();
+  await expect(menu).toHaveAttribute('open','');
+  await menu.getByRole('button',{name:'Open',exact:true}).click();
   await expect(quote.locator('.commercial-lines tbody tr')).toHaveCount(2);
-  assert.deepEqual(await quote.locator('.commercial-lines input[readonly]').evaluateAll(inputs=>inputs.map(input=>Number(input.value))),seeded.prices);
+  assert.deepEqual(await displayedPrices(),expectedPrices);
   const restored=await page.evaluate(async()=>{const response=await fetch('/api/commercial/state?workspace='+window.CeasefireCertification.sessionId());return response.json();});
   assert.equal(restored.documents.length,3);
   assert.equal(restored.documents.find(document=>document.kind==='quote').fields.sources.length,2);
@@ -411,10 +497,10 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   clonedQuote.fields.title = 'Other project quote';
   const otherWork=clone.commercial_documents.documents.find(doc=>doc.kind==='work_order');
   otherWork.fields.title='Other site order';
-  otherWork.status='Client Approval';
-  delete otherWork.fields.signatures.client_approved_by;
-  otherWork.fields.order.client_approved_by='';
-  otherWork.fields.order.client_approval_date='';
+  otherWork.status='OHS Docs';
+  delete otherWork.fields.signatures.prepared_by;
+  otherWork.fields.order.prepared_by='';
+  otherWork.fields.order.prepared_date='';
   clone.commercial_documents.documents.find(doc=>doc.kind==='purchase_order').fields.title='Other purchase order';
   fs.writeFileSync(otherPath, JSON.stringify(clone));
   await open('quotes');
@@ -445,7 +531,7 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await save(quote);
   const owner = () => JSON.parse(fs.readFileSync(otherPath,'utf8')).commercial_documents.documents;
   const ownerQuote = () => owner().find(doc=>doc.kind==='quote');
-  await exerciseQuoteSound(page,quote,{initialStatus:ownerQuote().status,saveEndpoint:'/api/commercial/saved-save',statusEndpoint:'/api/commercial/saved-status',title:'Other project quote'});
+  await exerciseQuoteSound(page,quote,{initialStatus:ownerQuote().status,saveEndpoint:'/api/commercial/saved-save',title:'Other project quote'});
   checks.push('A saved peer Quote plays once per confirmed board acceptance, with editor saves and rejected moves silent');
   assert.equal(ownerQuote().fields.lines.at(-1).unit_price,'140.50');
   assert.equal(ownerQuote().fields.title,'Other project quote','Editing the saved copy keeps its historic title');
@@ -460,7 +546,7 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   const archive = JSON.parse(fs.readFileSync(otherPath,'utf8')).documentation;
   const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(otherPath),archive.companion_folder,archive.manifest_sha256+'.json'),'utf8'));
   const revision = manifest.revisions.findLast(item=>item.kind==='commercial.quote' && item.logical_key===clonedQuote.id);
-  assert.equal(revision.filename,otherReceipt.document.last_number+'-'+revision.revision+'.pdf');
+  assert.equal(revision.filename,otherReceipt.document.last_number.replace(' Rev ','-')+'.pdf');
   assert.equal(otherReceipt.filename,revision.filename);
   const otherText = execFileSync(process.env.CEASEFIRE_PYTHON || 'python',['-c','from pypdf import PdfReader; import sys; print(chr(10).join(p.extract_text() for p in PdfReader(sys.argv[1]).pages))',otherPdf],{encoding:'utf8'});
   assert.ok(otherText.includes('Custom commissioning'));
@@ -475,7 +561,7 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await otherCard.getByRole('button',{name:'Create WO'}).click();
   await expect(work.getByLabel('Linked Quote',{exact:true})).toHaveValue(clonedQuote.id);
   await expect(work.getByLabel('Description of works',{exact:true})).toHaveValue(/Custom commissioning/);
-  await expect(cost).toHaveValue(otherTotal);
+  await expect(cost).toHaveValue(displayedCost(otherTotal));
   await save(work);
   assert.ok(owner().some(doc=>doc.kind==='work_order' && doc.fields.order.quote_reference===ownerQuote().last_number
     && doc.fields.order.estimated_cost === otherTotal && /^WO-\d{2,}$/.test(doc.fields.order.work_order_reference)));
@@ -487,7 +573,7 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await page.reload(); await idle();
   assert.equal(await page.evaluate(()=>window.CeasefireProject.context().project_path), null);
   for(const [route,host,title,target,signer] of [
-    ['work-orders',work,'Other site order','In progress','client_approved_by'],
+    ['work-orders',work,'Other site order','In progress','prepared_by'],
     ['purchase-orders',purchase,'Other purchase order','Cancelled','reviewed_by']
   ]){
     await open(route);
@@ -498,11 +584,11 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
     await card.locator('summary').click();
     await card.getByRole('combobox',{name:'Move to'}).selectOption(target);
     await expect(signDialog).toBeVisible();
-    if(route==='work-orders') await expect(signDialog.getByLabel('Estimated cost (AUD)',{exact:true})).toHaveCount(0);
+    if(route==='work-orders') await expect(signDialog.getByLabel('Estimated cost (including GST)',{exact:true})).toHaveCount(0);
     if(route==='purchase-orders') await signDialog.getByLabel('Approval',{exact:true}).selectOption('Rejected');
     await signDialog.getByLabel('Name',{exact:true}).fill('Register signer');
     await signDialog.getByRole('button',{name:'Sign and move',exact:true}).click();
-    await expect(host.locator(`.commercial-column[aria-label="${target}"] .commercial-card`)).toHaveCount(1);
+    await expect(host.locator(`.commercial-column[data-status="${target}"] .commercial-card`)).toHaveCount(1);
     const signedDocument=owner().find(d=>d.fields.title===title);
     assert.equal(signedDocument.status,target);
     if(route==='work-orders') assert.equal(signedDocument.fields.order.estimated_cost,originalTotal);

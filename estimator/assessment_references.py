@@ -10,7 +10,8 @@ import math
 import re
 
 from .catalog import ROOT
-from .library_report_links import valid_manual_report_url
+from .library_report_links import report_href
+from . import pyrocrete60
 
 
 _PUBLIC = {
@@ -42,10 +43,7 @@ def _links():
 def _reference(label):
     # Exact editions stay distinct: only a source evaluated under the reviewed
     # current report gets its URL. Historic captions are never silently relabelled.
-    url = _links().get(label)
-    if not valid_manual_report_url(url) or not url.startswith('https://'):
-        url = None
-    return {'label': label, 'url': url}
+    return {'label': label, 'url': report_href(label, _links().get(label), user_authored=True)}
 
 
 def _references(labels):
@@ -61,13 +59,30 @@ def saved_report_references(calculator_id, caption):
 UNAVAILABLE_RESULT = 'N / A'
 
 
+def pyrocrete_schedule_result(engine, row):
+    # Schedule Z is the evaluated line number used to address the calculation engine.
+    return engine.pyrocrete_result(int(engine.value('SCHEDULE', f'Z{row}')) + 2)
+
+
+def pyrocrete_estimate_label(result):
+    labels = []
+    if pyrocrete60.is_upper_factor(result):
+        labels.append('next higher factor')
+    if pyrocrete60.is_user_corrected(result):
+        labels.append('user correction')
+    return ' and '.join(labels)
+
+
 def schedule_result_available(calculator_id, engine, row):
     """Check the applicable schedule result, independently of pooled orders."""
     def positive(value):
         return type(value) in (int, float) and math.isfinite(value) and value > 0
 
     if calculator_id in {'steel_vermiculite', 'steel_intumescent'}:
-        return positive(engine.value('SCHEDULE', f'O{row}'))
+        if positive(engine.value('SCHEDULE', f'O{row}')):
+            return True
+        return (calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(engine.value('SCHEDULE', f'B{row}'))
+                and positive(engine.value('SCHEDULE', f'P{row}')))
     if calculator_id == 'steel_board':
         # The workbook returns a stack such as "20+15", or a review message.
         stack = str(engine.value('CALCULATOR', f'Z{row}')).strip()
@@ -86,6 +101,10 @@ def steel_calculation_note(calculator_id, engine, row, available):
     board = calculator_id == 'steel_board'
     sheet = 'CALCULATOR' if board else 'SCHEDULE'
     cell = lambda col: str(engine.value(sheet, f'{col}{row}') or '').casefold()
+    if calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(cell('B')):
+        result = pyrocrete_schedule_result(engine, row)
+        if result.calculator_note or not available:
+            return result.calculator_note
     state = cell('AR' if board else 'W')
     if available and (state.startswith('quantified') and 'held' not in state or state == 'cladding estimate'):
         return ''
@@ -149,7 +168,15 @@ def schedule_report_references(calculator_id, engine, row):
     product = str(value('B' if sheet == 'SCHEDULE' else 'C') or '')
     if calculator_id == 'steel_intumescent':
         product = product or str(engine.value('SETTINGS', 'D6') or '')
+    if calculator_id == 'steel_vermiculite' and pyrocrete60.is_product(product):
+        return [{'label': pyrocrete60.REPORT, 'url': None}]
     source = str(value('X' if sheet == 'SCHEDULE' else 'AQ' if calculator_id == 'ductwork' else 'AT') or '')
+    # Identify the current Perlifoc authority even when an unsupported lookup
+    # leaves X blank. This caption never authorises a thickness or quantity.
+    # The publisher lists FC21278-01-1 but offers no public report download;
+    # retain plain text rather than linking an internal copy or another edition.
+    if calculator_id == 'steel_vermiculite' and product.casefold() == 'perlifoc hp eco+':
+        return _references(['FC21278-01-1'])
     if not product or not source:
         return []
     if calculator_id == 'ductwork' and product.casefold() == 'fyrewrap':

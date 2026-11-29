@@ -16,7 +16,7 @@ const autosaveDragReview = process.argv.includes('--autosave-drag');
 const output = path.join(root, '.runtime/browser-qa', `physical-interactions-${Date.now()}`);
 const python = process.env.CEASEFIRE_PYTHON || 'python';
 fs.mkdirSync(output, { recursive: true });
-const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output, '--sample-reference-library'], { cwd: root, windowsHide: true });
 let browser, page, logs = '', state, origin;
 server.stderr.on('data', chunk => { logs += chunk; });
 const ready = new Promise((resolve, reject) => {
@@ -150,6 +150,11 @@ async function selectDrawingBehavior(scope, barrier, defect) {
   await expect(page.locator('.takeoff-physical-selection')).toHaveCount(1);
   await marker(barrier).dblclick({ delay: 100 }); await expect(details()).toBeVisible();
   if (defect) await expect(details().getByLabel('Defect ID in Item Details', { exact: true })).toHaveValue(defect);
+  await marker(barrier).dblclick({ delay: 100 }); await expect(details()).toBeHidden();
+  await marker(barrier).dblclick({ delay: 100 }); await expect(details()).toBeVisible();
+  await frame(barrier).click(); await expect(details()).toBeHidden();
+  await page.getByRole('toolbar', { name: 'Drawing tools' }).getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(details()).toBeVisible();
   for (const input of ['pointer', 'Enter', ' ']) {
     if (input === 'pointer') await frame(barrier).click(); else await callout(barrier).press(input);
     await expect(details()).toBeVisible(); await expect(callout(barrier)).toHaveAttribute('aria-pressed', 'true');
@@ -178,7 +183,7 @@ async function selectDrawingBehavior(scope, barrier, defect) {
   });
   await page.mouse.click(...blankPoint);
   await expect(details()).not.toBeVisible(); await expect(marker(barrier)).toHaveAttribute('aria-pressed', 'false');
-  (evidence.selection ||= []).push({ scope, calloutPointerAndKeyboardPreservePane: true, calloutModifierDeselectionPreservesOpenPane: true, resizeHandleClickPreservesClosedPane: true, markerSingleSelectsDoubleOpens: true, selectedMarkerHalo: true, keyboardOpensModifierDeselects: true, blankPageClearsSelection: true });
+  (evidence.selection ||= []).push({ scope, calloutPointerAndKeyboardPreservePane: true, calloutModifierDeselectionPreservesOpenPane: true, resizeHandleClickPreservesClosedPane: true, markerSingleSelectsDoubleToggles: true, clickAwayClosesMarkerSettings: true, selectedMarkerHalo: true, keyboardOpensModifierDeselects: true, blankPageClearsSelection: true });
 }
 async function compareAddServiceStyle(scope) {
   const controls = await assertParentControls(page, details());

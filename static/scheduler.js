@@ -10,16 +10,18 @@
   const accountChannel = "BroadcastChannel" in window ? new BroadcastChannel("classifire-scheduler-account") : null;
   const colours = [["#2196f3","Blue"],["#b12030","Red"],["#177349","Green"],["#7544a8","Purple"],["#505966","Grey"]];
   let timeFormatter, clockFormatter;
-  const calendarWeekday = new Intl.DateTimeFormat("en-AU", {timeZone:"UTC",weekday:"short"});
+  let calendarWeekday;
+  const locale = () => document.documentElement.lang === "en" ? "en-AU" : document.documentElement.lang || "en-AU";
   function calendarDay(iso) {return calendarWeekday.format(new Date(iso+"T12:00Z"))+" "+window.ClassifireDates.date(iso);}
   function shiftMoment(value) {return window.ClassifireDates.dateTime(value,{timeZone:zone,seconds:false});}
-  function setZone(value) {
-    if (!value || (zone === value && clockFormatter)) return;
+  function setZone(value, languageChanged = false) {
+    if (!value || (zone === value && clockFormatter && !languageChanged)) return;
     const currentWeek = weekStart(today());
     const changed = zone !== value;
     zone = value;
-    timeFormatter = new Intl.DateTimeFormat("en-AU", {timeZone:zone,hour:"numeric",minute:"2-digit"});
-    clockFormatter = new Intl.DateTimeFormat("en-AU", {timeZone:zone,hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    calendarWeekday = new Intl.DateTimeFormat(locale(), {timeZone:"UTC",weekday:"short"});
+    timeFormatter = new Intl.DateTimeFormat(locale(), {timeZone:zone,hour:"numeric",minute:"2-digit"});
+    clockFormatter = new Intl.DateTimeFormat(locale(), {timeZone:zone,hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
     if (state.week === currentWeek) state.week = weekStart(today());
     renderHeaderTime();
     if (changed) window.dispatchEvent(new Event("ceasefire:organization-timezone-changed"));
@@ -32,11 +34,29 @@
     clock.dateTime = now.toISOString();
     clock.textContent = clockFormatter.format(now) + " · " + zone;
   }
+  function localText(element, label, args = []) {
+    if (window.CeasefireI18n) window.CeasefireI18n.text(element,label,args);
+    else element.textContent = translated(label,args);
+  }
+  function localAttr(element, attr, label, args = []) {
+    if (window.CeasefireI18n) window.CeasefireI18n.attr(element,attr,label,args);
+    else element.setAttribute(attr,translated(label,args));
+  }
+  function uiNode(tag, className, label, args = []) {
+    const element = el(tag, className, label);
+    localText(element,label,args);
+    return element;
+  }
   function el(tag, className, text) {
     const result = document.createElement(tag);
     if (className) result.className = className;
     if (text !== undefined) result.textContent = String(text);
     return result;
+  }
+  function uiButton(label, ...options) {
+    const control = button(label, ...options);
+    window.CeasefireI18n?.text(control, label);
+    return control;
   }
   function button(text, action, className = "button secondary") {
     const result = el("button", className, text); result.type = "button";
@@ -56,19 +76,29 @@
   function input(type, value = "", attributes = {}) {
     const result = el("input"); result.type = type; result.value = value;
     if (type === "datetime-local") result.step = "1";
-    Object.entries(attributes).forEach(([key, val]) => result.setAttribute(key, String(val))); return result;
+    for (const [key,val] of Object.entries(attributes)) {
+      if (key === "placeholder" || key === "aria-label") localAttr(result,key,val);
+      else result.setAttribute(key,String(val));
+    }
+    return result;
   }
   function field(label, control, hint) {
-    const result = el("label", "field"); result.append(el("span", "", label), control);
+    const result = el("label", "field"); result.append(uiNode("span", "", label), control);
     const labelled = control.querySelector?.(".scheduler-order-search") || control;
     labelled.setAttribute("aria-label",label);
+    window.CeasefireI18n?.attr(labelled,"aria-label",label);
     if (labelled.id) result.htmlFor = labelled.id;
-    if (hint) {result.append(el("small", "helper", hint)); control.setAttribute("aria-description",hint);} return result;
+    if (hint) {result.append(uiNode("small", "helper", hint)); control.setAttribute("aria-description",hint); window.CeasefireI18n?.attr(control,"aria-description",hint);} return result;
   }
   function select(options, value) {
     const result = el("select");
     options.forEach(([id,label]) => { const option = el("option", "", label); option.value = id; result.append(option); });
     result.value = value; return result;
+  }
+  function selectLabels(options, value) {
+    const result = select(options, value);
+    for (const option of result.options) window.CeasefireI18n?.text(option, option.textContent);
+    return result;
   }
   function shiftColours(current) {
     const group = el("fieldset","scheduler-colours"), legend = el("legend","",translated("Colour"));
@@ -95,9 +125,9 @@
     group.append(choices);
     return group;
   }
-  function check(text, checked = false) {
+  function check(text, checked = false, userLabel = false) {
     const control = input("checkbox"); control.checked = checked;
-    const label = el("label", "scheduler-check"); label.append(control, el("span", "", text));
+    const label = el("label", "scheduler-check"); label.append(control, userLabel ? el("span","",text) : uiNode("span","",text));
     return {control,label};
   }
   function today() { return localParts(new Date()).slice(0,10); }
@@ -112,13 +142,13 @@
   }
   function duration(start,end) { return Math.max(0, (new Date(end || Date.now()) - new Date(start)) / 60000); }
   function editedTime(control, original) { return original && control.value === localParts(original) ? original : control.value; }
-  function hours(minutes) { const rounded = Math.round(minutes); return `${Math.floor(rounded / 60)}h ${String(rounded % 60).padStart(2,"0") }m`; }
-  function memberName(id) { return state.data.members.find(member => member.id === id)?.name || "Unassigned"; }
+  function hours(minutes) { const rounded = Math.round(minutes); return translated("{0}h {1}m",[Math.floor(rounded/60),String(rounded%60).padStart(2,"0")]); }
+  function memberName(id) { return state.data.members.find(member => member.id === id)?.name || translated("Unassigned"); }
   function admin() { return state.data?.user?.role === "admin"; }
   function scheduleEditor() { return admin() || state.data?.user?.account_type === "coordinator"; }
   const translated = (source,args=[])=>window.CeasefireI18n?.translate(source,args) || source.replace(/\{(\d+)\}/g,(_,i)=>args[Number(i)] ?? '');
   function orderLabel(order) {
-    return [order.reference, order.project_no, order.client, order.site_address, translated(order.status), `v${order.version}`].filter(Boolean).join(' · ');
+    return [order.reference, order.project_no, order.client, order.site_address, translated(window.ClassifireDocumentBoard.workOrderStageLabel(order.status)), `v${order.version}`].filter(Boolean).join(' · ');
   }
   function orderShiftTitle(order) {
     return [order?.client,order?.site_address].map(value => (value || '').replace(/\s+/g,' ').trim()).filter(Boolean).join(': ').slice(0,200).replace(/[\uD800-\uDBFF]$/,'');
@@ -258,27 +288,54 @@
   function notice(message, error = false, passive = false) {
     const host = state.root?.querySelector(".scheduler-notice"); if (!host) return;
     host.toggleAttribute("data-notification-passive", passive);
-    host.textContent = message; host.classList.toggle("error",error); host.hidden = !message;
+    localText(host,message); host.classList.toggle("error",error); host.hidden = !message;
   }
-  async function request(path, payload, member = state.data?.user?.id) {
+  async function request(path, payload, member = state.data?.user?.id, format = "json") {
     const headers = {"Content-Type":"application/json"};
     if (member && !["/login","/setup","/bootstrap","/state"].includes(path.split("?")[0])) headers["X-Scheduler-Member"] = member;
     const response = await fetch(`/api/scheduler${path}`, {credentials:"same-origin", cache:"no-store",headers,
       ...(payload === undefined ? {} : {method:"POST",body:JSON.stringify(payload)})});
-    const data = await response.json();
     if (!response.ok) {
+      const data = await response.json();
       const error = new Error(data.error || "The Scheduler request could not be completed."); error.status = response.status; throw error;
     }
-    return data;
+    return format === "blob" ? response.blob() : response.json();
   }
-  async function refresh() {
+  const schedulerPages = [["schedule","Schedule"],["entries","Time entries"],["reports","Reports"]];
+  function availablePage(page) {
+    return schedulerPages.some(([id]) => id === page) || (page === "settings" && admin());
+  }
+  function setPage(page) {
+    state.page = page;
+    for (const choice of document.querySelectorAll("#scheduler-pages-menu [data-scheduler-page]"))
+      choice.setAttribute("aria-pressed", String(choice.dataset.schedulerPage === page));
+  }
+  function restorePage(member) {
+    let saved;
+    try { saved = localStorage.getItem("classifire.scheduler.page." + member); } catch {}
+    setPage(availablePage(saved) ? saved : "schedule");
+  }
+  function rememberPage(page) {
+    setPage(page);
+    try { localStorage.setItem("classifire.scheduler.page." + state.data.user.id, page); } catch {}
+  }
+  function hasPendingOperation() {
+    return state.busy || !!state.dialog || state.settingsDirty || !!state.settingsRuleDialog;
+  }
+  async function refresh(requestedPage) {
     const revision = ++state.loading, generation = state.authGeneration;
+    const previousPage = state.page;
     try {
       const data = await request(`/state?start=${state.week}&end=${addDays(state.week,7)}`);
       if (revision !== state.loading || generation !== state.authGeneration) return false;
       if (state.locationEntry && (state.data?.user?.id !== data.user?.id || state.locationEntry !== data.active_entry?.id)) stopLocation();
       if (state.data?.user && (state.data.user.id !== data.user?.id || state.data.user.role !== data.user?.role)) resetAccount();
+      const firstLoad = !state.data?.user;
       state.data = data;
+      if (firstLoad) restorePage(data.user.id);
+      if (requestedPage && (firstLoad || previousPage === state.page) && availablePage(requestedPage) &&
+          !hasPendingOperation() && !state.root.closest("[hidden]"))
+        rememberPage(requestedPage);
       if (!state.projectsScan) void loadOrders();
       const previousWeek = state.week;
       setZone(data.settings.timezone);
@@ -299,7 +356,7 @@
     document.getElementById("staff-sign-out-dialog")?.close();
     closeDialog(true); stopLocation(); state.data = null; state.settingsDirty = false; state.settingsRuleDialog = null;
     state.busy = false; state.orders=[]; state.projectsScan=null; state.projectsLoading=false; state.projectsMessage="";
-    state.page = "schedule"; state.report = null; state.member = ""; state.mine = false; state.entriesSearch = ""; state.entriesMine = false;
+    setPage("schedule"); state.report = null; state.member = ""; state.mine = false; state.entriesSearch = ""; state.entriesMine = false;
     updateLocationStatus();
   }
   function accountAction() {
@@ -307,7 +364,7 @@
     const generation = state.authGeneration, member = state.data?.user?.id;
     return () => !!member && generation === state.authGeneration && member === state.data?.user?.id;
   }
-  async function openSignOut(trigger) {
+  async function openSignOut(trigger, hasUnsavedChanges = () => window.CeasefireProject?.hasApplicationChanges?.()) {
     const generation = state.authGeneration;
     const user = state.data?.user || (await request("/bootstrap")).user;
     if (generation !== state.authGeneration || document.getElementById("staff-sign-out-dialog")) return;
@@ -334,7 +391,7 @@
         if (result.global_session) window.ClassifireAccess.reloadSession(true);
         else auth(false);
       } catch (failure) {
-        error.textContent = failure.message; error.hidden = false;
+        localText(error,failure.message); error.hidden = false;
       } finally {
         close.disabled = confirm.disabled = false;
         if (modal.open) close.focus();
@@ -342,7 +399,7 @@
     },"button primary");
     const actions = el("div","actions scheduler-dialog-actions");
     actions.append(close,confirm); modal.append(title,name);
-    if (window.CeasefireDesktop?.status()?.dirty) modal.append(el("p","helper",translated("Signing out will discard unsaved changes.")));
+    if (hasUnsavedChanges()) modal.append(el("p","helper",translated("Signing out will discard unsaved changes.")));
     modal.append(error,actions);
     modal.addEventListener("cancel",event => { if (confirm.disabled) event.preventDefault(); });
     modal.addEventListener("close",() => { modal.remove(); if (trigger?.isConnected) trigger.focus(); },{once:true});
@@ -359,7 +416,7 @@
   function shell() {
     state.root.replaceChildren();
     const heading = el("div","page-heading workspace-title-row"); const clock = el("time","scheduler-local-time"); clock.id = "scheduler-local-time";
-    heading.append(el("h1","workspace-title-accent","Scheduler"),clock); state.root.append(heading); renderHeaderTime();
+    heading.append(uiNode("h1","workspace-title-accent","Scheduler"),clock); state.root.append(heading); renderHeaderTime();
     const status = el("p", "scheduler-notice message"); status.setAttribute("role","status"); status.hidden = true;
     state.root.append(status);
     return heading;
@@ -369,23 +426,18 @@
     closeDialog();
     const modal = el("dialog", "scheduler-dialog"), form = el("form", "scheduler-form");
     const heading = el("div", "section-heading");
-    const titleNode = el("h2", "", title); titleNode.id = "scheduler-dialog-title";
+    const titleNode = uiNode("h2", "", title); titleNode.id = "scheduler-dialog-title";
     modal.setAttribute("aria-labelledby",titleNode.id);
-    const close = button("",closeDialog,"button secondary icon-only");
-    close.title = translated("Close");
-    close.setAttribute("aria-label",close.title);
-    const cross = el("span","button-symbol","×");
-    cross.setAttribute("aria-hidden","true");
-    close.append(cross);
+    const close = window.ClassifireFormControls.iconButton("Close", "close", () => closeDialog());
     heading.append(titleNode,close);
     const content = el("div", "scheduler-form-fields"), error = el("p", "message error"); error.hidden = true; error.setAttribute("role","alert");
     const controls = build(content), actions = el("div", "actions scheduler-dialog-actions");
-    const submit = el("button", submitClass, saveLabel); submit.type = "submit";
-    actions.append(button("Cancel",closeDialog));
+    const submit = uiNode("button", submitClass, saveLabel); submit.type = "submit";
+    actions.append(uiButton("Cancel",closeDialog));
     let draft;
     if (draftLabel) {
       submit.value = "publish";
-      draft = el("button","button secondary scheduler-secondary-submit",draftLabel);
+      draft = uiNode("button","button secondary scheduler-secondary-submit",draftLabel);
       draft.type = "submit"; draft.value = "draft"; actions.append(draft);
       // A browser can treat Enter in a text field as a click on the first submit
       // button. Publishing or withdrawing a shift requires activating its action.
@@ -403,30 +455,30 @@
       const current = accountAction(); state.busy = true; error.hidden = true;
       form.querySelectorAll("button").forEach(button => button.disabled = true);
       try { await save(controls,event.submitter?.value); if(!current() || state.dialog !== modal)return; closeDialog(true); await refresh(); }
-      catch (failure) { if(current() && state.dialog === modal) {error.textContent = failure.message; error.hidden = false;} }
+      catch (failure) { if(current() && state.dialog === modal) {error.textContent = translated(failure.message); error.hidden = false;} }
       finally { if(current()) {state.busy = false; form.querySelectorAll("button").forEach(button => button.disabled = false);} }
     });
     parent.append(modal); state.dialog = modal; modal.showModal();
     return modal;
   }
   async function deleteRecord(path,payload,prompt) {
-    if(state.busy || !window.confirm(prompt))return;
+    if(state.busy || !window.confirm(translated(prompt)))return;
     const modal = state.dialog, current = accountAction(); state.busy = true;
     modal?.querySelectorAll("button").forEach(button => button.disabled = true);
     try {await request(path,payload); if(!current() || state.dialog !== modal)return; closeDialog(true); await refresh();}
-    catch(error) {if(current() && state.dialog === modal) {const feedback = modal?.querySelector('[role="alert"]'); if(feedback) {feedback.textContent = error.message; feedback.hidden = false;} else notice(error.message,true);}}
+    catch(error) {if(current() && state.dialog === modal) {const feedback = modal?.querySelector('[role="alert"]'); if(feedback) {localText(feedback,error.message); feedback.hidden = false;} else notice(error.message,true);}}
     finally {if(current()) {state.busy = false; modal?.querySelectorAll("button").forEach(button => button.disabled = false);}}
   }
   function auth(setup) {
     shell();
     const card = el("section", "card scheduler-auth"), form = el("form", "scheduler-form");
-    form.append(el("h2", "", setup ? "Set up your Scheduler" : "Sign in to Scheduler"),el("p", "helper",setup ? "Create the first administrator account to manage your team and schedules." : "Use your CLASSIFIRE Scheduler account to see your schedule and record time."));
+    form.append(uiNode("h2", "", setup ? "Set up your Scheduler" : "Sign in to Scheduler"),uiNode("p", "helper",setup ? "Create the first administrator account to manage your team and schedules." : "Use your CLASSIFIRE Scheduler account to see your schedule and record time."));
     const name = input("text","",{required:true,maxlength:120,autocomplete:"name"});
     const email = input("email","",{required:true,maxlength:254,autocomplete:"username"});
     const password = input("password","",{required:true,minlength:12,maxlength:128,autocomplete:setup ? "new-password" : "current-password"});
     if (setup) form.append(field("Your name",name));
     form.append(field("Email",email),field("Password",password,setup ? "Use at least 12 characters." : ""));
-    const submit = el("button", "button",setup ? "Create administrator account" : "Sign in"); submit.type = "submit"; form.append(submit);
+    const submit = uiNode("button", "button",setup ? "Create administrator account" : "Sign in"); submit.type = "submit"; form.append(submit);
     form.addEventListener("submit",async event => {
       event.preventDefault(); if (submit.disabled) return; submit.disabled = true;
       resetAccount();
@@ -458,16 +510,16 @@
     const clockFocused = document.activeElement === state.root.querySelector(".scheduler-clock");
     const previousReport = state.page === "reports" && state.root.querySelector(".scheduler-reports");
     const heading = shell();
-    const top = el("div", "scheduler-top"), tabs = el("nav", "calculator-pages scheduler-tabs"); tabs.setAttribute("aria-label","Scheduler pages");
-    const pages = [["schedule","Schedule"],["entries","Time entries"],["reports","Reports"],...(admin() ? [["settings","Settings"]] : [])];
+    const top = el("div", "scheduler-top"), tabs = el("nav", "calculator-pages scheduler-tabs"); localAttr(tabs,"aria-label","Scheduler pages");
+    const pages = admin() ? [...schedulerPages, ["settings","Settings"]] : schedulerPages;
     pages.forEach(([id,label]) => {
       const tab = button(label,async () => {
         if (state.page === id || !await leave()) return;
-        state.page = id;
+        rememberPage(id);
         if (await render() !== false && state.page===id && !state.root.closest("[hidden]"))
           window.CeasefireButtonSounds?.navigationOpened?.("page");
       }, "calculator-page"); tab.setAttribute("aria-pressed", String(state.page === id)); tab.setAttribute("aria-current",state.page === id ? "page" : "false");
-      if (id === "reports") window.CeasefireI18n?.text(tab,label);
+      if (id !== "settings") localText(tab,label);
       if (id === "settings") {
         tab.classList.add("icon-only","scheduler-settings-tab");
         tab.title = label; tab.setAttribute("aria-label",label);
@@ -494,7 +546,7 @@
     if (state.page === "entries") renderEntries();
     if (state.page === "reports") {
       if (previousReport && previousReport.dataset.zone === zone && previousReport.dataset.language === document.documentElement.lang) state.root.append(previousReport);
-      else {
+      else if (!state.root.closest("[hidden]")) {
         state.report ||= {kind:"payroll",period:"week",start:state.week,end:addDays(state.week,6),member:"",job:"",project:""};
         return window.ClassifireSchedulerReports.render(state.root,state.report,{request,translated,addDays,weekStart,zone,
           showLocations:(scope,current)=>showLocations({id:scope.entryIds[0],member_id:scope.member},{...scope,current})});
@@ -503,26 +555,31 @@
     if (state.page === "settings" && admin()) renderSettings();
   }
   function renderClock() {
-    const active = state.data.active_entry, bar = el("section", "scheduler-clock card"); bar.setAttribute("aria-label","Your time clock"); bar.tabIndex = -1;
-    const summary = el("div"); summary.append(el("strong","",active ? "You are clocked in" : "Your time clock"));
-    if (active) summary.append(el("p","helper",`Started ${shiftMoment(active.start)} · ${hours(duration(active.start))}`));
-    else summary.append(el("p","helper",`Record your working time in ${zone}.`));
+    const active = state.data.active_entry, bar = el("section", "scheduler-clock card"); localAttr(bar,"aria-label","Your time clock"); bar.tabIndex = -1;
+    const summary = el("div"); summary.append(uiNode("strong","",active ? "You are clocked in" : "Your time clock"));
+    if (active) summary.append(uiNode("p","helper","Started {0} · {1}",[shiftMoment(active.start),hours(duration(active.start))]));
+    else summary.append(uiNode("p","helper","Record your working time in {0}.",[zone]));
     bar.append(summary);
     if (active) {
       const openBreak = active.breaks?.find(item => !item.end);
       const available = state.data.settings.breaks.filter(rule => rule.manual && (!rule.member_ids.length || rule.member_ids.includes(state.data.user.id)));
       if (openBreak) {
-        bar.append(button("End break",() => mutate("/clock/break",{entry_id:active.id,version:active.version,action:"end",paid:openBreak.paid})));
+        bar.append(uiButton("End break",() => mutate("/clock/break",{entry_id:active.id,version:active.version,action:"end",paid:openBreak.paid})));
       } else if (available.length && (active.breaks || []).length < 50) {
-        bar.append(button("Start break",() => dialog("Start a break",host => {
-          const choices = available.map(item => [item.id,`${item.name} · ${item.minutes === null ? "no set length" : `${item.minutes} min`} · ${item.paid ? "paid" : "unpaid"}`]);
+        bar.append(uiButton("Start break",() => dialog("Start a break",host => {
+          const choices = available.map(item => [item.id,`${item.name} · ${item.minutes === null ? translated("No set length") : translated("{0} min",[item.minutes])} · ${translated(item.paid ? "Paid" : "Unpaid")}`]);
           const kind = select(choices,choices[0][0]); kind.required = true;
-          host.append(field("Break",kind),el("p","helper","Minimum duration and automatic end settings follow the selected break rule.")); return {kind};
+          host.append(field("Break",kind),uiNode("p","helper","Minimum duration and automatic end settings follow the selected break rule.")); return {kind};
         },"Start break",async ({kind}) => request("/clock/break",{entry_id:active.id,version:active.version,action:"start",rule_id:kind.value}))));
       }
-      if (openBreak?.expected_end_at) bar.append(el("p","helper",`${openBreak.name || "Break"} · expected end ${timeFormatter.format(new Date(openBreak.expected_end_at))}${openBreak.min_end_at ? " · minimum duration required" : ""}${openBreak.auto_end_at ? " · ends automatically" : ""}`));
-      if (openBreak?.notify_at && "Notification" in window && Notification.permission !== "granted") bar.append(button("Enable break notifications",async () => {await Notification.requestPermission(); render();}));
-      bar.append(button("Clock out",async event => {
+      if (openBreak?.expected_end_at) {
+        const details = [openBreak.name || translated("Break"),translated("Expected end {0}",[timeFormatter.format(new Date(openBreak.expected_end_at))])];
+        if (openBreak.min_end_at) details.push(translated("Minimum duration required"));
+        if (openBreak.auto_end_at) details.push(translated("Ends automatically"));
+        bar.append(el("p","helper",details.join(" · ")));
+      }
+      if (openBreak?.notify_at && "Notification" in window && Notification.permission !== "granted") bar.append(uiButton("Enable break notifications",async () => {await Notification.requestPermission(); render();}));
+      bar.append(uiButton("Clock out",async event => {
         const control = event.currentTarget; if (control.disabled || state.busy) return; control.disabled = true; state.busy = true;
         const current = accountAction();
         // A failed final fix must never trap a worker in an open time entry.
@@ -537,9 +594,9 @@
         finally {if(current()) {control.disabled = false; state.busy = false;}}
       },"button scheduler-add-action scheduler-clock-out"));
       const tracking = el("p","helper scheduler-location-status"); tracking.setAttribute("role","status"); tracking.hidden = true; bar.append(tracking);
-    } else bar.append(button("Clock in",() => dialog("Clock in",host => {
+    } else bar.append(uiButton("Clock in",() => dialog("Clock in",host => {
       const project = orderSelect(), notes = el("textarea"); notes.maxLength = 2000;
-      host.append(field(translated("Work Order"),project.element),field("Notes",notes),el("p","message scheduler-location-required","Location is required to clock in. Your location is recorded during the shift, including a check every 30 minutes. You and your administrator can view the history."),el("p","helper","Allow location access when your browser asks. Keep CLASSIFIRE open and this computer awake. Missing updates are shown as gaps; they cannot be recovered after the browser was closed or suspended.")); return {project,notes};
+      host.append(field("Work Order",project.element),field("Notes",notes),uiNode("p","message scheduler-location-required","Location is required to clock in. Your location is recorded during the shift, including a check every 30 minutes. You and your administrator can view the history."),uiNode("p","helper","Allow location access when your browser asks. Keep CLASSIFIRE open and this computer awake. Missing updates are shown as gaps; they cannot be recovered after the browser was closed or suspended.")); return {project,notes};
     },"Clock in",async ({project,notes}) => {
       const current = accountAction();
       const location = await currentPosition();
@@ -561,39 +618,35 @@
     const key = `${entry.id}/${item.start}`, now = Date.now();
     if (now < Date.parse(item.notify_at) || now >= Date.parse(item.expected_end_at) || state.breakNotices.has(key)) return;
     state.breakNotices.add(key);
-    const text = `${item.name || "Your break"} ends at ${timeFormatter.format(new Date(item.expected_end_at))}.`;
+    const text = translated("{0} ends at {1}.",[item.name || translated("Your break"),timeFormatter.format(new Date(item.expected_end_at))]);
     notice(text);
-    if ("Notification" in window && Notification.permission === "granted") new Notification("Break ending soon",{body:text});
+    if ("Notification" in window && Notification.permission === "granted") new Notification(translated("Break ending soon"),{body:text});
   }
   function weekControls() {
     const controls = el("div", "scheduler-toolbar");
     const date = input("date",state.week,{"aria-label":"Week containing date"});
     date.addEventListener("change",() => { if (date.value) { state.week = weekStart(date.value); refresh(); } });
     function weekArrow(label,days) {
-      const control = button("",() => {state.week = addDays(state.week,days); refresh();},"button secondary scheduler-week-arrow");
-      control.setAttribute("aria-label",label); window.CeasefireI18n?.attr(control,"aria-label",label);
-      const icon = document.createElementNS("http://www.w3.org/2000/svg","svg");
-      icon.setAttribute("viewBox","0 0 24 24"); icon.setAttribute("aria-hidden","true");
-      const path = document.createElementNS(icon.namespaceURI,"path");
-      path.setAttribute("d",days < 0 ? "M20 12H4m7-7-7 7 7 7" : "M4 12h16m-7-7 7 7-7 7");
-      icon.append(path); control.append(icon); return control;
+      const control = window.ClassifirePagination.arrowButton(label, days, () => {state.week = addDays(state.week,days); refresh();});
+      control.classList.add("scheduler-week-arrow");
+      return control;
     }
-    controls.append(button("Today",() => {state.week = weekStart(today()); refresh();}),weekArrow("Previous week",-7),date,weekArrow("Next week",7));
+    controls.append(uiButton("Today",() => {state.week = weekStart(today()); refresh();}),weekArrow("Previous week",-7),date,weekArrow("Next week",7));
     controls.append(el("strong", "scheduler-week",`${calendarDay(state.week)} – ${calendarDay(addDays(state.week,6))}`));
     return controls;
   }
   function renderSchedule() {
     const controls = weekControls();
     const filter = select([["","All team members"],...state.data.members.filter(item => item.active).map(item => [item.id,item.name])],state.member);
-    filter.setAttribute("aria-label","Filter team members"); filter.addEventListener("change",() => {state.member = filter.value; render();}); controls.append(filter);
+    localText(filter.options[0],"All team members"); localAttr(filter,"aria-label","Filter team members"); filter.addEventListener("change",() => {state.member = filter.value; render();}); controls.append(filter);
     const mine = check("My schedule",state.mine); mine.control.addEventListener("change",() => {state.mine = mine.control.checked; render();}); controls.append(mine.label);
     if (scheduleEditor()) controls.append(addIconButton("Add shift",() => editShift(),"scheduler-primary-action scheduler-toolbar-add"));
-    state.root.append(controls,el("p","helper",`Week view · ${zone} · Select a shift for details.`));
-    const scroll = el("div", "scheduler-grid-scroll"), table = el("table", "scheduler-grid"); table.append(el("caption", "sr-only","Weekly schedule by team member"));
-    const head = el("thead"), row = el("tr"); row.append(el("th","scheduler-person","Team member"));
+    state.root.append(controls,uiNode("p","helper","Week view · {0} · Select a shift for details.",[zone]));
+    const scroll = el("div", "scheduler-grid-scroll"), table = el("table", "scheduler-grid"); table.append(uiNode("caption", "sr-only","Weekly schedule by team member"));
+    const head = el("thead"), row = el("tr"); row.append(uiNode("th","scheduler-person","Team member"));
     for(let day=0;day<7;day++) { const date = addDays(state.week,day), cell = el("th",date === today() ? "scheduler-today" : "",calendarDay(date)); cell.scope = "col"; row.append(cell); }
     head.append(row); table.append(head); const body = el("tbody");
-    let members = [{id:"",name:"Unassigned",active:true},...state.data.members.filter(item => item.active)];
+    let members = [{id:"",name:translated("Unassigned"),active:true},...state.data.members.filter(item => item.active)];
     if (state.mine) members = members.filter(item => item.id === state.data.user.id);
     if (state.member) members = members.filter(item => item.id === state.member);
     members.forEach(member => {
@@ -611,15 +664,15 @@
           card.classList.toggle("scheduler-draft",!shift.published);
           card.append(el("strong","",`${timeFormatter.format(new Date(shift.start))} – ${timeFormatter.format(new Date(shift.end))}`),el("span","",shift.title));
           if (assignmentLabel(shift)) card.append(el("small","",assignmentLabel(shift)));
-          if (!shift.published) card.append(el("small","scheduler-draft-label","Draft")); cell.append(card);
+          if (!shift.published) card.append(uiNode("small","scheduler-draft-label","Draft")); cell.append(card);
         });
-        if (scheduleEditor()) { const add = button("+",() => editShift(null,date,member.id),"scheduler-add"); add.setAttribute("aria-label",`Add shift for ${member.name} on ${date}`); cell.append(add); }
+        if (scheduleEditor()) { const add = button("+",() => editShift(null,date,member.id),"scheduler-add"); localAttr(add,"aria-label","Add shift for {0} on {1}",[member.name,date]); cell.append(add); }
         tr.append(cell);
       }
       body.append(tr);
     });
     table.append(body); scroll.append(table); state.root.append(scroll);
-    if (state.data.members.length === 0) state.root.append(el("p","helper","Add your team in Settings, then select a day to schedule a shift."));
+    if (state.data.members.length === 0) state.root.append(uiNode("p","helper","Add your team in Settings, then select a day to schedule a shift."));
   }
   function shiftContactNotes(project, notes, hint, originalBlock = '') {
     let selection = project.value(), inserted = originalBlock, restore = originalBlock, pending = Promise.resolve(), generation = 0;
@@ -670,7 +723,7 @@
     const inputZone = zone, requestId = shift ? null : crypto.randomUUID();
     void loadOrders();
     if (!scheduleEditor()) {
-      const modal = el("dialog","scheduler-dialog"); modal.append(el("h2","",shift.title),el("p","",`${shiftMoment(shift.start)} – ${shiftMoment(shift.end)}`),el("p","",shift.location || ""),el("p","",shift.notes || ""),button("Close",() => modal.close())); state.root.append(modal); modal.addEventListener("close",() => modal.remove()); modal.showModal(); return;
+      const modal = el("dialog","scheduler-dialog"); modal.append(el("h2","",shift.title),el("p","",`${shiftMoment(shift.start)} – ${shiftMoment(shift.end)}`),el("p","",shift.location || ""),el("p","",shift.notes || ""),uiButton("Close",() => modal.close())); state.root.append(modal); modal.addEventListener("close",() => modal.remove()); modal.showModal(); return;
     }
     const editor = dialog(shift ? "Edit shift" : "Add shift",host => {
       const title = input("text",shift?.title || orderShiftTitle(shift?.work_order),{required:true,maxlength:200});
@@ -678,7 +731,7 @@
       const end = input("datetime-local",shift ? localParts(shift.end) : `${date}T15:30`,{required:true});
       const color = shiftColours(shift?.color || "#2196f3");
       const initialProject = shift?.work_order;
-      const project = orderSelect(shift || {}, true), location = input("text",shift?.location || initialProject?.site_address || "",{maxlength:400});
+      const project = orderSelect(shift || {}, true), location = input("text",shift?.location || initialProject?.site_address || "",{maxlength:400,autocomplete:"street-address","data-address-search":""});
       let titleOrder = project.order()?.id || '';
       project.onChange(() => {
         const selected = project.order(), nextOrder = selected?.id || '';
@@ -691,49 +744,59 @@
       const notes = el("textarea"); notes.value = shift?.notes || ""; notes.maxLength = 2000;
       const hint = el('small','helper'); hint.hidden = true; hint.setAttribute('role','status');
       const contactNotes = shiftContactNotes(project, notes, hint, shift?.site_contact_note);
-      const members = el("fieldset","scheduler-members"); members.append(el("legend","","Team members"));
+      const members = el("fieldset","scheduler-members"); members.append(uiNode("legend","","Team members"));
       const selected = new Set(shift?.member_ids || (memberId ? [memberId] : []));
       const memberChecks = state.data.members.filter(item => item.active || selected.has(item.id)).map(member => {
-        const item = check(member.name,selected.has(member.id)); members.append(item.label); return {id:member.id,control:item.control};
+        const item = check(member.name,selected.has(member.id),true); members.append(item.label); return {id:member.id,control:item.control};
       });
-      host.append(field("Title",title),color,field("Start",start,zone),field("End",end,zone),members,field(translated("Work Order"),project.element),field("Location",location),field("Notes",notes));
+      host.append(field("Title",title),color,field("Start",start,zone),field("End",end,zone),members,field("Work Order",project.element),field("Location",location),field("Notes",notes));
       host.append(hint);
-      if (shift) host.append(button("Delete shift",() => {
-        deleteRecord("/shifts/delete",{id:shift.id,version:shift.version},`Delete “${shift.title}” from the schedule?`);
+      if (shift) host.append(uiButton("Delete shift",() => {
+        deleteRecord("/shifts/delete",{id:shift.id,version:shift.version},translated("Delete “{0}” from the schedule?",[shift.title]));
       },"button secondary scheduler-danger"));
       return {title,start,end,color,project,location,notes,memberChecks,contactNotes};
-    },translated("Publish shift"),async (controls,intent) => {
+    },"Publish shift",async (controls,intent) => {
       if (!await controls.contactNotes.ready()) return;
       await request("/shifts/save",{input_timezone:inputZone,...(shift ? {id:shift.id,version:shift.version} : {request_id:requestId}),title:controls.title.value,
         start:editedTime(controls.start,shift?.start),end:editedTime(controls.end,shift?.end),color:controls.color.querySelector("input:checked").value,
         ...selectedOrder(controls.project),location:controls.location.value,notes:controls.notes.value,site_contact_note:controls.contactNotes.prefix(),published:intent === "publish",
         member_ids:controls.memberChecks.filter(item => item.control.checked).map(item => item.id)});
-    },"button scheduler-primary-action",translated("Create draft"));
+    },"button scheduler-primary-action","Create draft");
     editor.classList.add("scheduler-shift-editor");
   }
-  async function openTeamMember(id = null) {
-    if (!state.data?.user || id && !state.data.members.some(member => member.id === id)) await refresh();
+  async function openTeamMember(id = null, {version, stagedType, currentLabel} = {}) {
+    const cached = state.data?.members.find(person => person.id === id);
+    if (!state.data?.user || id && (!cached || version && cached.version !== version)) await refresh();
     if (!admin()) throw new Error(translated("An administrator account is required."));
     const member = id ? state.data.members.find(person => person.id === id) : null;
     if (id && !member) throw new Error(translated("Choose an existing staff member."));
-    editMember(member);
+    const selectedType = member && stagedType?.version === member.version ? stagedType.account_type : member?.account_type;
+    editMember(member, selectedType, currentLabel);
   }
-  function editMember(member = null) {
+  function editMember(member, selectedType, currentLabel) {
     dialog(member ? "Edit team member" : "Add team member",host => {
       const name = input("text",member?.name || "",{required:true,maxlength:120}), email = input("email",member?.email || "",{required:true,maxlength:254,autocomplete:"off"});
       const password = input("password","",{minlength:12,maxlength:128,autocomplete:"new-password"}); password.required = !member;
       const rate = input("number",member?.base_rate ?? "0",{min:0,max:10000,step:"0.01",required:true});
-      const role = select([["worker","Team member"],["admin","Administrator"]],member?.role || "worker"), active = check("Active",member?.active ?? true);
-      host.append(field("Name",name),field("Email / sign-in",email),field(member ? "New password" : "Password",password,member ? "Leave empty to keep the current password." : "At least 12 characters."),field("Base hourly rate (AUD)",rate));
-      if (!member?.account_type) host.append(field("Role",role));
-      host.append(active.label);
-      return {name,email,password,rate,role,active};
+      const accountType = select([["",currentLabel || "Choose…"],...window.ClassifireAccess.accountTypes],selectedType || "");
+      for (const option of accountType.options) window.CeasefireI18n?.text(option,option.textContent);
+      accountType.options[0].hidden = accountType.options[0].disabled = true;
+      accountType.required = !member || Boolean(member.account_type);
+      const active = check("Active",member?.active ?? true);
+      host.append(field("Name",name),field("Email / sign-in",email),field(member ? "New password" : "Password",password,member ? "Leave empty to keep the current password." : "At least 12 characters."),field(translated("Base hourly rate ({0})",[window.ClassifireCurrency.code]),rate));
+      const typeField = field("Account type",accountType);
+      window.CeasefireI18n?.text(typeField.firstElementChild,"Account type");
+      window.CeasefireI18n?.attr(accountType,"aria-label","Account type");
+      host.append(typeField,active.label);
+      return {name,email,password,rate,accountType,active};
     },"Save member",async controls => {
       const saved = await request("/members/save",{...(member ? {id:member.id,version:member.version} : {}),name:controls.name.value,email:controls.email.value,
-        ...(controls.password.value ? {password:controls.password.value} : {}),base_rate:controls.rate.value,role:controls.role.value,active:controls.active.control.checked});
+        ...(controls.password.value ? {password:controls.password.value} : {}),base_rate:controls.rate.value,
+        ...(controls.accountType.value ? {account_type:controls.accountType.value} : {}),active:controls.active.control.checked});
       const rateChanged = member && Number(member.base_rate) !== Number(saved.base_rate);
       accountChannel?.postMessage(rateChanged ? "member-rate-changed" : "member-record-changed");
-      window.dispatchEvent(new Event("classifire:team-members-changed"));
+      if (member && saved.account_type !== member.account_type) accountChannel?.postMessage("access-changed");
+      window.dispatchEvent(new CustomEvent("classifire:team-members-changed",{detail:{savedMember:saved.id}}));
       if (rateChanged) window.dispatchEvent(new Event("classifire:member-rate-changed"));
     },"button primary","",document.getElementById("view-settings"));
   }
@@ -742,13 +805,13 @@
     const search = input("search",state.entriesSearch,{"aria-label":"Search time entries",placeholder:"Team member, job or notes"});
     controls.append(search);
     if (scheduleEditor()) for (const [mine,label] of [[true,"My"],[false,"All"]]) {
-      const toggle = button(label,() => {state.entriesMine = mine; render();}); toggle.setAttribute("aria-pressed",String(state.entriesMine === mine)); controls.append(toggle);
+      const toggle = uiButton(label,() => {state.entriesMine = mine; render();}); toggle.setAttribute("aria-pressed",String(state.entriesMine === mine)); controls.append(toggle);
     }
-    state.root.append(el("h2","scheduler-entries-title","Time Entries"),controls);
+    state.root.append(uiNode("h2","scheduler-entries-title","Time Entries"),controls);
     const scroll = el("div","table-scroll"), table = el("table","scheduler-entries"), head = el("thead"), row = el("tr");
-    ["Name","Time in – out","Duration","Job","Location","Notes","Actions"].forEach(label => row.append(el("th","",label))); head.append(row); table.append(head);
+    ["Name","Time in – out","Duration","Job","Location","Notes","Actions"].forEach(label => row.append(uiNode("th","",label))); head.append(row); table.append(head);
     const body = el("tbody");
-    const empty = el("p","empty-state","No time entries match this week and filter.");
+    const empty = uiNode("p","empty-state","No time entries match this week and filter.");
     const drawRows = () => {
       body.replaceChildren();
       const term = state.entriesSearch.trim().toLocaleLowerCase();
@@ -764,42 +827,45 @@
           toggle.setAttribute("aria-expanded",String(!state.collapsedDays.has(date))); cell.append(toggle); group.append(cell); body.append(group);
         }
         const row = el("tr",segment.break ? "scheduler-entry-break" : "scheduler-entry-work"); row.hidden = state.collapsedDays.has(date); row.dataset.entryId = entry.id;
-        const interval = el("td","scheduler-entry-time",`${timeFormatter.format(new Date(segment.start))} – ${segment.end ? timeFormatter.format(new Date(segment.end)) : "Clocked in"}`);
+        const interval = el("td","scheduler-entry-time",`${timeFormatter.format(new Date(segment.start))} – ${segment.end ? timeFormatter.format(new Date(segment.end)) : translated("Clocked in")}`);
         if (segment.end && localParts(segment.end).slice(0,10) !== date) interval.append(el("small","helper",calendarDay(localParts(segment.end).slice(0,10))));
         const job = el("td");
         if (segment.break) {
-          job.append(el("span","scheduler-break-badge",segment.break.name || "Break"),el("small","helper",`${segment.break.paid ? "Paid" : "Unpaid"}${segment.break.automatic ? " · automatic" : ""}`));
-          const detail = el("details","scheduler-break-summary"); detail.append(el("summary","","Break details"),el("p","",`${segment.break.name || "Break"} · ${segment.break.paid ? "paid" : "unpaid"}${segment.break.automatic ? " · automatic" : ""}`)); job.append(detail);
+          const name = segment.break.name || translated("Break");
+          const terms = [translated(segment.break.paid ? "Paid" : "Unpaid")];
+          if (segment.break.automatic) terms.push(translated("Automatic").toLocaleLowerCase(locale()));
+          job.append(el("span","scheduler-break-badge",name),el("small","helper",terms.join(" · ")));
+          const detail = el("details","scheduler-break-summary"); detail.append(uiNode("summary","","Break details"),el("p","",[name,...terms].join(" · "))); job.append(detail);
         } else job.textContent = assignmentLabel(entry) || "—";
         const location = el("td");
         if (!segment.break && (admin() || entry.member_id === state.data.user.id)) {
-          const count = entry.location_summary?.count || 0, action = button(count ? `⌖ Web app · ${count} pins` : "⌖ No locations",() => showLocations(entry),"text-button scheduler-location-link");
-          action.setAttribute("aria-label",`Locations for ${memberName(entry.member_id)}, ${shiftMoment(entry.start)}`); location.append(action);
+          const action = button("",() => showLocations(entry),"text-button scheduler-location-link");
+          action.title = translated("Locations for {0}, {1}",[memberName(entry.member_id),shiftMoment(entry.start)]);
+          action.setAttribute("aria-label", action.title); location.append(action);
         } else location.textContent = "—";
-        const actions = el("td","scheduler-row-actions"); if(scheduleEditor() && entry.end && !segment.break) actions.append(button("Edit",() => editEntry(entry)));
+        const actions = el("td","scheduler-row-actions"); if(scheduleEditor() && entry.end && !segment.break) actions.append(uiButton("Edit",() => editEntry(entry)));
         row.append(el("td","",memberName(entry.member_id)),interval,el("td","",hours(duration(segment.start,segment.end))),job,location,el("td","scheduler-entry-notes",segment.break ? "" : entry.notes || "—"),actions); body.append(row);
       }
       empty.hidden = segments.length > 0;
     };
     search.addEventListener("input",() => {state.entriesSearch = search.value; drawRows();}); drawRows();
     table.append(body); scroll.append(table); state.root.append(scroll);
-    state.root.append(empty,el("p","helper","Timesheets are grouped by day. Breaks appear as separate rows. Location history shows recorded observations and any missing intervals."));
+    state.root.append(empty,uiNode("p","helper","Timesheets are grouped by day. Breaks appear as separate rows. Location history shows recorded observations and any missing intervals."));
     const pay = state.data.payroll;
     if (pay) {
-      const card = el("section","card scheduler-payroll"); card.append(el("h2","","Pay breakdown"));
-      if (pay.rules_version) card.append(el("p","helper",`Rule version ${pay.rules_version}`));
-      if (pay.message) card.append(el("p","helper",pay.message));
+      const card = el("section","card scheduler-payroll"); card.append(uiNode("h2","","Pay breakdown"));
+      if (pay.status !== "calculated" && pay.message) card.append(uiNode("p","helper",pay.message));
       for (const warning of pay.break_warnings || []) {
-        const detail = el("p","message error",warning.message);
+        const detail = uiNode("p","message error",warning.message);
         detail.setAttribute("data-notification-passive","");
         card.append(detail);
       }
-      const money = value => new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(value);
+      const money = window.ClassifireCurrency.format;
       for (const item of pay.rows || []) {
         const detail = el("details"), summary = el("summary","scheduler-pay-row");
-        summary.append(el("strong","",memberName(item.member_id)),el("span","",`${item.hours} hours`),el("span","",money(item.gross))); detail.append(summary);
+        summary.append(el("strong","",memberName(item.member_id)),uiNode("span","","{0} hours",[item.hours]),el("span","",money(item.gross))); detail.append(summary);
         for (const segment of item.segments || []) {
-          const line = el("p","scheduler-pay-row"); line.append(el("span","",`${shiftMoment(segment.start)} – ${timeFormatter.format(new Date(segment.end))}`),el("span","",`${segment.multiplier}× · ${(segment.rules || []).join(", ") || "Ordinary"}${segment.pay_items?.length ? ` · ${segment.pay_items.join(", ")}` : ""}`),el("span","",money(segment.amount))); detail.append(line);
+          const line = el("p","scheduler-pay-row"); line.append(el("span","",`${shiftMoment(segment.start)} – ${timeFormatter.format(new Date(segment.end))}`),el("span","",`${segment.multiplier}× · ${(segment.rules || []).join(", ") || translated("Ordinary")}${segment.pay_items?.length ? ` · ${segment.pay_items.join(", ")}` : ""}`),el("span","",money(segment.amount))); detail.append(line);
         }
         card.append(detail);
       }
@@ -823,15 +889,15 @@
       const start = input("datetime-local",entry ? localParts(entry.start) : `${today()}T07:00`,{required:true});
       const end = input("datetime-local",entry ? localParts(entry.end) : `${today()}T15:30`,{required:true});
       const project = orderSelect(entry || {}), notes = el("textarea"); notes.value = entry?.notes || ""; notes.maxLength = 2000;
-      host.append(field("Team member",member),field("Start",start,zone),field(translated("Work Order"),project.element),field("Finish",end,zone),field("Notes / reason for correction",notes));
+      host.append(field("Team member",member),field("Start",start,zone),field("Work Order",project.element),field("Finish",end,zone),field("Notes / reason for correction",notes));
       const breakList = el("div","scheduler-break-editor"), breakRows = [];
       function addBreak(item = {}) {
         const row = el("div","scheduler-break-row"), from = input("datetime-local",item.start ? localParts(item.start) : "",{required:true}), to = input("datetime-local",item.end ? localParts(item.end) : "",{required:true}), paid = check("Paid",!!item.paid);
         const record = {row,from,to,paid,original:item}; breakRows.push(record);
-        row.append(field("Break start",from),field("Break end",to),paid.label,button("Remove",() => {breakRows.splice(breakRows.indexOf(record),1); row.remove();})); breakList.append(row);
+        row.append(field("Break start",from),field("Break end",to),paid.label,uiButton("Remove",() => {breakRows.splice(breakRows.indexOf(record),1); row.remove();})); breakList.append(row);
       }
-      (entry?.breaks || []).forEach(addBreak); host.append(el("h3","","Breaks"),breakList,button("Add break",() => addBreak()));
-      if (entry) host.append(button("Delete time entry",() => {
+      (entry?.breaks || []).forEach(addBreak); host.append(uiNode("h3","","Breaks"),breakList,uiButton("Add break",() => addBreak()));
+      if (entry) host.append(uiButton("Delete time entry",() => {
         deleteRecord("/entries/delete",{id:entry.id,version:entry.version},"Delete this time entry? The audit history is retained.");
       },"button secondary scheduler-danger"));
       return {member,start,end,project,notes,breakRows};
@@ -840,17 +906,18 @@
       breaks:controls.breakRows.map(item => ({start:editedTime(item.from,item.original.start),end:editedTime(item.to,item.original.end),paid:item.paid.control.checked}))}),"button scheduler-primary-action");
   }
   function dayChoices(selected, label) {
-    const fieldset = el("fieldset","scheduler-days"); fieldset.append(el("legend","",label));
-    const choices = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((name,day) => {
-      const choice = check(name,selected.includes(day)); fieldset.append(choice.label); return choice.control;
+    const fieldset = el("fieldset","scheduler-days"); fieldset.append(uiNode("legend","",label));
+    const choices = Array.from({length:7},(_,day) => {
+      const name = calendarWeekday.format(new Date(Date.UTC(2024,0,1+day)));
+      const choice = check(name,selected.includes(day),true); fieldset.append(choice.label); return choice.control;
     });
     return {element:fieldset, value:() => choices.flatMap((control,day) => control.checked ? [day] : [])};
   }
   function renderSettings() {
     const saved = state.data.settings, form = el("form","card scheduler-settings");
-    form.append(el("h2","","Scheduler settings"),el("p","helper",`${zone} · Rule version ${saved.version}. Saved rules recalculate time entries using their recorded hourly rates.`));
-    const rounding = select([["0","No rounding"],...([5,6,10,15,30].map(value => [String(value),`${value} minutes`]))],String(saved.rounding_minutes));
-    const mode = select([["nearest","Nearest interval"],["up","Round up"],["down","Round down"]],saved.rounding_mode);
+    form.append(uiNode("h2","","Scheduler settings"),uiNode("p","helper","{0} · Rule version {1}. Saved rules recalculate time entries using their recorded hourly rates.",[zone,saved.version]));
+    const rounding = select([["0",translated("No rounding")],...([5,6,10,15,30].map(value => [String(value),translated("{0} minutes",[value])]))],String(saved.rounding_minutes));
+    const mode = selectLabels([["nearest","Nearest interval"],["up","Round up"],["down","Round down"]],saved.rounding_mode);
     const roundingFields = el("div","scheduler-rounding-fields");
     roundingFields.append(field("Timesheet rounding",rounding),field("Rounding method",mode));
     form.append(roundingFields);
@@ -914,7 +981,7 @@
     function addOvertime(item = {id:crypto.randomUUID(),name:"",type:"daily",days:[0,1,2,3,4,5,6],threshold_hours:"8",multiplier:"1.5",pay_item:"",start_time:"13:00",end_time:"15:00",run_late:false,enabled:true}) {
       const row = el("section","scheduler-rule-editor");
       const grid = el("div","scheduler-rule-fields"), name = input("text",item.name,{required:true,maxlength:120});
-      const type = select([["daily","Daily"],["weekly","Weekly"],["time","Time of day"]],item.type);
+      const type = selectLabels([["daily","Daily"],["weekly","Weekly"],["time","Time of day"]],item.type);
       const threshold = input("number",item.threshold_hours,{min:0,max:168,step:"0.01",required:true});
       const multiplier = input("number",item.multiplier,{min:1,max:10,step:"0.01",required:true});
       const payItem = input("text",item.pay_item,{maxlength:120}), days = dayChoices(item.days,"Days of the week");
@@ -924,27 +991,27 @@
       const fromValue = conditionalValue(from,timeApplies), toValue = conditionalValue(to,timeApplies);
       const runLate = check("Allow shift to run late",item.run_late), enabled = check("Enabled",item.enabled);
       const thresholdField = field("Start after hours",threshold), windowFields = el("div","scheduler-rule-window");
-      windowFields.append(field("From",from),field("To",to),runLate.label,el("p","helper","Allowing a shift to run late applies the rate to the whole shift when its start falls in this window."));
+      windowFields.append(field("From",from),field("To",to),runLate.label,uiNode("p","helper","Allowing a shift to run late applies the rate to the whole shift when its start falls in this window."));
       grid.append(field("Rule name",name),field("Type",type),days.element,thresholdField,windowFields,field("Rate multiplier",multiplier),field("Pay item label",payItem),enabled.label);
       const record = {value:() => ({id:item.id,name:name.value,type:type.value,days:days.value(),threshold_hours:thresholdValue(),multiplier:multiplier.value,pay_item:payItem.value,start_time:fromValue(),end_time:toValue(),run_late:runLate.control.checked,enabled:enabled.control.checked})};
-      grid.append(deleteRuleButton("Delete overtime rule",() => name.value || "New overtime rule",() => {overtimeRows.splice(overtimeRows.indexOf(record),1);overtimeList.remove(item.id);}));
-      const sync = () => {overtimeList.rename(item.id,name.value || "New overtime rule"); thresholdField.hidden = threshold.disabled = timeApplies(); windowFields.hidden = from.disabled = to.disabled = runLate.control.disabled = !timeApplies();};
-      row.append(grid); overtimeRows.push(record); overtimeList.append(row,item.id,item.name || "New overtime rule",!item.name);
+      grid.append(deleteRuleButton("Delete overtime rule",() => name.value || translated("New overtime rule"),() => {overtimeRows.splice(overtimeRows.indexOf(record),1);overtimeList.remove(item.id);}));
+      const sync = () => {overtimeList.rename(item.id,name.value || translated("New overtime rule")); thresholdField.hidden = threshold.disabled = timeApplies(); windowFields.hidden = from.disabled = to.disabled = runLate.control.disabled = !timeApplies();};
+      row.append(grid); overtimeRows.push(record); overtimeList.append(row,item.id,item.name || translated("New overtime rule"),!item.name);
       name.addEventListener("input",sync); type.addEventListener("change",sync); sync();
     }
     saved.overtime_rules.forEach(addOvertime);
-    form.append(el("h3","","Overtime and penalty rules"),el("p","helper","The highest matching multiplier applies. All paid hours count toward weekly thresholds. Days and weeks start at midnight, with Monday starting the week."),overtimeList.element);
+    form.append(uiNode("h3","","Overtime and penalty rules"),uiNode("p","helper","The highest matching multiplier applies. All paid hours count toward weekly thresholds. Days and weeks start at midnight, with Monday starting the week."),overtimeList.element);
     const breakRows = [], breakList = rulePicker("breaks","Break rules","Add break rule",() => addBreakRule());
     function addBreakRule(item = {id:crypto.randomUUID(),name:"",code:"",minutes:15,paid:false,member_ids:[],automatic:false,after_hours:"4",repeat_hours:null,days:[0,1,2,3,4],placement:"middle",manual:true,auto_end:false,minimum:false,notify_minutes:0}) {
       const row = el("section","scheduler-rule-editor");
       const grid = el("div","scheduler-rule-fields"), name = input("text",item.name,{required:true,maxlength:80}), code = input("text",item.code,{maxlength:20});
       const minutes = input("number",item.minutes ?? 15,{min:1,max:180,step:1,required:true}), noLength = check("No set length",item.minutes === null);
-      const paid = select([["false","Unpaid"],["true","Paid"]],String(item.paid));
+      const paid = selectLabels([["false","Unpaid"],["true","Paid"]],String(item.paid));
       const all = check("All team members",!item.member_ids.length), members = select(state.data.members.map(member => [member.id,member.name]),""); members.multiple = true;
       [...members.options].forEach(option => {option.selected = item.member_ids.includes(option.value);});
       const automatic = check("Apply breaks automatically",item.automatic), after = input("number",item.after_hours,{min:0.01,max:168,step:"0.01",required:true});
       const repeat = check("Repeat",item.repeat_hours !== null), repeatHours = input("number",item.repeat_hours ?? 4,{min:0.01,max:168,step:"0.01",required:true});
-      const days = dayChoices(item.days,"Automatic break days"), placement = select([["middle","Middle of shift"],["after_threshold","At each threshold"]],item.placement);
+      const days = dayChoices(item.days,"Automatic break days"), placement = selectLabels([["middle","Middle of shift"],["after_threshold","At each threshold"]],item.placement);
       const autoFields = el("div","scheduler-rule-section"); autoFields.append(field("Shift has reached hours",after),repeat.label,field("Repeat every hours",repeatHours),days.element,field("Place break",placement));
       const manual = check("Team members can start and stop this break",item.manual), autoEnd = check("End automatically when its set length is reached",item.auto_end), minimum = check("Require the full break duration before ending",item.minimum);
       const notify = input("number",item.notify_minutes,{min:0,max:179,step:1,required:true});
@@ -956,9 +1023,9 @@
       const manualFields = el("div","scheduler-rule-section"); manualFields.append(autoEnd.label,minimum.label,field("Notify minutes before break ends",notify,"0 turns notifications off. Browser notifications need permission and an open browser."));
       grid.append(field("Break name",name),field("Short code",code),field("Length in minutes",minutes),noLength.label,field("Type",paid),all.label,field("Apply to team members",members),automatic.label,autoFields,manual.label,manualFields);
       const record = {value:() => ({id:item.id,name:name.value,code:code.value,minutes:noLength.control.checked ? null : Number(minutes.value),paid:paid.value === "true",member_ids:all.control.checked ? [] : [...members.selectedOptions].map(option => option.value),automatic:automaticApplies(),after_hours:afterValue(),repeat_hours:repeat.control.checked ? repeatValue() : null,days:days.value(),placement:placement.value,manual:manual.control.checked,auto_end:!noLength.control.checked && autoEnd.control.checked,minimum:!noLength.control.checked && minimum.control.checked,notify_minutes:noLength.control.checked ? 0 : Number(notifyValue())})};
-      grid.append(deleteRuleButton("Delete break rule",() => name.value || "New break rule",() => {breakRows.splice(breakRows.indexOf(record),1);breakList.remove(item.id);}));
+      grid.append(deleteRuleButton("Delete break rule",() => name.value || translated("New break rule"),() => {breakRows.splice(breakRows.indexOf(record),1);breakList.remove(item.id);}));
       const sync = () => {
-        breakList.rename(item.id,name.value || "New break rule");
+        breakList.rename(item.id,name.value || translated("New break rule"));
         minutes.disabled = noLength.control.checked; members.disabled = all.control.checked; members.required = !all.control.checked;
         automatic.control.disabled = noLength.control.checked; autoFields.hidden = !automaticApplies();
         after.disabled = repeat.control.disabled = placement.disabled = !automaticApplies();
@@ -967,13 +1034,13 @@
         manualFields.hidden = !manual.control.checked;
         autoEnd.control.disabled = minimum.control.disabled = notify.disabled = !manualApplies();
       };
-      row.append(grid); breakRows.push(record); breakList.append(row,item.id,item.name || "New break rule",!item.name);
+      row.append(grid); breakRows.push(record); breakList.append(row,item.id,item.name || translated("New break rule"),!item.name);
       for (const control of [name,noLength.control,all.control,automatic.control,repeat.control,manual.control]) control.addEventListener("change",sync);
       name.addEventListener("input",sync); sync();
     }
     saved.breaks.forEach(addBreakRule);
-    form.append(el("h3","","Break rules"),el("p","helper","Automatic breaks are calculated when a time entry is complete. Thresholds use elapsed shift time. Repeated middle breaks are spaced evenly. A matching manual break satisfies one automatic break, and breaks never overlap."),breakList.element);
-    const submit = el("button","button scheduler-primary-action","Save settings"); submit.type = "submit";
+    form.append(uiNode("h3","","Break rules"),uiNode("p","helper","Automatic breaks are calculated when a time entry is complete. Thresholds use elapsed shift time. Repeated middle breaks are spaced evenly. A matching manual break satisfies one automatic break, and breaks never overlap."),breakList.element);
+    const submit = uiNode("button","button scheduler-primary-action","Save settings"); submit.type = "submit";
     const discard = button("",() => {state.settingsDirty = false; render();},"button secondary icon-only");
     discard.title = "Discard settings changes"; discard.setAttribute("aria-label","Discard settings changes");
     window.CeasefireI18n?.text(submit,"Save settings");
@@ -1030,7 +1097,7 @@
       const clock = state.root?.querySelector(".scheduler-clock");
       if (!clock || state.root.closest("[hidden]")) return;
       clock.focus({preventScroll:true});
-      const header = document.querySelector(".app-header");
+      const header = document.querySelector(".app-top-bar");
       const offset = header?.getBoundingClientRect().bottom || 0;
       window.scrollTo({top:Math.max(0,window.scrollY + clock.getBoundingClientRect().top - offset - 12), behavior:"instant"});
     } catch (error) { notice(error.message, true); }
@@ -1115,51 +1182,52 @@
         coverage:{gaps:histories.flatMap(item=>item.coverage?.gaps || []).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))}} : histories[0];
       const name = scope?.name || memberName(entry.member_id);
       closeDialog(); const modal = el("dialog","scheduler-dialog scheduler-locations"), header = el("div","section-heading"), title = el("h2","",translated("Timesheet map for {0}",[name]));
-      title.id = "scheduler-location-title"; modal.setAttribute("aria-labelledby",title.id); header.append(title,button("Close",closeDialog)); modal.append(header);
+      title.id = "scheduler-location-title"; modal.setAttribute("aria-labelledby",title.id);
+      header.append(title,window.ClassifireFormControls.iconButton("Close", "close", () => closeDialog())); modal.append(header);
       const locations = data.locations || [];
       const layout = el("div","scheduler-location-layout"), mapColumn = el("div"), side = el("aside","scheduler-location-sidebar");
       side.append(el("strong","",name));
       if (scope) side.append(el("p","",calendarDay(scope.day)));
       else {
         const shifts = state.data.entries.filter(item => item.member_id === entry.member_id && localParts(item.start).slice(0,10) === localParts(entry.start).slice(0,10));
-        const chooser = select(shifts.map(item => [item.id,`${timeFormatter.format(new Date(item.start))} – ${item.end ? timeFormatter.format(new Date(item.end)) : "Clocked in"}`]),entry.id);
-        chooser.setAttribute("aria-label","Time entry for location history"); chooser.addEventListener("change",() => {const selected = shifts.find(item => item.id === chooser.value); if(selected) void showLocations(selected);});
+        const chooser = select(shifts.map(item => [item.id,`${timeFormatter.format(new Date(item.start))} – ${item.end ? timeFormatter.format(new Date(item.end)) : translated("Clocked in")}`]),entry.id);
+        localAttr(chooser,"aria-label","Time entry for location history"); chooser.addEventListener("change",() => {const selected = shifts.find(item => item.id === chooser.value); if(selected) void showLocations(selected);});
         side.append(chooser,el("p","",calendarDay(localParts(entry.start).slice(0,10))),el("p","",hours(duration(entry.start,entry.end))),el("p","",assignmentLabel(entry) || translated("No Work Order assigned")));
       }
-      side.append(el("h3","","Timesheet timeline"));
+      side.append(uiNode("h3","","Timesheet timeline"));
       const list = el("ol","scheduler-location-list"), selectedText = el("p","scheduler-selected-location"); selectedText.setAttribute("aria-live","polite");
       let map, selectedIndex = 0;
       const selectPoint = index => {
         selectedIndex = index; const point = locations[index]; if(!point)return;
         map?.select(index);
         [...list.children].forEach((row,number) => row.querySelector("button")?.setAttribute("aria-current",number === index ? "true" : "false"));
-        selectedText.textContent = `${shiftMoment(point.captured_at)} · ${Number(point.latitude).toFixed(5)}, ${Number(point.longitude).toFixed(5)} · accuracy ±${Math.round(point.accuracy)} m`;
+        selectedText.textContent = `${shiftMoment(point.captured_at)} · ${Number(point.latitude).toFixed(5)}, ${Number(point.longitude).toFixed(5)} · ${translated("Accuracy ±{0} m",[Math.round(point.accuracy)])}`;
       };
       if (!locations.length) mapColumn.append(el("p","empty-state",translated(scope ? "No locations were recorded for these entries on this day." : "No locations were recorded for this time entry. Past movements cannot be reconstructed.")));
       else {
         map = locationPlot(locations,selectPoint); mapColumn.append(map.element);
-        const playback = button("Play route",() => {
-          if(state.locationPlayback) {clearInterval(state.locationPlayback); state.locationPlayback = null; playback.textContent = "Play route"; return;}
-          selectedIndex = -1; playback.textContent = "Pause route";
-          const step = () => {selectPoint(selectedIndex+1); if(selectedIndex >= locations.length-1) {clearInterval(state.locationPlayback); state.locationPlayback = null; playback.textContent = "Play route";}};
+        const playback = uiButton("Play route",() => {
+          if(state.locationPlayback) {clearInterval(state.locationPlayback); state.locationPlayback = null; localText(playback,"Play route"); return;}
+          selectedIndex = -1; localText(playback,"Pause route");
+          const step = () => {selectPoint(selectedIndex+1); if(selectedIndex >= locations.length-1) {clearInterval(state.locationPlayback); state.locationPlayback = null; localText(playback,"Play route");}};
           state.locationPlayback = setInterval(step,1000); step();
         },"button scheduler-add-action");
-        mapColumn.append(playback,selectedText,el("p","helper","Map imagery from OpenStreetMap. Visible map tile coordinates are sent to OpenStreetMap; staff names, timestamps and sign-in details are not sent. Lines join recorded observations, not a verified driving route. Dashed lines indicate a gap longer than 35 minutes."));
+        mapColumn.append(playback,selectedText,uiNode("p","helper","Map imagery from OpenStreetMap. Visible map tile coordinates are sent to OpenStreetMap; staff names, timestamps and sign-in details are not sent. Lines join recorded observations, not a verified driving route. Dashed lines indicate a gap longer than 35 minutes."));
         locations.forEach((point,index) => {
           const row = el("li"); row.append(button(`${index+1}. ${timeFormatter.format(new Date(point.captured_at))}`,() => selectPoint(index),"scheduler-timeline-point"),el("small","helper",`±${Math.round(point.accuracy)} m`)); list.append(row);
         });
       }
       side.append(list);
       const gaps = data.coverage?.gaps || [];
-      if(gaps.length) {const warning = el("section","scheduler-location-gaps"); warning.append(el("strong","","Missing location intervals")); for(const gap of gaps) warning.append(el("p","helper",`${shiftMoment(gap.start)} – ${shiftMoment(gap.end)} · ${hours(gap.minutes)}`)); side.append(warning);}
+      if(gaps.length) {const warning = el("section","scheduler-location-gaps"); warning.append(uiNode("strong","","Missing location intervals")); for(const gap of gaps) warning.append(el("p","helper",`${shiftMoment(gap.start)} – ${shiftMoment(gap.end)} · ${hours(gap.minutes)}`)); side.append(warning);}
       layout.append(mapColumn,side); modal.append(layout);
       modal.addEventListener("close",() => {clearInterval(state.locationPlayback); state.locationPlayback = null; map?.dispose(); modal.remove(); if(state.dialog === modal)state.dialog = null;}); state.root.append(modal); state.dialog = modal; modal.showModal(); selectPoint(0);
     } catch(error) {if(current()) {notice(error.message,true); if([401,409].includes(error.status)) void refresh();}}
   }
   function locationPlot(points,onSelect) {
     const ns = "http://www.w3.org/2000/svg", wrapper = el("div","scheduler-location-map"), surface = el("div","scheduler-map-surface"), canvas = el("canvas"), svg = document.createElementNS(ns,"svg");
-    canvas.width = 640; canvas.height = 420; canvas.setAttribute("aria-hidden","true"); svg.setAttribute("viewBox","0 0 640 420"); svg.setAttribute("role","img"); svg.setAttribute("aria-label",`Location trail with ${points.length} recorded pins`); surface.append(canvas,svg);
-    const status = el("p","helper scheduler-map-status","Loading street map…"), controls = el("div","scheduler-map-controls");
+    canvas.width = 640; canvas.height = 420; canvas.setAttribute("aria-hidden","true"); svg.setAttribute("viewBox","0 0 640 420"); svg.setAttribute("role","img"); localAttr(svg,"aria-label","Location trail with {0} recorded pins",[points.length]); surface.append(canvas,svg);
+    const status = uiNode("p","helper scheduler-map-status","Loading street map…"), controls = el("div","scheduler-map-controls");
     const project = point => {const latitude = Math.max(-85.0511,Math.min(85.0511,Number(point.latitude)))*Math.PI/180; return [(Number(point.longitude)+180)/360,(1-Math.log(Math.tan(latitude)+1/Math.cos(latitude))/Math.PI)/2];};
     const coords = points.map(project), xs = coords.map(point => point[0]), ys = coords.map(point => point[1]);
     const original = [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];
@@ -1184,7 +1252,7 @@
         context.clearRect(0,0,640,420);
         for(const item of tileJobs) if(item.tile.complete && item.tile.naturalWidth) context.drawImage(item.tile,item.x,item.y,256,256);
         failed = tileJobs.some(item => item.tile.complete && !item.tile.naturalWidth);
-        status.textContent = failed ? "Street map unavailable. Recorded pins and coordinates remain available." : tileJobs.every(item => item.tile.complete) ? "OpenStreetMap · Drag to pan or use the zoom buttons." : "Loading street map…";
+        localText(status,failed ? "Street map unavailable. Recorded pins and coordinates remain available." : tileJobs.every(item => item.tile.complete) ? "OpenStreetMap · Drag to pan or use the zoom buttons." : "Loading street map…");
       };
       for(const item of tileJobs) {item.tile.onload = paint; item.tile.onerror = paint;} paint();
       const screen = coords.map(([x,y]) => [x*size-left,y*size-top]);
@@ -1196,26 +1264,29 @@
       }
       screen.forEach(([x,y],index) => {const group = document.createElementNS(ns,"g"), circle = document.createElementNS(ns,"circle"), label = document.createElementNS(ns,"text"), title = document.createElementNS(ns,"title"); circle.setAttribute("cx",x); circle.setAttribute("cy",y); circle.setAttribute("r",index===selected ? "15" : "11"); circle.setAttribute("class",index===0 ? "scheduler-pin-start" : index===points.length-1 ? "scheduler-pin-end" : ""); label.setAttribute("x",x); label.setAttribute("y",y+4); label.textContent = index+1; title.textContent = `${timeFormatter.format(new Date(points[index].captured_at))} · ±${Math.round(points[index].accuracy)} m`; group.append(title,circle,label); group.addEventListener("click",() => onSelect(index)); svg.append(group);});
     }
-    controls.append(button("+",() => {zoom=Math.min(19,zoom+1);draw();}),button("−",() => {zoom=Math.max(1,zoom-1);draw();}),button("Fit route",() => {centre=[...original];zoom=fitZoom;draw();})); controls.children[0].setAttribute("aria-label","Zoom in map"); controls.children[1].setAttribute("aria-label","Zoom out map");
+    controls.append(button("+",() => {zoom=Math.min(19,zoom+1);draw();}),button("−",() => {zoom=Math.max(1,zoom-1);draw();}),uiButton("Fit route",() => {centre=[...original];zoom=fitZoom;draw();})); localAttr(controls.children[0],"aria-label","Zoom in map"); localAttr(controls.children[1],"aria-label","Zoom out map");
     surface.addEventListener("pointerdown",event => {if(event.target.closest("g"))return; dragging={x:event.clientX,y:event.clientY,centre:[...centre]};surface.setPointerCapture(event.pointerId);});
     surface.addEventListener("pointermove",event => {if(!dragging)return;const scale=640/surface.getBoundingClientRect().width/(256*2**zoom);centre=[dragging.centre[0]-(event.clientX-dragging.x)*scale,Math.max(0,Math.min(1,dragging.centre[1]-(event.clientY-dragging.y)*scale))];draw(false);});
     const endDrag=()=>{if(dragging){dragging=null;draw();}};surface.addEventListener("pointerup",endDrag);surface.addEventListener("pointercancel",endDrag);
-    const attribution=el("a","scheduler-map-attribution","© OpenStreetMap contributors");attribution.href="https://www.openstreetmap.org/copyright";attribution.target="_blank";attribution.rel="noopener noreferrer";
+    const attribution=uiNode("a","scheduler-map-attribution","© OpenStreetMap contributors");attribution.href="https://www.openstreetmap.org/copyright";attribution.target="_blank";attribution.rel="noopener noreferrer";
     wrapper.append(surface,controls,attribution,status);draw();
     return {element:wrapper,select(index){selected=index;draw(false);},dispose(){disposed=true;for(const tile of images.values()){tile.onload=null;tile.onerror=null;}}};
   }
-  async function activate() {
+  async function activate(page) {
     state.root ||= document.getElementById("scheduler-root"); if(!state.root)return false;
     let opened=false;
-    if (state.data?.user) opened=await refresh();
+    if (state.data?.user) {
+      if (page && (!availablePage(page) || (page !== state.page && !await leave()))) return false;
+      opened=await refresh(page);
+    }
     else {
       const generation = state.authGeneration;
       shell(); notice("Loading Scheduler…", false, true);
-      try { const bootstrap = await request("/bootstrap"); if(generation !== state.authGeneration)return false; setZone(bootstrap.timezone); if (bootstrap.user) opened=await refresh(); else {auth(bootstrap.setup_required);opened=true;} }
+      try { const bootstrap = await request("/bootstrap"); if(generation !== state.authGeneration)return false; setZone(bootstrap.timezone); if (bootstrap.user) opened=await refresh(page); else {auth(bootstrap.setup_required);opened=true;} }
       catch(error) {if(generation === state.authGeneration)notice(error.message,true);}
     }
     if (state.data?.user && !state.projectsLoading) void loadOrders();
-    beginPolling();return opened;
+    beginPolling();return opened && (!page || state.page === page);
   }
   function beginPolling() {
     if (!state.timer) state.timer = setInterval(() => {
@@ -1229,7 +1300,8 @@
   function initializeOrganizationSettings() {
     const form = document.getElementById("organization-timezone-form");
     if (!form) return;
-    const picker = form.querySelector("select"), save = form.querySelector("button"), status = form.querySelector('[role="status"]');
+    const picker = form.querySelector("select"), save = form.querySelector("button");
+    const badge = form.querySelector('.actions [role="status"]'), status = document.getElementById('organization-timezone-status');
     let version, saved, busy = false;
     function settingsNotice(source, error = false) {
       if (window.CeasefireI18n) window.CeasefireI18n.text(status, source);
@@ -1245,12 +1317,17 @@
         const settings = await request("/organization");
         picker.replaceChildren(...settings.zones.map(name => new Option(name, name)));
         saved = picker.value = settings.timezone;
+        window.CeasefireNotifications?.setUnsaved(badge, false);
         version = settings.version; status.textContent = ""; status.hidden = true; picker.disabled = false;
         setZone(saved);
       } catch (error) {settingsNotice(error.message, true);}
       finally {busy = false;}
     }
-    picker.addEventListener("change", () => {save.disabled = busy || picker.value === saved;});
+    picker.addEventListener("change", () => {
+      const dirty = picker.value !== saved;
+      save.disabled = busy || !dirty;
+      window.CeasefireNotifications?.setUnsaved(badge, dirty);
+    });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (busy || save.disabled) return;
@@ -1258,6 +1335,7 @@
       try {
         const result = await request("/organization", {version, timezone: picker.value});
         version = result.version; saved = result.timezone; setZone(saved);
+        window.CeasefireNotifications?.setUnsaved(badge, false);
         settingsNotice("Time zone saved. All team members use this time zone. Changing it recalculates overtime and penalties for recorded shifts.");
         // Organization persistence is confirmed independently of refreshing the
         // Scheduler view. A later refresh failure must not turn it into a failed save.
@@ -1275,7 +1353,8 @@
   }
   initializeOrganizationSettings();
   window.addEventListener("ceasefire:languagechange",() => {
-    if (state.page === "reports" && state.data?.user && state.root) render();
+    setZone(zone,true);
+    if (state.data?.user && state.root && !hasPendingOperation()) render();
   });
   async function restoreClock() {
     state.root ||= document.getElementById("scheduler-root"); if(!state.root)return;
@@ -1300,5 +1379,24 @@
   window.addEventListener("online",() => {if(state.locationEnabled) void captureLocation();});
   window.addEventListener("pagehide",stopLocation);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",restoreClock,{once:true}); else void restoreClock();
-  window.CeasefireScheduler = {activate,leave,openSignOut,openTeamMember,organizationToday:today,init(options = {}) {state.root = options.root || document.getElementById("scheduler-root");},hasPendingOperation() {return state.busy || !!state.dialog || state.settingsDirty || !!state.settingsRuleDialog;}};
+  async function openTimeEntry(record) {
+    if (!record) return activate("entries");
+    if (!await leave()) return false;
+    state.week = weekStart(record.day);
+    state.collapsedDays.delete(record.day);
+    state.entriesMine = false;
+    state.entriesSearch = "";
+    if (!await activate("entries")) return false;
+    const row = state.root.querySelector(`tr[data-entry-id="${CSS.escape(record.id)}"]:not([hidden])`);
+    if (!row) {notice("The time entry is no longer available.",true);return false;}
+    row.tabIndex = -1;
+    row.focus();
+    return true;
+  }
+  window.CeasefireScheduler = {
+    activate, leave, openSignOut, openTeamMember, openTimeEntry, organizationToday:today,
+    init(options = {}) { state.root = options.root || document.getElementById("scheduler-root"); },
+    hasUnsavedChanges: () => state.settingsDirty,
+    hasPendingOperation,
+  };
 })();

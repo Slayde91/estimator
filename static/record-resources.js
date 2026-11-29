@@ -110,7 +110,7 @@
     function paint() {
       if(!alive)return;
       const notesOpen=notes.open,filesOpen=files.open;
-      const create=button('New note',()=>openNote(null));create.disabled=!editable();
+      const create=window.ClassifireFormControls.iconButton('New note','add',()=>openNote(null));create.disabled=!editable();
       notes.replaceChildren(summary('Notes',state.notes.length),create);
       const ordered=[...state.notes].sort((a,b)=>b.updated_at.localeCompare(a.updated_at));
       for(const item of !showAllNotes ? ordered.slice(0,3) : ordered){
@@ -125,12 +125,20 @@
       if(ordered.length>3)notes.append(button(showAllNotes?'Show less':'View all notes',()=>{showAllNotes=!showAllNotes;paint();},'text-button'));
       const input=node('input');input.type='file';input.multiple=true;input.hidden=true;
       input.addEventListener('change',()=>void upload([...input.files]));
-      const add=button('Add files',()=>input.click());add.disabled=!editable();files.replaceChildren(summary('Files',state.files.length),add,input);
+      const add=window.ClassifireFormControls.iconButton('Add files','add',()=>input.click());add.disabled=!editable();files.replaceChildren(summary('Files',state.files.length),add,input);
       for(const item of state.files){
         const row=node('div','record-resource-file'),link=node('a');link.textContent=item.name;link.href='/api/record-resources/file?'+query()+'&file='+encodeURIComponent(item.id);link.download=item.name;
         link.addEventListener('click',event=>{if(!current())event.preventDefault();});
         const size=node('small');size.textContent=(item.size/1024).toFixed(1)+' KB';
-        const remove=button('Remove',()=>void removeFile(item),'text-button');remove.disabled=!editable();row.append(link,size,remove);files.append(row);
+        const remove=node('button','button secondary icon-only library-delete-button trash-button');
+        remove.type='button';remove.disabled=!editable();
+        for(const attribute of ['aria-label','title']){
+          remove.setAttribute(attribute,'Remove '+item.name);
+          window.CeasefireI18n?.attr(remove,attribute,'Remove {0}',[item.name]);
+        }
+        const icon=node('span','trash-artwork');icon.setAttribute('aria-hidden','true');remove.append(icon);
+        remove.addEventListener('click',()=>void removeFile(item));
+        row.append(link,size,remove);files.append(row);
       }
       if(options.showRefresh!==false){
         const reload=button('Refresh',()=>void refresh());reload.disabled=busy || !owner;files.append(reload);

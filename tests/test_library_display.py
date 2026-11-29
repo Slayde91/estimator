@@ -2,10 +2,50 @@ from copy import deepcopy
 import unittest
 
 from estimator.library_display import display_subtitle, remove_resolved_source_notices
+from estimator.library_entry_fields import public_library_entry, public_library_fields
 from estimator.technical_table_navigation import validate_table_navigation
 
 
 class LibraryDisplayTests(unittest.TestCase):
+    def test_source_options_and_imported_aliases_are_removed_after_projection(self):
+        image = {'id': 'retained-product-drawing'}
+        fields = [
+            {'label': 'Source Options', 'value': 'Alternative configuration', 'images': [image]},
+            {'label': 'Source alternatives - approved services (Source Reference)', 'value': 'Legacy options'},
+            {'label': 'Service Size / Configuration', 'value': 'Selected size', 'table': {
+                'columns': ['Pipe size', 'Source options'], 'rows': [['80 mm', 'Other diameters']]}},
+        ]
+        entry = {'fields': fields, 'technical_basis': {'source_fields': fields, 'review': {'fields': fields}}}
+        shown = public_library_entry(entry)
+        kept = [{'label': 'Service Size / Configuration', 'value': 'Selected size', 'table': {
+            'columns': ['Pipe size'], 'rows': [['80 mm']]}}]
+        self.assertEqual(shown['fields'], kept)
+        self.assertEqual(shown['technical_basis']['review']['fields'], kept)
+        self.assertEqual(shown['technical_basis']['source_fields'], kept)
+        self.assertEqual(shown['images'], [image])
+        self.assertEqual(len(entry['fields']), 3)
+
+    def test_removing_issue_columns_realigns_surviving_table_metadata(self):
+        fields = [
+            {'label':'Service Size / Configuration', 'value':'',
+             'table':{'columns':['Source Issue'], 'rows':[['obsolete']]},
+             'tables':[{'columns':['Size','Assessment Scope'], 'rows':[['30 mm','note']]}],
+             'table_captions':['Old','Sizes'], 'table_row_ids':[['old'],['size']]},
+            {'label':'FRL', 'value':'', 'table_links':[
+                {'field':'Service Size / Configuration','table_index':0},
+                {'field':'Service Size / Configuration','table_index':1}]},
+        ]
+        result = public_library_fields(fields)
+        validate_table_navigation(result)
+        self.assertEqual(result[0]['tables'], [{'columns':['Size'], 'rows':[['30 mm']]}])
+        self.assertNotIn('table', result[0])
+        self.assertEqual(result[0]['table_captions'], ['Sizes'])
+        self.assertEqual(result[0]['table_row_ids'], [['size']])
+        self.assertEqual(result[1]['table_links'], [{'field':'Service Size / Configuration','table_index':0}])
+        self.assertIn('table', fields[0])
+        orphan = [{'label':'Note','value':'retain','table_links':[{'field':'Source Issues','table_index':0}]}]
+        self.assertEqual(public_library_fields(orphan), [{'label':'Note','value':'retain'}])
+
     def test_subtitle_removes_only_standalone_table_metadata(self):
         self.assertEqual(display_subtitle('Report · Rev 2 · Table 3 · Vertical'),
                          'Report · Rev 2 · Vertical')

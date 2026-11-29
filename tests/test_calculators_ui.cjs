@@ -30,7 +30,7 @@ function element(tag = 'div') {
 const byId = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
 const context = {
   document: { getElementById: byId, createElement: element, body: element(), activeElement: null },
-  window: { addEventListener() {}, location: { origin: 'http://127.0.0.1:8765' } },
+  window: { CeasefireProject:{downloadTarget:()=>({project_token:'saved-project'}),details:()=>({})}, addEventListener() {}, location: { origin: 'http://127.0.0.1:8765' } },
   Intl, Number, String, JSON, Object, Set, Map, Array, Promise, Error, URL, console,
   setTimeout: () => 0, clearTimeout() {},
   FileReader: class { readAsDataURL() { this.result = 'data:application/octet-stream;base64,AAAA'; queueMicrotask(() => this.onload()); } },
@@ -44,13 +44,13 @@ let source = fs.readFileSync('static/calculators.js', 'utf8');
 source = source.replace('  window.CeasefireCalculators = { open, projectSnapshot, projectFingerprint, prepareProject, applyProject };', `
   globalThis.audit = {state,current,dirty,displayValue,numericInputValue,makeControl,refreshOutputs,setInput,calculate,save,reset,settingsPanels,importSchedule,open,
      addScheduleRow,removeScheduleRow,requestRemoveScheduleRow,refreshScheduleDeleteControls,undoScheduleRemove,projectSnapshot,projectFingerprint,prepareDefaults,markProjectSaved,choiceSignature,
-      exportTemplate,downloadSchedulePdf,downloadExcelRegister,downloadMaterialsSummaryPdf,selectCalculator,selectPage,prepareProject,applyProject,headerLabels,safeDocumentUrl,renderGrid,renderOverview,renderProductTotals,outputState,updateOutputCell,renderDocuments,renderChoices,sourceDisplayText,hiddenColumns,displayPages,showCalculationStatus,scheduleColumnWidth,intumescentExposureLabel,
+      exportTemplate,downloadSchedulePdf,downloadExcelRegister,downloadMaterialsSummaryPdf,selectCalculator,selectPage,prepareProject,applyProject,headerLabels,renderGrid,renderOverview,renderProductTotals,outputState,updateOutputCell,renderChoices,sourceDisplayText,hiddenColumns,displayPages,showCalculationStatus,scheduleColumnWidth,intumescentExposureLabel,
     setRequest(fn){request=fn;},setFetch(fn){globalThis.fetch=fn;},setRender(fn){renderGrid=fn;}};
   window.CeasefireCalculators = { open };`);
 vm.runInContext(source, context);
 const { audit } = context;
 const copy = value => JSON.parse(JSON.stringify(value));
-const fileSaved = (filename='APPENDIX A.pdf', destination='downloads', savedPath) => ({ok:true,headers:{get:()=> 'application/json; charset=utf-8'},json:async()=>({saved:true,path:savedPath||`C:/${destination==='project'?'Projects':'Downloads'}/${filename}`,filename,destination})});
+const fileSaved = (filename='APPENDIX A.pdf', destination='project', savedPath) => ({ok:true,headers:{get:()=> 'application/json; charset=utf-8'},json:async()=>({saved:true,path:savedPath||`C:/${destination==='project'?'Projects':'Downloads'}/${filename}`,filename,destination})});
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { resolve, reject, promise }; };
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 const realRender = audit.renderGrid;
@@ -70,8 +70,8 @@ function setup(inputs = {}) {
   audit.state.entries.set('steel_board', entry);
   context.document.activeElement = null;
   byId('calculator-confirm-dialog').open = false;
-  byId('calculator-pdf').setAttribute('aria-label','Steel Schedule PDF');byId('calculator-excel').setAttribute('aria-label','Steel Schedule XLSX');
-  byId('calculator-summary-pdf').setAttribute('aria-label','Product Summary PDF');
+  byId('calculator-pdf').setAttribute('aria-label','Steel Schedule');byId('calculator-excel').setAttribute('aria-label','Steel Schedule');
+  byId('calculator-summary-pdf').setAttribute('aria-label','Product Summary');
   audit.setRender(() => {});
   return entry;
 }
@@ -81,6 +81,17 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
 (async () => {
   // Focus/blur formatting cannot turn precise source defaults into overrides.
   let entry = setup();
+  const formattedOutput = element('td');
+  for (const raw of [28, '']) {
+    audit.updateOutputCell(formattedOutput, {address:'O10', value:raw, display_value:'28.0', display_type:'number', calculated:true});
+    assert.equal(formattedOutput.textContent, '28.0');
+    assert.ok(formattedOutput.classList.contains('calculator-number'));
+  }
+  audit.updateOutputCell(formattedOutput, {address:'O10', value:28, display_value:'N / A', display_type:'text', calculated:true});
+  assert.equal(formattedOutput.classList.contains('calculator-number'), false);
+  audit.updateOutputCell(formattedOutput, {address:'D577', value:0.046875, calculated:true});
+  assert.equal(formattedOutput.textContent, '0.05');
+  passed++;
   for (const value of [1 / 3, 1e-8, 12.34567]) {
     const control = audit.makeControl({ column: 2, type: 'number', value }, 9, entry, 'Length');
     assert.equal(control.value, Number(value).toFixed(2));
@@ -483,7 +494,11 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   audit.state.entries.set('ductwork',otherNavigationEntry);await audit.selectCalculator('ductwork');const afterOtherOpen=navigationRequests.length;
   await audit.selectCalculator('steel_intumescent');assert.equal(navigationRequests.length,afterOtherOpen);assert.equal(otherNavigationEntry.inputs.CALCULATOR.B9,44.123456789);
   const invalidNavigationControl=navigationControl();invalidNavigationControl.value='invalid';await invalidNavigationControl.emit('input');
+  const blockedSounds = [];
+  context.window.CeasefireButtonSounds = { navigationOpened: kind => blockedSounds.push(kind) };
   const blockedNavigationPage=navigationEntry.page;await audit.selectPage('SETTINGS');assert.equal(navigationEntry.page,blockedNavigationPage);
+  assert.deepEqual(blockedSounds, [], 'An invalid worksheet input blocks navigation and its sound');
+  delete context.window.CeasefireButtonSounds;
   await audit.selectCalculator('ductwork');await audit.selectCalculator('steel_intumescent');
   assert.equal(navigationRequests.length,afterOtherOpen);assert.equal(navigationControl().value,'invalid');assert.equal(navigationEntry.inputs.CALCULATOR.B9,9.87654321987);
   navigationControl().value='9.87654321987';await navigationControl().emit('input');passed++;
@@ -540,41 +555,11 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   const resetting = audit.reset(); await flush(); await byId('calculator-confirm-dialog').close('confirm'); await resetting;
   assert.deepEqual(copy(entry.inputs), {}); assert.equal(JSON.parse(entry.saved).CALCULATOR.B9, 4); assert.equal(audit.dirty(entry), true); passed++;
 
-  // Pages keep business headers after pagination; unsafe document protocols are rejected.
+  // Pages keep business headers after pagination.
   entry = setup();
   const labels = audit.headerLabels(entry, { rows: [{ row: 8, cells: [{ column: 3, value: 'Calculated area' }] }] });
   assert.equal(labels[1], 'Member mark'); assert.equal(labels[3], 'Calculated area');
-  assert.equal(audit.headerLabels(entry, { rows: [] })[3], 'Calculated area');
-  assert.equal(audit.safeDocumentUrl('javascript:alert(1)'), null);
-  assert.equal(audit.safeDocumentUrl('file:///C:/secret'), null);
-  assert.equal(audit.safeDocumentUrl('https://example.com/report.pdf'), 'https://example.com/report.pdf'); passed++;
-  assert.equal(audit.safeDocumentUrl(null), null);
-  assert.equal(audit.safeDocumentUrl(undefined), null);
-  assert.equal(audit.safeDocumentUrl(''), null);
-
-  // The source list exposes public PDF links only; retained private assessments
-  // and manufacturer contact/portal cards remain in the immutable definition.
-  entry.definition.documents = [
-    { title:'Product assessment',kind:'Assessment report',availability:'Public PDF',products:['Example board'],url:'https://example.com/report.pdf',reference_coverage:'Tested construction details.' },
-    { title:'Supporting documents',kind:'Manufacturer document request',availability:'Request from manufacturer',products:['Example board'],url:'https://example.com/contact',reference_coverage:'Ask for the exact arrangement.',notes:'A product listing is not a report.' },
-    { title:'Unsafe',availability:'Public PDF',url:'javascript:alert(1)' },
-    { title:'Local private source',availability:'Public PDF',url:'/api/private/report.pdf' },
-    { title:'Private with a URL',availability:'Supplied PDF retained privately',url:'https://example.com/private.pdf' },
-  ];
-  const documentDefinition=JSON.stringify(entry.definition);
-  audit.renderDocuments(entry);
-  const documentGroup = byId('calculator-document-list').children[0], documentCards = documentGroup.children[1].children;
-  assert.equal(documentCards.length,1); assert.equal(documentGroup.children[0].textContent,'Example board');
-  assert.equal(documentCards[0].children[1].href,'https://example.com/report.pdf');
-  assert.equal(JSON.stringify(entry.definition),documentDefinition);
-  entry.factorView=true;audit.renderDocuments(entry);assert.equal(byId('calculator-documents').hidden,true);assert.equal(byId('calculator-document-list').children.length,0);
-  entry.factorView=false;audit.renderDocuments(entry);assert.equal(byId('calculator-documents').hidden,false);passed++;
-  entry.definition.documents = [{title:'Supplied assessment',kind:'Assessment report',availability:'Held privately',
-    products:['Example spray'],url:null,reference_only:true,reference_coverage:'Current thickness basis.'}];
-  audit.renderDocuments(entry);
-  assert.equal(byId('calculator-documents').hidden,true);
-  assert.equal(byId('calculator-document-list').children.length,0); passed++;
-
+  assert.equal(audit.headerLabels(entry, { rows: [] })[3], 'Calculated area'); passed++;
   // The approved browser caption uses the exact unit; raw source/user text stays exact.
   entry=setup({CALCULATOR:{A9:'Board net (m2)'}});const boardCaptionSource={rows:[{row:8,cells:[{column:31,address:'AE8',value:'Board net (m2)'}]}]},boardCaptionBefore=JSON.stringify(boardCaptionSource);
   assert.equal(audit.headerLabels(entry,boardCaptionSource)[31],'Board net (m²)');assert.equal(JSON.stringify(boardCaptionSource),boardCaptionBefore);assert.equal(audit.sourceDisplayText(entry.inputs.CALCULATOR.A9,entry,'A9'),'Board net (m2)');passed++;
@@ -604,6 +589,14 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   assert.match(shownBasis,/^Verify pack size, method and site yield for each product\./);
   assert.match(shownBasis,/The startup densities are estimating assumptions; verify product-specific site yield\. Add waste separately\./);
   assert.equal(audit.sourceDisplayText(originalBasis,entry,'D42'),originalBasis);
+  const reviewedSprayNotes = require('./fixtures/legacy_material_references.json');
+  const cafco = audit.sourceDisplayText(reviewedSprayNotes.D42, entry, 'D42');
+  assert.ok(cafco.startsWith('20 kg bags and nominal coverage 217 m²/tonne'));
+  const mandolite = audit.sourceDisplayText(reviewedSprayNotes.D75, entry, 'D75');
+  assert.ok(mandolite.startsWith('172 m²/tonne at 15 mm; Australian bag mass 20 kg.'));
+  assert.ok(mandolite.endsWith('installed coating density.'));
+  const fendolite = audit.sourceDisplayText(reviewedSprayNotes.D107, entry, 'D107');
+  assert.ok(fendolite.startsWith('Theoretical coverage 1.24 m² per 20 kg bag'));
   const densityNote="Used only when direct yield is blank. Use this product's estimating density, not another product's value.";
   for(const address of ['G38','G71','G103','G180','G236'])assert.equal(audit.sourceDisplayText(densityNote,entry,address),"Used only when direct yield is blank. Estimating density means dry-material consumption per applied volume, not installed coating density. Use this product's estimating density, not another product's value.");
   assert.equal(audit.sourceDisplayText(densityNote,entry,'D38'),densityNote);
@@ -834,13 +827,13 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   assert.equal(periods.children.at(-1).children[0].children[6].textContent,'120.00');
   assert.ok(!descendants(byId('calculator-grid')).some(node=>node.dataset?.calculatorOutput==='J28'));assert.equal(entry.result.rows[0].cells[9].value,'The source qualification stays visible.');passed++;
 
-  // Every declared main section has a distinct theme and a real contents target; the old banner is omitted.
+  // Each visible section has a distinct theme and a contents target.
   entry=setup();entry.definition.id='steel_vermiculite';entry.sheet='SETTINGS';entry.definition.schedule.sheet='SCHEDULE';
   const anchors=[9,17,31,64,96,173,229,270,341,356,370];
   entry.definition.sheets=[{name:'SETTINGS',header_rows:[],section_cells:anchors.map(row=>`A${row}`),hidden_columns:[],merges:[]}];
   entry.result=result({}, {sheet:'SETTINGS',rows:[{row:5,cells:[{column:1,address:'A5',value:'OLD NAVIGATION BANNER'}]},...anchors.map((row,index)=>({row,cells:[{column:1,address:`A${row}`,value:`Section ${index+1}`,presentation:{role:'section'}}]}))]});
   realRender(entry);const contents=byId('calculator-grid').children[0];assert.equal(contents.tagName,'nav');
-  const sectionLinks=contents.children[1].children;assert.equal(sectionLinks.length,11);assert.equal(new Set(sectionLinks.map(link=>link.className)).size,11);
+  const sectionLinks=contents.children[1].children;assert.equal(sectionLinks.length,10);assert.equal(new Set(sectionLinks.map(link=>link.className)).size,10);
   for(const [index,link] of sectionLinks.entries()) {const target=descendants(byId('calculator-grid')).find(node=>`#${node.id}`===link.href);assert.ok(target);assert.equal(target.classList.contains(`calculator-section-theme-${index}`),true);}
   assert.ok(!descendants(byId('calculator-grid')).some(node=>node.textContent==='OLD NAVIGATION BANNER'));passed++;
 
@@ -850,16 +843,15 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   const resetReviewed=audit.reset();await flush();await byId('calculator-confirm-dialog').close('confirm');await resetReviewed;
   assert.deepEqual(copy(entry.inputs),entry.definition.defaults);assert.equal(JSON.parse(entry.saved).SETTINGS.D36,1);assert.equal(audit.dirty(entry),true);passed++;
 
-  // Removed review controls cannot reappear from definition data; the five stored basis values remain readonly.
+  // Hidden material-reference rows retain their saved values.
   entry=setup({SETTINGS:{D42:'Stored basis\nExisting project qualification'}});entry.definition.id='steel_vermiculite';entry.sheet='SETTINGS';
   entry.definition.defaults={SETTINGS:{D36:20}};entry.definition.yield_review={products:[{product:'CAFCO 300'}]};
   entry.definition.sheets.find(sheet=>sheet.name==='SETTINGS').display_cells={D42:{bold:false}};
   entry.result=result(copy(entry.inputs),{sheet:'SETTINGS',max_column:4,rows:[42,75,107,184,240].map(row=>({row,cells:[{column:1,address:`A${row}`,value:'Material basis / reference',presentation:{role:'label'}},{column:4,address:`D${row}`,value:row===42?entry.inputs.SETTINGS.D42:'Retained source basis',editable:false,read_only:true,output:true,type:'text',presentation:{role:'note',bold:true}}]}))});
   realRender(entry);assert.equal(renderedControls().length,0);
   assert.ok(!descendants(byId('calculator-grid')).some(node=>node.tagName==='button'||node.tagName==='details'));
-  const basisCell=byId('calculator-grid').querySelectorAll('[data-calculator-output]').find(cell=>cell.dataset.calculatorOutput==='D42');
-  assert.equal(basisCell.textContent,'Stored basis\nExisting project qualification');assert.equal(basisCell.classList.contains('calculator-value-present'),true);
-  assert.equal(basisCell.classList.contains('calculator-normal'),true);assert.equal(basisCell.classList.contains('calculator-bold'),false);
+  const basisFields=['D42','D75','D107','D184','D240'];
+  assert.ok(!byId('calculator-grid').querySelectorAll('[data-calculator-output]').some(cell=>basisFields.includes(cell.dataset.calculatorOutput)));
   assert.deepEqual(copy(entry.inputs),{SETTINGS:{D42:'Stored basis\nExisting project qualification'}});
   assert.doesNotMatch(source,/function (?:useReviewedDefaults|renderYieldReview)|calculator-reviewed-defaults/);passed++;
 
@@ -1067,7 +1059,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   await audit.calculate();const changedProductTable=descendants(byId('calculator-grid')).find(node=>node.getAttribute?.('aria-label')==='Product totals'&&node.tagName==='table');
   assert.notEqual(changedProductTable,oldTable);assert.equal(changedProductTable.children[0].children[0].style.width,'240px');passed++;
 
-  // Removing Both/Mixed notes is a bounded rectangle: left-hand settings and later FyreWrap reference columns survive.
+  // Both/Mixed notes and the FyreWrap application table are excluded from the form and its navigation.
   entry=setup();entry.definition.id='ductwork';entry.sheet='PRODUCT SETTINGS';
   entry.definition.sheets=[{name:'PRODUCT SETTINGS',header_rows:[],section_cells:['J6','J94'],omitted_ranges:['J6:Q21'],merges:['J6:Q6','J94:Q94']}];
   entry.result=result({}, {sheet:entry.sheet,max_column:17,rows:[
@@ -1080,10 +1072,10 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   const sourceSettings=JSON.stringify(entry.result);realRender(entry);
   let settingsNodes=descendants(byId('calculator-grid'));
   assert.ok(!settingsNodes.some(node=>/^Removed/.test(node.textContent||'')));
-  assert.ok(!settingsNodes.some(node=>node.href?.endsWith('-J6')));assert.ok(settingsNodes.some(node=>node.href?.endsWith('-J94')));
-  assert.ok(!settingsNodes.some(node=>['J6','J7','Q21'].includes(node.dataset?.calculatorOutput)));
-  assert.deepEqual(renderedControls().map(control=>control.dataset.calculatorCell),['D6','J100']);
-  assert.ok(settingsNodes.some(node=>node.dataset?.calculatorOutput==='Q100'));assert.equal(JSON.stringify(entry.result),sourceSettings);
+  assert.ok(!settingsNodes.some(node=>node.href?.endsWith('-J6')||node.href?.endsWith('-J94')));
+  assert.ok(!settingsNodes.some(node=>['J6','J7','Q21','J94','Q100'].includes(node.dataset?.calculatorOutput)));
+  assert.deepEqual(renderedControls().map(control=>control.dataset.calculatorCell),['D6']);
+  assert.equal(JSON.stringify(entry.result),sourceSettings);
   audit.setRender(realRender);audit.setRequest(async()=>({...entry.result,omitted_ranges:[]}));await audit.calculate();
   settingsNodes=descendants(byId('calculator-grid'));assert.ok(settingsNodes.some(node=>node.dataset?.calculatorOutput==='J6'));passed++;
 
@@ -1538,33 +1530,25 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   assert.equal(renderedControls().length,4);assert.equal(new Set(renderedControls().map(node=>node.dataset.calculatorCell)).size,4);
   assert.ok(!renderedControls().some(node=>node.dataset.calculatorCell==='B8')); // CAFCO report-only rows are hidden; raw cells remain below.
   const ductAddresses=byId('calculator-grid').querySelectorAll('[data-calculator-output]').map(node=>node.dataset.calculatorOutput);
-  for(const address of ['A6','A48','A94','J94','J114'])assert.equal(ductAddresses.filter(value=>value===address).length,1,address);
-  for(const address of ['A117','J115','J116','J117','J123','J137','K137','J149'])assert.ok(!ductAddresses.includes(address),address);
+  for(const address of ['A6','A48','A94','J114'])assert.equal(ductAddresses.filter(value=>value===address).length,1,address);
+  for(const address of ['A117','J94','J95','J96','J115','J116','J117','J123','J137','K137','J149'])assert.ok(!ductAddresses.includes(address),address);
   assert.ok(ductAddresses.indexOf('A48')<ductAddresses.indexOf('A94'));
   for(const row of [153,154,155,156,157,158,159])assert.ok(!ductAddresses.includes(`A${row}`));
   assert.ok(!descendants(byId('calculator-grid')).some(node=>node.href?.endsWith('-A153')||node.textContent==='USE NOTES'));
   for(const row of blankDuctRows.filter(row=>row<115)) {
-    const sectionTable=descendants(byId('calculator-grid')).find(node=>node.tagName==='table'&&node.getAttribute('aria-label')==='Application');
-    const separator=sectionTable.children.at(-1).children.find(node=>node.dataset.sourceRow===String(row));
-    assert.equal(separator.children.length,1);assert.equal(separator.children[0].colSpan,8);
-    assert.equal(separator.children[0].dataset.calculatorOutput,`J${row}`);assert.equal(separator.children[0].classList.contains('calculator-value-empty'),true);
-    assert.equal(separator.children[0].tagName,'td');assert.equal(separator.children[0].classList.contains('calculator-source-heading'),false);
+    assert.ok(!ductAddresses.includes(`J${row}`));
     for(const column of ['A','B','C','D','E','F','G','H'])assert.equal(ductAddresses.filter(value=>value===`${column}${row}`).length,row===111?1:0);
   }
-  assert.ok(!descendants(byId('calculator-grid')).some(node=>node.tagName==='table'&&node.getAttribute('aria-label')==='Penetration'));
+  assert.ok(!descendants(byId('calculator-grid')).some(node=>node.tagName==='table'&&['Application','Penetration'].includes(node.getAttribute('aria-label'))));
   assert.ok(descendants(byId('calculator-grid')).filter(node=>node.className?.includes('calculator-table-scroll')).every(node=>node.classList.contains('calculator-section-scroll')));
   assert.equal(JSON.stringify(entry.result),ductProjectionRaw);const retainedRoll=renderedControls().find(node=>node.dataset.calculatorCell==='B97');await retainedRoll.emit('focus');assert.equal(retainedRoll.value,'0.61');
   const preciseOverlap=renderedControls().find(node=>node.dataset.calculatorCell==='B100');await preciseOverlap.emit('focus');assert.equal(preciseOverlap.value,'0.005');await preciseOverlap.emit('blur');assert.deepEqual(copy(entry.inputs),{});passed++;
 
-  // A projected table's own header is independent of left-hand headings sharing the same source rows.
-  const ductProjectedOutputs=byId('calculator-grid').querySelectorAll('[data-calculator-output]');
-  for(const address of ['J96']) {
-    const value=ductProjectedOutputs.find(node=>node.dataset.calculatorOutput===address);
-    assert.match(value.className,/calculator-role-body/);assert.equal(value.classList.contains('calculator-value-present'),true);assert.equal(value.classList.contains('calculator-source-heading'),false);
-  }
-  const ownHeader=ductProjectedOutputs.find(node=>node.dataset.calculatorOutput==='J95');assert.equal(ownHeader.tagName,'th');assert.equal(ownHeader.dataset.calculatorValue,undefined);
-  const retainedApplicationValue=ductProjectedOutputs.find(node=>node.dataset.calculatorOutput==='J96'),headerScopedUpdate=copy(entry.result);headerScopedUpdate.rows.find(row=>row.row===96).cells.find(cell=>cell.column===10).value='Updated duct application';
-  audit.setRequest(async()=>headerScopedUpdate);await audit.calculate();assert.equal(byId('calculator-grid').querySelectorAll('[data-calculator-output]').find(node=>node.dataset.calculatorOutput==='J96'),retainedApplicationValue);assert.equal(retainedApplicationValue.classList.contains('calculator-value-present'),true);passed++;
+  // A refreshed application value must stay out of the visible settings.
+  const refreshedDuct=copy(entry.result);
+  refreshedDuct.rows.find(row=>row.row===96).cells.find(cell=>cell.column===10).value='Updated duct application';
+  audit.setRequest(async()=>refreshedDuct);await audit.calculate();
+  assert.ok(!byId('calculator-grid').querySelectorAll('[data-calculator-output]').some(node=>node.dataset.calculatorOutput==='J96'));passed++;
 
   // Plain settings forms use the page's vertical scroll, including forms with no table projection metadata.
   for(const [calculator,sheet] of [['steel_vermiculite','SETTINGS'],['steel_board','SETTINGS'],['ductwork','PRODUCT SETTINGS']]) {
@@ -1636,7 +1620,8 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
     assert.equal(chooserButtons().length,sectionCount);assert.equal(chooserPanels().length,sectionCount);assert.equal(openPanels().length,0);
     assert.ok(!descendants(byId('calculator-grid')).some(node=>node.className==='calculator-contents'));
     for(const [index,button] of chooserButtons().entries()){assert.equal(button.tagName,'button');assert.equal(button.type,'button');assert.equal(button.getAttribute('aria-expanded'),'false');assert.equal(button.getAttribute('aria-controls'),chooserPanels()[index].id);assert.equal(chooserPanels()[index].getAttribute('aria-labelledby'),button.id);}
-    const sourceControls=scenario.rows.flatMap(row=>row.cells.filter(cell=>cell.editable&&!(scenario.id==='ductwork'&&['B8','B50'].includes(cell.address))).map(cell=>cell.address)).sort();
+    const hiddenControls={steel_vermiculite:['D18'],ductwork:['B8','B50']};
+    const sourceControls=scenario.rows.flatMap(row=>row.cells.filter(cell=>cell.editable&&!hiddenControls[scenario.id]?.includes(cell.address)).map(cell=>cell.address)).sort();
     assert.deepEqual(renderedControls().map(control=>control.dataset.calculatorCell).sort(),sourceControls);
     for(const control of renderedControls())assert.equal(chooserPanels().filter(panel=>descendants(panel).includes(control)).length,1);
     if(scenario.id==='ductwork') {
@@ -1655,8 +1640,8 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
       assert.ok(!descendants(panelById('A6')).some(node=>node.textContent==='Historical source detail'));
       assert.ok(!descendants(panelById('A94')).some(node=>node.textContent==='Documentary wording'));
       for(const address of ['A115','A117','J115','J117'])assert.ok(!descendants(byId('calculator-grid')).some(node=>node.dataset?.calculatorOutput===address));
-      for(const address of ['A94','J94'])assert.ok(descendants(panelById('A94')).some(node=>node.dataset?.calculatorOutput===address));
-      assert.ok(descendants(panelById('A94')).some(node=>node.dataset?.calculatorOutput==='J94'&&node.textContent==='FYREWRAP APPLICATION TABLE'));
+      assert.ok(descendants(panelById('A94')).some(node=>node.dataset?.calculatorOutput==='A94'));
+      assert.ok(!descendants(panelById('A94')).some(node=>node.dataset?.calculatorOutput==='J94'));
       assert.equal(descendants(panelById('A94')).filter(node=>node.className?.includes('calculator-technical-note')).length,0);
       assert.ok(!chooserButtons().some(button=>['J94','J115'].includes(button.dataset.calculatorSettingsSection)));
       assert.equal(entry.result.rows.find(row=>row.row===50).cells.find(cell=>cell.address==='B50').value,50);
@@ -1726,9 +1711,9 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   assert.equal(audit.sourceDisplayText('Change product yields and waste in SETTINGS. The factor helper is also there.',bagsDirectionsEntry,'A27'),'Change product yields and waste in SETTINGS. Open FACTOR CALCS for factor helpers.');
 
   // Settings and factor chooser selections are independent; hidden source inputs and invalid drafts survive switching.
-  await audit.selectPage('SETTINGS');assert.equal(virtualButtons().length,6);assert.ok(virtualPanels().every(panel=>panel.hidden));assert.equal(renderedControls().length,7);
+  await audit.selectPage('SETTINGS');assert.equal(virtualButtons().length,6);assert.ok(virtualPanels().every(panel=>panel.hidden));assert.equal(renderedControls().length,6);
   assert.equal(virtualRequests.length,virtualNavigationStartRequests);
-  assert.ok(!virtualOutputs().includes('A1'));assert.ok(virtualOutputs().includes('D42'));for(const address of ['A7','A270','A341','A356','A370'])assert.ok(!virtualOutputs().includes(address));
+  for(const address of ['A1','A7','D42','A270','A341','A356','A370'])assert.ok(!virtualOutputs().includes(address));
   await virtualButtons()[0].emit('click');const virtualSetting=renderedControls().find(control=>control.dataset.calculatorCell==='D13');
   assert.equal(virtualSetting.dataset.calculatorSheet,'SETTINGS');virtualSetting.value='3.45678912';await virtualSetting.emit('input');
   const factorDocumentRoot=element();
@@ -1770,7 +1755,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   await audit.save();assert.deepEqual(virtualRequests.at(-1).body,{inputs:fullVirtualDraft});assert.equal(entry.saved,JSON.stringify(fullVirtualDraft));
   for(const [download,action,mime] of [[audit.downloadSchedulePdf,'report.pdf','application/pdf'],[audit.downloadExcelRegister,'register.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]) {
     let capturedVirtualDownload;audit.setFetch(async(path,options)=>{assert.ok(path.endsWith('/'+action));capturedVirtualDownload=JSON.parse(options.body);return fileSaved(action);});
-    await download();assert.deepEqual(capturedVirtualDownload,{inputs:fullVirtualDraft,...(mime==='application/pdf'?{project_details:{}}:{}),download:{project_token:null}});assert.equal(entry.page,'FACTOR CALCS');assert.equal(entry.sheet,'SETTINGS');
+    await download();assert.deepEqual(capturedVirtualDownload,{inputs:fullVirtualDraft,...(mime==='application/pdf'?{project_details:{}}:{}),download:{project_token:'saved-project'}});assert.equal(entry.page,'FACTOR CALCS');assert.equal(entry.sheet,'SETTINGS');
   }
   entry.definition.defaults={SETTINGS:{D10:9.123456789,D342:8.987654321},SCHEDULE:{A1009:'Reset schedule'}};
   const savedBeforeVirtualReset=entry.saved,virtualReset=audit.reset();await byId('calculator-confirm-dialog').close('confirm');await virtualReset;
@@ -1798,23 +1783,23 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
 
   // Cell-specific bold and centred text are presentation only and survive ordinary result refreshes.
   entry=setup();entry.definition.id='ductwork';entry.sheet='PRODUCT SETTINGS';
-  entry.definition.sheets=[{name:entry.sheet,header_rows:[],display_cells:{J96:{bold:true,align:'center'},K96:{align:'center'},L96:{bold:false,align:'left'}},merges:[]}];
-  entry.result=result({}, {sheet:entry.sheet,max_column:12,visible_columns:[10,11,12],rows:[{row:96,cells:[
-    {column:10,address:'J96',value:'Application detail',presentation:{role:'body',bold:false}},
-    {column:11,address:'K96',value:0.123456789,calculated:true,presentation:{role:'body'}},
-    {column:12,address:'L96',value:'Source emphasis',presentation:{role:'body',bold:true}},
+  entry.definition.sheets=[{name:entry.sheet,header_rows:[],display_cells:{B7:{bold:true,align:'center'},C7:{align:'center'},D7:{bold:false,align:'left'}},merges:[]}];
+  entry.result=result({}, {sheet:entry.sheet,max_column:4,visible_columns:[2,3,4],rows:[{row:7,cells:[
+    {column:2,address:'B7',value:'Application detail',presentation:{role:'body',bold:false}},
+    {column:3,address:'C7',value:0.123456789,calculated:true,presentation:{role:'body'}},
+    {column:4,address:'D7',value:'Source emphasis',presentation:{role:'body',bold:true}},
   ]}]});
   const rawAlignedCells=JSON.stringify(entry.result);realRender(entry);audit.setRender(realRender);
   const alignedOutput=address=>byId('calculator-grid').querySelectorAll('[data-calculator-output]').find(node=>node.dataset.calculatorOutput===address);
-  const alignedLabel=alignedOutput('J96');assert.equal(alignedLabel.classList.contains('calculator-bold'),true);assert.equal(alignedLabel.classList.contains('calculator-align-center'),true);
-  assert.equal(alignedOutput('K96').classList.contains('calculator-align-center'),true);assert.equal(alignedOutput('K96').classList.contains('calculator-bold'),false);
-  assert.equal(alignedOutput('L96').classList.contains('calculator-bold'),false);assert.equal(alignedOutput('L96').classList.contains('calculator-normal'),true);assert.equal(alignedOutput('L96').classList.contains('calculator-align-left'),false);assert.equal(alignedOutput('L96').classList.contains('calculator-align-center'),true);
+  const alignedLabel=alignedOutput('B7');assert.equal(alignedLabel.classList.contains('calculator-bold'),true);assert.equal(alignedLabel.classList.contains('calculator-align-center'),true);
+  assert.equal(alignedOutput('C7').classList.contains('calculator-align-center'),true);assert.equal(alignedOutput('C7').classList.contains('calculator-bold'),false);
+  assert.equal(alignedOutput('D7').classList.contains('calculator-bold'),false);assert.equal(alignedOutput('D7').classList.contains('calculator-normal'),true);assert.equal(alignedOutput('D7').classList.contains('calculator-align-left'),false);assert.equal(alignedOutput('D7').classList.contains('calculator-align-center'),true);
   assert.equal(JSON.stringify(entry.result),rawAlignedCells);
   const alignedUpdate=copy(entry.result);alignedUpdate.rows[0].cells[1].value=0.987654321;audit.setRequest(async()=>alignedUpdate);await audit.calculate();
-  assert.equal(alignedOutput('J96'),alignedLabel);assert.equal(alignedOutput('K96').textContent,'0.99');assert.equal(alignedOutput('K96').classList.contains('calculator-align-center'),true);
-  alignedUpdate.display_cells={J96:{align:'center'},K96:{align:'center'}};await audit.calculate();
-  assert.notEqual(alignedOutput('J96'),alignedLabel);assert.equal(alignedOutput('J96').classList.contains('calculator-bold'),false);assert.equal(alignedOutput('J96').classList.contains('calculator-align-center'),true);
-  assert.equal(alignedOutput('L96').classList.contains('calculator-normal'),false);assert.equal(alignedOutput('L96').classList.contains('calculator-bold'),true);
+  assert.equal(alignedOutput('B7'),alignedLabel);assert.equal(alignedOutput('C7').textContent,'0.99');assert.equal(alignedOutput('C7').classList.contains('calculator-align-center'),true);
+  alignedUpdate.display_cells={B7:{align:'center'},C7:{align:'center'}};await audit.calculate();
+  assert.notEqual(alignedOutput('B7'),alignedLabel);assert.equal(alignedOutput('B7').classList.contains('calculator-bold'),false);assert.equal(alignedOutput('B7').classList.contains('calculator-align-center'),true);
+  assert.equal(alignedOutput('D7').classList.contains('calculator-normal'),false);assert.equal(alignedOutput('D7').classList.contains('calculator-bold'),true);
   assert.equal(alignedUpdate.rows[0].cells[0].presentation.bold,false);passed++;
 
   // Populated notes use the same present-value state in forms and overview; headings stay structural.
@@ -1978,7 +1963,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   pdfResponse.resolve(fileSaved());await downloading;
   assert.equal(pdfPath,`/api/calculators/${id}/report.pdf`);assert.equal(pdfBody.inputs.CALCULATOR.B9,2.3456789);
   assert.equal(entry.inputs.CALCULATOR.B9,9);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
-  assert.deepEqual(pdfBody.download,{project_token:null});assert.match(byId('calculator-message').textContent,/saved to C:\/Downloads\/APPENDIX A.pdf/);assert.match(byId('calculator-message').textContent,/later edits are not included/);
+  assert.deepEqual(pdfBody.download,{project_token:'saved-project'});assert.match(byId('calculator-message').textContent,/saved to C:\/Projects\/APPENDIX A.pdf/);assert.match(byId('calculator-message').textContent,/later edits are not included/);
   }passed++;
 
   // Materials/summary PDFs use their separate endpoint for all calculators and capture every exact draft input.
@@ -1990,15 +1975,15 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
     assert.equal(audit.state.action,true);assert.equal(byId('calculator-summary-pdf').disabled,true);
     assert.equal(byId('calculator-pdf').disabled,true);assert.equal(byId('calculator-excel').disabled,true);
     assert.equal(byId('calculator-summary-pdf').getAttribute('aria-busy'),'true');
-    assert.equal(byId('calculator-summary-pdf').getAttribute('aria-label'),'Preparing Product Summary PDF…');
+    assert.equal(byId('calculator-summary-pdf').getAttribute('aria-label'),'Preparing Product Summary…');
     audit.setInput(entry,'CALCULATOR','B9',9.87654321);
     pending.resolve(fileSaved(`ceasefire-${id}-materials-summary.pdf`));await run;
     assert.equal(path,`/api/calculators/${id}/summary.pdf`);assert.equal(headers.Accept,'application/json');
-    assert.deepEqual(body,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789},'EXTRA BOARDS':{D6:7.654321987}},project_details:{},download:{project_token:null}});
-    assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Downloads/ceasefire-${id}-materials-summary.pdf`));
+    assert.deepEqual(body,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789},'EXTRA BOARDS':{D6:7.654321987}},project_details:{},download:{project_token:'saved-project'}});
+    assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Projects/ceasefire-${id}-materials-summary.pdf`));
     assert.equal(entry.inputs.CALCULATOR.B9,9.87654321);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
     assert.equal(audit.state.action,false);assert.equal(byId('calculator-summary-pdf').disabled,false);
-    assert.equal(byId('calculator-summary-pdf').getAttribute('aria-label'),'Product Summary PDF');
+    assert.equal(byId('calculator-summary-pdf').getAttribute('aria-label'),'Product Summary');
     assert.equal(byId('calculator-summary-pdf').getAttribute('aria-busy'),undefined);
     assert.match(byId('calculator-message').textContent,/later edits are not included/);
   }passed++;
@@ -2011,15 +1996,15 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
     audit.setFetch((path,options)=>{registerPath=path;registerBody=JSON.parse(options.body);registerHeaders=options.headers;return pendingRegister.promise;});
     const registerRun=audit.downloadExcelRegister();
     assert.equal(audit.state.action,true);assert.equal(byId('calculator-excel').disabled,true);assert.equal(byId('calculator-pdf').disabled,true);assert.equal(byId('calculator-template').disabled,true);
-    assert.equal(byId('calculator-excel').getAttribute('aria-busy'),'true');assert.equal(byId('calculator-excel').getAttribute('aria-label'),`Preparing ${id==='ductwork'?'Duct':'Steel'} Schedule XLSX…`);
+    assert.equal(byId('calculator-excel').getAttribute('aria-busy'),'true');assert.equal(byId('calculator-excel').getAttribute('aria-label'),`Preparing ${id==='ductwork'?'Duct':'Steel'} Schedule…`);
     audit.setInput(entry,'CALCULATOR','B9',9.87654321);
     pendingRegister.resolve(fileSaved('APPENDIX A.xlsx'));await registerRun;
     assert.equal(registerPath,`/api/calculators/${id}/register.xlsx`);assert.equal(registerHeaders.Accept,'application/json');
-    assert.deepEqual(registerBody,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789}},download:{project_token:null}});
-    assert.match(byId('calculator-message').textContent,/saved to C:\/Downloads\/APPENDIX A.xlsx/);
+    assert.deepEqual(registerBody,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789}},download:{project_token:'saved-project'}});
+    assert.match(byId('calculator-message').textContent,/saved to C:\/Projects\/APPENDIX A.xlsx/);
     assert.equal(entry.inputs.CALCULATOR.B9,9.87654321);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
     assert.equal(audit.state.action,false);assert.equal(byId('calculator-excel').disabled,false);assert.equal(byId('calculator-pdf').disabled,false);
-    assert.equal(byId('calculator-excel').getAttribute('aria-busy'),undefined);assert.equal(byId('calculator-excel').getAttribute('aria-label'),`${id==='ductwork'?'Duct':'Steel'} Schedule XLSX`);
+    assert.equal(byId('calculator-excel').getAttribute('aria-busy'),undefined);assert.equal(byId('calculator-excel').getAttribute('aria-label'),`${id==='ductwork'?'Duct':'Steel'} Schedule`);
   }passed++;
 
   // Focused numeric edits are validated before either export and retain exact draft precision.
@@ -2047,7 +2032,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   audit.state.entries.set('ductwork',switchedEntry);audit.state.current='ductwork';
   switchedRegister.resolve(fileSaved(filename));await switchedRun;
   assert.equal(audit.current(),switchedEntry);assert.equal(switchedEntry.inputs.CALCULATOR.B9,99);assert.equal(entry.inputs.CALCULATOR.B9,4.1234567);assert.equal(switchedBody.inputs.CALCULATOR.B9,4.1234567);
-  assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Downloads/${filename}`));assert.match(byId('calculator-message').textContent,/current draft was kept/);
+  assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Projects/${filename}`));assert.match(byId('calculator-message').textContent,/current draft was kept/);
   }passed++;
 
   // Every calculator export captures its destination at click time. A later
@@ -2079,8 +2064,8 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
       pending=deferred();const secondRun=download();await flush();assert.deepEqual(sent.body.download,{project_token:'project-after-save-as'});
       projectToken=null;projectNo='';pending.resolve(fileSaved(filename,'project',`C:/After/${filename}`));await secondRun;
       assert.ok(byId('calculator-message').textContent.includes(`saved to C:/After/${filename}`));
-      audit.setFetch(async(path,options)=>{sent={path,body:JSON.parse(options.body)};return fileSaved(filename);});await download();
-      assert.deepEqual(sent.body.download,{project_token:null});assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Downloads/${filename}`));
+      let unsavedRequests=0;audit.setFetch(async()=>{unsavedRequests++;return fileSaved(filename);});await download();
+      assert.equal(unsavedRequests,0);assert.match(byId('calculator-message').textContent,/Save the current project/);
       assert.equal(entry.inputs.CALCULATOR.B9,7.123456789012345);assert.equal(entry.inputs.SETTINGS.B6,.123456789012345);
     }
   }finally{if(priorProjectBridge===undefined)delete context.window.CeasefireProject;else context.window.CeasefireProject=priorProjectBridge;}
@@ -2088,13 +2073,13 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
 
   // Generation/network failures, wrong MIME and invalid save receipts never
   // claim a saved file or leave either button busy.
-  for(const [download,mime,buttonId,label] of [[audit.downloadExcelRegister,registerMime,'calculator-excel','Steel Schedule XLSX'],[audit.downloadSchedulePdf,'application/pdf','calculator-pdf','Steel Schedule PDF'],[audit.downloadMaterialsSummaryPdf,'application/pdf','calculator-summary-pdf','Product Summary PDF']]) {
+  for(const [download,mime,buttonId,label] of [[audit.downloadExcelRegister,registerMime,'calculator-excel','Steel Schedule'],[audit.downloadSchedulePdf,'application/pdf','calculator-pdf','Steel Schedule'],[audit.downloadMaterialsSummaryPdf,'application/pdf','calculator-summary-pdf','Product Summary']]) {
     const failures=[
       {response:{ok:false,status:400,headers:{get:()=> 'application/json'},json:async()=>({error:'Source validation detail'})},message:/Source validation detail/},
       {response:{ok:false,status:500,headers:{get:()=> 'text/html'},json:async()=>{throw new Error('Must not parse HTML');}},message:/\(500\)/},
       {response:{ok:true,headers:{get:()=> 'text/html'}},message:/did not return/},
       {response:{ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:'',filename:'report.pdf',destination:'downloads'})},message:/did not confirm/},
-      {response:{ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:false,path:'C:/Downloads/report.pdf',filename:'report.pdf',destination:'downloads'})},message:/did not confirm/},
+      {response:{ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:false,path:'C:/Projects/report.pdf',filename:'report.pdf',destination:'downloads'})},message:/did not confirm/},
       {response:{ok:true,headers:{get:()=> 'application/json'},json:async()=>{throw new Error('Invalid JSON');}},message:/did not confirm/},
       {error:new Error('Connection unavailable'),message:/Connection unavailable/},
     ];
@@ -2110,17 +2095,18 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   // Template failures use the same validated receipt contract and restore the
   // controls without altering or saving the current calculator draft.
   entry=setup({CALCULATOR:{B9:8.123456789012345}});const templateBefore=JSON.stringify(entry.inputs);
-  audit.setFetch(async()=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:'C:/Downloads/template.xlsx',filename:'template.xlsx',destination:'unrecognized'})}));
+  audit.setFetch(async()=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:'C:/Projects/template.xlsx',filename:'template.xlsx',destination:'unrecognized'})}));
   await audit.exportTemplate();assert.match(byId('calculator-message').textContent,/did not confirm/);assert.equal(audit.state.action,false);
   assert.equal(byId('calculator-template').disabled,false);assert.equal(JSON.stringify(entry.inputs),templateBefore);passed++;
 
   // Import and the four distinct exports retain their actions and requested order.
   const registerMarkup=englishMarkup(fs.readFileSync('static/index.html','utf8'));
-  for(const [id,label] of [['calculator-import','Import Schedule'],['calculator-template','Export Template'],['calculator-excel','Steel Schedule XLSX'],['calculator-pdf','Steel Schedule PDF'],['calculator-summary-pdf','Product Summary PDF']]){
+  assert.doesNotMatch(registerMarkup, /id="calculator-documents"|Technical documents and source information/);
+  for(const [id,label] of [['calculator-import','Import Schedule'],['calculator-template','Export Template'],['calculator-excel','Steel Schedule'],['calculator-pdf','Steel Schedule'],['calculator-summary-pdf','Product Summary']]){
     assert.match(registerMarkup,new RegExp(`id="${id}"[^>]*class="[^"]*calculator-document-action[^"]*"[^>]*aria-label="${label}"[^>]*title="${label}"`));
   }
   assert.match(registerMarkup,/id="calculator-template"[^>]*class="[^"]*excel-button[^"]*calculator-document-action[^"]*"/);
-  const xlsxIcon=id=>registerMarkup.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)<span>(?:Steel Schedule XLSX|Export Template)<\\/span>`))[1];
+  const xlsxIcon=id=>registerMarkup.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)<span>(?:Steel Schedule|Export Template)<\\/span>`))[1];
   assert.equal(xlsxIcon("calculator-template"),xlsxIcon("calculator-excel"));
   assert.match(registerMarkup,/id="calculator-reset"[^>]*class="[^"]*secondary[^"]*"[^>]*aria-label="Reset Calc"[^>]*title="Reset Calc"[\s\S]*?pricing-reset-symbol/);
   assert.match(registerMarkup,/id="calculator-recalculate"[^>]*class="[^"]*icon-only[^"]*calculator-symbol-button[^"]*"[^>]*aria-label="Recalculate"[^>]*title="Recalculate"/);

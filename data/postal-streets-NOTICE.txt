@@ -1,0 +1,27 @@
+Street and locality reference for Australian and New Zealand country matching
+
+Australia
+Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.
+Source: November 2026 G-NAF release
+https://data.gov.au/data/dataset/geocoded-national-address-file-g-naf
+Licence and disclaimer of warranties:
+https://www.data.gov.au/data/dataset/19432f89-dc3a-4ef3-b943-5326ef1dbecc/resource/09f74802-08b1-4214-a6ea-3591b2753d30/download/20160226-eula-open-g-naf.pdf
+Under section 2(a)(2), using the material to generate or compile addresses for
+sending mail requires independent verification, using a secondary source, that
+each address can receive mail. This index identifies countries from street and
+locality names. It contains no delivery points or house numbers.
+
+Changes: joined current street-locality records to current locality names,
+expanded G-NAF street suffix codes, normalised names and removed duplicates.
+
+New Zealand
+Open NZ Postcodes contributors and Addressable.
+Source: street_postcodes at commit c9718bad4d1b9655abf0072996a16493b0e3aa7e
+https://github.com/s01ipsist/open_nz_postcodes/tree/c9718bad4d1b9655abf0072996a16493b0e3aa7e/street_postcodes
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Includes data from Toitū Te Whenua Land Information New Zealand
+(https://data.linz.govt.nz/) and Stats NZ (https://www.stats.govt.nz/)
+under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+Changes: kept distinct normalised street names paired with single locality and
+city names. Postcodes, identifiers, house numbers and coordinates are omitted.

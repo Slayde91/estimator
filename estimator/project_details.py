@@ -15,7 +15,7 @@ from .catalog import ValidationError
 from .document_numbers import numbering_member
 
 MAX_NUMBER = 999_999_999
-_ACTIVE = set()
+_ACTIVE: set[str] = set()
 _ACTIVE_LOCK = threading.RLock()
 
 
@@ -103,6 +103,7 @@ class ProjectDetails:
                 CREATE TABLE IF NOT EXISTS sequences(prefix TEXT PRIMARY KEY,next_number INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS short_sequences(prefix TEXT PRIMARY KEY,next_number INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS occupied(number TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS numbered_files(path TEXT PRIMARY KEY, identity TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS identities(owner TEXT PRIMARY KEY,numbers_json TEXT NOT NULL,automatic INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS saves(id TEXT PRIMARY KEY,owner TEXT NOT NULL,digest TEXT NOT NULL,
                     numbers_json TEXT NOT NULL,state TEXT NOT NULL,path TEXT,payload_hash TEXT,
@@ -175,6 +176,21 @@ class ProjectDetails:
     def observe(self, values):
         with self.connect() as db:
             self._observe(db, values)
+
+    def remember_numbered_files(self, files):
+        """Record file revisions and reserve their verified numbers in one transaction."""
+        if not files:
+            return
+        with self.connect() as db:
+            for path, identity, values in files:
+                self._observe(db, values)
+                db.execute('INSERT INTO numbered_files VALUES(?,?) ON CONFLICT(path) DO UPDATE SET identity=excluded.identity',
+                           (os.path.normcase(str(path)), json.dumps(identity)))
+
+    def known_numbered_file(self, path):
+        with self.connect() as db:
+            row = db.execute('SELECT identity FROM numbered_files WHERE path=?', (os.path.normcase(str(path)),)).fetchone()
+        return tuple(json.loads(row[0])) if row else None
 
     def register_existing(self, project, project_id=None):
         """Called only after explicit validated file open/import, never from Save."""

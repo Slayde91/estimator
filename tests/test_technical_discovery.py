@@ -5,7 +5,7 @@ import unittest
 
 from estimator.library_facets import MOVED_SERVICE_CATEGORIES, SERVICES
 from estimator.library_opening_types import opening_type, report_opening_type
-from estimator.technical_discovery import (FRL_ALIASES, canonical_frl, discovery_facets,
+from estimator.technical_discovery import (BOSS_SELECTOR_SOURCE, FRL_ALIASES, canonical_frl, discovery_facets,
                                           present_frl_text, present_technical)
 from estimator.technical_duplicates import review_fingerprint
 from tests import test_reference_library as fixtures
@@ -17,6 +17,14 @@ def record(**values):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_explicit_durations_and_qualified_selector_ratings_have_existing_frls(self):
+        for rating, expected in [('Up to 300 minutes', '-/300/300'), ('-/45/30', '-/45/30'),
+                                 ('-/90/90 - 45 RISF', '-/90/90'), ('-/60/45', '-/60/45')]:
+            item = record(FRL=rating)
+            self.assertEqual(discovery_facets(item)['frl'], [expected])
+            item['source_label'] = BOSS_SELECTOR_SOURCE
+            self.assertEqual(discovery_facets(item)['frl'], [expected])
+
     def test_exact_requested_frl_aliases_and_zero_criteria_are_display_only(self):
         expected = {**FRL_ALIASES, '-/60/0': '-/60/-', '-/120/0': '-/120/-',
                     '0/120/120': '-/120/120'}
@@ -142,7 +150,7 @@ class DiscoveryIntegrationTests(unittest.TestCase):
     setUp = fixtures.ReferenceLibraryTests.setUp
     write = fixtures.ReferenceLibraryTests.write
 
-    def test_floorwaste_browse_cross_lists_trafalgar_bladerunner_with_its_selected_service(self):
+    def test_floorwaste_browse_matches_the_selected_service(self):
         technical = self.data['libraries']['technical']
         template = technical['items'][0]
         for key, maker, service, product, collar in (
@@ -164,13 +172,18 @@ class DiscoveryIntegrationTests(unittest.TestCase):
         self.write(self.data)
         def matches(**query):
             return {item['id'] for item in self.library.listing('technical', **query)['items']}
-        self.assertEqual(matches(services='uPVC floorwaste'), {'blade-hdpe', 'blade-mini', 'floorwaste'})
-        self.assertEqual(matches(services='uPVC floorwaste', manufacturer='Trafalgar'), {'blade-hdpe', 'blade-mini'})
+        self.assertEqual(matches(services='uPVC floorwaste'), {'floorwaste'})
+        self.assertEqual(matches(services='uPVC floorwaste', manufacturer='Trafalgar'), set())
+        self.assertIn('floorwaste', matches(services='uPVC pipe'))
+        self.assertNotIn('blade-hdpe', matches(services='uPVC pipe'))
+        floorwaste = self.library.detail('technical', 'floorwaste')
+        self.assertEqual(floorwaste['inspection_options']['services'], ['uPVC floorwaste', 'uPVC pipe'])
         self.assertIn('blade-hdpe', matches(services='HDPE pipe'))
         services = self.library._load()['_technical_discovery']['blade-hdpe']['services']
         self.assertNotIn('uPVC floorwaste', services)
         fields = self.library.detail('technical', 'blade-hdpe')['fields']
         self.assertEqual(next(f['value'] for f in fields if f['label'] == 'Service'), 'HDPE pipe')
+        self.assertNotIn('Services', {f['label'] for f in fields})
 
     def test_hidden_fifteen_minute_choices_retain_records_and_saved_queries(self):
         first = self.data['libraries']['technical']['items'][0]
@@ -201,12 +214,12 @@ class DiscoveryIntegrationTests(unittest.TestCase):
         source = (self.root / 'library.json').read_bytes()
         loaded = self.library._load()
         self.assertEqual(len(loaded['_groups']), 1)
-        self.assertEqual(self.library.listing('technical', frl='-/30/30')['total'], 1)
+        self.assertEqual(self.library.listing('technical', frl='-/30/30')['total'], 0)
         self.assertEqual(self.library.listing('technical', frl='-/45/45')['total'], 1)
         self.assertEqual(self.library.listing('technical', services='D2 Comms Cables')['total'], 0)
         self.assertEqual(self.library.listing('technical', services='D1 Power Cables')['total'], 1)
         detail = self.library.detail('technical', first['id'])
-        self.assertEqual(next(field['value'] for field in detail['fields'] if field['label'] == 'FRL'), '-/30/30')
+        self.assertEqual(next(field['value'] for field in detail['fields'] if field['label'] == 'FRL'), '-/45/45')
         self.assertEqual(detail['technical_basis']['source_fields'][-2]['value'], '-/45/45')
         for item in (first, second):
             reviewed = deepcopy(loaded['_records']['technical'][item['id']])
@@ -216,15 +229,18 @@ class DiscoveryIntegrationTests(unittest.TestCase):
                              fingerprints[item['id']])
         self.assertEqual((self.root / 'library.json').read_bytes(), source)
 
-    def test_related_technical_title_uses_same_response_only_frl_alias(self):
+    def test_related_technical_title_matches_card_and_exact_frl_appears_in_subtitle(self):
         source = self.data['libraries']['technical']['items'][0]
         source['fields'].append({'label': 'FRL', 'value': '-/120/45'})
         self.write(self.data)
         loaded = self.library._load()
         raw_links = deepcopy(loaded['_links'])
         related = self.library.detail('penetration', 'pkb-001')['links'][0]
-        self.assertIn('-/120/30', related['title'])
+        item = self.library.listing('technical')['items'][0]
+        self.assertEqual(related['title'], item['title'])
         self.assertNotIn('-/120/45', related['title'])
+        self.assertIn('FRL -/120/45', item['subtitle'])
+        self.assertNotIn('-/120/30', item['subtitle'])
         self.assertEqual(loaded['_links'], raw_links)
 
 

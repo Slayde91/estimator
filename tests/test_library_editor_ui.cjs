@@ -11,6 +11,7 @@ function harness(){
   const h=projectHarness(),calls=[],returns=[];let shows=0,invalidations=0;
   h.context.window.CeasefireLibraryEditorNavigation={show(){shows++;},returnToLibrary(id){returns.push(id);}};
   h.context.window.CeasefireLibraries={invalidate(){invalidations++;}};
+  vm.runInContext(fs.readFileSync('static/library-detail-text.js','utf8'),h.context);
   vm.runInContext(fs.readFileSync('static/library-editor.js','utf8').replace(/\}\)\(\);\s*$/,`globalThis.libraryAudit={state,calculate,refreshPricing,save,cancel,downloadItem,makeControl,selectGroup,message,renderFields,renderDiagram,queueDiagram,chooseDiagram,present,setRequest(fn){request=fn;},setProjectRequest(fn){projectRequest=fn;}};})();`),h.context);
   const audit=h.context.libraryAudit,api=h.context.window.CeasefireLibraryEditor;
   audit.setRequest(async(id,action,payload)=>{calls.push({id,action,payload:payload&&copy(payload)});return fixture(payload?.draft,{revision:action==='save'?payload.revision+1:payload?.revision||0,pricing_token:payload?.pricing_token||'workbook-token'});});
@@ -20,6 +21,30 @@ function harness(){
 let passed=0;
 async function check(name,fn){const h=harness();h.projectApi.applyProject(await h.projectApi.prepareDefaults());await fn(h);passed++;console.log('ok - '+name);}
 (async()=>{
+  await check('Library item with a selected material can be saved once its quantity is positive',async h=>{
+    const record = fixture(), group = 'Additional Allowances';
+    record.definition.row_fields.push(
+      {column:'AE',label:'Materials',type:'select',format:'text',group,options:['Seal strip']},
+      {column:'AF',label:'Material QTY',type:'number',group}
+    );
+    record.draft.rows[0].inputs.AE = 'Seal strip';
+    h.api.present(record);
+    h.audit.state.group = group;
+    h.audit.renderFields();
+    const qty = walk(h.byId('library-editor-fields')).find(control => control.dataset.libraryEditorField === 'AF');
+    assert.equal(qty.getAttribute('aria-required'), 'true');
+    assert.equal(qty.getAttribute('aria-invalid'), 'true');
+    assert.match(qty.parentNode.children[2].textContent, /Material QTY greater than zero/);
+    assert.equal(h.byId('library-editor-save').disabled, true);
+    await h.audit.save();
+    assert.equal(h.calls.length, 0);
+    qty.value = '0.75';
+    await qty.emit('input');
+    assert.equal(qty.getAttribute('aria-invalid'), 'false');
+    assert.equal(h.byId('library-editor-save').disabled, false);
+    await h.audit.save();
+    assert.equal(h.calls[0].payload.draft.rows[0].inputs.AF, .75);
+  });
   await check('Mandarin library settings translate route and band table captions without changing routes or exact thresholds',async h=>{
     const ui=h.context.window.CeasefireI18n=require('./helpers/localized_i18n.cjs')(),metadata=definition();metadata.groups.push('SETTINGS');
     metadata.settings={service_routes:[{key:'lagged_pipes',label:'Lagged Pipes'}],labour_bands:[{key:'pipe',label:'Pipe Labour',units:'mm',basis:'Pipe diameter',overflow:'manual'}]};
@@ -202,7 +227,7 @@ async function check(name,fn){const h=harness();h.projectApi.applyProject(await 
   });
   await check('Source diagram selection stays unsaved until Save and does not enter calculation requests',async h=>{
     await h.api.open('legacy-row-4');assert.equal(h.byId('library-editor-diagram-image').src,'/api/libraries/penetration/legacy-row-4/image');assert.equal(h.api.hasUnsavedChanges(),false);
-    h.audit.queueDiagram('inspection screenshot.png','QUFB');assert.equal(h.api.hasUnsavedChanges(),true);assert.match(h.byId('library-editor-diagram-image').src,/^data:image\/png;base64,QUFB$/);assert.match(h.byId('library-editor-diagram-caption').textContent,/ready to compress/);
+    h.audit.queueDiagram('inspection screenshot.png','QUFB');assert.equal(h.api.hasUnsavedChanges(),true);assert.match(h.byId('library-editor-diagram-image').src,/^data:image\/png;base64,QUFB$/);assert.equal(h.byId('library-editor-diagram-caption').textContent,'Contact the manufacturer for further information');
     await h.audit.calculate();assert.equal(Object.hasOwn(h.calls.at(-1).payload,'diagram'),false);
     await h.audit.save();assert.deepEqual(h.calls.at(-1).payload.diagram,{filename:'inspection screenshot.png',content_base64:'QUFB'});assert.equal(h.api.isOpen(),false);
     h.api.present(fixture(undefined,{diagram:{available:true,custom:true,url:'/api/libraries/penetration/legacy-row-4/image'}}));await h.byId('library-editor-diagram-remove').emit('click');assert.equal(h.api.hasUnsavedChanges(),true);await h.audit.save();assert.equal(h.calls.at(-1).payload.diagram,null);

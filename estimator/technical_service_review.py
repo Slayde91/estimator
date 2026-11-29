@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 
 from .firefly_reference_review import fingerprint
-from .library_facets import MOVED_SERVICE_CATEGORIES
 from .technical_service_options import TECHNICAL_SERVICES
 
 PLAN_NAME = 'technical-services-plan-v1.json'
@@ -253,6 +252,5 @@ def project(public_records, discovery, review):
     result = deepcopy(discovery)
     for row in plan['items']:
         facets = result[row['id']]
-        facets['services'] = (['N/A'] if set(facets.get('category', [])) & MOVED_SERVICE_CATEGORIES
-                              else list(row['services']))
+        facets['services'] = list(row['services'])
     return result

@@ -157,12 +157,14 @@ class WorkbookCalculatorApiTests(unittest.TestCase):
     def test_zero_width_source_helpers_are_hidden_in_worksheet_metadata(self):
         definition = self.definition()
         metadata = next(sheet for sheet in definition["sheets"] if sheet["name"] == "CALCULATOR")
-        # The original workbook hides AS:CL by width=0, while hidden="0".
-        # These are helper formulas; the visible estimating columns end at AQ.
-        self.assertEqual(metadata["hidden_columns"], list(range(45, 91)))
+        # AS:CL are zero-width source helpers. The application keeps the
+        # quantity calculations in CN:CZ private, between Quantity and Location.
+        self.assertEqual(metadata["hidden_columns"], [*range(45, 91), *range(92, 105)])
         self.assertTrue(all(metadata["column_widths"][str(column)] == 0
                             for column in range(45, 91)))
-        self.assertFalse(set(range(1, 44)) & set(metadata["hidden_columns"]))
+        labels = {field["column"]: field["label"] for field in metadata["columns"]}
+        self.assertEqual((labels[91], labels[105]), ("Quantity", "Location"))
+        self.assertFalse({*range(1, 45), 91, 105} & set(metadata["hidden_columns"]))
         self.assertEqual(metadata["hidden_rows"], [])
         page = self.calculate()
         self.assertEqual(page["hidden_columns"], metadata["hidden_columns"])
@@ -257,16 +259,17 @@ class WorkbookCalculatorApiTests(unittest.TestCase):
         status, headers, payload = self.request("POST", "/api/calculators/ductwork/template", {})
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="ceasefire-ductwork-schedule.xlsx"')
+        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="ductwork-schedule.xlsx"')
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(int(headers["Content-Length"]), len(payload))
         workbook = load_workbook(BytesIO(payload))
         self.assertEqual(workbook.sheetnames, ["CALCULATOR", "Instructions"])
-        self.assertEqual(workbook["CALCULATOR"].max_column, 9)
+        self.assertEqual(workbook["CALCULATOR"].max_column, 10)
         self.assertEqual(workbook["CALCULATOR"].max_row, 1001)
         headers = [cell.value for cell in workbook["CALCULATOR"][1]]
         self.assertNotIn('Line', headers)
         self.assertEqual(headers[headers.index('Length (m)') + 1], 'Quantity')
+        self.assertEqual(headers[-1], 'Location')
         self.assertIsNone(workbook["CALCULATOR"]["A1001"].value)
         self.assertFalse(any(cell.data_type == "f" for sheet in workbook for row in sheet for cell in row))
         workbook.close()
@@ -283,7 +286,7 @@ class WorkbookCalculatorApiTests(unittest.TestCase):
         fields = {field['column']: field['label'] for field in source_model('ductwork')['schedule']['columns']}
         for source_column, value in {'B': '250x250', 'C': 'CAFCO 300', 'D': 0.12345678901234566,
                                      'CM': 1, 'E': '120/120/120', 'F': 0, 'G': 0,
-                                     'H': 'External', 'I': 'Horizontal'}.items():
+                                     'H': 'External', 'I': 'Horizontal', 'DA': 'Plant room'}.items():
             sheet.cell(2, headers[fields[source_column]], value)
         sheet.cell(1001, headers[fields['B']], '500x250')
         sheet.row_dimensions[1001].hidden = True
@@ -294,6 +297,7 @@ class WorkbookCalculatorApiTests(unittest.TestCase):
         self.assertEqual(proposed["source_sha256"], hashlib.sha256(payload).hexdigest())
         self.assertEqual(proposed["inputs"]["CALCULATOR"]["D11"], 0.12345678901234566)
         self.assertEqual(proposed["inputs"]["CALCULATOR"]["CM11"], 1)
+        self.assertEqual(proposed["inputs"]["CALCULATOR"]["DA11"], 'Plant room')
         self.assertEqual(proposed["inputs"]["CALCULATOR"]["F11"], 0)
         self.assertEqual(proposed["inputs"]["CALCULATOR"]["B1010"], "500x250")
         self.assertIsNone(proposed["inputs"]["CALCULATOR"]["B12"])

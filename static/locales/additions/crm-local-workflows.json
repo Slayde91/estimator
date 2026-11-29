@@ -1,4 +1,44 @@
 {
+  "Contact Details": [
+    "연락처 정보",
+    "Mga detalye ng contact",
+    "Chi tiết liên hệ"
+  ],
+  "Business Address": [
+    "사업장 주소",
+    "Address ng negosyo",
+    "Địa chỉ kinh doanh"
+  ],
+  "Postal Address": [
+    "우편 주소",
+    "Adres na padadalhan ng sulat",
+    "Địa chỉ nhận thư"
+  ],
+  "Website": [
+    "웹사이트",
+    "Website",
+    "Trang web"
+  ],
+  "Estimator": [
+    "견적 담당자",
+    "Tagatantiya ng gastos",
+    "Nhân viên dự toán"
+  ],
+  "Coordinator": [
+    "코디네이터",
+    "Tagapag-ugnay",
+    "Điều phối viên"
+  ],
+  "Technician": [
+    "기술자",
+    "Teknisyan",
+    "Kỹ thuật viên"
+  ],
+  "Technician+": [
+    "기술자+",
+    "Teknisyan+",
+    "Kỹ thuật viên+"
+  ],
   "Account Type": [
     "계정 유형",
     "Uri ng account",
@@ -370,8 +410,8 @@
     "Đã liên hệ"
   ],
   "Quoting": [
-    "견적 작성 중",
-    "Gumagawa ng sipi ng presyo",
+    "견적서 작성 중",
+    "Naghahanda ng alok na presyo",
     "Đang báo giá"
   ],
   "Negotiating": [
@@ -471,7 +511,7 @@
   ],
   "Field": [
     "필드",
-    "Field",
+    "Patlang",
     "Trường"
   ],
   "This enquiry": [

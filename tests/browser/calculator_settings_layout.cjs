@@ -6,7 +6,7 @@ const { chooseCalculator } = require('./calculator_actions.cjs');
 async function checkFields(panel) {
   const fields = await panel.locator('.calculator-settings-fields :is(select,input):visible').evaluateAll(els => els.map(el => {
     const css = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = css.font;
+    ctx.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
     const measure = text => ctx.measureText(text).width + Math.max(0, text.length-1) * (parseFloat(css.letterSpacing)||0);
     const isSelect = el.tagName === 'SELECT';
     const text = isSelect ? Math.max(...Array.from(el.options, o => measure(o.label))) : measure(el.value);
@@ -17,6 +17,29 @@ async function checkFields(panel) {
     assert.ok(f.width + 2 >= f.text + f.padding, JSON.stringify(f));
     assert.ok(f.width <= Math.max(f.min, f.text + f.padding + (f.isSelect ? 32 : 4)) + 3, JSON.stringify(f));
   }
+}
+
+async function checkPyrocreteSettings(page, panel) {
+  const viewport = page.viewportSize();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height: 900});
+    for (const name of ['Bag mass', 'Direct estimating yield', 'Estimating density', 'Waste allowance', 'Yield used', 'Material status']) {
+      await expect(panel.getByText(name, {exact: true})).toBeVisible();
+    }
+    const inputs = panel.locator('input,select,textarea').filter({visible: true});
+    await expect(inputs).toHaveCount(4);
+    for (const [address, value] of [['D573', 15], ['D574', 0.046875], ['D575', 320], ['D576', 0]]) {
+      const input = panel.locator(`[data-calculator-cell="${address}"]`);
+      await expect(input).toBeVisible();
+      assert.equal(Number(await input.inputValue()), value);
+    }
+    await expect(panel.locator('[data-calculator-output="D577"]')).toHaveText('0.05');
+    await expect(panel.getByText('ESTIMATING YIELD SET', {exact: true})).toBeVisible();
+    await expect(panel.getByText('Hollow sections', {exact: true})).toHaveCount(0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.ok(await panel.locator('.calculator-section-scroll').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.setViewportSize(viewport);
 }
 
 async function screenshot(page,panel,filename) {
@@ -114,8 +137,15 @@ async function checkCalculatorLayouts(page,output) {
     if (calculator === 'Steel (intumescent)') await titleSize(grid.locator('.calculator-settings-fields .calculator-role-title.calculator-merged:visible').first());
     for (const button of await grid.locator('[data-calculator-settings-section]').all()) {
       const id = await button.getAttribute('data-calculator-settings-section'), panel = await section(id);
-      if (calculator === 'Steel (spray)' && ['A64','A96','A173','A229','A559'].includes(id))
+      if (calculator === 'Steel (spray)' && ['A64','A96','A173','A229','A559','A571'].includes(id))
         await heading(panel.locator('#calculator-section-steel_vermiculite-SETTINGS-'+id));
+      if (calculator === 'Steel (spray)' && id === 'A571') await checkPyrocreteSettings(page, panel);
+      if (calculator === 'Steel (spray)' && ['A31','A64','A96','A173','A229','A559'].includes(id)) {
+        for (const label of ['Material basis / reference', 'Factor lookup policy', 'Product scope'])
+          await expect(panel.getByText(label, {exact:true})).toHaveCount(0);
+        const lastLabel = id === 'A64' ? 'Yield used' : 'Material status';
+        await expect(panel.locator('tbody tr').last()).toContainText(lastLabel);
+      }
       await checkFields(panel);
       if(calculator==='Steel (spray)' && id==='A9') await checkFieldGroup(page,panel,['D13','D14'],'D14',output,'global-values');
     }
@@ -135,7 +165,7 @@ async function checkCalculatorLayouts(page,output) {
     if(id==='A94') {
       const title=panel.getByRole('heading',{name:'FYREWRAP ELITE 1.5',exact:true});
       await heading(title);await expect(title).toHaveCSS('height','56px');await expect(title).toHaveCSS('font-size','14px');
-      await heading(panel.getByRole('heading',{name:'FYREWRAP APPLICATION TABLE',exact:true}));
+      await expect(panel.getByRole('heading',{name:'FYREWRAP APPLICATION TABLE',exact:true})).toHaveCount(0);
     }
     else await heading(panel.locator('.calculator-section-anchor').first());
     await checkFields(panel);
@@ -175,4 +205,4 @@ async function checkCalculatorLayouts(page,output) {
   await columnHeadings(page.locator('#penetration-schedule-panel-schedule thead th:visible'));
   await page.setViewportSize(viewport);
 }
-module.exports={checkCalculatorLayouts};
+module.exports={checkCalculatorLayouts,checkPyrocreteSettings};

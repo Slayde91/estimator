@@ -46,7 +46,7 @@ def validate_actions(value):
         raise ValidationError("Include the list of follow-up actions.")
     rows, seen = [], set()
     for raw in value:
-        if not isinstance(raw, dict) or set(raw) != ACTION_KEYS:
+        if not isinstance(raw, dict) or set(raw) not in (ACTION_KEYS, ACTION_KEYS | {"removed"}):
             raise ValidationError("Include each follow-up action's ID, next action, date and status.")
         identity = raw["id"]
         try:
@@ -59,11 +59,13 @@ def validate_actions(value):
         status = raw["status"]
         if status not in ("", "Completed", "Canceled"):
             raise ValidationError("Choose a valid follow-up action status.")
+        if "removed" in raw and (raw["removed"] is not True or status != "Completed"):
+            raise ValidationError("Choose a valid follow-up action status.")
         if not any(fields.values()):
             if status:
                 raise ValidationError("Enter a next action or follow-up date before recording a decision.")
             continue
-        rows.append({"id": identity, **fields, "status": status})
+        rows.append({"id": identity, **fields, "status": status, **({"removed":True} if raw.get("removed") else {})})
     return rows
 
 
@@ -95,16 +97,31 @@ def reconcile_actions(previous, values, owner="project", *, allow_corrections=Fa
     if "actions" in values:
         rows = validate_actions(values["actions"])
         by_id = {row["id"]: row for row in rows}
+        # Keep the decision and its receipt when the user removes a completed
+        # reminder. Other clients must also preserve that removal on a later save.
         for row in previous:
-            if row["id"] not in by_id:
+            new = by_id.get(row["id"])
+            if new is None:
                 raise ValidationError("Keep existing follow-up actions. Complete or cancel an action to close it.")
-            if row["status"] and row != by_id[row["id"]] and not allow_corrections:
+            if row.get("removed") and new != row:
                 raise ValidationError("Completed and canceled follow-up actions cannot be changed.")
+            if row["status"] and _decision(row) != _decision(new) and not allow_corrections:
+                raise ValidationError("Completed and canceled follow-up actions cannot be changed.")
+        previous_by_id = {row["id"]:row for row in previous}
+        for row in rows:
+            old = previous_by_id.get(row["id"])
+            # Historical pending reminders can also predate required dates.
+            if old and _decision(old) == _decision(row):
+                continue
+            _require_date(row)
         return rows
     if not values:
         return previous
     active = _first_open(previous)
     fields = _fields({**summary_fields(previous), **values})
+    if active is not None and fields == {key:active[key] for key in FOLLOW_UP_LIMITS}:
+        return previous
+    _require_date(fields)
     if active is not None:
         return [({**row, **fields} if row["id"] == active["id"] else row)
                 for row in previous if row["id"] != active["id"] or any(fields.values())]
@@ -118,10 +135,20 @@ def reconcile_actions(previous, values, owner="project", *, allow_corrections=Fa
     return validate_actions([*previous, fresh])
 
 
+def _require_date(row):
+    if row["next_action"] and not row["follow_up_date"]:
+        raise ValidationError("Enter a valid follow-up date.")
+
+
+def _decision(row):
+    return {key:row[key] for key in ACTION_KEYS}
+
+
 def action_changes(previous, latest):
     """Yield new decisions and explicit amendments to a previous decision."""
-    prior = {row["id"]: row for row in previous}
+    prior = {row["id"]: _decision(row) for row in previous}
     for row in latest:
+        row = _decision(row)
         old = prior.get(row["id"])
         if old != row and (row["status"] or old and old["status"]):
             yield old, row
@@ -165,7 +192,8 @@ def project_follow_up(values):
             raise ValidationError("Project follow-up history does not match its closed action.")
         previous = event.get("previous")
         if "previous" in event:
-            if (validate_actions([previous]) != [previous] or previous["id"] != identity
+            if (not isinstance(previous, dict) or set(previous) != ACTION_KEYS
+                    or validate_actions([previous]) != [previous] or previous["id"] != identity
                     or not previous["status"] or previous == row or last.get(identity, previous) != previous):
                 raise ValidationError("Invalid project follow-up history.")
         elif not row["status"] or last.get(identity, {}).get("status"):
@@ -183,7 +211,7 @@ def project_follow_up(values):
     for identity, latest in last.items():
         # A reopened action is editable again. A whole-file draft can carry
         # its new decision before the save boundary adds the next receipt.
-        if latest["status"] and rows[identity] != latest:
+        if latest["status"] and _decision(rows[identity]) != latest:
             raise ValidationError("Project follow-up history does not match its closed action.")
     if events:
         result["history"] = events
@@ -197,7 +225,14 @@ def save_project_follow_up(previous, incoming, *, new_file=False, allow_correcti
         raise ValidationError("Project follow-up contains unsupported fields.")
     if "actions" in incoming or "history" in incoming:
         submitted = project_follow_up(incoming)
-        actions = reconcile_actions(before["actions"], {"actions":submitted["actions"]}, allow_corrections=allow_corrections)
+        prior = before["actions"]
+        if new_file and not prior:
+            # Save As can copy a historical, already closed action without a
+            # due date. Its validated original receipt must travel with it.
+            receipts = {event["id"]:event for event in submitted.get("history", [])}
+            prior = [row for row in submitted["actions"] if row["status"] and not row["follow_up_date"]
+                     and receipts.get(row["id"], {}).get("status") == row["status"]]
+        actions = reconcile_actions(prior, {"actions":submitted["actions"]}, allow_corrections=allow_corrections)
     else:
         submitted = {}
         actions = reconcile_actions(before["actions"], incoming)

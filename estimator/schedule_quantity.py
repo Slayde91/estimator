@@ -135,11 +135,17 @@ def application_formula_overrides(model, overrides=None):
     if model['id'] != 'steel_board':
         return result
     schedule, spec = model['schedule'], SPECS[model['id']]
+    # Every rewritten reference contains the literal length column followed
+    # by a row. Most board formulas have none, so skip the full range/quoted
+    # string parser for them. The existing parser decides all actual changes.
+    possible_length = re.compile(r'(?<![A-Za-z0-9_.])' + re.escape(spec['length']) + r'\$?[1-9]')
     for sheet in model['sheets']:
         for address, cell in sheet['cells'].items():
             if 'formula' not in cell or sheet['name'] == schedule['sheet'] and address.startswith(spec['total']):
                 continue
             formula = result.get(sheet['name'], {}).get(address, cell['formula'])
+            if not possible_length.search(formula):
+                continue
             def replace(match):
                 target = match['sheet']
                 target = target[1:-1].replace("''", "'") if target and target.startswith("'") else target

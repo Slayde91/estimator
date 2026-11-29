@@ -1,0 +1,380 @@
+/* Cyberpunk is an opt-in screen design. The icon strip contains 16 original
+   24px glyphs. Controls retain their native labels and keyboard behaviour. */
+html:root[data-theme="cyberpunk"] {
+  color-scheme:dark;
+  --ink:#e9f6f7; --muted:#b3c7cc; --paper:#101a22; --canvas:#080f16;
+  --accent:#64f2e4; --accent-dark:#b0fff1; --navy:#0b151d; --line:#314750;
+  --theme-button:#09686d; --theme-button-hover:#087981; --theme-on-button:#fff;
+  --theme-focus:#f4ff57; --theme-edge:#53d9d6; --theme-navigation:#0a131c;
+  --theme-header:#0c141d; --theme-input:#0a1219; --theme-border:#627d87;
+  --theme-surface:#101a22; --theme-raised:#182833; --theme-soft:#153337; --theme-section:#145358;
+  --cy-signal:#efff53; --cy-rose:#ff80b9; --cy-line:#35545e;
+  --cy-field-glow:#16454726; --cy-grid-dot:#49777d46; --cy-card-corner:#39545c;
+  --cy-header-fill:linear-gradient(105deg,#102329,#0d1720 47%,#101421);
+  --cy-header-shadow:#02081099; --cy-menu-shadow:#01070bb3; --cy-card-shadow:#01070ba6;
+  --cy-tools-shadow:#020810c9; --cy-backdrop:#01060cd9; --cy-tagline:var(--muted);
+  --cy-nav-ink:#b6cdd1; --cy-nav-hover:#173136;
+  --cy-action:var(--cy-signal); --cy-action-ink:#10180f; --cy-action-hover:#f6ff9d;
+  --cy-action-edge:#a8b436; --cy-nav-corner:#c5d63c; --cy-nav-edge:#a1af27;
+}
+
+html:root[data-theme="cyberpunk-classifire"] {
+  --theme-header:#fff;
+  --cy-field-border:color-mix(in srgb,var(--theme-border) 85%,var(--muted));
+  --cy-signal:var(--laser-yellow); --cy-rose:var(--accent); --cy-line:var(--line);
+  --cy-field-glow:#d9001711; --cy-grid-dot:#626c7b46; --cy-card-corner:var(--theme-border);
+  --cy-header-fill:var(--theme-header); --cy-header-shadow:#00000024; --cy-tagline:#626772;
+  --cy-menu-shadow:#000000b3; --cy-card-shadow:#000000a6; --cy-tools-shadow:#000000c9; --cy-backdrop:#090b0ed9;
+  --cy-nav-ink:var(--ink); --cy-nav-hover:var(--theme-raised);
+  --cy-action:var(--theme-button); --cy-action-ink:#fff; --cy-action-hover:var(--theme-button-hover);
+  --cy-action-edge:#a90018; --cy-nav-corner:#b70017; --cy-nav-edge:#920711;
+}
+
+/* The white CLASSIFIRE brand plate uses the original two-colour logo. */
+html:root[data-theme="cyberpunk-classifire"]:not([data-theme="ceasefire"]) {
+  &[data-brand-boot="pending"], &[data-brand-boot="pending"] body { background:var(--theme-header)!important; }
+  & :is(.app-header .brand-logo,#classifire-boot img) { opacity:1; filter:none; }
+  & .app-header .brand::after, & #classifire-boot::after { content:none; }
+}
+
+html:root[data-theme="cyberpunk-classifire"] {
+  & :where(button,.button,[role="button"]) { --button-accent-ink:#fff; }
+  & :is(.library-record-link,.dash-record-link,.dash-view-records,button .dash-favourite-label,
+        .project-browser-breadcrumbs button,.takeoff-row-link,.takeoff-group-toggle) { color:var(--button-accent-ink); }
+  & :is(.dash-data-table .dash-record-link,:where(#forms-root) .record-title-link):enabled:is(:hover,:focus-visible) { color:var(--cy-signal); }
+  & :is(#penetration-library-workspace,#technical-library-workspace) {
+    & .library-record-link:enabled:is(:hover,:focus-visible),
+    & .library-filters :is(.field > span:first-child,optgroup) { color:var(--cy-signal); }
+    & .library-filters optgroup > option { color:var(--ink); }
+  }
+  & .record-view-picker .text-button[aria-pressed=true]::before { color:currentColor; }
+  & :is(.project-card-menu,.commercial-card-menu) .text-button {
+    text-decoration-line:none;
+    &:enabled:is(:hover,:focus-visible) { text-decoration-line:underline; }
+  }
+  & :is(.project-load-button,.scheduler-primary-action) { border-width:1px; border-style:solid; }
+  & #header-project-name:enabled:hover { color:var(--cy-signal); }
+  & #project-save-state.unsaved { color:var(--red); background:#000; border:1px solid currentColor; }
+  & #main #view-calculators .penetration-breakdown-table :is(tbody th[scope=row], tfoot td:not([colspan])) {
+    color:var(--cy-signal);
+  }
+
+  /* The schedule chooser is moved into body when open; the board chooser stays in its toolbar. */
+  & :is(.schedule-column-panel,.commercial-columns-menu > .commercial-menu-options) {
+    background:var(--theme-surface); color:var(--ink); border-color:var(--line);
+    border-radius:10px; box-shadow:0 10px 30px #0004;
+    & > label { color:inherit; }
+    & > label:hover { background:var(--theme-raised); color:var(--ink); }
+    & > label:focus-within { outline:2px solid var(--cy-signal); outline-offset:-2px; }
+    & input[type=checkbox] { accent-color:var(--cy-signal); }
+    & .schedule-column-all { border-color:var(--line); }
+  }
+
+  /* Add and Tools reuse the disclosure markup. Only Document has the paper glyph. */
+  & #main .calculator-document-menu:has(> .calculator-document-toggle > .calculator-document-icon) > .calculator-document-actions {
+    padding:7px; gap:4px; border-radius:10px; background:#fff; border-color:var(--line);
+    & > .button.calculator-document-action {
+      background:var(--theme-button); color:#fff; border-color:var(--theme-button); border-radius:1px;
+      box-shadow:none; justify-content:flex-start; gap:12px; padding:10px 12px; text-align:start;
+      &:hover:not(:disabled) { background:var(--theme-button-hover); border-color:var(--theme-button-hover); }
+      &:focus-visible { outline:2px solid var(--cy-signal); outline-offset:-3px; }
+      &:disabled { background:var(--theme-soft); border-color:var(--theme-border); color:var(--muted); }
+    }
+  }
+}
+
+/* A cyberpunk ID or its hyphenated colour variant uses one component design. */
+html:root[data-theme|="cyberpunk"] {
+  --cy-mono:"Space Mono",Consolas,"Liberation Mono",ui-monospace,monospace;
+  --cy-ui:"Barlow","Bahnschrift","Roboto",system-ui,sans-serif;
+  --cy-display:"Barlow Condensed","Bahnschrift SemiCondensed","Bahnschrift","Arial Narrow",sans-serif;
+}
+
+/* The two-attribute specificity also covers the shared alternate-theme rules. */
+html:root[data-theme|="cyberpunk"]:not([data-theme="ceasefire"]) {
+  & body {
+    font-family:var(--cy-ui);
+    background-color:var(--canvas);
+    background-image:linear-gradient(115deg,var(--cy-field-glow),transparent 48%),radial-gradient(var(--cy-grid-dot) .8px,transparent .8px);
+    background-size:auto,17px 17px;
+  }
+  & :is(button,input,select,textarea) { font-family:inherit; }
+  & :is(h1,h2,h3,h4,.project-title-button) { font-family:var(--cy-display); }
+  & :is(h1,h2,h3,h4) { color:var(--ink); }
+  & :is(.helper,.header-tagline,footer) { color:var(--muted); }
+  & .app-header {
+    background:var(--cy-header-fill);
+    border-block:1px solid var(--cy-line);
+    box-shadow:0 4px 0 var(--cy-header-shadow);
+  }
+  & .app-header::before {
+    height:3px;
+    background:linear-gradient(90deg,var(--theme-edge) 0 21%,transparent 21% 21.4%,var(--theme-edge) 21.4% 73%,transparent 73% 73.4%,var(--theme-edge) 73.4%);
+  }
+  & .brand-logo { filter:brightness(0) invert(.94) sepia(.13) saturate(2); }
+  & .header-status-row .header-tagline { color:var(--cy-tagline); font-family:var(--cy-mono); font-size:.73rem; font-style:normal; }
+  & .app-header nav {
+    background:var(--theme-navigation);
+    border:1px solid var(--cy-line);
+    border-radius:1px;
+    box-shadow:inset 3px 0 0 var(--theme-edge);
+  }
+  & .nav-button.nav-icon {
+    color:var(--cy-nav-ink);
+    background:transparent;
+    border-radius:0;
+    border:1px solid transparent;
+    font-family:var(--cy-mono);
+  }
+  & .nav-button.nav-icon .nav-page-label { font-size:.71rem; }
+  & .nav-button.nav-icon:hover { color:var(--accent-dark); background:var(--cy-nav-hover); }
+  & .nav-button.nav-icon:is(.active,[aria-current=page]) {
+    color:var(--cy-action-ink);
+    border-color:var(--cy-action);
+    background:linear-gradient(135deg,var(--cy-action) 84%,var(--cy-nav-corner) 84%);
+    box-shadow:inset 0 -3px 0 var(--cy-nav-edge);
+  }
+  & :is(.section-navigation-menu,.calculator-navigation-menu,.section-navigation-subgroup,.language-menu) {
+    border:1px solid var(--theme-edge); border-radius:1px; background:var(--theme-navigation); box-shadow:4px 5px 0 var(--cy-menu-shadow);
+  }
+  & :is(.section-navigation-choice,.calculator-navigation-choice) { border-radius:0; color:var(--ink); }
+  & :is(.section-navigation-choice,.calculator-navigation-choice)[aria-pressed=true] {
+    color:var(--cy-signal); background:var(--theme-soft); box-shadow:inset 3px 0 var(--cy-signal);
+  }
+  & .page-heading :is(h1,h2), & :is(.workspace-title-accent,#main-input-heading,#main-output-heading) {
+    color:var(--cy-signal); font-family:var(--cy-display); font-weight:750;
+    font-size:clamp(1.6rem,2.5vw,2.35rem); letter-spacing:.035em; line-height:1.08; text-transform:uppercase;
+  }
+  & .workspace-title-accent::after {
+    content:""; display:inline-block; width:.68em; height:.55em; margin-inline-start:.36em; vertical-align:.08em;
+    background:repeating-linear-gradient(118deg,transparent 0 2px,var(--theme-edge) 2px 4px,transparent 4px 6px);
+  }
+  & :is(.card,.home-card,.summary-card,.project-tools,.calculator-workspace,.commercial-list,.library-result,.project-quick-stats,dialog,.project-kanban-column) {
+    --cy-card-trim:var(--theme-edge);
+    border-radius:1px; border:1px solid var(--cy-line); border-top:2px solid var(--cy-card-trim);
+    background-color:var(--theme-surface);
+    background-image:linear-gradient(135deg,transparent 0 7px,var(--cy-card-corner) 7px 8px,transparent 8px),
+      linear-gradient(90deg,var(--cy-card-trim) 0 22px,transparent 22px);
+    background-size:16px 16px,100% 2px; background-position:100% 0,0 0; background-repeat:no-repeat;
+    box-shadow:3px 4px 0 var(--cy-card-shadow);
+    color:var(--ink);
+  }
+  & :is(.card,.summary-card,dialog) > h2, & .section-heading > :is(h2,h3) {
+    font-weight:700; text-transform:uppercase; letter-spacing:.055em; line-height:1.2;
+  }
+  & :is(.card,.summary-card) > h2::before {
+    content:""; display:inline-block; width:3px; height:.8em; background:var(--cy-rose);
+    margin-inline-end:.5em; vertical-align:-.015em;
+  }
+  & .button, & :is(.calculator-page,.main-section-tab,.tab,.pricing-discard-button,.pricing-reset-button,.text-button) {
+    font-family:var(--cy-mono); font-weight:650; border-radius:1px;
+  }
+  & .button.primary, & :is(#company-settings-save,.button.save-button,.theme-toggle), & #header-project-actions .button.save-button {
+    color:var(--cy-action-ink); background-color:var(--cy-action); border:1px solid var(--cy-action); border-radius:1px;
+    background-image:linear-gradient(135deg,transparent calc(100% - 6px),var(--cy-action-edge) 0);
+    box-shadow:inset 0 -2px 0 var(--cy-action-edge);
+  }
+  & .button.primary:hover:enabled, & :is(#company-settings-save,.button.save-button,.theme-toggle):hover:enabled,
+  & #header-project-actions .button.save-button:hover:enabled { color:var(--cy-action-ink); background-color:var(--cy-action-hover); }
+  & :is(.button.secondary,.pricing-discard-button,.pricing-reset-button),
+  &:where([data-theme="cyberpunk-classifire"]) .button:is(.library-edit-button,.library-delete-button),
+  & #header-project-actions .button.project-attachment-zone {
+    color:var(--button-accent-ink,var(--accent)); background-color:var(--theme-navigation); border:1px solid var(--theme-border); border-radius:1px;
+    background-image:linear-gradient(135deg,transparent calc(100% - 5px),var(--cy-line) 0);
+  }
+  & :is(.button.secondary,.pricing-discard-button,.pricing-reset-button):hover:enabled,
+  &:where([data-theme="cyberpunk-classifire"]) .button:is(.library-edit-button,.library-delete-button):hover:enabled,
+  & #header-project-actions .button.project-attachment-zone:hover { color:var(--accent-dark); border-color:var(--theme-edge); background-color:var(--theme-soft); }
+  &:where([data-theme="cyberpunk-classifire"]) .button:is(.library-edit-button,.library-delete-button):hover:enabled {
+    background-image:none;
+  }
+  & :is(.button,.main-section-tab,.calculator-page,.tab):focus-visible { outline:2px solid var(--cy-signal); outline-offset:3px; }
+  & :is(.calculator-page,.main-section-tab,.tab,.penetration-group) { border-radius:0; }
+  & :is(.calculator-page,.main-section-tab,.tab,.penetration-group):is(.active,[aria-selected=true],[aria-pressed=true]) {
+    background:var(--theme-soft); color:var(--accent-dark); border-color:var(--theme-edge); box-shadow:inset 0 -3px 0 var(--theme-edge);
+  }
+  & :is(.field,.settings-field-row) > :is(span:first-child,.settings-field-label), & th {
+    font-family:var(--cy-mono); font-variant-numeric:tabular-nums;
+  }
+  & :is(input,select,textarea):not([type=radio],[type=checkbox],[type=range],[type=color],[type=file],[type=image]):not(.takeoff-rich-editor *) {
+    background-color:var(--theme-input); color:var(--ink); border-color:var(--cy-field-border,var(--theme-border)); border-radius:1px;
+    caret-color:var(--cy-signal); font-family:var(--cy-mono);
+  }
+  & :is(input,select,textarea):focus-visible { outline:2px solid var(--theme-edge); outline-offset:2px; }
+  & :is(input,select,textarea)[aria-invalid=true] { outline:2px solid var(--cy-rose); }
+  & :is(input[type=checkbox],input[type=radio],input[type=range]) { accent-color:var(--cy-signal); }
+  & :is(.status-label,.project-name-badge,.workspace-save-status,.header-project-name) {
+    font-family:var(--cy-mono); border-radius:1px;
+  }
+  & .header-project-name { color:var(--button-accent-ink,var(--accent)); background:var(--theme-soft); }
+  & #header-project-actions {
+    background:var(--theme-navigation); border:1px solid var(--cy-line); border-radius:1px; box-shadow:3px 3px 0 var(--cy-tools-shadow);
+  }
+  & .project-kanban-card, &:where([data-theme="cyberpunk"]) tr.commercial-card {
+    background:var(--theme-raised);
+    border-radius:0; border-color:var(--cy-line); box-shadow:inset 2px 0 0 var(--kanban-status-color,var(--theme-edge));
+  }
+  &[data-theme="cyberpunk-classifire"] {
+    & .project-kanban-column { --cy-card-trim:#fff; border-top-color:var(--cy-card-trim); }
+    & :is(.project-kanban-card,.record-list-table td:first-child) .project-title-button,
+    & .contacts-table [data-directory-record] { color:var(--cy-signal); }
+    & .record-list-table td:first-child .project-title-button { font:400 13px/1.5 var(--cy-display); }
+    & :is(:where(.project-kanban-card,.record-list-table,#contacts-root,.contacts-dialog) .project-title-button,
+          .contacts-table [data-directory-record]) {
+      text-decoration-line:none; text-decoration-color:currentColor;
+      &:enabled:hover { text-decoration-line:underline; }
+    }
+  }
+  & :is(thead th,.project-kanban-column > .project-column-heading) {
+    background-color:var(--theme-raised); color:var(--cy-column-heading,var(--accent-dark)); border-bottom-color:var(--cy-column-heading,var(--cy-line));
+  }
+  &[data-theme="cyberpunk-classifire"] .project-kanban-column > .project-column-heading {
+    background-color:transparent;
+    & > .status-label { background-color:transparent; }
+  }
+  &[data-theme="cyberpunk-classifire"] thead {
+    --cy-column-heading:#fff;
+    /* Calculator sections, the risk matrix and report details have their own header colours and borders. */
+    & th:where(:not(#calculator-grid *, #main .penetration-breakdown-table *, #main .penetration-schedule table *,
+                    #swms-root .swms-risk-matrix *, #scheduler-root .scheduler-report-detail *)) {
+      border:1px solid var(--cy-column-heading);
+    }
+  }
+  & dialog::backdrop { background:var(--cy-backdrop); }
+  & ::selection { background:var(--cy-action); color:var(--cy-action-ink); }
+
+  /* Use the same controls, with a dedicated set of pixel-grid line drawings. */
+  & .nav-button[data-view=home] { --glyph:0; }
+  & .nav-button[data-view=contacts] { --glyph:1; }
+  & .nav-button[data-view=projects] { --glyph:2; }
+  & .nav-button[data-view=documents] { --glyph:3; }
+  & .nav-button[data-view=estimate] { --glyph:4; }
+  & .nav-button[data-view=calculators] { --glyph:5; }
+  & .nav-button[data-view=takeoffs] { --glyph:6; }
+  & .nav-button[data-view=pricing] { --glyph:7; }
+  & .nav-button[data-view=scheduler] { --glyph:8; }
+  & .nav-button[data-view=help] { --glyph:9; }
+  & .nav-button[data-view=settings] { --glyph:10; }
+  & #application-language-toggle { --glyph:11; }
+  & #theme-toggle { --glyph:12; }
+  & #save-current-project { --glyph:13; }
+  & #project-attachment-zone { --glyph:14; }
+  & #open-time-clock { --glyph:15; }
+  & :is(.nav-button.nav-icon,#application-language-toggle,#theme-toggle,#save-current-project,#project-attachment-zone,#open-time-clock) > :is(svg,img,.button-symbol) { display:none; }
+  & :is(.nav-button.nav-icon,#application-language-toggle,#theme-toggle,#save-current-project,#project-attachment-zone,#open-time-clock)::before {
+    content:""; display:block; flex:none; position:static; width:24px; height:24px; margin:0; border:0; border-radius:0;
+    background:currentColor; mask-image:url("/icons/cyberpunk-controls.svg"); mask-size:100% 1600%;
+    mask-position:0 calc(var(--glyph) * 100% / 15); mask-repeat:no-repeat;
+  }
+  & #application-language-toggle::before { width:18px; height:18px; }
+}
+
+@media (min-width:760px) {
+  html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px;
+  }
+  html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid > section {
+    display:flex; min-width:0; align-items:center; justify-content:space-between; gap:10px;
+    margin:0; padding:14px 16px; border:1px solid var(--cy-line); border-inline-start:2px solid var(--theme-edge); background:var(--theme-input);
+  }
+  html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid h3 { margin:0; font-family:var(--cy-mono); }
+}
+
+@media (max-width:759px) {
+  html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid > section {
+    display:flex; min-width:0; align-items:center; justify-content:space-between; gap:10px;
+    margin:0; padding:9px 2px; border-bottom:1px solid var(--cy-line);
+  }
+  html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid h3 { margin:0; }
+}
+@media (max-width:570px) {
+  html:root[data-theme|="cyberpunk"] .app-header .nav-button.nav-icon { padding-inline:2px; }
+  html:root[data-theme|="cyberpunk"] .app-header .nav-icon > span.nav-page-label {
+    font-family:var(--cy-ui); font-size:.67rem; overflow-wrap:normal; hyphens:auto;
+  }
+}
+
+html:root[data-theme="cyberpunk-classifire"] :is(#calculator-kind-pages,#penetration-input-groups,#penetration-schedule-view-tabs) {
+  gap:5px;
+}
+
+@media screen {
+  html:root[data-theme="cyberpunk"] :is(#penetration-input-groups,#penetration-schedule-view-tabs) > .penetration-group {
+    color:var(--theme-on-button);
+  }
+}
+
+html:root[data-theme="cyberpunk-classifire"] .view :is(#main-section-tabs,#main-output-tabs,#project-pages,.contacts-tabs,#library-pages,.scheduler-tabs,
+  #calculator-kind-pages,#penetration-input-groups,#penetration-schedule-view-tabs,#takeoff-pages) {
+  background:transparent;
+}
+html:root[data-theme="cyberpunk-classifire"] :is(#main-section-tabs,#main-output-tabs) {
+  border-top-left-radius:0; border-bottom-left-radius:0;
+}
+
+html:root[data-theme="cyberpunk-classifire"]
+  :is(.calculator-pages,.main-section-tabs,#penetration-input-groups,#penetration-schedule-view-tabs)
+  > button:is([aria-selected=true],[aria-pressed=true],.calculator-settings-choice[aria-expanded=true]) {
+  position:relative;
+  &::after {
+    content:""; position:absolute; bottom:0; right:0; width:13px; height:13px;
+    background:linear-gradient(135deg,transparent 50%,var(--cy-nav-corner) 50%);
+    pointer-events:none;
+  }
+}
+
+html:root[data-theme="cyberpunk-classifire"] :is(#penetration-input-groups,#penetration-schedule-view-tabs) {
+  box-shadow:0 1px var(--theme-edge);
+  & .penetration-group {
+    background:transparent; color:var(--theme-on-nav);
+    border:1px solid transparent; border-bottom-width:3px;
+    padding:0 15px; font:650 11px/1.55 var(--cy-mono);
+    letter-spacing:.35px;
+  }
+  & .penetration-group:is(:hover,:focus-visible):where(:enabled) {
+    background:var(--theme-button-hover); color:var(--theme-on-button);
+  }
+  & .penetration-group[aria-selected=true] {
+    background:var(--theme-button); color:var(--theme-on-button);
+    border-color:transparent; border-bottom-color:var(--theme-on-button);
+    box-shadow:inset 0 -3px var(--theme-edge);
+  }
+  & .penetration-group:focus-visible { outline:2px solid var(--cy-signal); outline-offset:-4px; }
+  & #penetration-settings { padding:0; }
+}
+
+/* CLASSIFIRE's hover ink applies to controls. Record names and header flyouts
+   have their own link and navigation palettes. */
+@media screen {
+  html:root[data-theme="cyberpunk-classifire"]
+    :is(button,.button,[role="button"]):hover:not(:disabled,[aria-disabled="true"],
+      .project-title-button,[data-directory-record],.header-project-name,.dash-view-records,.library-record-link,
+      .dash-data-table .dash-record-link,:where(#forms-root) .record-title-link,
+      :is(.project-card-menu,.commercial-card-menu) .text-button,
+      .section-navigation-menu *,.calculator-navigation-menu *) {
+    color:#cd0019 !important;
+    &:is(.record-view-menu > summary,.commercial-columns-menu > summary,.calculator-document-toggle,.schedule-column-toggle,
+         .project-load-button,.scheduler-primary-action,.dash-saved-menu > summary) {
+      border-color:currentColor !important;
+    }
+    /* The selected header button uses this colour in its folded-corner gradient. */
+    --cy-action:var(--theme-navigation);
+    /* Inline record titles retain the surface they are printed on. */
+    &:not(.documentation-download .excel-button,.dash-record-link,
+      .takeoff-library-record-link,.takeoff-row-link,.record-title-link,.project-browser-breadcrumbs button) {
+      background-color:var(--theme-navigation) !important;
+    }
+    /* The workbook control keeps its green face around the format glyph. */
+    &:is(.documentation-download .excel-button) .download-format-icon { background-color:var(--theme-navigation); }
+    &:is(.excel-button,.pdf-button,.save-button) { filter:none; }
+    & :is(.gear-symbol,.button-symbol,.nav-page-label,svg) { color:inherit; }
+    & :is(.calculator-document-icon,.takeoff-transfer-icon,img[src^="/icons/"]):not(.takeoff-measure-icon,[src$="/takeoff-colour-wheel.png"]) {
+      filter:url("/icons/cyberpunk-controls.svg#classifire-hover-ink") !important;
+    }
+    & .takeoff-measure-icon {
+      filter:url("/icons/cyberpunk-controls.svg#measure-strokes") url("/icons/cyberpunk-controls.svg#classifire-hover-ink") !important;
+      mix-blend-mode:normal !important;
+    }
+  }
+}
+

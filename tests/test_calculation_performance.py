@@ -90,7 +90,7 @@ class AdmissionTests(unittest.TestCase):
 class FirestoppingReuseTests(unittest.TestCase):
     def test_inventory_is_built_once_and_custom_services_only_change_definition(self):
         draft=source_example();before=deepcopy(draft)
-        with patch.object(penetration,'inventory_lists',wraps=penetration.inventory_lists) as inventory, patch.object(penetration,'resolve_labour',wraps=penetration.resolve_labour) as labour:
+        with patch.object(penetration,'_inventory_lists',wraps=penetration._inventory_lists) as inventory, patch.object(penetration,'resolve_labour',wraps=penetration.resolve_labour) as labour:
             original=penetration.calculate(draft)
             self.assertEqual(inventory.call_count,1)
             # Normalization resolves defaults; evaluation reuses its own exact
@@ -101,7 +101,7 @@ class FirestoppingReuseTests(unittest.TestCase):
         original.pop('definition');self.assertEqual(custom,original);self.assertEqual(draft,before)
 
     def test_invalid_draft_precedes_inventory_work(self):
-        with patch.object(penetration,'inventory_lists',side_effect=AssertionError('inventory must not be reached')):
+        with patch.object(penetration,'_inventory_lists',side_effect=AssertionError('inventory must not be reached')):
             with self.assertRaises(penetration.ValidationError):penetration.calculate({'rows':'invalid'})
 
 

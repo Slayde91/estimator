@@ -81,8 +81,9 @@ def document_catalog(edition='full'):
     add('pricing.library.xlsx','Pricing Library','xlsx','pricing')
     add('certification','Installation Certificate','pdf','certification')
     add('swms', 'Safe Work Method Statement', 'pdf', 'swms')
-    for kind, label in [('quote', 'Quote'), ('work_order', 'Work Order'), ('purchase_order', 'Purchase Order')]:
+    for kind, label in [('quote', 'Quote'), ('work_order', 'Work Order'), ('purchase_order', 'Purchase Order'), ('invoice','Invoice')]:
         add(f'commercial.{kind}', label, 'pdf', 'commercial', kind=kind)
+    add('statements.pdf', 'Statements', 'pdf', 'statements')
     for format in ['pdf','xlsx']:
         add(f'library.technical.item.{format}','Technical Library item',format,'library',source='technical',format=format)
     if edition == 'full':
@@ -102,7 +103,7 @@ def export_identity(route, body):
     """
     if not isinstance(body, dict):
         raise ValidationError('Include the document request as an object.')
-    fixed = {'/api/quote-report':'estimate.summary.pdf', '/api/pricing/export':'pricing.library.xlsx',
+    fixed = {'/api/documentation/statements.pdf':'statements.pdf', '/api/quote-report':'estimate.summary.pdf', '/api/pricing/export':'pricing.library.xlsx',
              '/api/project/full-schedule.pdf':'project.full_schedule.pdf',
              '/api/project/full-product-summary.pdf':'project.full_product_summary.pdf',
              '/api/project/passive-fire-register.pdf':'passive_fire_register.pdf',
@@ -120,7 +121,7 @@ def export_identity(route, body):
     if route == '/api/swms/issue':
         return 'swms', str(body.get('id', ''))
     if (route == '/api/commercial/issue' and isinstance(body.get('kind'), str)
-            and body['kind'] in {'quote', 'work_order', 'purchase_order'}):
+            and body['kind'] in {'quote', 'work_order', 'purchase_order', 'invoice'}):
         return 'commercial.' + body['kind'], str(body.get('id', ''))
     if re.fullmatch(r'/api/quotes/[^/]+/report\.pdf',route):
         return 'estimate.summary.pdf',''

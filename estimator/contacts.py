@@ -10,6 +10,7 @@ import unicodedata
 from uuid import uuid4
 
 from .catalog import ValidationError
+from .currency import business_number_label
 from .follow_up import (
     FOLLOW_UP_LIMITS, action_changes, legacy_actions, reconcile_actions, summary_fields, validate_follow_up_date,
 )
@@ -146,6 +147,8 @@ class ContactsStore:
     def __init__(self, path, staff_provider=None):
         self.path = Path(path)
         self.staff_provider = staff_provider or (lambda: [])
+        self._address_snapshot = (None, ())
+        self._business_number_snapshot = (None, ())
         with self.connection() as db:
             db.executescript(f"""
                 BEGIN IMMEDIATE;
@@ -220,6 +223,42 @@ class ContactsStore:
                 row = db.execute("SELECT name FROM contacts WHERE id=?", (order['site_contact_id'],)).fetchone()
                 if not row or row['name'] != order['ship_to_name'] or order['site_contact_id'] in crm_identity.aliases(db)['contacts']:
                     raise ValidationError('Choose an existing Contact for this name, or enter the name without a Contact link.')
+
+    def business_number_rows(self):
+        with self.connection() as db:
+            db.execute('BEGIN')
+            revision = self._version(db)
+            cached_revision, rows = self._business_number_snapshot
+            if revision != cached_revision:
+                rows = tuple(dict(row) for row in db.execute("""
+                    SELECT id AS account_id, company AS name, abn_acn AS number, billing_address
+                    FROM accounts a WHERE NOT EXISTS
+                    (SELECT 1 FROM crm_account_merges m WHERE m.source_id=a.id AND m.undone_at IS NULL)
+                    ORDER BY lookup_key"""))
+                self._business_number_snapshot = (revision, rows)
+        return rows
+
+    def address_suggestions(self, query, country):
+        """Snapshot only the address fields, including a lead's saved fields at conversion."""
+        from .address_search import matching_addresses
+        with self.connection() as db:
+            db.execute('BEGIN')
+            revision = self._version(db)
+            cached_revision, addresses = self._address_snapshot
+            if revision != cached_revision:
+                rows = db.execute("""
+                    SELECT address FROM (
+                        SELECT billing_address AS address FROM accounts a WHERE NOT EXISTS
+                          (SELECT 1 FROM crm_account_merges m WHERE m.source_id=a.id AND m.undone_at IS NULL)
+                        UNION SELECT site_address FROM leads
+                        UNION SELECT billing_address FROM leads
+                        UNION SELECT json_extract(snapshot, '$.site_address') FROM lead_conversion_details WHERE json_valid(snapshot)
+                        UNION SELECT json_extract(snapshot, '$.billing_address') FROM lead_conversion_details WHERE json_valid(snapshot)
+                    ) WHERE typeof(address)='text' AND address<>''
+                """)
+                addresses = tuple(row[0] for row in rows)
+                self._address_snapshot = (revision, addresses)
+        return matching_addresses(query, addresses, country)
 
     def list(self, *, history_contact_id=None, history_account_id=None, raw_identities=False, lead_board=False):
         with self.connection() as db:
@@ -351,7 +390,7 @@ class ContactsStore:
                 prior = crm_identity.keys('accounts',dict(found))['ABN/ACN']
                 if not prior or prior != crm_identity.keys('accounts',{'abn_acn':abn_acn})['ABN/ACN']:
                     if (identity_review or {}).get('replace_company_abn') != {'id':found['id'], 'expected':found['abn_acn']}:
-                        raise ValidationError("Company already has a different ABN/ACN. Edit its company details first.")
+                        raise ValidationError(f"Company already has a different {business_number_label('ABN/ACN')}. Edit its company details first.")
                     replace_abn = True
             if abn_acn and (replace_abn or not found["abn_acn"]):
                 crm_identity.check_save(db,'accounts',{'company':found['company'],'billing_address':billing_address or found['billing_address'],
@@ -494,7 +533,12 @@ class ContactsStore:
     def save(self, kind, body, *, link_catalog=None, actor=None):
         if not isinstance(body, dict):
             raise ValidationError("Use the fields provided on this form.")
-        data = checked_fields(kind, body.get("fields"))
+        fields = body.get("fields")
+        company_fields = None
+        if kind == 'contacts' and isinstance(fields, dict) and ('abn_acn' in fields or 'billing_address' in fields):
+            company_fields = checked_fields('accounts', {key: fields[key] for key in ACCOUNT_FIELDS if key in fields})
+            fields = {key: value for key, value in fields.items() if key not in ('abn_acn', 'billing_address')}
+        data = checked_fields(kind, fields)
         # Explicit New Contact actions have minimum identity details. Legacy
         # imports and edits retain their existing, more permissive contract.
         if kind == "contacts" and not body.get("id") and not complete_contact_identity(data):
@@ -601,7 +645,13 @@ class ContactsStore:
                     placeholders = ','.join('?' for _ in person_ids)
                     if db.execute(f'SELECT 1 FROM leads WHERE contact_id IN ({placeholders})', tuple(person_ids)).fetchone():
                         raise ValidationError("A contact linked to a lead must have a company.")
-                account = self._account(db, data['company'])
+                if company_fields:
+                    if not db.execute('SELECT 1 FROM accounts WHERE lookup_key=?', (company_key(data['company']),)).fetchone():
+                        crm_identity.check_save(db, 'accounts', company_fields, None, body)
+                    review = {key: body[key] for key in ('identity_reviews', 'review_token') if key in body}
+                    account = self._account(db, data['company'], company_fields['billing_address'], company_fields['abn_acn'], review)
+                else:
+                    account = self._account(db, data['company'])
                 crm_identity.check_save(db, 'contacts', data, prior_id, body, account)
                 if prior_id:
                     old_owner = db.execute('SELECT account_id FROM contacts WHERE id=?', (prior_id,)).fetchone()[0]
@@ -720,7 +770,26 @@ class ContactsStore:
                 raise ValidationError(CONVERSION_REQUIRED_MESSAGE)
             # The numbered file save uses this lead's stable ID as its replay
             # key. A retry after a lost response or DB rollback reuses the file.
-            result = create_project(lead)
+            # Only the project receives this portable trail. The conversion
+            # receipt retains the exact directory snapshot its caller saw.
+            actions = lead['follow_up_actions']
+            ids = {row['id'] for row in actions}
+            history = []
+            for event in db.execute("""SELECT detail,recorded_at,actor_name,due_date FROM crm_events
+                    WHERE lead_id=? AND kind='leads' AND record_id=?
+                    AND event_type IN ('Follow-up completed','Follow-up canceled','Follow-up corrected')
+                    ORDER BY id""", (lead['id'], lead['id'])):
+                detail = json.loads(event['detail'])
+                if detail.get('action_id') not in ids:
+                    continue
+                entry = {'id': detail['action_id'], 'next_action': detail['text'], 'status': detail['status'],
+                         'follow_up_date': event['due_date'] or '', 'at': event['recorded_at']}
+                if 'previous' in detail:
+                    entry['previous'] = detail['previous']
+                if event['actor_name']:
+                    entry['actor'] = event['actor_name']
+                history.append(entry)
+            result = create_project({**lead, 'project_follow_up': {'actions': actions, 'history': history}})
             db.execute('INSERT INTO converted_leads VALUES (?,?,?,?,?)',
                        (lead['id'], lead['contact_id'], lead['account_id'], result['project_no'], result['path']))
             db.execute('INSERT INTO lead_conversion_details(lead_id,snapshot) VALUES (?,?)',

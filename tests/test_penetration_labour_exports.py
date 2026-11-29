@@ -188,8 +188,9 @@ class PenetrationLabourExportTests(unittest.TestCase):
 
         # The hourly price already contains the selected worker count. Doubling
         # the crew changes cost, never register/pipe task hours or labour days.
-        teams = next(field['options'] for field in definition({})['row_fields'] if field['column'] == 'W')
-        two_workers = calculate(draft(W=teams[3]))
+        configuration = quote['configuration']
+        teams = next(field['options'] for field in definition(configuration)['row_fields'] if field['column'] == 'W')
+        two_workers = calculate(draft(W=teams[3]), configuration)
         self.assertEqual(two_workers['summary']['labour_hours'], 3.75)
         self.assertEqual(two_workers['summary']['total_days'], 3.75 / 8)
         self.assertEqual(two_workers['rows'][0]['outputs']['CW'], hourly * 2)

@@ -21,15 +21,20 @@ sys.path.insert(0, str(ROOT))
 from prepare_desktop_seed import prepare
 
 DATA_FILES = (
+    'postal-au.tsv', 'postal-nz.tsv', 'postal-streets.zip', 'postal-streets-NOTICE.txt',
+    'nz-business-receivers.tsv.gz', 'nz-business-receivers-NOTICE.txt',
     'commercial-quote-terms.txt', 'passive-fire-register-options.json', 'swms-template.json', 'swms-work-types.json', 'swms-high-risk.json',
-    'baseline.json', 'pricing_manufacturers.json', 'calculator.json', 'calculator_documents.json', 'penetration.json.gz',
-    'promat_board_fc15555_01_03.json',
+    'baseline.json', 'default-pricing.xlsx', 'pricing-template-retired-prices.json', 'pricing_manufacturers.json', 'calculator.json', 'calculator_documents.json', 'penetration.json.gz',
+    'promat_board_fc15555_01_03.json', 'pyrocrete60_assessment.json',
     'vermiculite_yield_defaults.json', 'calculators/index.json', 'calculators/ductwork.json.gz',
     'calculators/steel_board.json.gz', 'calculators/steel_vermiculite.json.gz',
 )
-STATIC_FILES = (
+STATIC_FILES = tuple(f'locale-packs/{code}.json' for code in ('zh-Hans','hi','es','ar','th','ko','tl','vi','fr','bn','ur')) + (
+    'address-search.js', 'address-search.css', 'business-number-search.js', 'cyberpunk.css',
+    'commercial-invoices.js', 'invoice-bank.js', 'statements.js', 'currency.js',
     'access-login.html', 'scheduler-only.html', 'scheduler-only.js', 'crm-access.css', 'crm-access.js', 'crm-identity.js', 'project-participants.js',
-    'contacts.js', 'crm-activity.js', 'follow-up-actions.js', 'contacts.css',
+    'contacts.js', 'crm-activity.js', 'follow-up-actions.js', 'contacts.css', 'list-pagination.js',
+    'dashboard-record-history.js', 'dashboard-record-navigation.js', 'dashboard-resume.js', 'dashboard-list-tools.js', 'home-dashboards.js', 'home-dashboards.css',
     'notifications.js', 'notifications.css', 'personal-signature.js', 'personal-details.js', 'icons/signature.svg', 'icons/trash.svg', 'document-workflow-board.js', 'swms.js', 'swms.css', 'default-company-logo.png',
     'travel.js', 'travel.css', 'maps-setup.html',
     'pointer-effects.js', 'pointer-effects.css', 'pdf-cursors.css', 'laser-reticle.svg',
@@ -42,7 +47,7 @@ STATIC_FILES = (
     'project-record-panels.js', 'record-resources.js', 'record-resources.css',
     'pricing-groups.js', 'pricing-groups.css',
     'calculators.css', 'calculators.js', 'ceasefire-logo.png', 'classifire-logo.png',
-    'brand-boot.css', 'brand-boot.js', 'classifire-app.ico', 'classifire-app-icon.png', 'register-references.js',
+    'brand-boot.css', 'brand-boot.js', 'feature-assets.js', 'classifire-app.ico', 'classifire-app-icon.png', 'register-references.js',
     'downloads.js', 'downloads.css', 'main-layout.js',
     'dates.js', 'date-controls.js', 'date-controls.css',
     'forms.js', 'forms.css', 'forms-builder.js', 'forms-builder.css', 'forms-layout.js', 'form-controls.js', 'form-fields.js', 'form-fields.css',
@@ -52,7 +57,7 @@ STATIC_FILES = (
     'library-editor.js', 'penetration-breakdown.js', 'penetration.css', 'penetration.js', 'penetration-references.js', 'styles.css',
     'header-tagline-media.js', 'header-tagline-character.gif', 'header-tagline-character-still.png',
     'audio-settings.js', 'header-menu-sounds.js', 'sounds/mgs1-menu-move.mp3', 'sounds/mgs-confirm2.mp3',
-    'sounds/shutter.mp3',
+    'sounds/shutter.mp3', 'sounds/can.mp3', 'sounds/swipe.mp3', 'sounds/card.mp3',
     'sounds/new-explosion.mp3', 'sounds/money.mp3', 'sounds/flame-whoosh.wav', 'sounds/type.mp3', 'sounds/hover.mp3', 'sounds/select.mp3', 'sounds/select-2.mp3',
     'sounds/mixkit-vintage-dot-printing-1371.wav', 'sounds/checkpoint.ogg', 'sounds/loading.mp3',
     'sounds/zoom.mp3', 'sounds/electric.mp3',

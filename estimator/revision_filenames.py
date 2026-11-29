@@ -20,6 +20,7 @@ _PREVIOUS_PREFIXES = {
     'commercial.quote': 'Quote-',
     'commercial.work_order': 'Work-Order-',
     'commercial.purchase_order': 'Purchase-Order-',
+    'commercial.invoice': 'Invoice-',
     'swms': 'SAFE-WORK-METHOD-STATEMENT-',
 }
 REVISION_FILENAME_KINDS = frozenset(INSPECTION_DOCUMENT_FILENAMES | _PREVIOUS_PREFIXES)
@@ -33,6 +34,10 @@ def revision_filename(kind, filename, revision=None):
         return INSPECTION_DOCUMENT_FILENAMES.get(kind, filename)
     if type(revision) is not int or revision < 1:
         raise ValueError('A download revision must be a positive integer.')
+    # The quote issuer already named the PDF from its printed revision. A
+    # project archive may start with an imported or previously issued quote.
+    if kind == 'commercial.quote' and is_issued_quote_filename(filename):
+        return filename
     if kind in INSPECTION_DOCUMENT_FILENAMES:
         stem, _, extension = INSPECTION_DOCUMENT_FILENAMES[kind].rpartition('.')
         return f'{stem}-{revision}.{extension}'
@@ -50,6 +55,8 @@ def revision_filename(kind, filename, revision=None):
 
 def has_revision_filename(kind, filename, revision):
     """Recognize an exact numeric revision name without reinterpreting legacy names."""
+    if kind == 'commercial.quote' and is_issued_quote_filename(filename):
+        return True
     if kind in INSPECTION_DOCUMENT_FILENAMES:
         return filename == revision_filename(kind, filename, revision)
     if kind in _PREVIOUS_PREFIXES:
@@ -63,3 +70,9 @@ def is_numbered_revision_filename(filename):
         return False
     reference, _, ordinal = filename.rpartition('-')
     return valid_reference(reference) and bool(re.fullmatch(r'[1-9][0-9]*\.pdf', ordinal))
+
+
+def is_issued_quote_filename(filename):
+    """A quote's original reference or that reference with its printed revision."""
+    return isinstance(filename, str) and filename.endswith('.pdf') and (
+        valid_reference(filename[:-4]) or is_numbered_revision_filename(filename))

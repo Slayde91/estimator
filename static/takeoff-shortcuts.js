@@ -38,7 +38,8 @@
   }
   function decorate(control, action, label = actions[action]?.label) {
     const definition = actions[action]; if (!control || !definition) return;
-    control.title = `${label} (${shortcut(definition)})`;
+    if (root?.CeasefireI18n) root.CeasefireI18n.attr(control, "title", "{0} ({1})", [root.CeasefireI18n.term(label), shortcut(definition)]);
+    else control.title = `${label} (${shortcut(definition)})`;
     control.setAttribute("aria-keyshortcuts", shortcut(definition, true));
     control.dataset.shortcutAction = action;
   }

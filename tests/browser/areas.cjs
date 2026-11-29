@@ -1,5 +1,5 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
+const { cycleTheme, themeIds } = require('./theme_navigation.cjs');
 const { chooseTakeoff } = require('./section_navigation.cjs');
 const { clickProjectControl, prepareProjectForSave } = require('./project_actions.cjs');
 const { renderDrawing, viewRegisterItem } = require('./viewer_helpers.cjs');
@@ -28,7 +28,7 @@ let steelVisibilitySize;
 async function assertRegisterUndoSizes(){
   for(const width of [390,752,1146]){
     await page.setViewportSize({width,height:764});
-    for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
+    for(const theme of themeIds){
       await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
       for(const mode of ['steel','duct','wall','Defect Reports','Service Plans']){
         await chooseTakeoff(page,mode);await idle();
@@ -37,7 +37,7 @@ async function assertRegisterUndoSizes(){
           const undo=el.querySelector('[aria-label="Undo last edit"]'),left=undo.previousElementSibling,style=control=>{const css=getComputedStyle(control),rect=control.getBoundingClientRect();return {width:css.width,height:css.height,rectWidth:rect.width,rectHeight:rect.height};};
           return {undo:style(undo),left:style(left),leftLabel:left.getAttribute('aria-label'),glyph:undo.querySelector('.button-symbol').textContent,disabled:undo.disabled};
         });
-        assert.ok(['Select filtered items','Select filtered records'].includes(measured.leftLabel));assert.deepEqual(measured.undo,measured.left);assert.deepEqual(measured.undo,{width:'38px',height:'38px',rectWidth:38,rectHeight:38});assert.equal(measured.glyph,'↶');undoParity.push({width,theme,mode,...measured});
+        assert.ok(['Select filtered items','Select filtered records'].includes(measured.leftLabel));assert.deepEqual(measured.undo,measured.left);assert.deepEqual(measured.undo,{width:'42px',height:'42px',rectWidth:42,rectHeight:42});assert.equal(measured.glyph,'↶');undoParity.push({width,theme,mode,...measured});
         if(mode==='steel'&&width===1146&&theme==='ceasefire')steelVisibilitySize=await page.locator('.takeoff-tool-rail [aria-label="Visibility"]').evaluate(el=>{const box=el.getBoundingClientRect();return {width:box.width,height:box.height};});
       }
       await cycleTheme(page);
@@ -57,8 +57,8 @@ async function assertSurfaceLabel(state,id,rotated){
     const defaultBox=defaults.getBoundingClientRect();
     return {width:box.width,height:box.height,besideDefault:{sameParent:defaults.parentElement===el.parentElement,defaultWidth:defaultBox.width,defaultHeight:defaultBox.height,horizontalGap:box.left-defaultBox.right,verticalOffset:box.top-defaultBox.top}};
   });
-  assert.deepEqual({width:visibility.width,height:visibility.height},steelVisibilitySize);assert.deepEqual(steelVisibilitySize,{width:38,height:38});
-  assert.equal(visibility.besideDefault.sameParent,true);assert.equal(visibility.besideDefault.defaultWidth,38);assert.equal(visibility.besideDefault.defaultHeight,38);
+  assert.deepEqual({width:visibility.width,height:visibility.height},steelVisibilitySize);assert.deepEqual(steelVisibilitySize,{width:42,height:42});
+  assert.equal(visibility.besideDefault.sameParent,true);assert.equal(visibility.besideDefault.defaultWidth,42);assert.equal(visibility.besideDefault.defaultHeight,42);
   assert.ok(Math.abs(visibility.besideDefault.horizontalGap-8)<.01,JSON.stringify(visibility));assert.ok(Math.abs(visibility.besideDefault.verticalOffset)<.01,JSON.stringify(visibility));
   surfaceLabels.push({mode:item.mode,net:result.net_area_m2,total:result.total_area_m2,layers:3,source,actual,expected,rotated,visibility});
 }
@@ -226,7 +226,7 @@ async function surface(mode, rotated = false) {
   page.setDefaultTimeout(30000);
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => { window.qaCsp = []; document.addEventListener('securitypolicyviolation', e => window.qaCsp.push({ directive: e.effectiveDirective, blocked: e.blockedURI })); });
-  const response = await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page);
+  const response = await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);
   assert.ok(!response.headers()['content-security-policy'].includes('unsafe-inline'));
   await page.waitForFunction(() => window.CeasefireDesktop?.status().ready);
   const calculatorsBefore = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot());
@@ -308,7 +308,7 @@ async function surface(mode, rotated = false) {
   await viewRegisterItem(page, slab.id, slab.geometry);
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('2');
   await page.screenshot({ path: path.join(output, 'slab-rotated-confirmed.png'), fullPage: true });
-  const save = page.waitForResponse(r => r.url().endsWith('/api/project/save-as'));
+  const save = page.waitForResponse(r => r.url().endsWith('/api/project/save'));
   await clickProjectControl(page, 'Save');
   assert.equal((await save).status(), 200);
   await expect(page.locator('#project-save-state')).toHaveText('Saved project');

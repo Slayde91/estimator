@@ -29,10 +29,15 @@ def create_server(port, database, *args, **kwargs):
             def parse_request(self):
                 if not super().parse_request():
                     return False
-                # Supply the feature client's real disposable identity. Explicit
-                # cookies and actor headers still exercise standard authorization.
-                if not self.headers.get('Cookie'):
-                    self.headers['Cookie'] = cookie
+                # Page-size preferences can precede the fixture login. Preserve
+                # any explicit session cookie for the normal authentication path.
+                existing = self.headers.get('Cookie', '')
+                if not existing or all(part.strip().startswith('classifire.page-size.')
+                                       for part in existing.split(';')):
+                    if existing:
+                        self.headers.replace_header('Cookie', existing + '; ' + cookie)
+                    else:
+                        self.headers['Cookie'] = cookie
                     if not self.headers.get('X-CRM-Member'):
                         self.headers['X-CRM-Member'] = member_id
                 return True

@@ -1,36 +1,36 @@
 {
   "Claim signed by": [
-    "索赔签署人",
+    "请款签署人",
     "दावे पर हस्ताक्षरकर्ता",
-    "Reclamación firmada por",
+    "Solicitud de pago firmada por",
     "موقّع المطالبة",
     "ผู้ลงนามคำขอเบิก"
   ],
   "Sign Claim signed by": [
-    "签署索赔",
+    "签署请款",
     "दावे पर हस्ताक्षर करें",
-    "Firmar reclamación",
+    "Firmar solicitud de pago",
     "توقيع المطالبة",
     "ลงนามคำขอเบิก"
   ],
   "Change Claim signed by": [
-    "更改索赔签名",
+    "更改请款签名",
     "दावे का हस्ताक्षर बदलें",
-    "Cambiar firma de reclamación",
+    "Cambiar firma de solicitud de pago",
     "تغيير توقيع المطالبة",
     "เปลี่ยนลายเซ็นคำขอเบิก"
   ],
   "Clear Claim signed by": [
-    "清除索赔签名",
+    "清除请款签名",
     "दावे का हस्ताक्षर साफ़ करें",
-    "Borrar firma de reclamación",
+    "Borrar firma de solicitud de pago",
     "مسح توقيع المطالبة",
     "ล้างลายเซ็นคำขอเบิก"
   ],
   "Claim signed by name": [
-    "索赔签署人姓名",
+    "请款签署人姓名",
     "दावे पर हस्ताक्षरकर्ता का नाम",
-    "Nombre del firmante de reclamación",
+    "Nombre del firmante de solicitud de pago",
     "اسم موقّع المطالبة",
     "ชื่อผู้ลงนามคำขอเบิก"
   ],

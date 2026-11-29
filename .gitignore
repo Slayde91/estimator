@@ -1,10 +1,14 @@
 __pycache__/
 *.py[cod]
 .venv/
+.env
+.env.*
+!.env.example
 .runtime/
 .ceasefire-evidence/
 dist/
 *.xlsm
 *.xlsx
+!/data/default-pricing.xlsx
 node_modules/
 .coverage

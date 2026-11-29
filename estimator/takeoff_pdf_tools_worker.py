@@ -11,6 +11,8 @@ if __package__:
 else:
     import importlib.util
     _spec = importlib.util.spec_from_file_location('_ceasefire_pdf_limits', Path(__file__).with_name('takeoff_pdf_worker.py'))
+    if _spec is None or _spec.loader is None:
+        raise ImportError('The bundled PDF worker limits could not be loaded.')
     limits = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(limits)
 
 MAX_SPEC_BYTES = 2 * 1024 * 1024

@@ -27,7 +27,7 @@ def classification_filters(observed=()):
     result = []
     for key, label in FACETS:
         entry = definitions.get(key) or (definitions.get('document') if key == 'report' else None)
-        options = deepcopy(entry.get('options', [])) if entry else []
+        options = deepcopy(entry.get('options', [])) if entry and key != 'type' else []
         if not options:
             options = (classification_substrate_options() if key == 'substrate' else
                        [{'value': value, 'label': value} for value in values[key]])

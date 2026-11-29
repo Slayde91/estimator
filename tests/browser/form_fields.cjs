@@ -263,6 +263,35 @@ const assert=require('node:assert/strict'), path=require('node:path');
       await expect(field(id).locator('option:checked')).toHaveText('Form unavailable');
       assert.equal(await field(id).locator('select').inputValue(),referencedId);
     }
+    await mount({...options,values:{...saved,tab:Array.from({length:500},(_,index)=>({qty:index+1}))}});
+    const addRow = field('tab').getByRole('button',{name:'Add row',exact:true});
+    await expect(addRow).toBeDisabled();
+    await field('tab').getByRole('button',{name:'Remove',exact:true}).last().click();
+    await expect(addRow).toBeEnabled();
+    await addRow.click();
+    await expect(addRow).toBeDisabled();
+    await expect(field('tab').locator('tbody > tr')).toHaveCount(500);
+    await page.addScriptTag({path:path.resolve(__dirname,'../../static/business-number-search.js')});
+    const searches = [];
+    await page.route('**/api/contacts/business-numbers', route => {
+      const {source} = route.request().postDataJSON();
+      searches.push(source);
+      return route.fulfill({json:{items:source === 'register' ? [{
+        country:'AU',name:'Mills Engineering Pty Ltd',number:'88000014675'
+      }] : []}});
+    });
+    await mount(options);
+    const employer = field('hand').getByLabel('Company');
+    await expect(employer).not.toHaveAttribute('role','combobox');
+    await employer.fill('Visitor employer');
+    assert.equal((await values()).hand.company, 'Visitor employer');
+    await page.evaluate(() => { window.ClassifireAccess = {can:permission => permission === 'view'}; });
+    await mount(options);
+    await employer.fill('Mills Eng');
+    await page.getByRole('option',{name:/Mills Engineering Pty Ltd/}).click();
+    await expect(employer).toHaveValue('Mills Engineering Pty Ltd');
+    assert.deepEqual((await values()).hand,{company:'Mills Engineering Pty Ltd'});
+    assert.ok(searches.includes('register') && !searches.includes('detail'));
     console.log('Forms field collection, validation, workflow locks, attachments, table and read-only display passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -2,7 +2,7 @@
 const {chromium,expect}=require('@playwright/test'),{spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{createHash}=require('node:crypto');
 const {chooseCalculator}=require('./calculator_actions.cjs');
-const {cycleTheme}=require('./theme_navigation.cjs');
+const {cycleTheme,themeColors}=require('./theme_navigation.cjs');
 const root=path.resolve(__dirname,'../..'),parent=path.join(root,'.runtime/browser-qa');fs.mkdirSync(parent,{recursive:true});
 const output=process.env.CEASEFIRE_COLUMNS_OUTPUT||path.join(parent,`schedule-columns-${Date.now()}`);fs.mkdirSync(output,{recursive:false});
 function sourceHashes(){
@@ -174,10 +174,19 @@ async function screenshot(name){await page.screenshot({path:path.join(output,nam
    if(theme===0)await cell.screenshot({path:path.join(output,`${title.replace(/\W/g,'-')}-report-red.png`)});
    let hover=null,focus=null;
    if(title==='Duct'){
-    await basis.hover();hover=await basis.evaluate(node=>({background:getComputedStyle(node).backgroundColor,color:getComputedStyle(node).color}));if(theme===0)await basis.screenshot({path:path.join(output,`${title.replace(/\W/g,'-')}-basis-red.png`)});
+    await basis.hover();
+    hover=await basis.evaluate(node=>({background:getComputedStyle(node).backgroundColor,color:getComputedStyle(node).color}));if(theme===0)await basis.screenshot({path:path.join(output,`${title.replace(/\W/g,'-')}-basis-red.png`)});
     await page.mouse.move(1,1);await page.keyboard.press('Tab');await basis.focus();assert.equal(await basis.evaluate(node=>node.matches(':focus-visible')),true);focus=await basis.evaluate(node=>({background:getComputedStyle(node).backgroundColor,color:getComputedStyle(node).color}));
    }
-   for(const style of [report,hover,focus].filter(Boolean))assert.deepEqual(style,{background:'rgb(163, 18, 34)',color:'rgb(255, 255, 255)'});
+   const reportStyle={background:'rgb(163, 18, 34)',color:'rgb(255, 255, 255)'};
+   assert.deepEqual(report,reportStyle);
+   if(focus)assert.deepEqual(focus,reportStyle);
+   if(hover){
+    const buttonHover=name==='cyberpunk-classifire'
+     ? {background:(await themeColors(page,['theme-navigation']))['theme-navigation'],color:'rgb(205, 0, 25)'}
+     : reportStyle;
+    assert.deepEqual(hover,buttonHover);
+   }
    evidence.themes.push({title,name,normalReport,rowHoveredReport,report,hover,focus});await cycleTheme(page);
   }
  }

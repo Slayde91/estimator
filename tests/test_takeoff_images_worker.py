@@ -12,8 +12,8 @@ from unittest.mock import patch
 from uuid import UUID
 import zlib
 
-from PIL import Image
-from pypdf import PdfWriter
+from PIL import Image, __version__ as pillow_version
+from pypdf import PdfWriter, __version__ as pypdf_version
 from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject, RectangleObject, TextStringObject
 
 from estimator import takeoff_image_worker as worker
@@ -269,7 +269,8 @@ class TakeoffImageWorkerTests(unittest.TestCase):
         self.assertNotIn('error', manifest, result.stderr.decode(errors='replace'))
         self.assertEqual(manifest['issues'], [])
         self.assertEqual(manifest['source']['sha256'], sha256(data).hexdigest())
-        self.assertEqual(manifest['extraction']['pypdf_version'], '6.10.0')
+        self.assertEqual(manifest['extraction']['pypdf_version'], pypdf_version)
+        self.assertEqual(manifest['extraction']['pillow_version'], pillow_version)
 
 
 if __name__ == '__main__':

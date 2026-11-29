@@ -1,3 +1,4 @@
+const {themeIds, modernThemes, themeColors}=require('./theme_navigation.cjs');
 // Selected tool styling and calculator headers without lightning, on disposable data.
 const {chromium,expect}=require('@playwright/test');
 const {chooseTakeoff}=require('./section_navigation.cjs'),{chooseCalculator}=require('./calculator_actions.cjs');
@@ -16,24 +17,25 @@ const paint=locator=>locator.evaluate(el=>{const c=getComputedStyle(el),r=el.get
  await page.goto(`http://127.0.0.1:${info.port}/`);await idle();await chooseTakeoff(page,'Steel');
  await renderDrawing(page,()=>page.locator('#takeoff-upload').setInputFiles(info.fixture));await idle();
  const before=await page.evaluate(()=>window.CeasefireTakeoffs.projectSnapshot());
- for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
+ for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
   await page.locator('nav [data-view="settings"]').click();await idle();
-  for(let i=0;i<5&&await page.locator('html').getAttribute('data-theme')!==theme;i++)await page.locator('#theme-toggle').click();
+  for(let i=0;i<themeIds.length&&await page.locator('html').getAttribute('data-theme')!==theme;i++)await page.locator('#theme-toggle').click();
   await chooseTakeoff(page,'Steel');await idle();
+  const activeColor=theme==='ceasefire'?'rgb(255, 224, 102)':(await themeColors(page,['theme-focus']))['theme-focus'];
   for(const width of [1384,390]){
    await page.setViewportSize({width,height:900});
    const select=page.locator('#takeoffs-workspace button[data-tool="select"]'),rectangle=page.locator('.takeoff-markup-rail button[data-tool="graphic-rectangle"]');
-   await select.click();await expect(rectangle).not.toHaveCSS('border-color','rgb(255, 224, 102)');const inactive=await paint(rectangle);
+   await select.click();await expect(rectangle).not.toHaveCSS('border-color',activeColor);const inactive=await paint(rectangle);
    await rectangle.click();await expect(page.locator('.takeoff-viewport')).toHaveAttribute('data-tool','graphic-rectangle');await rectangle.hover();
-   await expect(rectangle).toHaveCSS('border-color','rgb(255, 224, 102)');const active=await paint(rectangle);assert.match(active.shadow,/255, 224, 102/);assert.equal(active.width,inactive.width);assert.equal(active.height,inactive.height);assert.notEqual((await paint(select)).border,'rgb(255, 224, 102)','Previous tool loses the yellow outline');
-   const visibility=page.locator('.takeoff-tool-rail').getByRole('button',{name:'Visibility',exact:true});await visibility.click();await expect(visibility).toHaveAttribute('aria-pressed','true');await expect(visibility).toHaveCSS('border-color','rgb(255, 224, 102)');await visibility.click();
+   await expect(rectangle).toHaveCSS('border-color',activeColor);await expect.poll(async()=>(await paint(rectangle)).shadow).toContain(activeColor);const active=await paint(rectangle);assert.equal(active.width,inactive.width);assert.equal(active.height,inactive.height);assert.notEqual((await paint(select)).border,activeColor,'Previous tool loses the selected outline');
+   const visibility=page.locator('.takeoff-tool-rail').getByRole('button',{name:'Visibility',exact:true});await visibility.click();await expect(visibility).toHaveAttribute('aria-pressed','true');await expect(visibility).toHaveCSS('border-color',activeColor);await visibility.click();
    evidence.push({theme,width,active});if(theme==='ceasefire'&&width===1384)await page.screenshot({path:path.join(output,'selected-yellow-tool.png')});
   }
  }
  await page.setViewportSize({width:1384,height:900});
  for(const [name,selector] of [['Steel (spray)','.calculator-workspace-heading'],['Steel (intumescent)','.calculator-workspace-heading'],['Steel (board)','.calculator-workspace-heading'],['Ductwork (spray/wrap)','.calculator-workspace-heading'],['Factor Calcs','.calculator-workspace-heading'],['Firestopping','.penetration-banner-heading']]){
   await chooseCalculator(page,name);await idle();
-  if(name==='Firestopping')await expect(page.locator('#penetration-heading')).toHaveCSS('font-size','18px');
+  if(name==='Firestopping')await require('./workspace_title_geometry.cjs').expectSingleLineTitle(page.locator('#penetration-heading'));
   for(const width of [1384,390]){
    await page.setViewportSize({width,height:900});
    await expect(page.locator(selector).locator('.calculator-heading-lightning,.calculator-heading-art-slot,.workspace-header-art,.penetration-workspace-art,.eyebrow')).toHaveCount(0);

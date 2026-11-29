@@ -80,10 +80,11 @@
   }
   function richEditor(content, changed, {label = "Item Details", maxLength} = {}) {
     const wrap = document.createElement("div"), toolbar = document.createElement("div"), editor = document.createElement("div");
-    wrap.className = "takeoff-rich-details"; toolbar.className = "takeoff-rich-toolbar"; toolbar.setAttribute("role", "toolbar"); toolbar.setAttribute("aria-label", `${label} formatting`);
-    editor.className = "takeoff-rich-editor"; editor.contentEditable = "true"; editor.setAttribute("role", "textbox"); editor.setAttribute("aria-label", label); editor.setAttribute("aria-multiline", "true"); populate(editor, content);
+    const i18n = window.CeasefireI18n;
+    wrap.className = "takeoff-rich-details"; toolbar.className = "takeoff-rich-toolbar"; toolbar.setAttribute("role", "toolbar"); i18n.attr(toolbar, "aria-label", "{0} formatting", [i18n.term(label)]);
+    editor.className = "takeoff-rich-editor"; editor.contentEditable = "true"; editor.setAttribute("role", "textbox"); i18n.attr(editor, "aria-label", label); editor.setAttribute("aria-multiline", "true"); populate(editor, content);
     for (const [label, command, symbol] of [["Bold", "bold", "B"], ["Italic", "italic", "I"], ["Underline", "underline", "U"], ["Bullet list", "insertUnorderedList", "•"], ["Numbered list", "insertOrderedList", "1."]]) {
-      const button = document.createElement("button"); button.type = "button"; button.className = "button secondary"; button.textContent = symbol; button.title = label; button.setAttribute("aria-label", label);
+      const button = document.createElement("button"); button.type = "button"; button.className = "button secondary"; button.textContent = symbol; i18n.attr(button, "title", label); i18n.attr(button, "aria-label", label);
       if (["insertUnorderedList", "insertOrderedList"].includes(command)) { const icon = document.createElement("img"); icon.src = command === "insertUnorderedList" ? "/icons/takeoff-bullet-list.png" : "/icons/takeoff-numbered-list.png"; icon.alt = ""; icon.width = 20; icon.height = 20; button.replaceChildren(icon); }
       button.addEventListener("pointerdown", event => event.preventDefault());
       button.addEventListener("click", () => { editor.focus(); document.execCommand(command, false); changed(); }); toolbar.append(button);

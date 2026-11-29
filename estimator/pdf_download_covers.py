@@ -30,6 +30,8 @@ KINDS = (
     ('quote', 'Quote'),
     ('work_order', 'Work Order'),
     ('purchase_order', 'Purchase Order'),
+    ('invoice', 'Invoice'),
+    ('statements', 'Statements'),
     ('takeoff_markups', 'Markups'),
     ('physical_matrix', 'Passive fire matrix'),
     ('pdf_tools', 'PDF tools'),

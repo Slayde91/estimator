@@ -9,7 +9,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const { renderDrawing } = require('./viewer_helpers.cjs');
 const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `count-tools-${Date.now()}`);
 fs.mkdirSync(output, { recursive: true });
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output, '--sample-reference-library'], { cwd: root, windowsHide: true });
 let browser, page, logs = '';
 server.stderr.on('data', value => { logs += value; });
 const ready = new Promise((resolve, reject) => {
@@ -47,9 +47,9 @@ async function pendingPoint() {
   });
 }
 async function countCursor() {
-  await expect(page.locator('.takeoff-viewport')).toHaveCSS('cursor', /cursors\/precision\.png.*16 16, crosshair/);
-  await expect(page.locator('.takeoff-overlay')).toHaveCSS('cursor', /cursors\/precision\.png.*16 16, crosshair/);
-  for (const element of await page.locator('.takeoff-overlay [role="button"]').all()) await expect(element).toHaveCSS('cursor', /cursors\/precision\.png.*16 16, crosshair/);
+  await expect(page.locator('.takeoff-viewport')).toHaveCSS('cursor', /^crosshair$/);
+  await expect(page.locator('.takeoff-overlay')).toHaveCSS('cursor', /^crosshair$/);
+  for (const element of await page.locator('.takeoff-overlay [role="button"]').all()) await expect(element).toHaveCSS('cursor', /^crosshair$/);
 }
 (async () => {
   const info = await ready; assert.notEqual(info.port, 8765, 'Never use the live app'); const sourceHash = hash(info.fixture), runtimeBefore = runtimeHashes();
@@ -60,6 +60,17 @@ async function countCursor() {
   await renderDrawing(page, () => page.locator('#takeoff-upload').setInputFiles(info.fixture), 1);
   await renderDrawing(page, async () => { await page.getByLabel('Page number', { exact: true }).fill('3'); await page.getByLabel('Page number', { exact: true }).press('Tab'); }, 3);
   await renderDrawing(page, () => page.getByRole('button', { name: 'Fit page', exact: true }).click(), 3);
+  for (const [mode, destination] of [['Walls/Floors', null], ['Defect Reports', 'Firestopping'], ['Service Plans', 'Firestopping'], ['Duct', 'Duct'], ['Steel', 'Steel']]) {
+    await chooseTakeoff(page, mode);
+    const railIcon = page.locator('.takeoff-tool-rail img[src="/icons/takeoff-callout.png"]:visible');
+    await expect(railIcon).toHaveCount(1);
+    await expect(railIcon).toHaveCSS('width','24px'); await expect(railIcon).toHaveCSS('height','24px');
+    await expect(railIcon).toHaveCSS('filter', 'brightness(0) invert(1)');
+    await expect(railIcon).toHaveJSProperty('complete', true);
+    assert.ok(await railIcon.evaluate(image => image.naturalWidth > 0), mode + ' loads the original bubble artwork');
+    await railIcon.screenshot({path:path.join(output, 'bubble-' + mode.replace(/[^a-z]/gi, '-') + '.png')});
+    if (destination) await expect(page.locator('.takeoff-preview-transfer:visible')).toHaveAttribute('title', `Add to ${destination} Schedule`);
+  }
   const before = await snapshot(), calculators = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot());
   await expect(page.getByRole('button', { name: 'Count', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Count steel lengths', exact: true }).click(); await countCursor();
@@ -98,6 +109,14 @@ async function countCursor() {
   await expect(page.locator(`.takeoff-register-table tr[data-item-id="${duct.id}"]`)).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Counts', exact: true })).toHaveCount(0); await expect(page.locator('.takeoff-standalone-register')).toHaveCount(0);
   evidence.ductManualCount = { id: duct.id, manualLengthMm: manualMm, storedLengthM: duct.measurement.length_m, fullLengthFields: true, missingLevelAndZeroLengthCreateNothing: true, mainRegisterRow: true, countsSectionRemoved: true };
+  const ductSettings = page.locator('#takeoff-markup-settings');
+  if (await ductSettings.isVisible()) await ductSettings.getByRole('button', { name: 'Close settings', exact: true }).click();
+  const ductMarker = page.locator(`.takeoff-count-hit[data-count-member-id="${duct.member_ids[0]}"]`);
+  await ductMarker.dblclick();
+  await expect(ductSettings.getByRole('heading', { name: 'Count Settings', exact: true })).toBeVisible();
+  await ductMarker.dblclick(); await expect(ductSettings).toBeHidden();
+  await ductMarker.dblclick(); await expect(ductSettings).toBeVisible();
+  await page.mouse.click(...await screen([250, 300])); await expect(ductSettings).toBeHidden();
   await page.getByRole('button', { name: 'Count', exact: true }).click(); await countCursor(); await page.mouse.click(...await screen([500, 400]), { button: 'right' }); evidence.ductCrosshairOverSavedMarker = true;
   await page.getByRole('button', { name: 'Count', exact: true }).click();
   await page.mouse.click(...await screen([200, 250])); await page.locator('.takeoff-viewport').press('Enter');
@@ -106,7 +125,7 @@ async function countCursor() {
   assert.equal(optional.purpose, 'count-only'); assert.equal(optional.measurement, null); assert.equal(optional.quantity, 1);
   await expect(page.locator(`.takeoff-register-table tr[data-item-id="${optional.id}"]`)).toHaveCount(1);
   evidence.optionalLength = { id: optional.id, count: 1, measurement: null };
-  await chooseTakeoff(page, 'PENETRATIONS'); await idle();
+  await chooseTakeoff(page, 'Defect Reports'); await idle();
   const initial = await snapshot(), requestCount = physicalRequests.length;
   await page.getByRole('button', { name: 'Call-out', exact: true }).click(); await countCursor(); await expect(page.getByRole('dialog')).toHaveCount(0);
   assert.equal(physicalRequests.length, requestCount); assert.deepEqual(await snapshot(), initial); evidence.countOnlyArms = true;

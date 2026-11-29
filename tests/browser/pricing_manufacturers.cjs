@@ -89,7 +89,9 @@ async function importWorkbook(file,accept){
 }
 (async()=>{
   info=await ready;assert.notEqual(info.port,8765);base=`http://127.0.0.1:${info.port}`;
-  browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1146,height:900}});
+  browser=await chromium.launch({headless:true});
+  const context=await browser.newContext({viewport:{width:1146,height:900}});
+  page=await context.newPage();
   page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')consoleErrors.push(message.text());});
   await page.goto(base+'/');await idle();
   const existingConfiguration=await api('/api/configuration');
@@ -120,6 +122,7 @@ async function importWorkbook(file,accept){
   // Reopen a historical snapshot with the original rate, independent of shared pricing.
   const savedProject=JSON.parse(fs.readFileSync(info.project,'utf8'));
   for(const estimate of [savedProject.estimate,...(savedProject.estimates||[]).map(entry=>entry.workspace.estimate)]){
+    estimate.pricing_selection = {source:'project'};
     const configuration=estimate.configuration;
     const rate=configuration.catalog.rate_groups.primers.find(item=>item.id===exception.id);
     Object.assign(rate,{price_mode:'override',price:legacyRatePrice});
@@ -127,6 +130,7 @@ async function importWorkbook(file,accept){
   }
   fs.writeFileSync(info.project,JSON.stringify(savedProject));
   await reopenProject();
+  await expect(page.locator('#use-current-pricing')).toHaveAttribute('aria-checked','false');
   projectBytes=fs.readFileSync(info.project);frozen=await projectState();assert.ok(frozen.configuration.catalog,'Current project owns a frozen catalogue');
   const frozenPrimer=analyze(frozen.configuration,'legacy-frozen').canonical.rate_groups.primers.find(rate=>rate.id===exception.id);
   assert.deepEqual([frozenPrimer.price_mode,frozenPrimer.price],['override',legacyRatePrice]);
@@ -137,8 +141,8 @@ async function importWorkbook(file,accept){
   await expect(page.locator('#pricing-body [data-price-field="Rate overrides"], #pricing-body .pricing-existing-overrides')).toHaveCount(0);
   await page.locator('#pricing-scope').selectOption('library');
   await expect(page.locator('#pricing-scope')).toHaveValue('library');
-  await expect(page.locator('#pricing-head th')).toHaveText(['Product/Service','Manufacturer','Supplier price','Markup %','Sell price',
-    'Main Estimator groups','Firestopping Estimator groups','Yield','Width (mm)','Length (mm)','Area (m²)','Actions']);
+  await expect(page.locator('#pricing-head th')).toHaveText(['Product/Service','Manufacturer','Supplier price ($)','Markup %','Sell price ($)',
+    'Estimates Groups','Firestopping Calculator Groups','Yield','Width (mm)','Length (mm)','Area (m²)','Actions']);
   await expect(page.locator('#pricing-body .pricing-group-add')).toHaveCount(0);
   await expect(page.locator('#pricing-body [data-price-field="Rate overrides"], #pricing-body .pricing-existing-overrides')).toHaveCount(0);
   await expect(page.locator('#add-pricing-item')).toBeVisible();
@@ -152,7 +156,24 @@ async function importWorkbook(file,accept){
   // Cancelling the native Save confirmation keeps the edited field and all shared data.
   await page.locator('#save-pricing').click();await page.getByRole('dialog',{name:'Save Pricing Library?',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
   assert.deepEqual(await api('/api/configuration'),bootstrap.configuration);await expect(field()).toHaveValue('QA desktop manufacturer');
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(base);
+  await otherTab.waitForFunction(() => window.CeasefireDesktop?.status().ready);
+  await chooseLibrary(otherTab, 'pricing');
+  await otherTab.locator('#pricing-scope').selectOption('library');
+  await otherTab.locator('#pricing-search').fill(owner.name);
+  const otherManufacturer = otherTab.locator(`#pricing-body tr[data-price-kind="inventory"][data-price-id="${owner.id}"] [data-price-field="Manufacturer"]`);
+  await otherManufacturer.fill('Other tab draft');
+  await otherManufacturer.press('Tab');
   const edited=await saveLibrary();assert.equal(edited.inventory[owner.id].manufacturer,'QA desktop manufacturer');await checkpoint('desktop-saved','QA desktop manufacturer');
+  await otherTab.locator('#save-pricing').click();
+  const staleSave = otherTab.waitForResponse(response => response.url().endsWith('/api/configuration') && response.request().method() === 'PUT');
+  await otherTab.getByRole('dialog',{name:'Save Pricing Library?',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
+  assert.equal((await staleSave).status(), 409);
+  await expect(otherTab.locator('#app-message')).toContainText('Shared pricing changed in another session');
+  await expect(otherManufacturer).toHaveValue('Other tab draft');
+  assert.equal((await api('/api/configuration')).inventory[owner.id].manufacturer, 'QA desktop manufacturer');
+  await otherTab.close();
   await reloadFrozenProject();await expect(field()).toHaveValue('QA desktop manufacturer');await checkpoint('desktop-reloaded','QA desktop manufacturer');
   await page.setViewportSize({width:390,height:900});await field().scrollIntoViewIfNeeded();await expect(field()).toBeVisible();await expect(field()).toBeEditable();
   await page.screenshot({path:path.join(output,'manufacturer-mobile.png')});evidence.layouts.push({width:390,visible:true,editable:true});
@@ -163,6 +184,10 @@ async function importWorkbook(file,accept){
   await referenceExport(page,{extension:'xlsx',endpoint:'/api/pricing/export',target:exported,action:async()=>{
     await page.locator('[aria-controls="pricing-document-actions"]').click();await page.locator('#export-pricing').click();
   }});
+  await expect(page.locator('#project-save-state')).toHaveText('Saved project');
+  assert.deepEqual(await projectState(),frozen);
+  assert.deepEqual(fs.readFileSync(info.project),projectBytes,'Temporary pricing export never rewrites the saved project');
+  evidence.exportTemporaryDownload={frozenProjectModulesUnchanged:true,savedProjectBytesUnchanged:true};
   const changed=path.join(output,'manufacturer-roundtrip.xlsx');
   const editedBook=spawnSync(python,['-c',`import hashlib,json,sys
 from openpyxl import load_workbook
@@ -251,7 +276,7 @@ print(json.dumps(dict(manufacturer_column=h['Manufacturer'],owner_id=sys.argv[3]
   await expect(coatingField('sales_price')).toHaveValue(/^310(?:\.00)?$/);
   await editField('Yield','primers = 71');
   await expect(coatingField('Yield')).toHaveValue('primers = 71; topcoats = 142');
-  const mainField='Main Estimator groups',fireField='Firestopping Estimator groups';
+  const mainField='Estimates Groups',fireField='Firestopping Calculator Groups';
   const main=groupPopup(mainField),fire=groupPopup(fireField);
   const mainTrigger=coatingField(mainField).locator('.pricing-group-trigger');
   await expect(mainTrigger).toHaveAccessibleName(coating.name+': '+mainField);

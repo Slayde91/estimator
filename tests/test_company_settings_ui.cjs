@@ -12,7 +12,7 @@ class Element {
   setAttribute(name,value) { this[name]=value; }
 }
 async function fixture(initial, deferReads=false) {
-  const ids=['company-settings-form','company-settings-status','company-logo-preview','company-logo','company-settings-save','company-cover-pdf','company-cover-name','company-cover-delete','company-logo-delete','company-name','company-abn','company-phone','company-email'];
+  const ids=['company-settings-form','company-settings-status','company-logo-preview','company-logo','company-settings-save','company-cover-pdf','company-cover-name','company-cover-delete','company-logo-delete','company-name','company-abn','company-phone','company-business-address','company-postal-address','company-website','company-email'];
   const elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
   elements['company-settings-form'].elements=ids.filter(id=>!['company-settings-form','company-settings-status','company-logo-preview','company-cover-name'].includes(id)).map(id=>elements[id]);
   let current={...initial}, requests=[], events=[], pending=[];
@@ -38,6 +38,9 @@ async function fixture(initial, deferReads=false) {
 const original={name:'Company',abn:'123',phone:'456',email:'test@example.test',logo:'data:image/png;base64,bG9nbw==',cover_pdf:'data:application/pdf;base64,b2xk',cover_pdf_name:'Original.pdf'};
 (async()=>{
   const qa=await fixture(original);
+  qa.elements['company-business-address'].value='18 Site St';
+  qa.elements['company-postal-address'].value='PO Box 91';
+  qa.elements['company-website'].value='example.test';
   assert.equal(qa.elements['company-cover-name'].textContent,'Cover sheet: Original.pdf');
   assert.equal(qa.elements['company-cover-delete'].disabled,false);
   qa.elements['company-cover-pdf'].files=[{name:'New cover.pdf',type:'',size:123,payload:'data:application/octet-stream;base64,bmV3'}];
@@ -48,6 +51,9 @@ const original={name:'Company',abn:'123',phone:'456',email:'test@example.test',l
   assert.equal(qa.requests[0].cover_pdf,'data:application/pdf;base64,bmV3');
   assert.equal(qa.requests[0].cover_pdf_name,'New cover.pdf');
   assert.equal(qa.requests[0].logo,original.logo);
+  const reopened=await fixture(qa.requests[0]);
+  for(const [id,value] of [['business-address','18 Site St'],['postal-address','PO Box 91'],['website','example.test']])
+    assert.equal(reopened.elements['company-'+id].value,value);
   assert.equal(qa.elements['company-settings-status'].textContent,'Saved');
   assert.equal(qa.events[0].type,'ceasefire:company-settings-saved');
   assert.deepEqual(Object.keys(qa.events[0].detail),['name']);

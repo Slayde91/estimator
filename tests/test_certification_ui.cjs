@@ -72,7 +72,8 @@ function harness({legacySave=true}={}) {
     return response(doc);
   };
   const window = {ClassifirePersonalSignature:{choose:async()=>({version:1,strokes:[[[0,0],[1,1]]],ratio:3}),png:()=>canvasData},crypto:{randomUUID:()=> '00000000-0000-4000-8000-'+String(++serial).padStart(12,'0')},
-    addEventListener(k,fn){(events[k]||=[]).push(fn);},CeasefireProject:{details:()=>copy(project),requireCreatedProject:()=>true},
+    addEventListener(k,fn){(events[k]||=[]).push(fn);},CeasefireProject:{details:()=>copy(project),requireCreatedProject:()=>true,downloadTarget:()=>({project_token:'saved-project'})},
+    CeasefireDownloads:{save:async path=>({saved:true,path:'C:/Projects/INSTALLATION_CERTIFICATE-R1.pdf'})},
     dispatchEvent(event){for(const fn of events[event.type]||[])fn(event);return true;},
     CeasefireDialogs:{confirm:async()=>approve},CeasefireActivity:{begin:()=>()=>{}}};
   const context={setTimeout:fn=>{const id=++serial;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),window,document:{querySelector:()=>({click:()=>byId('documentation-tab').visited=true}),getElementById:id=>id==='certification-save'&&!legacySave?null:byId(id),createElement:element},fetch,console,Date,JSON,Object,Array,Number,Error,encodeURIComponent,CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}}};
@@ -590,16 +591,17 @@ async function check(name,fn,{open=true,legacySave=true}={}){const h=harness({le
     await h.generate();assert.deepEqual(changes,[identity]);
   });
   const html=fs.readFileSync('static/index.html','utf8'),app=fs.readFileSync('static/app.js','utf8');
+  const projectSections=['quotes','quote','work-orders','purchase-orders','invoices','statements'];
   for(const choiceClass of ['section-navigation-choice','calculator-page']) {
     const choices=[...html.matchAll(/<button\b[^>]*data-project-section="([^"]+)"[^>]*>/g)].filter(match=>match[0].includes('class="'+choiceClass+'"')).map(match=>match[1]);
-    assert.deepEqual(choices,['quotes','quote','work-orders','purchase-orders']);
+    assert.deepEqual(choices,projectSections);
   }
   assert.ok(html.includes('data-project-section="quotes"'));assert.ok(!html.includes('data-document-section="certification"'));
   assert.ok(!html.includes('id="view-projects"'));
   const projectsMenu=html.match(/<div id="projects-navigation-menu"[^>]*>[\s\S]*?<\/div>/)?.[0];
   assert.ok(projectsMenu);
   assert.deepEqual([...projectsMenu.matchAll(/data-project-section="([^"]+)"/g)].map(match=>match[1]),
-    ['quotes','quote','work-orders','purchase-orders']);
+    projectSections);
   for(const key of fieldNames)assert.ok(html.includes('id="certification-'+key+'"'));
   assert.ok(html.includes('id="certification-new"'));assert.ok(!html.includes('id="certification-reload"'));
   assert.ok(html.includes('id="certification-save-draft"'));assert.ok(!html.includes('id="certification-board"'));

@@ -1,4 +1,4 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 const { clickProjectControl, prepareProjectForSave } = require('./project_actions.cjs');
 const { renderDrawing } = require('./viewer_helpers.cjs');
 // Real selection, appearance, movement and draft drawing/report exports on disposable sources.
@@ -28,7 +28,7 @@ async function download(label){
   // failure capture, rather than terminate Node through an unhandled waiter.
   const pending=waitForTakeoffDownload(page);pending.catch(()=>{});
   const responseWait=page.waitForResponse(r=>r.url().endsWith(label==='Download PDF'?'/export/marked-pdf':'/export/register-xlsx'));responseWait.catch(()=>{});
-  const [response]=await Promise.all([responseWait,label === 'Download PDF' ? page.evaluate(() => window.CeasefireTakeoffs.downloadDrawing()) : (async()=>{await page.getByRole('button',{name:'Takeoff register document actions',exact:true}).click();await page.getByRole('button',{name:'Download all items',exact:true}).click();})()]);
+  const [response]=await Promise.all([responseWait,label === 'Download PDF' ? page.evaluate(() => window.CeasefireTakeoffs.downloadDrawing()) : (async()=>{await page.getByRole('button',{name:'Takeoff register document actions',exact:true}).click();await page.getByRole('button',{name:'All items',exact:true}).click();})()]);
   if(!response.ok()){const current=await page.evaluate(async()=>{const id=window.CeasefireTakeoffs.sessionId();return(await fetch('/api/takeoffs/sessions/'+id)).json();});throw new Error(JSON.stringify({export:response.request().postDataJSON(),error:await response.json(),currentRevision:current.revision,localRevision:await page.evaluate(()=>window.CeasefireTakeoffs.projectSnapshot().revision)}));}
   const result=await pending,target=path.join(output,result.suggestedFilename());await result.saveAs(target);return {path:target,request:response.request().postDataJSON()};
 }
@@ -39,7 +39,7 @@ async function focusRow(item,document){
   await idle();await expect(page.locator('.takeoff-page')).toBeVisible();
 }
 
-async function save(){const pending=page.waitForResponse(r=>r.url().endsWith('/api/project/save-as'));await clickProjectControl(page, 'Save');assert.equal((await pending).status(),200);await expect(page.locator('#project-save-state')).toHaveText('Saved project');}
+async function save(){const pending=page.waitForResponse(r=>r.url().endsWith('/api/project/save'));await clickProjectControl(page, 'Save');assert.equal((await pending).status(),200);await expect(page.locator('#project-save-state')).toHaveText('Saved project');}
 async function load(){const pending=page.waitForResponse(r=>r.url().endsWith('/api/project/open'));await clickProjectControl(page, 'Load');assert.equal((await pending).status(),200);await page.getByRole('dialog').getByRole('button',{name:'Load Project',exact:true}).click();await expect(page.locator('#project-save-state')).toHaveText('Saved project');await command(()=>page.getByRole('button',{name:'Takeoffs',exact:true}).click(),'record_render');}
 (async()=>{
   const info=await ready;browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1600,height:1100},deviceScaleFactor:2});page.setDefaultTimeout(30000);
@@ -47,7 +47,7 @@ async function load(){const pending=page.waitForResponse(r=>r.url().endsWith('/a
   await page.addInitScript(()=>{window.qaCsp=[];document.addEventListener('securitypolicyviolation',event=>window.qaCsp.push({directive:event.effectiveDirective,blocked:event.blockedURI}));
     window.qaDrawingFontLoads=[];const load=document.fonts.load.bind(document.fonts);document.fonts.load=(...args)=>{const promise=load(...args);if(String(args[0]).includes('CeasefireDrawing')){const entry={font:args[0],resolved:false};window.qaDrawingFontLoads.push(entry);promise.then(faces=>{entry.resolved=true;entry.faces=faces.map(face=>({family:face.family,weight:face.weight,style:face.style,status:face.status}));},error=>{entry.error=error.message;});}return promise;};
   });
-  const response=await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page);assert.ok(!response.headers()['content-security-policy'].includes('unsafe-inline'));
+  const response=await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);assert.ok(!response.headers()['content-security-policy'].includes('unsafe-inline'));
   await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
   await page.getByRole('button',{name:'Takeoffs',exact:true}).click();
   await renderDrawing(page, () => page.locator('#takeoff-upload').setInputFiles(info.fixture), 1);
@@ -103,7 +103,7 @@ async function load(){const pending=page.waitForResponse(r=>r.url().endsWith('/a
   await page.locator(`tr[data-item-id="${b.id}"]`).getByRole('checkbox',{name:/^Hide /}).check();
   const {path:xlsx}=await download('Download XLSX');evidence.xlsx=xlsx;
   const check=spawnSync(python,['-c',"import json,sys\nfrom openpyxl import load_workbook\nw=load_workbook(sys.argv[1],data_only=False)\ns=w.active;r=list(s.values)\nprint(json.dumps({'sheets':w.sheetnames,'headers':r[0],'rows':[dict(zip(r[0],v)) for v in r[1:]],'formulas':[c.coordinate for s in w for row in s for c in row if c.data_type=='f']}))",xlsx],{cwd:root,windowsHide:true,encoding:'utf8'});assert.equal(check.status,0,check.stderr);const workbook=JSON.parse(check.stdout);assert.deepEqual(workbook.formulas,[]);assert.deepEqual(workbook.sheets,['Current Takeoffs']);
-  const registerHeaders=['Status','Member mark','Level','Member type','Steel section','Product','Fire period (min)','Crit. Temp (°C)','Exposure','Qty','Length each (m)','Total (m)','Thickness (mm)','Report','Source document'];
+  const registerHeaders=['Status','Member mark','Level','Member type','Steel section','Product','Fire period (min)','Crit. Temp (°C)','Exposure','Qty','Length each (m)','Total (m)','Thickness (mm)','Report'];
   const uiHeaders=(await page.locator('.takeoff-register:not(.takeoff-physical-register) table').first().getByRole('columnheader').allTextContents()).map(value=>value.trim());
   assert.equal(uiHeaders.at(-1),'Delete');assert.deepEqual(uiHeaders,['Select','Hide','View/Edit',...registerHeaders,'Delete']);
   assert.deepEqual(workbook.headers,registerHeaders,'XLSX retains every data column and excludes UI action controls');evidence.xlsxHeaders=workbook.headers;evidence.uiFinalColumn=uiHeaders.at(-1);

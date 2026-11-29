@@ -1,0 +1,7 @@
+{
+  "Search by business number or company name": ["按企业编号或公司名称搜索", "व्यवसाय संख्या या कंपनी के नाम से खोजें", "Buscar por número de registro o nombre de la empresa", "ابحث برقم تسجيل المنشأة أو اسم الشركة", "ค้นหาด้วยเลขทะเบียนธุรกิจหรือชื่อบริษัท"],
+  "Company suggestions": ["公司建议", "सुझाई गई कंपनियाँ", "Empresas sugeridas", "شركات مقترحة", "บริษัทที่แนะนำ"],
+  "Loading company details…": ["正在加载公司信息…", "कंपनी का विवरण लोड हो रहा है…", "Cargando los datos de la empresa…", "جارٍ تحميل بيانات الشركة…", "กำลังโหลดรายละเอียดบริษัท…"],
+  "Public lookup unavailable. You can enter company details manually.": ["公共查询暂不可用。您可以手动输入公司信息。", "सार्वजनिक खोज उपलब्ध नहीं है। आप कंपनी का विवरण स्वयं दर्ज कर सकते हैं।", "La consulta pública no está disponible. Puede introducir los datos de la empresa manualmente.", "البحث في البيانات العامة غير متاح. يمكنك إدخال بيانات الشركة يدويًا.", "ค้นหาข้อมูลสาธารณะไม่ได้ในขณะนี้ คุณสามารถกรอกรายละเอียดบริษัทเองได้"],
+  "No matching companies. You can enter the details manually.": ["未找到匹配的公司。您可以手动输入详细信息。", "कोई मेल खाती कंपनी नहीं मिली। आप विवरण स्वयं दर्ज कर सकते हैं।", "No se encontraron empresas coincidentes. Puede introducir los datos manualmente.", "لم يتم العثور على شركات مطابقة. يمكنك إدخال التفاصيل يدويًا.", "ไม่พบบริษัทที่ตรงกัน คุณสามารถกรอกรายละเอียดเองได้"]
+}

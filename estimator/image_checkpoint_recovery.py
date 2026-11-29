@@ -4,6 +4,7 @@ Historical operation pins remain literal. Current publication facts are a
 separate ROOT judgment. This module never imports/configures the old runner,
 calls PRIMARY, restores a snapshot, or writes a compact/current file.
 """
+from collections.abc import Callable
 import ast
 import copy
 import hashlib
@@ -18,7 +19,7 @@ DESCRIPTOR_SCHEMA = 'ROOT_GENERIC_DUAL_CONTEXT_CHECKPOINT_DESCRIPTOR_V2'
 CANDIDATE_SCHEMA = 'STABLE_REVIEWED_IMAGE_BATCH_COMPACT_CANDIDATE_V2'
 COMPACT_SCHEMA = 'STABLE_REVIEWED_IMAGE_BATCH_COMPACT_V2'
 PIN_KEYS = {'path', 'bytes', 'mtime_ns', 'sha256'}
-_ISSUED_HANDLES = weakref.WeakKeyDictionary()
+_ISSUED_HANDLES: 'weakref.WeakKeyDictionary[QualifiedCheckpoint, tuple[bytes, Callable]]' = weakref.WeakKeyDictionary()
 
 
 class QualifiedCheckpoint:

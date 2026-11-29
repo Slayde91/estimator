@@ -1,11 +1,12 @@
+const { referenceFixtureArgs, verifyWorkstationCatalogue } = require('./reference_fixture.cjs');
+const { referenceExport } = require('./reference_export.cjs');
 const { chooseLibrary } = require('./section_navigation.cjs');
-// Native navigation acceptance against disposable synthetic data only. Hover,
+// Native navigation acceptance in a disposable database. Hover,
 // keyboard and touch must select the existing workspaces without replacing drafts.
 const { chromium, expect } = require('@playwright/test');
 const { chooseCalculator } = require('./calculator_actions.cjs');
 const { checkAllowances, checkToolbar, checkWorkbookControls, checkWorkbookDivider } = require('./calculator_toolbar_layout.cjs');
-const { clickProjectControl,prepareProjectForSave} = require('./project_actions.cjs');
-const { referenceExport } = require('./reference_export.cjs');
+const { clickProjectControl, prepareProjectForSave } = require('./project_actions.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const assert = require('node:assert/strict');
@@ -14,7 +15,7 @@ const output = path.join(root, '.runtime/browser-qa', `calculator-navigation-${D
 fs.mkdirSync(output, { recursive: true });
 const assets = ['static/app.js', 'static/calculators.js', 'static/calculators.css', 'static/index.html', 'static/styles.css', 'static/penetration.js'];
 const assetHashes = Object.fromEntries(assets.map(name => [name, crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex')]));
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output, ...referenceFixtureArgs()], { cwd: root, windowsHide: true });
 let logs = '', browser, page, info;
 server.stderr.on('data', data => { logs += data; });
 const ready = new Promise((resolve, reject) => {
@@ -37,13 +38,14 @@ async function workbook(title) {
   await expect(page.locator('#calculator-title')).toHaveText(title); await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy', 'false', { timeout: 60000 });
 }
 (async () => {
-  info = await ready; assert.notEqual(info.port, 8765); browser = await chromium.launch({ headless: true });
+  info = await ready; await verifyWorkstationCatalogue(info); assert.notEqual(info.port, 8765); browser = await chromium.launch({ headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); await monitor(page);
   const response = await page.goto(`http://127.0.0.1:${info.port}/`); assert.ok(!response.headers()['content-security-policy'].includes('unsafe-inline')); await idle();
   await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot()); await idle();
   await prepareProjectForSave(page);
   const saveReply = page.waitForResponse(reply => new URL(reply.url()).pathname === '/api/project/save-as' && reply.request().method() === 'POST');
   await clickProjectControl(page, 'Save'); assert.equal((await saveReply).status(), 200); await idle();
+  const initialSavedProject = JSON.parse(fs.readFileSync(info.project, 'utf8'));
   await page.getByRole('button', { name: 'Calculators', exact: true }).click(); await expect(page.locator('#calculator-steel-hub')).toHaveCount(0); await expect(page.locator('#estimator-penetration')).toBeVisible(); await expect(page.locator('#calculator-workspace')).toBeHidden();
   await expect(page.locator('#calculator-kind-pages')).toBeVisible();
   await expect(page.locator('#calculator-kind-pages [aria-pressed="true"]')).toHaveText('Firestopping');
@@ -101,7 +103,18 @@ async function workbook(title) {
     const table=page.locator('.calculator-schedule-table'),headers=await table.getByRole('columnheader').allTextContents();
     assert.equal(headers[0],'Line');assert.ok(!headers.includes('Row'));
     if(title==='Steel (board)'){await expect(table.getByRole('columnheader',{name:'Waste (%)',exact:true})).toBeVisible();await expect(table.locator('[data-calculator-cell="L9"]')).toBeVisible();}
-    else if(title==='Duct'){assert.deepEqual(headers.slice(1,10),['Duct size W x H (mm)','Length (m)','Quantity','FRL — compartment / duct*','Fire exposure / FyreWrap application','Orientation','Product','Wall penetrations','Floor penetrations']);}
+    else if(title==='Duct'){
+      assert.deepEqual(headers.slice(1,11),['Location','Duct size W x H (mm)','Length (m)','Quantity','FRL — compartment / duct*','Fire exposure / FyreWrap application','Orientation','Product','Wall penetrations','Floor penetrations']);
+      const firstCells=table.locator('tbody tr[data-source-row]').first().locator('td');
+      await expect(firstCells.nth(1).locator('[data-calculator-cell="DA11"]')).toBeVisible();
+      await expect(firstCells.nth(2).locator('[data-calculator-cell="B11"]')).toBeVisible();
+      const columnsToggle=page.locator('#calculator-toolbar-actions .schedule-column-toggle');
+      await columnsToggle.click();
+      const columnChoices=page.locator('#'+await columnsToggle.getAttribute('aria-controls')).locator('[data-schedule-column-choice]');
+      await expect(columnChoices.nth(1)).toHaveAccessibleName('Location');
+      await expect(columnChoices.nth(2)).toHaveAccessibleName('Duct size W x H (mm)');
+      await columnChoices.nth(1).press('Escape');
+    }
     assert.equal(headers.at(-1),'Actions');
     const first=table.locator('tbody tr[data-source-row]').first(),deleteButton=first.getByRole('button',{name:/Delete line/});
     await expect(first.locator('td').first()).toHaveClass(/calculator-line-number/);await expect(first.locator('td').first()).toHaveText('1');
@@ -133,17 +146,27 @@ async function workbook(title) {
       await checkWorkbookControls(page,title==='Factor Calcs');
     }
     assert.deepEqual(await snapshots(), retained);
-    await page.getByRole('button', { name: 'Home', exact: true }).click(); await page.locator('[data-home-view="calculators"]').click(); await idle();
-    if (title === 'Firestopping') await expect(page.locator('#estimator-penetration')).toBeVisible(); else await workbook(title);
-    assert.deepEqual(await snapshots(), retained);
   }
-  evidence.lastCalculator = { headerReturnsToEveryCalculator: true, homeCardReturnsToEveryCalculator: true, draftsUnchanged: true };
+  evidence.lastCalculator = { headerReturnsToEveryCalculator: true, draftsUnchanged: true };
 
   // Menu navigation uses the established library confirmation, including its
   // cancellation behavior. An explicit Continue retains the unsaved prices.
   await page.getByRole('button', { name: 'Libraries', exact: true }).click(); await chooseLibrary(page, 'pricing'); await page.locator('#pricing-scope').selectOption('library');
-  const price = page.locator('#pricing-body [data-price-field="supplier_price"]:enabled').first(); await price.fill('789.12345'); await price.press('Tab');
+  const sharedPricingReply = await page.request.get(`http://127.0.0.1:${info.port}/api/bootstrap`); assert.equal(sharedPricingReply.status(), 200);
+  const sharedPricing = await sharedPricingReply.json();
+  const sharedRates = Object.values(sharedPricing.catalog.rate_groups).flat();
+  const linkedProduct = sharedPricing.catalog.inventory.find(item => item.pricing_mode === 'supplier_markup' &&
+    sharedRates.some(rate => rate.inventory_id === item.id && (rate.price_mode || 'inventory') === 'inventory'));
+  assert.ok(linkedProduct, 'The fixture has a supplier-markup product with linked rates to verify');
+  const price = page.locator(`#pricing-body tr[data-price-id=${JSON.stringify(linkedProduct.id)}] [data-price-field="supplier_price"]:enabled`);
+  const priceIdentity = await price.evaluate(control => ({ id: control.closest('tr').dataset.priceId, kind: control.closest('tr').dataset.priceKind }));
+  assert.equal(priceIdentity.kind, 'inventory', 'The synthetic price edit targets an inventory product');
+  const supplierEdit = 789.12345;
+  await price.fill(String(supplierEdit)); await price.press('Tab');
   const priceDisplay = await price.inputValue(); assert.equal(priceDisplay, '789.12');
+  const expectedRate = Number((Number(priceDisplay) * (1 + linkedProduct.markup)).toFixed(2));
+  const sellPreview = await price.evaluate(control => control.closest('tr').querySelector('[data-price-field="sales_price"]').value);
+  assert.equal(sellPreview, expectedRate.toLocaleString('en-AU', {minimumFractionDigits:2, maximumFractionDigits:2}));
   const guarded = await snapshots(); await chooseCalculator(page, 'Steel (board)');
   const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible(); await expect(dialog.getByRole('heading')).toHaveText('Unsaved Pricing Library');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click(); await expect(page.locator('#view-pricing')).toBeVisible(); await expect(price).toHaveValue(priceDisplay); assert.deepEqual(await snapshots(), guarded);
@@ -162,9 +185,9 @@ async function workbook(title) {
   }
   evidence.viewports = [1600, 1146, 825, 570, 390];
   await page.setViewportSize({width:1440,height:1000});
-  await expect(page.locator('#view-home .home-card')).toHaveCount(10);
-  await page.locator('[data-home-view="help"]').click();await expect(page.locator('#view-help')).toBeVisible();
-  await page.getByRole('button',{name:'Home',exact:true}).click();await page.locator('[data-home-view="takeoffs"]').click();await expect(page.locator('#view-takeoffs')).toBeVisible();
+  await expect(page.locator('#home-dashboards-root')).toBeVisible();
+  await page.locator('nav .nav-button[data-view="help"]').click();await expect(page.locator('#view-help')).toBeVisible();
+  await page.getByRole('button',{name:'Home',exact:true}).click();await page.locator('#takeoff-navigation-toggle').click();await expect(page.locator('#view-takeoffs')).toBeVisible();
   await chooseCalculator(page,'Firestopping');await idle();
   const settings=page.locator('#penetration-settings'),details=page.locator('#penetration-input-groups [role="tab"]').first();
   await settings.click();
@@ -195,7 +218,7 @@ async function workbook(title) {
   // the native Edit/Clear/refill/Update controls on its retained row copy.
   await description.fill('CLEAR LINKED SCHEDULE SOURCE');await description.press('Tab');const quantity=page.locator('#penetration-item-quantity [data-penetration-field="O"]');await quantity.fill('3.123456789');await quantity.press('Tab');
   await page.locator('#penetration-input-groups').getByRole('tab',{name:'Products and labour',exact:true}).click();const crew=page.locator('#penetration-row-fields [data-penetration-field="W"]');await crew.selectOption(await crew.locator('option').evaluateAll(options=>options.find(option=>option.value&&!option.disabled).value));
-  await page.locator('#penetration-input-groups').getByRole('tab',{name:'OTHER',exact:true}).click();const additionalLabour=page.locator('#penetration-row-fields [data-penetration-field="AH"]');await additionalLabour.fill('1');await additionalLabour.press('Tab');await page.locator('#penetration-input-groups').getByRole('tab',{name:'DETAILS',exact:true}).click();
+  await page.locator('#penetration-input-groups').getByRole('tab',{name:'Other',exact:true}).click();const additionalLabour=page.locator('#penetration-row-fields [data-penetration-field="AH"]');await additionalLabour.fill('1');await additionalLabour.press('Tab');await page.locator('#penetration-input-groups').getByRole('tab',{name:'Details',exact:true}).click();
   // The linked item must have a real retained source image before its current
   // PDF is downloaded. Missing managed images remain a production error.
   const generated=spawnSync(process.env.CEASEFIRE_PYTHON||'python',['-c',"from PIL import Image; import sys; im=Image.new('RGB',(320,160),'white'); im.paste((180,25,20),(40,25,150,110)); im.save(sys.stdout.buffer,format='PNG')"],{cwd:root,windowsHide:true});assert.equal(generated.status,0,generated.stderr.toString());
@@ -205,7 +228,8 @@ async function workbook(title) {
   await expect(dialog.getByRole('heading')).toHaveText('Are you sure you want to add this item to the Firestopping Library?');await dialog.getByRole('button',{name:'Yes',exact:true}).click();const capture=await capturedReply;assert.equal(capture.status(),200,await capture.text());const libraryItem=await capture.json();await expect(page.locator('#penetration-add-to-library')).toHaveAttribute('aria-busy','false');
   assert.equal(capture.request().postDataJSON().diagram.content_base64,generated.stdout.toString('base64'));
   const managedImage=await page.request.get(`http://127.0.0.1:${info.port}/api/libraries/penetration/${libraryItem.id}/image`);assert.equal(managedImage.status(),200);assert.match(managedImage.headers()['content-type'],/^image\/jpeg/);
-  evidence.retainedSourceDiagram={libraryItemId:libraryItem.id,uploadSha256:crypto.createHash('sha256').update(generated.stdout).digest('hex'),managedImageSha256:crypto.createHash('sha256').update(await managedImage.body()).digest('hex')};
+  const managedImageBytes=await managedImage.body(),expectedDiagram=path.join(output,'managed-source.jpg');fs.writeFileSync(expectedDiagram,managedImageBytes);
+  evidence.retainedSourceDiagram={libraryItemId:libraryItem.id,uploadSha256:crypto.createHash('sha256').update(generated.stdout).digest('hex'),managedImageSha256:crypto.createHash('sha256').update(managedImageBytes).digest('hex')};
   assert.equal((await snapshots()).penetration.composer.rows[0].library_item_id,libraryItem.id);await page.locator('#penetration-add-to-schedule').click();await expect(page.locator('#penetration-add-to-schedule')).toHaveAttribute('aria-busy','false');
   const linkedBefore=await snapshots(),linkedRow=linkedBefore.penetration.draft.rows.at(-1);assert.equal(linkedRow.library_item_id,libraryItem.id);
   const scheduleDetails=page.locator('details[aria-labelledby="penetration-estimator-schedule-heading"]');if(!await scheduleDetails.evaluate(element=>element.open))await scheduleDetails.locator(':scope > summary').click();await page.locator(`#penetration-estimator-schedule-body [data-penetration-id="${linkedRow.id}"]`).getByRole('button',{name:`Edit firestopping item ${linkedBefore.penetration.draft.rows.length}`,exact:true}).click();
@@ -217,19 +241,33 @@ async function workbook(title) {
   assert.deepEqual(linkedCleared.penetration.draft,linkedBefore.penetration.draft);assert.deepEqual(linkedCleared.penetration.composer.rows,[{id:linkedRow.id,inputs:{},library_item_id:libraryItem.id}]);assert.deepEqual(linkedCleared.pricing,linkedBefore.pricing);assert.deepEqual(linkedCleared.calculators,linkedBefore.calculators);await expect(page.locator('#penetration-update-schedule')).toBeEnabled();
   await description.fill('REFILLED LINKED SOURCE');await description.press('Tab');await quantity.fill('4.987654321');await quantity.press('Tab');await page.locator('#penetration-update-schedule').click();await expect(page.locator('#penetration-update-schedule')).toBeHidden();await expect(page.locator('#penetration-update-schedule')).toHaveAttribute('aria-busy','false');
   const linkedUpdated=await snapshots();assert.deepEqual(linkedUpdated.penetration.draft.rows.at(-1),{id:linkedRow.id,inputs:{T:'REFILLED LINKED SOURCE',O:4.987654321},library_item_id:libraryItem.id});assert.deepEqual(linkedUpdated.penetration.draft.rows.slice(0,-1),linkedBefore.penetration.draft.rows.slice(0,-1));assert.deepEqual(linkedUpdated.penetration.draft.globals,linkedBefore.penetration.draft.globals);assert.deepEqual(linkedUpdated.pricing,linkedBefore.pricing);assert.deepEqual(linkedUpdated.calculators,linkedBefore.calculators);evidence.clearLinkedEditRetainsLibraryAndRowIdentity=true;
+  // Item exports use the temporary viewer/native download contract. They
+  // preserve the unsaved pricing draft; a separate explicit Save adopts it.
+  const expectedLibraryDraft = structuredClone(sharedPricing.configuration);
+  const editedPrice = {supplier_price: 789.12, markup: linkedProduct.markup, round_sell_price: true};
+  expectedLibraryDraft.inventory[priceIdentity.id] = { ...expectedLibraryDraft.inventory[priceIdentity.id], ...editedPrice };
+  const expectedSavedPricing = structuredClone(initialSavedProject.estimate.configuration);
+  expectedSavedPricing.inventory[priceIdentity.id] = { ...expectedSavedPricing.inventory[priceIdentity.id], ...editedPrice };
+  const linkedPriceIds = sharedRates
+    .filter(rate => rate.inventory_id === priceIdentity.id && (rate.price_mode || 'inventory') === 'inventory').map(rate => rate.id);
+  assert.ok(linkedPriceIds.length > 0, 'The fixture product has linked rates to verify');
+  for (const id of linkedPriceIds) {
+    assert.ok(Object.hasOwn(expectedSavedPricing.rates, id));
+    expectedSavedPricing.rates[id] = { ...expectedSavedPricing.rates[id], price: expectedRate };
+  }
   evidence.firestoppingDocuments = [];
-  for (const prefix of ['penetration-item', 'penetration']) {
-    if(prefix==='penetration'){await expect(page.locator('#main-tab-firestopping-schedule')).toHaveCount(1);await expect(page.locator('#main-panel-firestopping-schedule')).toBeHidden();}
+  await expect(page.locator('#main-tab-firestopping-schedule')).toHaveCount(1);
+  await expect(page.locator('#main-panel-firestopping-schedule')).toBeHidden();
+  for (const prefix of ['penetration-item']) {
     const schedule = page.locator('details[aria-labelledby="penetration-estimator-schedule-heading"]');
-    if (prefix!=='penetration'&&!await schedule.evaluate(element => element.open)) await schedule.locator(':scope > summary').click();
-    const itemOnly=prefix==='penetration-item',actionsId='firestopping-item-document-actions';
+    if (!await schedule.evaluate(element => element.open)) await schedule.locator(':scope > summary').click();
+    const actionsId='firestopping-item-document-actions';
     const documentToggle=page.locator(`[aria-controls="${actionsId}"]`),documentActions=page.locator(`#${actionsId}`);
-    if(!itemOnly){await expect(page.locator('#firestopping-document-actions #penetration-pdf,#firestopping-document-actions #penetration-excel')).toHaveCount(0);assert.equal(await schedule.locator('.calculator-document-menu').count(),0);assert.equal(await page.locator('.penetration-schedule-recalculate-tools .calculator-document-menu').count(),0);}
     await expect(documentToggle.locator('.calculator-document-icon')).toBeVisible();
     await expect(documentActions).toBeHidden(); await documentToggle.click(); await expect(documentActions).toBeVisible();
-    await expect(documentActions.getByRole('button',{name:itemOnly?'Item Details':'Download Firestopping Schedule',exact:true})).toHaveCount(2);
-    await expect(documentActions.locator('.download-format')).toHaveText(['XLSX','PDF','XLSX','PDF']);
-    assert.equal(await documentActions.getByRole('button').count(), 4);
+    await expect(documentActions.getByRole('button',{name:'Item Details',exact:true})).toHaveCount(2);
+    await expect(documentActions.locator('.download-format')).toHaveText(['XLSX','PDF']);
+    assert.equal(await documentActions.getByRole('button').count(), 2);
     for (const width of [390, 570, 825, 1146]) {
       await page.setViewportSize({ width, height: 1000 }); const bounds = await documentActions.boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, `Firestopping Document menu stays within ${width}px viewport`);
@@ -237,36 +275,56 @@ async function workbook(title) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await documentToggle.press('ArrowDown'); await expect(documentActions.getByRole('button').first()).toBeFocused();
     await page.keyboard.press('Escape'); await expect(documentToggle).toBeFocused(); await expect(documentActions).toBeHidden();
-    for (const [suffix, magic] of [['excel', 'PK'], ['pdf', '%PDF']]) {
-      await documentToggle.click(); const action = page.locator(`#${prefix}-${suffix}`); await expect(action).toBeVisible();
-      const endpoint = `/api/penetration/${itemOnly?(suffix==='pdf'?'item.pdf':'item.xlsx'):(suffix==='pdf'?'report.pdf':'register.xlsx')}`;
-      let downloaded;
-      if(itemOnly){
-        const extension=suffix==='pdf'?'pdf':'xlsx';
-        const exported=await referenceExport(page,{extension,endpoint,action:()=>action.click(),
-          target:path.join(output,`CLASSIFIRE-Firestopping-Item.${extension}`)});
-        downloaded=exported.capture;
-        assert.deepEqual(downloaded.item,linkedUpdated.penetration.composer.rows[0]);
-        assert.deepEqual(downloaded.globals,linkedUpdated.penetration.composer.globals);
-        assert.equal(downloaded.draft,undefined);assert.equal(downloaded.rows,undefined);assert.equal(downloaded.diagram,undefined);
-      }else{
-        const download=page.waitForResponse(reply=>new URL(reply.url()).pathname===endpoint&&reply.request().method()==='POST');
-        download.catch(()=>{});
-        await action.click();let reply;
-        try{reply=await download;}catch(error){console.error('Schedule export notices:',await page.locator('#penetration-schedule-message,#penetration-message,#app-message').allTextContents());throw error;}
-        assert.equal(reply.status(),200);const file=await reply.json();
-        downloaded=reply.request().postDataJSON();
-        assert.deepEqual(downloaded.draft,linkedUpdated.penetration.draft);assert.equal(downloaded.item,undefined);
-        assert.equal(file.filename,suffix==='pdf'?'CEASEFIRE-Firestopping-Estimate.pdf':'CEASEFIRE-Firestopping-Schedule.xlsx');
-        assert.equal(file.saved,true);assert.equal(file.destination,'project');
-        const relative=path.relative(output,file.path);assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative));
-        assert.equal(fs.readFileSync(file.path).subarray(0,magic.length).toString(),magic);
-      }
-      assert.deepEqual(downloaded.configuration,linkedUpdated.pricing);
-      await expect(documentActions).toBeHidden(); await idle(); assert.deepEqual(await snapshots(), linkedUpdated);
-      evidence.firestoppingDocuments.push(`${prefix}-${suffix}`);
+    for (const suffix of ['excel', 'pdf']) {
+      const extension=suffix==='pdf'?'pdf':'xlsx',endpoint=`/api/penetration/item.${extension}`;
+      const beforeExport=await snapshots(),savedBytes=fs.readFileSync(info.project),requestIndex=requests.length;
+      const saveLabel=await page.locator('#project-save-state').textContent();
+      await documentToggle.click(); const action=page.locator(`#${prefix}-${suffix}`);await expect(action).toBeVisible();
+      const target=path.join(output,`current-item.${extension}`),capturePath=path.join(output,`current-item-${extension}-capture.json`);
+      const {capture:downloaded}=await referenceExport(page,{extension,endpoint,target,action:()=>action.click()});
+      assert.deepEqual(downloaded.item,linkedUpdated.penetration.composer.rows[0]);
+      assert.deepEqual(downloaded.globals,linkedUpdated.penetration.composer.globals);
+      assert.equal(downloaded.draft,undefined);assert.equal(downloaded.rows,undefined);assert.equal(downloaded.diagram,undefined);
+      assert.deepEqual(downloaded.configuration,linkedUpdated.pricing,'Each temporary file uses exact prices captured at its click');
+      fs.writeFileSync(capturePath,JSON.stringify(downloaded,null,2));
+      const content=spawnSync(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'library_item_export_content.py'),'--capture',capturePath,'--file',target,'--expected-diagram',expectedDiagram],{cwd:root,windowsHide:true,encoding:'utf8'});
+      assert.equal(content.status,0,`${content.stdout}\n${content.stderr}`);
+      await expect.poll(()=>page.evaluate(()=>Boolean(window.CeasefireDownloads.hasPendingOperation()||window.CeasefireDocumentation.hasPendingOperation()||window.CeasefireProject.hasPendingOperation())),{timeout:60000}).toBe(false);
+      await expect(documentActions).toBeHidden();await idle();
+      await expect(page.locator('#project-save-state')).toHaveText(saveLabel);
+      assert.deepEqual(await snapshots(),beforeExport,'Temporary item exports preserve all current drafts and frozen prices');
+      assert.equal(fs.readFileSync(info.project).equals(savedBytes),true,'Temporary exports leave exact saved-project bytes unchanged');
+      assert.equal(requests.slice(requestIndex).some(request=>request.method==='POST'&&request.path==='/api/project/save'),false,'Temporary item exports never request automatic project Save');
+      const sharedAfterReply=await page.request.get(`http://127.0.0.1:${info.port}/api/configuration`);assert.equal(sharedAfterReply.status(),200);
+      assert.deepEqual(await sharedAfterReply.json(),sharedPricing.configuration,'Temporary item exports never change shared pricing');
+      evidence.firestoppingDocuments.push({control:`${prefix}-${suffix}`,temporary:true,content:JSON.parse(content.stdout),draftsAndSavedBytesUnchanged:true});
     }
   }
+  // Preserve coverage for explicit Save adopting only the deliberate price edit.
+  const projectSave=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/project/save'&&reply.request().method()==='POST');
+  await clickProjectControl(page,'Save');const savedReply=await projectSave;assert.equal(savedReply.status(),200);
+  const savedEstimate=savedReply.request().postDataJSON().estimate;
+  assert.deepEqual(savedEstimate.configuration,sharedPricing.configuration);
+  assert.deepEqual(savedEstimate.pricing_selection,{source:'current',project_configuration:expectedLibraryDraft});
+  await idle();await expect(page.locator('#project-save-state')).toHaveText('Saved project');
+  const after=await snapshots();
+  assert.deepEqual(after,linkedUpdated,'A project using current library pricing retains the active library selection after Save');
+  const stored=JSON.parse(fs.readFileSync(info.project,'utf8'));
+  assert.deepEqual(stored.estimate.configuration,initialSavedProject.estimate.configuration);
+  assert.deepEqual(stored.estimate.pricing_selection,{source:'current',project_configuration:expectedSavedPricing},'Exact expected project prices reach disk');
+  const {source_sha256:penetrationSource,...storedPenetration}=stored.penetration;
+  const {library_tracking_version:trackingVersion,...uiPenetration}=after.penetration;
+  assert.equal(penetrationSource,initialSavedProject.penetration.source_sha256);assert.equal(trackingVersion,1);
+  assert.deepEqual(storedPenetration,uiPenetration,'Retained composer and schedule reach disk unchanged');
+  assert.deepEqual(Object.keys(stored.calculators).sort(),Object.keys(after.calculators).sort());
+  for(const [id,value] of Object.entries(stored.calculators)){
+    const {source_sha256,...draft}=value;
+    assert.equal(source_sha256,initialSavedProject.calculators[id].source_sha256,'Every saved calculator retains its original source hash');
+    assert.deepEqual(draft,after.calculators[id],'Every calculator input and row stays exact');
+  }
+  const sharedAfterSave=await page.request.get(`http://127.0.0.1:${info.port}/api/configuration`);assert.equal(sharedAfterSave.status(),200);
+  assert.deepEqual(await sharedAfterSave.json(),sharedPricing.configuration,'Explicit project Save never writes shared pricing');
+  evidence.pricingSavedExplicitlyAfterTemporaryExports={priceIdentity,amount:789.12,linkedPriceIds,allOtherDraftsExact:true,sharedLibraryUnchanged:true};
   // The persistent strip uses the same guarded navigation as the header menu.
   // Switching all six tabs must retain every calculator, price and item draft.
   const calculatorTabs=page.locator('#calculator-kind-pages'),tabsBefore=await snapshots();

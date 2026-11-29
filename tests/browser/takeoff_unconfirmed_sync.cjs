@@ -6,6 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {prepareProjectForSave,clickProjectControl}=require('./project_actions.cjs');
 const {chooseCalculator}=require('./calculator_actions.cjs');
 const {renderDrawing}=require('./viewer_helpers.cjs');
+const {chooseTakeoff}=require('./section_navigation.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`takeoff-unconfirmed-sync-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
 const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
@@ -18,7 +19,7 @@ const idle=()=>expect(page.locator('#takeoffs-workspace')).not.toHaveAttribute('
 const snapshot=async()=>{await idle();await page.waitForFunction(()=>{try{window.CeasefireTakeoffs.projectSnapshot();return true;}catch{return false;}});return page.evaluate(()=>window.CeasefireTakeoffs.projectSnapshot());};
 const calculators=()=>page.evaluate(()=>window.CeasefireCalculators.completeProjectSnapshot());
 async function response(action,suffix,op){const pending=page.waitForResponse(value=>value.url().endsWith(suffix)&&(!op||value.request().postDataJSON()?.op===op));pending.catch(()=>{});await action();const received=await pending,body=await received.json();assert.equal(received.status(),200,JSON.stringify(body));await idle();return body;}
-async function dialog(title,values,action){const modal=page.getByRole('dialog');await expect(modal.getByRole('heading',{name:title,exact:true})).toBeVisible();for(const [name,value]of Object.entries(values)){const control=modal.getByLabel(name,{exact:true});if(await control.evaluate(el=>el.tagName)==='SELECT')await control.selectOption(String(value));else await control.fill(String(value));}await modal.getByRole('button',{name:action,exact:true}).click();}
+async function dialog(title,values,action){const modal=page.getByRole('dialog');await expect(modal.getByRole('heading',{name:title,exact:true})).toBeVisible();if (title === 'Add steel object' || title === 'Confirm 1 items?') await expect(modal.locator('form > p.helper')).toHaveCount(0);for(const [name,value]of Object.entries(values)){const control=modal.getByLabel(name,{exact:true});if(await control.evaluate(el=>el.tagName)==='SELECT')await control.selectOption(String(value));else await control.fill(String(value));}await modal.getByRole('button',{name:action,exact:true}).click();}
 async function screen([x,y]){const overlay=page.locator('.takeoff-overlay');await overlay.scrollIntoViewIfNeeded();await overlay.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-180));const box=await overlay.boundingBox();return[Math.round(box.x+x/842*box.width),Math.round(box.y+(595-y)/595*box.height)];}
 async function select(id){await page.getByRole('checkbox',{name:'Select all matching items',exact:true}).check();await page.getByRole('checkbox',{name:'Select all matching items',exact:true}).uncheck();await page.locator(`tr[data-item-id="${id}"]`).getByRole('checkbox',{name:/^Select /}).check();}
 async function confirm(){await page.getByRole('button',{name:'Confirm',exact:true}).click();return response(()=>dialog('Confirm 1 items?',{},'Confirm items'),'/commands','confirm_items');}
@@ -29,7 +30,14 @@ async function add(){await response(()=>page.getByRole('button',{name:'Preview t
   await page.goto(`http://127.0.0.1:${info.port}/`);await prepareProjectForSave(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
   await page.getByRole('button',{name:'Takeoffs',exact:true}).click();await page.locator('#takeoff-upload').setInputFiles(info.fixture);await expect(page.locator('.takeoff-document')).toHaveCount(1);await idle();await renderDrawing(page,()=>page.getByRole('button',{name:'Fit page',exact:true}).click());
   const geometry=await page.evaluate(()=>{const select=document.getElementById('takeoff-document-select'),nav=select.closest('.takeoff-navigation'),search=document.querySelector('.takeoff-search-controls');const after=select.getBoundingClientRect().width;nav.style.flex='1 1 210px';search.style.flex='1 1 380px';const before=select.getBoundingClientRect().width;nav.style.flex='';search.style.flex='';return{before,after,ratio:after/before};});assert.ok(geometry.ratio>.45&&geometry.ratio<.55,JSON.stringify(geometry));checks.push({dropdown_half_width:geometry});
-  await expect(page.getByRole('button',{name:'Preview transfer',exact:true})).toHaveAttribute('title','Calculate quantities');await expect(page.getByRole('columnheader',{name:'Source document',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Preview transfer',exact:true})).toHaveAttribute('title','Add to Steel Schedule');await expect(page.getByRole('columnheader',{name:'Source document',exact:true})).toHaveCount(0);
+  await expect(page.locator('#takeoff-register-pane .section-heading > .status-label')).toBeHidden();
+  for (const mode of ['Duct','Walls/Floors','Steel']) {
+    await chooseTakeoff(page, mode);
+    const register = page.getByRole('table', {name: mode + ' editable takeoff register', exact: true});
+    await expect(register).toBeVisible();
+    await expect(register.getByRole('columnheader', {name:'Source document', exact:true})).toHaveCount(0);
+  }
   for(const width of [1026,631,390]){await page.setViewportSize({width,height:1000});const box=await page.locator('#takeoff-document-select').boundingBox();assert.ok(box.width>20&&box.x>=0&&box.x+box.width<=width,JSON.stringify({width,box}));}await page.setViewportSize({width:1915,height:1000});
   await page.getByRole('button',{name:'Scale',exact:true}).click();await page.getByLabel('Drawing calibration',{exact:true}).selectOption('scale:100');await response(()=>dialog('Apply drawing scale 1:100?',{},'Apply scale'),'/commands','add_calibration');
   await page.getByRole('button',{name:'Trace length',exact:true}).click();await page.mouse.click(...await screen([150,350]));await page.mouse.dblclick(...await screen([350,350]));

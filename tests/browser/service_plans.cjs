@@ -1,4 +1,4 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 const { chooseTakeoff, takeoffChoice } = require('./section_navigation.cjs');
 const { clickProjectControl, prepareProjectForSave } = require('./project_actions.cjs');
 const { chooseNewPhysicalItem, startDefect } = require('./physical_dialogs.cjs');
@@ -15,7 +15,7 @@ const root = path.resolve(__dirname, '../..');
 const output = process.env.CEASEFIRE_BROWSER_OUTPUT || path.join(root, '.runtime/browser-qa', `service-plans-${Date.now()}`);
 const python = process.env.CEASEFIRE_PYTHON || 'python';
 fs.mkdirSync(output, { recursive: true });
-const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(python, [path.join(__dirname, 'fixtures.py'), '--directory', output, '--sample-reference-library'], { cwd: root, windowsHide: true });
 let browser, page, logs = '', origin, state;
 server.stderr.on('data', chunk => { logs += chunk; });
 const ready = new Promise((resolve, reject) => {
@@ -95,7 +95,7 @@ async function screen([x, y]) {
 }
 let savedOnce = false;
 async function saveAndLoad(info) {
-  await response(() => clickProjectControl(page, 'Save'), savedOnce ? '/api/project/save' : '/api/project/save-as');
+  await response(() => clickProjectControl(page, 'Save'), savedOnce ? '/api/project/save' : '/api/project/save');
   savedOnce = true;
   await expect(page.locator('#project-save-state')).toHaveText('Saved project'); const saved = JSON.parse(fs.readFileSync(info.project, 'utf8'));
   await response(() => clickProjectControl(page, 'Load'), '/api/project/open');
@@ -165,7 +165,7 @@ async function controls() {
   page = await browser.newPage({ viewport: { width: 1600, height: 1100 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
   const debuggerSession = await page.context().newCDPSession(page), scripts = new Map();
   debuggerSession.on('Debugger.scriptParsed', event => scripts.set(event.scriptId, event.url));
-  await debuggerSession.send('Debugger.enable'); await debuggerSession.send('Debugger.setPauseOnExceptions', { state: 'all' });
+  await debuggerSession.send('Debugger.enable');
   debuggerSession.on('Debugger.paused', event => { if (event.data && !event.callFrames.every(frame => scripts.get(frame.location.scriptId)?.includes('/vendor/'))) { caughtErrors.push({ reason: event.reason, data: event.data, stack: event.callFrames.map(frame => ({ name: frame.functionName, url: scripts.get(frame.location.scriptId) || frame.url, location: frame.location })) }); fs.writeFileSync(path.join(output, 'caught-errors.json'), JSON.stringify(caughtErrors, null, 2)); } void debuggerSession.send('Debugger.resume').catch(() => {}); });
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => { if (request.url().endsWith('/physical/preview')) previews.push(request.postDataJSON()); });
   await page.addInitScript(() => {
@@ -177,12 +177,14 @@ async function controls() {
       if (box) window.qaDrawingEvents.push({ type, x: event.clientX, y: event.clientY, box: { x: box.x, y: box.y, width: box.width, height: box.height } });
     }, true);
   });
-  const initial = await page.goto(origin); await prepareProjectForSave(page); assert.ok(!initial.headers()['content-security-policy'].includes('unsafe-inline'));
+  const initial = await page.goto(origin);await ensureSavedProject(page); assert.ok(!initial.headers()['content-security-policy'].includes('unsafe-inline'));
+  await debuggerSession.send('Debugger.setPauseOnExceptions', { state: 'all' });
   await expect.poll(() => page.evaluate(() => window.CeasefireDesktop?.status().ready)).toBe(true);
   const calculatorBefore = await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot());
-  const definitionReply = await page.request.post(`${origin}/api/penetration/definition`, { data: { configuration: await page.evaluate(() => window.CeasefireProject.configuration()) } });
-  assert.equal(definitionReply.status(), 200); const definitions = await definitionReply.json();
-  const frls = definitions.row_fields.find(field => field.column === 'N').options;
+  const catalogue = await page.request.get(`${origin}/api/libraries`);
+  assert.equal(catalogue.status(), 200);
+  const technical = (await catalogue.json()).libraries.find(library => library.id === 'technical');
+  const frls = technical.filters.find(filter => filter.key === 'frl').options.map(option => option.value);
   await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await chooseTakeoff(page, 'physical'); await idle();
   await expect(takeoffChoice(page, 'Defect Reports')).toHaveAttribute('aria-pressed', 'true');
   await renderedPage(() => page.locator('#takeoff-upload').setInputFiles(info.fixture), 1, true);
@@ -354,8 +356,14 @@ async function controls() {
   const viewerLines=await page.locator('.takeoff-physical-callout tspan').allTextContents();
   const csv = await exportDraft('CSV'), xlsx = await exportDraft('XLSX'), pdf = await downloadDrawing();
   await page.locator('.takeoff-workspace-heading .takeoff-physical-document-host').getByRole('button',{name:'Document',exact:true}).click();
-  const matrixWait=waitForTakeoffDownload(page);await page.getByRole('button',{name:'Download Passive Fire Matrix PDF',exact:true}).click();
-  const matrixDownload=await matrixWait,matrix=path.join(output,matrixDownload.suggestedFilename());await matrixDownload.saveAs(matrix);
+  await expect(page.getByRole('button',{name:'Download Passive Fire Matrix PDF',exact:true})).toHaveCount(0);
+  // The source endpoint remains available; only its dropdown choice was removed.
+  const matrixSession=await page.evaluate(()=>window.CeasefireTakeoffs.sessionId());
+  const matrixResponse=await page.request.post(`${origin}/api/takeoffs/sessions/${matrixSession}/physical/export/pdf`,{data:{scope:'service_plans',expected_revision:state.revision}});
+  assert.equal(matrixResponse.status(),200,await matrixResponse.text());
+  const matrixFilename=matrixResponse.headers()['content-disposition']?.match(/filename="([^"]+)"/)?.[1];
+  assert.equal(matrixFilename,'Passive_Fire_Matrix.pdf');
+  const matrix=path.join(output,matrixFilename);fs.writeFileSync(matrix,await matrixResponse.body());
   const csvText = fs.readFileSync(csv, 'utf8'); assert.ok(csvText.includes(barrier)); assert.ok(csvText.includes(service)); assert.ok(!csvText.includes(defect)); assert.ok(!csvText.includes(reportBarrier)); assert.ok(!csvText.split('\n')[0].includes('defect'));
   const workbook = pythonJson("import json,sys\nfrom openpyxl import load_workbook\nw=load_workbook(sys.argv[1],data_only=False)\ns=w.active;v=list(s.values)\nprint(json.dumps({'sheets':w.sheetnames,'headers':v[0],'rows':v[1:],'string_cells':[{'coordinate':c.coordinate,'value':c.value,'type':c.data_type} for sh in w for r in sh for c in r if isinstance(c.value,str)],'formulas':[c.coordinate for sh in w for r in sh for c in r if c.data_type=='f']}))\nw.close()", xlsx);
   const registerHeaders = ['Barrier ID', 'Service ID', 'Status', 'Location', 'FRL', 'Substrate', 'Orientation', 'Category', 'Service type', 'Service quantity', 'Service Size (mm)', 'Report', 'System', 'Source evidence'];

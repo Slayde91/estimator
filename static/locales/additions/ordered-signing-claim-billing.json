@@ -104,6 +104,11 @@
     "Naipadala",
     "Đã gửi"
   ],
+  "Safety": [
+    "안전",
+    "Kaligtasan",
+    "An toàn"
+  ],
   "OHS Docs": [
     "산업 안전 보건 문서",
     "Mga dokumento sa kalusugan at kaligtasan sa trabaho",
@@ -113,6 +118,11 @@
     "고객 승인",
     "Pag-apruba ng kliyente",
     "Khách hàng phê duyệt"
+  ],
+  "In Progress": [
+    "진행 중",
+    "Isinasagawa",
+    "Đang thực hiện"
   ],
   "In progress": [
     "진행 중",

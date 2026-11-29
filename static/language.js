@@ -5,7 +5,9 @@
   const key = 'ceasefire.ui.language.v1';
   const languages = Object.freeze(['en', 'zh-Hans', 'hi', 'es', 'ar', 'th', 'ko', 'tl', 'vi', 'fr', 'bn', 'ur']);
   const languageCodes = Object.freeze({en: 'EN', 'zh-Hans': '中文', hi: 'HI', es: 'ES', ar: 'AR', th: 'TH', ko: 'KO', tl: 'TL', vi: 'VI', fr: 'FR', bn: 'BN', ur: 'UR'});
-  const messages = window.CeasefireMessages || {};
+  const messages = window.CeasefireMessages;
+  const packs = new Map(), downloads = new Map();
+  let requestedLanguage, ready;
   const bindings = new Map();
   const accessories = new WeakSet();
   const textDecorators = new WeakMap();
@@ -19,8 +21,11 @@
     return String(value ?? '');
   });
   function translate(source, args = []) {
+    if (root.dataset.currency === 'NZD' && (source === 'ABN' || source === 'ABN/ACN')) return 'NZBN';
     const index = languages.indexOf(language) - 1;
-    const translation = index >= 0 && Object.prototype.hasOwnProperty.call(messages, source) ? messages[source][index] : null;
+    const pack = packs.get(language);
+    const translation = messages && index >= 0 && Object.hasOwn(messages, source) ? messages[source][index]
+      : pack && Object.hasOwn(pack, source) ? pack[source] : null;
     return format(typeof translation === 'string' && translation ? translation : source, args, true);
   }
   const read = (element, attribute) => attribute ? element.getAttribute(attribute) : element.textContent;
@@ -32,8 +37,9 @@
   }
   function write(binding) {
     const {element, attribute, source, args} = binding;
-    const value = translate(source, args);
-    if (!attribute && binding.original && language === 'en') element.replaceChildren(...binding.original.map(node => node.cloneNode(true)));
+    const currencySource = !attribute && root.dataset.currency === 'NZD' && element.dataset?.i18nNzd;
+    const value = translate(currencySource || source, args);
+    if (!attribute && binding.original && language === 'en' && !currencySource) element.replaceChildren(...binding.original.map(node => node.cloneNode(true)));
     else if (attribute) element.setAttribute(attribute, value);
     else if (element.textContent !== value) element.textContent = value;
     if (!attribute) textDecorators.get(element)?.();
@@ -71,6 +77,7 @@
       if (!slots.size) bindings.delete(element);
     }
   }
+  window.addEventListener('classifire:currency-changed', refresh);
   function annotate(scope) {
     const selector = '[data-i18n],[data-i18n-rich],[data-i18n-leading],[data-i18n-title],[data-i18n-aria-label],[data-i18n-placeholder],[data-i18n-alt]';
     const elements = [...(scope.matches?.(selector) ? [scope] : []), ...scope.querySelectorAll?.(selector) || []];
@@ -94,6 +101,24 @@
   }
   function setLanguage(next, persist = true) {
     if (!languages.includes(next)) return false;
+    requestedLanguage = next;
+    if (!messages && next !== 'en' && !packs.has(next)) {
+      if (!downloads.has(next)) {
+        const request = fetch('/locale-packs/' + next + '.json').then(response => {
+          if (!response.ok) throw new Error('Could not load the selected language.');
+          return response.json();
+        }).then(pack => packs.set(next, pack)).finally(() => downloads.delete(next));
+        downloads.set(next, request);
+      }
+      ready = downloads.get(next).then(() => requestedLanguage === next && setLanguage(next, persist)).catch(() => {
+        if (requestedLanguage !== next) return false;
+        setLanguage(language, false);
+        const status = document.getElementById('language-status');
+        if (status) bind(status, null, 'Could not load the selected language. Please try again.');
+        return false;
+      });
+      return ready;
+    }
     language = next;
     root.lang = language === 'en' ? 'en-AU' : language;
     root.dir = ['ar', 'ur'].includes(language) ? 'rtl' : 'ltr';
@@ -132,7 +157,7 @@
     attr: (element, attribute, text, args) => bind(element, attribute, text, args),
     source, translate, setLanguage, languages,
     term: (source, args = []) => Object.freeze({[termToken]: true, source, args}),
-    get language() { return language; },
+    get language() { return language; }, get ready() { return ready; },
   });
   function updateLanguageMenu() {
     const code = document.getElementById('application-language-code');
@@ -181,9 +206,7 @@
     });
     buttons.forEach((button, index) => {
       button.addEventListener('click', () => {
-        setLanguage(button.dataset.languageCode);
-        const status = document.getElementById('language-status');
-        if (status) { bind(status, null, 'Application language updated.'); window.CeasefireNotifications?.show(status); }
+        selectLanguage(button.dataset.languageCode);
         close(true);
       });
       button.addEventListener('keydown', event => {
@@ -208,13 +231,21 @@
     toggle.hidden = false;
     updateLanguageMenu();
   }
+  function selectLanguage(value) {
+    const result = setLanguage(value);
+    const announce = ok => {
+      const status = document.getElementById('language-status');
+      if (ok && status) { bind(status, null, 'Application language updated.'); window.CeasefireNotifications?.show(status); }
+    };
+    if (result?.then) result.then(announce); else announce(result);
+  }
+  const initialLanguage = language;
+  language = 'en';
   annotate(document);
-  setLanguage(language, false);
+  setLanguage(initialLanguage, false);
   initialiseLanguageMenu();
   document.getElementById('application-language')?.addEventListener('change', event => {
-    setLanguage(event.target.value);
-    const status = document.getElementById('language-status');
-    if (status) { bind(status, null, 'Application language updated.'); window.CeasefireNotifications?.show(status); }
+    selectLanguage(event.target.value);
   });
   window.addEventListener('storage', event => {
     if (event.key === key) setLanguage(languages.includes(event.newValue) ? event.newValue : 'en', false);

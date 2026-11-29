@@ -34,14 +34,14 @@ The review signature also requires an approval decision.
 
 Work Order Save and Download PDF accept incomplete fields. If the selected
 stage is ahead of the signatures, the order returns to the first stage
-waiting for a signature. For example, clearing Client approval returns the
-order to Client Approval. Signing and moving a card on the board still
+waiting for a signature. For example, clearing the Prepared by signature
+returns the order to Safety. Signing and moving a card on the board still
 check the requirements for the stage being entered.
 
 | Document | Signed steps and resulting stages |
 | --- | --- |
 | Purchase Order | Request → Requested; approve → Reviewed (reject → Cancelled); send → Sent; verify → Completed. Older Verified orders appear under Completed. |
-| Work Order | Check details → Review; approve review → OHS Docs (deny → Cancelled); prepare OHS documents → Client Approval; obtain client approval → In progress; sign progress → Claim; sign claim → Certify. |
+| Work Order | Sign the request → Review. Approve the review → Safety (deny → Cancelled). Sign Prepared by → In Progress. Sign progress → Claim. Sign the claim → Certify. |
 
 Closing a Work Order as Completed or On hold moves it to the corresponding
 column. Ongoing and Not completed reopen it at In progress: only the progress,

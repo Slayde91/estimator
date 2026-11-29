@@ -20,7 +20,7 @@ function definition(id) {
 function project() {
   return { estimate: { id: null, title: 'Imported project', project_no: 'CF-2000', client: 'Imported client', site_address: '20 Imported Road',
     workflow: 'Imported workflow', measurements: 'Imported notes', inputs: { D15: 'Imported product', B15: 234 },
-    configuration: { inventory: {}, rates: { imported: { price: 98.76543 } }, catalog: { name: 'Frozen imported pricing' } }, result: { summary: { total: 456 } } },
+    configuration: { inventory: {}, rates: { imported: { price: 98.76543 } }, catalog: { name: 'Frozen imported pricing' } }, pricing_selection:{source:'project'}, result: { summary: { total: 456 } } },
     fields: [{ cell: 'D15', label: 'Product', type: 'select', options: ['Imported product'], default: 'Imported product' }],
     project_details: { project_no: 'CF-2000', client: 'Imported client', site_address: '20 Imported Road', contact_name:'', contact_phone:'', contact_email:'', account_id:'', contact_id:'', billing_address:'', abn_acn:'' },
     calculators: Object.fromEntries(ids.map(id => [id, { source_sha256: 'matching-source', inputs: { CALCULATOR: { A9: `Imported ${id}` } } }])) };
@@ -35,6 +35,16 @@ function projectPart(card, name) {
   for(const child of card.children || []){const match=projectPart(child,name);if(match)return match;}
 }
 function projectActions(card) { return projectPart(card,'project-menu-options').children; }
+function projectPageControl(h, label) {
+  function find(node) {
+    if (node.tagName === 'label' && node.children[0]?.textContent === label) return node.children[1];
+    for (const child of node.children || []) {
+      const match = find(child);
+      if (match) return match;
+    }
+  }
+  return find(h.byId('project-list-pagination'));
+}
 
 function harness({ penetration = false } = {}) {
   const elements = new Map();
@@ -45,6 +55,9 @@ function harness({ penetration = false } = {}) {
       setAttribute(name, value) { attrs.set(name, value); }, getAttribute(name) { return attrs.get(name); },
       removeAttribute(name) { attrs.delete(name); if (name === 'id') this.id = ''; },
       append(...nodes) { this.children.push(...nodes); this.options = this.children; }, replaceChildren(...nodes) { this.children = []; this.append(...nodes); },
+      createTHead() { return this.appendTestElement('thead'); }, createTBody() { return this.appendTestElement('tbody'); },
+      insertRow() { return this.appendTestElement('tr'); }, insertCell() { return this.appendTestElement('td'); },
+      appendTestElement(tag) { const child = element(tag); this.append(child); return child; },
       after(node) {
         const siblings = this.parentNode.children;
         siblings.splice(siblings.indexOf(this) + 1, 0, node);
@@ -74,21 +87,27 @@ function harness({ penetration = false } = {}) {
   }
   const byId = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
   const windowListeners = {};
-  const context = { document: { getElementById: byId, querySelector: selector => selector.startsWith('dialog[open]') ? [...elements.values()].find(item => item.open || item.getAttribute('aria-busy') === 'true') || null : byId(selector), querySelectorAll: () => [], createElement: element, createTextNode: text => text, body: element(), activeElement: null, addEventListener() {} },
+  const context = { document: { documentElement: element(), getElementById: id => id === 'currency-form' ? null : byId(id),
+    querySelector: selector => selector.startsWith('dialog[open]') ? [...elements.values()].find(item => item.open || item.getAttribute('aria-busy') === 'true') || null : byId(selector), querySelectorAll: () => [], createElement: element, createTextNode: text => text, body: element(), activeElement: null, addEventListener() {} },
     window: { addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); }, scrollTo() {}, location: { origin: 'http://127.0.0.1:8765' } },
-    Intl, Number, String, JSON, Object, Set, Map, WeakMap, Array, Promise, Error, AbortController, console,
+    Intl, Number, String, JSON, Object, Set, Map, WeakMap, Array, Promise, Error, AbortController, console, queueMicrotask,
     URL: { createObjectURL: () => 'blob:project-audit', revokeObjectURL() {} }, setTimeout: () => 1, clearTimeout() {},
     FileReader: class { readAsDataURL() { this.result = 'data:application/octet-stream;base64,QUFBQQ=='; queueMicrotask(() => this.onload()); } },
   };
   require('./helpers/download_progress_vm.cjs').installProgressReceipts(context);
   context.window.CeasefireI18n = require('./english_i18n_fixture.cjs')();
   context.window.CeasefireProjectDetails = {prepareSave: async () => '10000000-0000-0000-0000-000000000001', saved() {}};
-vm.createContext(context);
+  context.window.ClassifireHomeDashboards = {open() {}, leave: async () => true, hasReturn: () => false,
+    isReturnRecord: () => false, isBusy: () => false, isDirty: () => false};
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync('static/currency.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/dates.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/calculation-queue.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/downloads.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/document-workflow-board.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('static/list-pagination.js','utf8'),context);
   context.crypto = require('node:crypto').webcrypto;
+  vm.runInContext(fs.readFileSync('static/form-controls.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/follow-up-actions.js','utf8'),context);
   vm.runInContext(fs.readFileSync('static/pricing-groups.js','utf8'),context);
   let calculatorSource = fs.readFileSync('static/calculators.js', 'utf8');
@@ -102,6 +121,7 @@ vm.createContext(context);
   `);
   vm.runInContext(calculatorSource, context);
   const pen = penetration ? penetrationHelper.install(context) : null;
+  vm.runInContext(fs.readFileSync('static/dashboard-record-navigation.js','utf8'),context);
   let appSource = fs.readFileSync('static/app.js', 'utf8');
   const appEnd = /  bootstrap\(\);\s*\}\)\(\);\s*$/;
   assert.ok(appEnd.test(appSource), 'Estimator test hook must replace bootstrap only');
@@ -139,7 +159,7 @@ function loadProjectPane(h) {
   const home = h.element();
   home.append(toolbar, pane);
   pane.parentNode = home;
-  for (const id of ['project-details-close', 'project-details-toolbar-save', 'project-details-load', 'project-refresh-records']) {
+  for (const id of ['project-details-close', 'project-details-toolbar-save', 'project-details-load', 'project-details-create-quote', 'project-refresh-records']) {
     const control = h.byId(id);
     control.tagName = 'button';
     control.id = id;
@@ -347,6 +367,48 @@ async function penetrationCheck(name, fn) {
     assert.equal(await h.app.reviewDesktopClose(),false);
     assert.notEqual(h.byId('discard-dialog').open,true);
   });
+  for (const area of ['Forms', 'Scheduler']) await check(`${area} drafts are visible to sign-out and protected on browser reload`, async h => {
+    h.app.state.initialized = true;
+    h.app.state.dirty = false;
+    h.app.state.quoteConfiguration = null;
+    h.calc.state.entries.clear();
+    const app = h.context.window.CeasefireProject;
+    assert.equal(app.hasApplicationChanges(), false);
+    let dirty = true, busy = false;
+    const workspace = {hasUnsavedChanges: () => dirty, isBusy: () => busy, revision: () => 0};
+    if (area === 'Forms') h.context.window.ClassifireForms = workspace;
+    else h.context.window.CeasefireScheduler = {...workspace,hasPendingOperation: () => busy || dirty};
+    assert.equal(app.hasApplicationChanges(), true);
+    let prevented = false;
+    for (const listener of h.windowListeners.beforeunload) listener({preventDefault() { prevented = true; }});
+    assert.equal(prevented, true);
+    dirty = false; busy = true;
+    prevented = false;
+    for (const listener of h.windowListeners.beforeunload) listener({preventDefault() { prevented = true; }});
+    assert.equal(prevented, true);
+    busy = false;
+    prevented = false;
+    for (const listener of h.windowListeners.beforeunload) listener({preventDefault() { prevented = true; }});
+    assert.equal(prevented, false);
+  });
+  await check('Desktop close waits for the dashboard location to be saved', async h => {
+    h.app.state.initialized = true;
+    const write = deferred(), messages = [];
+    let saving = false;
+    h.context.window.ClassifireHomeDashboards = {
+      isBusy: () => false, isDirty: () => false, flushResume() { saving = true; return write.promise; }
+    };
+    h.context.window.chrome = {webview:{postMessage: value => messages.push(copy(value))}};
+    const pending = h.context.window.CeasefireDesktop.requestClose('b'.repeat(64));
+    await flush();
+    await h.byId('discard-dialog').close('confirm');
+    await flush();
+    assert.equal(saving, true);
+    assert.deepEqual(messages.map(message => message.action), ['ack']);
+    write.resolve();
+    await pending;
+    assert.equal(messages[1].allowed, true);
+  });
   await check('Desktop native reply is bounded to an explicit nonce and boolean result', async h => {
     h.app.state.initialized = true; const messages = [];
     h.context.window.chrome = {webview:{postMessage: value => messages.push(copy(value))}};
@@ -369,7 +431,7 @@ async function penetrationCheck(name, fn) {
     h.app.state.takeoffsEnabled = true; h.app.state.libraryKind = 'technical'; h.app.state.estimatorKind = 'penetration';
     h.context.window.CeasefireCalculators.open = async () => {};
     h.context.window.CeasefireCalculators.select = async () => {};
-    h.app.setRequest(async pathname => { assert.equal(pathname,'/api/projects'); return {files:[]}; });
+    h.app.setRequest(async pathname => { assert.equal(pathname,'/api/projects?compact=1'); return {files:[]}; });
     const before = h.snapshot();
     for (const name of ['quotes',...names.filter(name => name !== 'quotes'),'quotes']) {
       await h.app.showView(name); await flush();
@@ -480,6 +542,22 @@ async function penetrationCheck(name, fn) {
     assert.equal(h.calc.state.loadRevision, loadRevision + 1); assert.equal(h.calc.state.requestRevision, requestRevision + 1);
     assert.equal(h.byId('calculator-workspace').hidden, true);
     assert.ok(h.calls.every(call => !call.options || call.options.method !== 'PUT'));
+  });
+
+  await check('Portable project imports use the server file limit', async h => {
+    h.app.state.maxProjectFileBytes = 256 * 1024 * 1024;
+    let requests = 0;
+    h.app.setRequest(async () => { requests++; throw new Error('File read by fixture'); });
+    const selectSize = async size => {
+      h.chooseFile();
+      h.byId('project-import-file').files[0].size = size;
+      await h.app.loadProject();
+    };
+    await selectSize(20 * 1024 * 1024);
+    assert.equal(requests, 1);
+    await selectSize(h.app.state.maxProjectFileBytes + 1);
+    assert.equal(requests, 1);
+    assert.match(h.byId('app-message').textContent, /256 MB/);
   });
 
   for (const editing of ['estimate', 'calculator', 'project details']) await check(`Edits to ${editing} during file loading prevent replacement`, async h => {
@@ -826,10 +904,10 @@ async function penetrationCheck(name, fn) {
     assert.equal(h.app.state.dirty,true);assert.equal(h.calc.dirty(h.calc.current()),true);assert.equal(h.app.state.projectFile,null);assert.equal(h.app.state.projectBusy,false);assert.match(h.byId('app-message').textContent,/Folder is read only/);
   });
   await check('Folder library loads the selected opaque file and restores the entire project', async h => {
-    const paths=[];h.app.setRequest(async(path,options)=>{paths.push(path);if(path==='/api/projects')return {folder:'C:/estimates',files:[{id:'opaque',name:'project.cf.json',title:'Project',modified_at:'2026-09-16T00:00:00Z'}],errors:[]};assert.equal(JSON.parse(options.body).id,'opaque');return {...project(),file:{name:'project.cf.json'}};});
+    const paths=[];h.app.setRequest(async(path,options)=>{paths.push(path);if(path==='/api/projects?compact=1')return {folder:'C:/estimates',files:[{id:'opaque',name:'project.cf.json',title:'Project',modified_at:'2026-09-16T00:00:00Z'}],errors:[]};assert.equal(JSON.parse(options.body).id,'opaque');return {...project(),file:{name:'project.cf.json'}};});
     await h.app.loadProjects();assert.match(h.byId('project-folder').textContent,/C:\/estimates/);assert.equal(h.byId('project-list').children.length,1);
     const opening=h.app.openProjectFile({id:'opaque',name:'project.cf.json'},h.element('button'));await flush();await h.byId('discard-dialog').close('confirm');await opening;
-    assert.deepEqual(paths,['/api/projects','/api/projects/load']);assert.equal(h.app.state.dirty,false);assert.equal(h.calc.state.entries.size,3);
+    assert.deepEqual(paths,['/api/projects?compact=1','/api/projects/load']);assert.equal(h.app.state.dirty,false);assert.equal(h.calc.state.entries.size,3);
   });
   await check('Persistent project status reflects saved path, file time and calculator-only edits', async h => {
     h.app.state.dirty=false;h.app.state.projectPricingDraft=copy(h.app.state.quoteConfiguration);
@@ -841,6 +919,8 @@ async function penetrationCheck(name, fn) {
     assert.equal(h.byId('project-save-state').textContent,'Unsaved changes');
   });
   await check('Main input and output tabs retain independent selection, keyboard bounds and original controls', async h => {
+    const sounds=[];
+    h.context.window.CeasefireButtonSounds={navigationOpened:kind=>sounds.push(kind)};
     const inputContainers=['input-sections','post-material-input-sections','adjustment-sections'].map(h.byId);
     const outputKeys=['material-breakdown','labour-breakdown','firestopping-schedule','firestopping-breakdown'];
     const outputs=outputKeys.map(key=>{const panel=h.byId(`main-panel-${key}`);panel.id=`main-panel-${key}`;panel.dataset.mainSection=key;panel.dataset.mainSectionTitle=key;return panel;});
@@ -859,6 +939,7 @@ async function penetrationCheck(name, fn) {
     const fields=additions.children[1],controls=[...fields.children];
     for(const key of outputKeys){h.app.selectMainSection(key);assert.deepEqual(visibleInputs(),['additions']);assert.deepEqual(visibleOutputs(),[key]);assert.equal(h.app.state.mainSection,'additions');assert.equal(h.app.state.mainOutputSection,key);assert.deepEqual(fields.children,controls);}
     h.app.selectMainSection('teams-crews');assert.deepEqual(visibleOutputs(),['firestopping-breakdown']);
+    assert.deepEqual(sounds,[],'Rendering the main estimate and programmatic navigation stay silent');
     const press=async(tab,key)=>{let prevented=false;await tab.emit('keydown',{key,preventDefault(){prevented=true;}});assert.equal(prevented,true);};
     await press(tabs('main-section-tabs')[0],'End');assert.equal(h.context.document.activeElement.dataset.mainSectionTab,'other-inputs');assert.deepEqual(visibleOutputs(),['firestopping-breakdown']);
     await press(tabs('main-section-tabs').at(-1),'ArrowRight');assert.equal(h.context.document.activeElement.dataset.mainSectionTab,'access-travel');
@@ -866,6 +947,10 @@ async function penetrationCheck(name, fn) {
     await press(tabs('main-output-tabs').at(-1),'ArrowRight');assert.equal(h.context.document.activeElement.dataset.mainSectionTab,'material-breakdown');
     await press(tabs('main-output-tabs')[0],'ArrowLeft');assert.equal(h.context.document.activeElement.dataset.mainSectionTab,'firestopping-breakdown');
     await press(tabs('main-output-tabs').at(-1),'Home');assert.equal(h.context.document.activeElement.dataset.mainSectionTab,'material-breakdown');
+    await press(tabs('main-output-tabs')[0],'Home');
+    await tabs('main-output-tabs')[0].emit('click');
+    await tabs('main-section-tabs')[0].emit('click');
+    assert.deepEqual(sounds,Array(5).fill('cardTab'),'Only the five selections that changed a tab play');
     for(const id of ['main-section-tabs','main-output-tabs'])assert.equal(tabs(id).filter(tab=>tab.tabIndex===0&&tab.getAttribute('aria-selected')==='true').length,1);
     for(const panel of [...inputCards(),...outputs])assert.equal(panel.getAttribute('aria-labelledby'),`main-tab-${panel.dataset.mainSection}`);
     h.app.selectMainSection('unknown-section');assert.deepEqual(visibleInputs(),['access-travel']);assert.deepEqual(visibleOutputs(),['material-breakdown']);
@@ -929,19 +1014,19 @@ async function penetrationCheck(name, fn) {
   await check('Folder search retains relative-path matching without showing file paths in project rows', async h => {
     const calls=[];h.byId('project-search').value='Client & north';h.byId('project-sort').value='name_asc';
     h.app.setRequest(async path=>{calls.push(path);return {folder:'C:/Estimates',files:[{id:'nested',name:'Quote.cf.json',relative_path:'Client/north/Quote.cf.json',title:'Quote',modified_at:'2026-09-17T00:00:00Z'}],total:500,matched:120,offset:100,errors:[],scan_pending:true,scanned_entries:2000};});
-    await h.app.loadProjects({offset:100});
-    assert.equal(calls[0],'/api/projects?search=Client%20%26%20north&sort=name_asc');
+    await h.app.loadProjects();
+    assert.equal(calls[0],'/api/projects?compact=1&search=Client%20%26%20north&sort=name_asc');
     const details=projectCards(h)[0].children[0];
     assert.equal(details.children.length,2);
     assert.ok(details.children.every(child=>!child.textContent.includes('Client/north/Quote.cf.json')));
     assert.match(h.byId('project-list-status').textContent,/120 matching projects/);assert.equal(h.byId('project-continue').hidden,false);
-    assert.equal(h.byId('project-previous').disabled,true);assert.equal(h.byId('project-next').disabled,true);
+    assert.equal(projectPageControl(h, 'Page').disabled,true);
   });
   await check('Browse files remains an explicit action and opens files through opaque project requests', async h => {
     const calls=[];
     h.app.setRequest(async(path,options)=>{
       const body=options?.body?JSON.parse(options.body):null;calls.push({path,body});
-      if(path==='/api/projects')return {folder:'C:/Estimates',files:[{id:'opaque-project',name:'Quote.cf.json',title:'Quote files',modified_at:'2026-09-17T00:00:00Z'}],total:1,matched:1,errors:[]};
+      if(path==='/api/projects?compact=1')return {folder:'C:/Estimates',files:[{id:'opaque-project',name:'Quote.cf.json',title:'Quote files',modified_at:'2026-09-17T00:00:00Z'}],total:1,matched:1,errors:[]};
       if(path==='/api/projects/files'&&body.relative_path==='')return {project:{id:'opaque-project',name:'Quote.cf.json',title:'Quote files'},relative_path:'',entries:[{type:'folder',name:'Photos',relative_path:'Photos'},{type:'file',name:'Quote.cf.json',relative_path:'Quote.cf.json',size:2048,modified_at:'2026-09-17T00:00:00Z'}],errors:[]};
       if(path==='/api/projects/files')return {project:{id:'opaque-project',name:'Quote.cf.json',title:'Quote files'},relative_path:'Photos',entries:[{type:'file',name:'site.jpg',relative_path:'Photos/site.jpg',size:512,modified_at:'2026-09-18T00:00:00Z'}],errors:[]};
       if(path==='/api/projects/open-file')return {opened:true,name:'site.jpg',relative_path:'Photos/site.jpg'};
@@ -954,7 +1039,7 @@ async function penetrationCheck(name, fn) {
     assert.equal(h.byId('project-list-card').hidden,true);assert.equal(h.byId('project-browser').hidden,false);assert.equal(h.byId('project-browser-list').children.length,2);
     await h.byId('project-browser-list').children[0].emit('click');assert.equal(h.app.state.projectBrowserPath,'Photos');
     const file=h.byId('project-browser-list').children[0];assert.equal(file.children[1].textContent,'site.jpg');await file.emit('click');
-    assert.deepEqual(calls.map(call=>call.path),['/api/projects','/api/projects/files','/api/projects/files','/api/projects/open-file']);
+    assert.deepEqual(calls.map(call=>call.path),['/api/projects?compact=1','/api/projects/files','/api/projects/files','/api/projects/open-file']);
     assert.deepEqual(calls.at(-1).body,{id:'opaque-project',relative_path:'Photos/site.jpg'});assert.match(h.byId('project-browser-message').textContent,/default application/);
     await h.byId('refresh-quotes').emit('click');assert.equal(calls.at(-1).path,'/api/projects/files');assert.equal(calls.at(-1).body.relative_path,'Photos');
     await h.byId('project-browser-close').emit('click');assert.equal(h.byId('project-browser').hidden,true);assert.equal(h.byId('project-list-card').hidden,false);
@@ -972,7 +1057,7 @@ async function penetrationCheck(name, fn) {
     assert.ok(calls.every(call=>!call.path.includes('/files')));assert.equal(h.app.state.currentView,'quotes');
     assert.equal(h.app.state.projectFile.path,file.path);assert.equal(h.app.state.projectFile.save_token,file.save_token);
     assert.equal(h.byId('measurements').value,'Imported notes');assert.equal(h.app.state.dirty,false);
-    assert.equal(h.byId('project-pricing-context').textContent,'Imported project');
+    assert.equal(h.byId('header-project-name').textContent,'Imported project');
   });
   for (const control of ['Project name','Open']) await check(`${control} opens metadata without loading or changing current pricing identity`,async h=>{
     const file={id:'other-project',title:'Another Project'},loaded={title:'Loaded Project',path:'C:/Loaded.cf.json'};
@@ -980,25 +1065,56 @@ async function penetrationCheck(name, fn) {
     let opened;h.context.window.CeasefireProjectPane={open:async selected=>{opened=selected;}};let reads=0;h.app.setRequest(async()=>{reads++;});
     const before=h.snapshot(),card=projectCards(h)[0];
     await (control==='Open'?projectActions(card).find(button=>button.textContent==='Open'):projectPart(card,'project-title-button')).emit('click');
-    assert.equal(opened,file);assert.equal(reads,0);assert.deepEqual(h.snapshot(),before);assert.equal(h.byId('project-pricing-context').textContent,'Loaded Project');
+    assert.equal(opened,file);assert.equal(reads,0);assert.deepEqual(h.snapshot(),before);assert.equal(h.byId('header-project-name').textContent,'Loaded Project');
   });
-  await check('Use current pricing cannot apply a confirmation captured for a different loaded Project',async h=>{
+  await check('Legacy project opens with current pricing, switches back to its own prices, and retains both sources when saved',async h=>{
+    const legacy=project();delete legacy.estimate.pricing_selection;
+    h.app.setRequest(async()=>legacy);await h.loadAccepted();
+    const toggle=h.byId('use-current-pricing');
+    assert.equal(toggle.getAttribute('aria-checked'),'true');
+    assert.equal(h.byId('project-pricing-state').textContent,'ON');
+    assert.equal(h.app.state.quoteConfiguration,null);
+    assert.deepEqual(copy(h.app.state.savedProjectPricing),legacy.estimate.configuration);
+    const timers=[];
+    h.context.setTimeout=(callback,delay)=>{if(delay!==5000)timers.push(callback);return timers.length;};
+    let saved;
+    h.app.setRequest(async(path,options)=>{
+      const body=JSON.parse(options.body);
+      if(path==='/api/configuration/preview')return {configuration:body.configuration,fields:legacy.fields};
+      if(path==='/api/calculate')return {summary:{total:Object.values(body.configuration.rates)[0].price},cells:{},materials:[],errors:{},labour:[]};
+      saved=body;return {cancelled:false,file:{name:'saved.cf.json',path:'C:/saved.cf.json'},project:{...legacy,estimate:saved.estimate,calculators:saved.calculators}};
+    });
+    await h.app.useCurrentPricing();timers.at(-1)();await flush();
+    assert.equal(toggle.getAttribute('aria-checked'),'false');
+    assert.equal(h.byId('project-pricing-state').textContent,'OFF');
+    assert.equal(h.app.state.result.summary.total,98.76543);
+    await h.app.saveProject();assert.equal(saved.estimate.pricing_selection.source,'project');
+    await h.app.useCurrentPricing();timers.at(-1)();await flush();
+    assert.equal(toggle.getAttribute('aria-checked'),'true');
+    assert.equal(h.app.state.result.summary.total,12);
+    assert.equal(h.byId('project-pricing-state').textContent,'ON');
+    await h.app.saveProject();assert.equal(saved.estimate.pricing_selection.source,'current');
+    assert.deepEqual(saved.estimate.pricing_selection.project_configuration,legacy.estimate.configuration);
+    assert.equal(h.app.state.configuration.rates.local.price,12);
+  });
+  await check('Late pricing preview cannot alter a replacement Project or discard edited project prices',async h=>{
     h.app.switchPricingScope('project');h.app.state.draft.rates.frozen.price=777;
-    h.app.state.projectFile={title:'First Project',path:'C:/First.cf.json'};h.app.updateProjectStatus();
-    const using=h.app.useCurrentPricing();await flush();assert.equal(h.byId('discard-dialog').open,true);
+    await h.app.useCurrentPricing();assert.equal(h.app.state.draft.rates.frozen.price,777);
+    const pending=deferred();h.app.setRequest(()=>pending.promise);
+    const using=h.app.useCurrentPricing();await flush();
     h.app.state.projectFile={title:'Replacement Project',path:'C:/Replacement.cf.json'};h.app.state.quoteContext++;
-    h.app.updateProjectStatus();const before=h.snapshot();await h.byId('discard-dialog').close('confirm');await using;
-    assert.deepEqual(h.snapshot(),before);assert.equal(h.byId('project-pricing-context').textContent,'Replacement Project');
+    h.app.updateProjectStatus();const before=h.snapshot();pending.resolve({fields:[]});await using;
+    assert.deepEqual(h.snapshot(),before);assert.equal(h.byId('header-project-name').textContent,'Replacement Project');
   });
   await check('Late folder search cannot replace a newer search result', async h => {
     const pending=deferred();let count=0;h.app.setRequest(()=>++count===1?pending.promise:Promise.resolve({files:[],folder:'New folder',total:0,matched:0,errors:[]}));
-    const first=h.app.loadProjects();h.byId('project-search').value='new';await h.app.loadProjects({offset:0});
+    const first=h.app.loadProjects();h.byId('project-search').value='new';await h.app.loadProjects();
     pending.resolve({folder:'Old folder',files:[],errors:[]});await first;assert.equal(h.byId('project-folder').textContent,'New folder');
     assert.equal(h.app.state.projectCards.length,0);assert.equal(h.byId('project-list').children.length,1);
   });
   await check('Saved projects view has no request or control for older estimate-only records', async h => {
     const calls=[];h.app.setRequest(async path=>{calls.push(path);return {files:[],errors:[]};});h.app.showView('quotes');await flush();
-    assert.deepEqual(calls,['/api/projects']);const html=fs.readFileSync('static/index.html','utf8');
+    assert.deepEqual(calls,['/api/projects?compact=1']);const html=fs.readFileSync('static/index.html','utf8');
     assert.ok(!html.includes('Older estimate-only saves'));assert.ok(!html.includes('id="quote-list"'));
   });
   await check('Leaving Projects clears a superseded scan busy indicator', async h => {
@@ -1008,13 +1124,49 @@ async function penetrationCheck(name, fn) {
     pending.resolve({files:[],errors:[]});await loading;
     assert.equal(h.byId('project-list').getAttribute('aria-busy'),'false');
   });
-  await check('Project list fetches all project pages and ignores obsolete page offsets', async h => {
+  await check('Project list fetches all matching server pages', async h => {
     const paths=[];h.app.setRequest(async path=>{paths.push(path);return {folder:'C:/estimates',files:[{id:paths.length===1?'first':'second',name:'Quote.cf.json',project_status:paths.length===1?'New':'Quote',modified_at:'2026-09-17T00:00:00Z'}],total:2,matched:2,scan_pending:false,errors:[]};});
-    await h.app.loadProjects({offset:200});assert.deepEqual(paths,['/api/projects','/api/projects?offset=1']);
-    assert.equal(h.app.state.projectsOffset,0);assert.equal(h.app.state.projectCards.length,2);
+    await h.app.loadProjects();assert.deepEqual(paths,['/api/projects?compact=1','/api/projects?compact=1&offset=1']);
+    assert.equal(h.app.state.projectCards.length,2);
     assert.equal(projectCards(h).length,2);
     assert.deepEqual(h.app.state.projectCards.map(file=>file.project_status),['New','Quote']);
     assert.match(h.byId('project-list-status').textContent,/2 matching projects/);
+  });
+  await check('Project footer pages the full sorted result and filters hidden stages before slicing', async h => {
+    const files = Array.from({length: 52}, (_, i) => ({
+      id: String(i + 1), title: 'Project ' + (i + 1), project_status: i < 37 ? 'New' : 'Won',
+      modified_at: '2026-09-17T00:00:00Z'
+    }));
+    const requests = [];
+    h.app.setRequest(async url => {
+      requests.push(url);
+      return {files: url.endsWith('offset=15') ? files.slice(15) : files.slice(0, 15), matched:files.length, total:files.length};
+    });
+    await h.app.loadProjects();
+    assert.equal(projectPageControl(h, 'Items per page').value, '50');
+    assert.equal(projectCards(h).length, 50);
+    assert.equal(projectPageControl(h, 'Page').options.length, 2);
+    let page = projectPageControl(h, 'Page');
+    page.value = '2'; await page.emit('change');
+    assert.deepEqual(projectCards(h).map(card => card.dataset.projectId), files.slice(50).map(file => file.id));
+    const size = projectPageControl(h, 'Items per page');
+    size.value = '25'; await size.emit('change');
+    assert.equal(projectPageControl(h, 'Page').value, '1');
+    assert.equal(projectCards(h).length, 25);
+    page = projectPageControl(h, 'Page');
+    page.value = '3'; await page.emit('change');
+    const views = h.byId('project-view-picker').children[0].children[1].children[1];
+    await views.children.find(button => button.value === 'table').emit('click');
+    const table = h.byId('project-list').children[0].children[0];
+    assert.deepEqual(table.children[1].children.map(row => row.dataset.projectId), ['51', '52']);
+    assert.equal(projectPageControl(h, 'Page').value, '3');
+    await views.children.find(button => button.value === 'kanban').emit('click');
+    const hideNew = h.byId('project-columns').querySelector('.commercial-menu-options').children[0].children[0];
+    hideNew.checked = false; await hideNew.emit('change');
+    assert.equal(projectPageControl(h, 'Page').value, '1');
+    assert.equal(projectPageControl(h, 'Items per page').value, '25');
+    assert.deepEqual(projectCards(h).map(card => card.dataset.projectId), files.slice(37).map(file => file.id));
+    assert.deepEqual(requests, ['/api/projects?compact=1', '/api/projects?compact=1&offset=15']);
   });
   await check('Status changes refresh only the matching current project revision and retain drafts', async h => {
     const file={id:'first',path:'C:/estimates/First.cf.json',revision:'original',project_status:'New'};
@@ -1042,6 +1194,20 @@ async function penetrationCheck(name, fn) {
     input.value='Late blur';await input.emit('input');
     h.app.state.projectEstimates=[{id:'estimate-1',name:'Replacement'}];
     await input.emit('blur');assert.equal(h.app.state.projectEstimates[0].name,'Replacement');
+  });
+  await check('Unrelated edits retain the option nodes of a 50-estimate project', async h => {
+    const estimates = h.app.state.projectEstimates;
+    for (let i = 2; i <= 50; i++) estimates.push({id:'estimate-' + i, name:'Option ' + i});
+    h.app.updateProjectStatus();
+    const select = h.byId('project-estimate-select'), options = [...select.options];
+    assert.equal(options.length, 50);
+    for (let i = 0; i < 10; i++) {
+      h.byId('measurements').value += 'x'; h.app.updateProjectStatus();
+    }
+    assert.ok(options.every((option, i) => option === select.options[i]));
+    estimates[49].name = 'Updated last estimate'; h.app.updateProjectStatus();
+    assert.equal(select.options[49].textContent, 'Updated last estimate');
+    assert.equal(select.value, h.app.state.activeEstimateId);
   });
   await check('Cancelled new-estimate naming keeps all drafts and clears its busy guard', async h => {
     const original=h.app.projectStamp();
@@ -1534,6 +1700,22 @@ async function penetrationCheck(name, fn) {
     h.app.state.quoteContext++;
     assert.throws(()=>h.context.window.CeasefireProject.applyProjectPaneDraft({...later,client:'Stale client'},before.context),/current project changed/);
     assert.equal(h.byId('client').value,'Later client');
+  });
+  await check('Create Quote requires a saved project and edit access',async h=>{
+    let mayEdit=false;
+    h.context.window.ClassifireAccess={ready:Promise.resolve(),can:permission=>permission==='edit' && mayEdit};
+    loadProjectPane(h);
+    const pane=h.context.window.CeasefireProjectPane,create=h.byId('project-details-create-quote');
+    await pane.openCurrent();
+    assert.equal(create.disabled,true);
+    await pane.leave();
+    h.app.state.projectFile={save_token:'saved',project_no:'P-1',path:'C:/projects/one.cf.json'};
+    await pane.openCurrent();
+    assert.equal(create.disabled,true);
+    await pane.leave();
+    mayEdit=true;
+    await pane.openCurrent();
+    assert.equal(create.disabled,false);
   });
   await check('A held Save receipt keeps later pane edits and rejects unlinked clients without rejecting canonical Accounts',async h=>{
     h.byId('project-contact-name').value='Synthetic contact';h.byId('project-contact-email').value='contact@example.test';h.byId('project-contact-phone').value='0400000000';

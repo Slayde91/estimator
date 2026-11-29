@@ -1,7 +1,7 @@
 """Prepare a private BOSS matrix index; never change the workbook or live data.
 
 Each system remains one source row. Only substrate marks equal to 1 are used.
-Existing broad pipe groups are retained; unmatched fixture systems are held.
+Existing broad pipe groups are retained, with distinct valve/tap and floorbox services.
 Report URLs must come from the captured BOSS resources table, never guesses.
 """
 import argparse
@@ -19,9 +19,11 @@ sys.path.insert(0, str(ROOT))
 from estimator.reference_library import ReferenceLibrary, MAX_INDEX
 from estimator.library_report_links import valid_report_url
 from estimator.library_display import verified_boss_report_equivalence
+from estimator.library_entry_fields import public_library_fields
 from estimator.technical_fields import normalize_technical_item
 from estimator.technical_field_reviewed import review_fingerprint
 from estimator.technical_brand_presentation import boss_product_names
+from estimator.technical_public_ids import public_item
 
 IMPORT_KEY = 'boss_matrix_import'
 SOURCE_URL = 'https://bossfire.com/resources/'
@@ -125,18 +127,12 @@ def read_matrix(path):
         workbook.close()
 
 
-def held_reason(values):
-    if text(values.get('B'))=='Water_Valves_and_Tap Sets':
-        return 'Valve/tap service type held by user instruction.'
-    if text(values.get('C'))=='GPO' and re.search(r'floor.?box',text(values.get('BJ')),re.I):
-        return 'Electrical floorbox service type held by user instruction.'
-    return None
-
-
 def map_services(values):
     family, subtype, kind = (text(values.get(c)) for c in ('B','C','D'))
     if kind=='Blank Seal':return ['Blank Seal']
     if kind=='Linear Joint':return ['Linear Joints']
+    if family=='Water_Valves_and_Tap Sets':return ['Water Valves and Tap Sets']
+    if subtype=='GPO' and re.search(r'floor.?box',text(values.get('BJ')),re.I):return ['Electrical Floorboxes']
     if family=='Conduit':return ['Conduits']
     if family.startswith('HVAC_Bundles'):return ['Pair Coils']
     if family.startswith('Mixed_Trades'):return ['Mixed Services']
@@ -267,8 +263,6 @@ def prepare(matrix,base,report_links,output):
     existing={item['id'] for item in bundle['libraries']['technical']['items']}
     entries=[];held=[]
     for row in source['rows']:
-        reason=held_reason(row['cells'])
-        if reason:held.append({'system':row['cells']['A'],'row':row['row'],'reason':reason});continue
         item=make_entry(source,row,catalog)
         if item['id'] in existing:raise ValueError('Existing library identity collision: '+item['id'])
         entries.append(item)
@@ -278,7 +272,7 @@ def prepare(matrix,base,report_links,output):
     bundle['libraries']['technical']['items'].extend(entries)
     bundle[IMPORT_KEY]={'schema_version':1,'source_filename':source['filename'],'workbook_sha256':source['sha256'],
         'sheet':source['sheet'],'source_rows':len(source['rows']),'imported':len(entries),'held':held,
-        'mapping_policy':'Existing broad pipe groups; unmatched valve/tap and floorbox systems held by user.',
+        'mapping_policy':'Existing broad pipe groups, with dedicated valve/tap and electrical floorbox services.',
         'report_catalog_sha256':hashlib.sha256(Path(report_links).read_bytes()).hexdigest(),'report_catalog_source':SOURCE_URL,
         'report_catalog':capture['pdf_links'],
         'field_columns':{'ID':['A'],'Service':['B','C','D','E'],'Service Size / Configuration':['F','G','H','BJ'],
@@ -292,8 +286,8 @@ def prepare(matrix,base,report_links,output):
     library=ReferenceLibrary(output);summary=library.overview()
     for item in entries:
         actual={f['label']:{k:v for k,v in f.items() if k!='source_labels'} for f in library.detail('technical',item['id'])['fields']}
-        # Display omits product-code labels; source/review fields retain them.
-        expected={f['label']:deepcopy(f) for f in item['fields']}
+        # Verify the public wording and numbering against the source inputs.
+        expected={f['label']:deepcopy(f) for f in public_library_fields(public_item({},item['id'],item)['fields'])}
         expected['System Products']['value']=boss_product_names(expected['System Products']['value'])
         for label,value in expected.items():
             if actual.get(label)!=value:raise ValueError('Projected BOSS field changed: '+item['id']+' / '+label)

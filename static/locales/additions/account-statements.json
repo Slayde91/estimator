@@ -1,0 +1,87 @@
+{
+  "Statements": [
+    "거래 명세서",
+    "Mga pahayag ng account",
+    "Sao kê"
+  ],
+  "New Statements": [
+    "새 거래 명세서",
+    "Gumawa ng mga pahayag ng account",
+    "Tạo sao kê"
+  ],
+  "Account Statements": [
+    "계정 거래 명세서",
+    "Mga pahayag ng account",
+    "Sao kê tài khoản"
+  ],
+  "Activity": [
+    "거래 내역",
+    "Mga transaksyon",
+    "Giao dịch"
+  ],
+  "Outstanding": [
+    "미결제",
+    "Hindi pa nababayaran",
+    "Chưa thanh toán"
+  ],
+  "Update": [
+    "업데이트",
+    "I-update",
+    "Cập nhật"
+  ],
+  "Statement type": [
+    "명세서 유형",
+    "Uri ng pahayag",
+    "Loại sao kê"
+  ],
+  "Filter by company, email or address": [
+    "회사, 이메일 또는 주소로 필터링",
+    "Salain ayon sa kumpanya, email o address",
+    "Lọc theo công ty, email hoặc địa chỉ"
+  ],
+  "Print": [
+    "인쇄",
+    "I-print",
+    "In"
+  ],
+  "Select all companies": [
+    "모든 회사 선택",
+    "Piliin ang lahat ng kumpanya",
+    "Chọn tất cả công ty"
+  ],
+  "Company": [
+    "회사",
+    "Kumpanya",
+    "Công ty"
+  ],
+  "Outstanding Balance": [
+    "미결제 잔액",
+    "Natitirang balanse",
+    "Số dư chưa thanh toán"
+  ],
+  "Overdue": [
+    "연체",
+    "Lampas sa takdang petsa",
+    "Quá hạn"
+  ],
+  "Checking project records…": [
+    "프로젝트 기록 확인 중…",
+    "Sinusuri ang mga tala ng proyekto…",
+    "Đang kiểm tra hồ sơ dự án…"
+  ],
+  "Some project records are unavailable. Statements cover available invoices.": [
+    "일부 프로젝트 기록을 사용할 수 없습니다. 명세서에는 확인 가능한 청구서가 포함됩니다.",
+    "Hindi makuha ang ilang tala ng proyekto. Saklaw ng mga pahayag ang mga makukuhang invoice.",
+    "Một số hồ sơ dự án không khả dụng. Sao kê bao gồm các hóa đơn hiện có."
+  ],
+  "Statements PDF saved.": [
+    "명세서 PDF를 저장했습니다.",
+    "Na-save ang PDF ng mga pahayag.",
+    "Đã lưu tệp PDF sao kê."
+  ],
+  "Open PDF": [
+    "PDF 열기",
+    "Buksan ang PDF",
+    "Mở PDF"
+  ]
+}

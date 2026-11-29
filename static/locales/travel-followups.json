@@ -9,7 +9,7 @@
   "Driving estimates use your current location and the project Site Address. They do not change quote travel charges.": [
     "驾车估算使用您的当前位置和项目现场地址，不会更改报价中的出行费用。",
     "ड्राइविंग के अनुमान आपके वर्तमान स्थान और परियोजना के स्थल पते का उपयोग करते हैं। इनसे कोटेशन का यात्रा शुल्क नहीं बदलता।",
-    "Las estimaciones de conducción usan su ubicación actual y la dirección de la obra. No cambian los cargos de viaje del presupuesto.",
+    "Las estimaciones de conducción usan su ubicación actual y la dirección de la obra. No cambian los cargos de viaje de la cotización.",
     "تستخدم تقديرات القيادة موقعك الحالي وعنوان موقع المشروع، ولا تغيّر رسوم السفر في عرض السعر.",
     "ค่าประมาณการขับรถใช้ตำแหน่งปัจจุบันและที่อยู่โครงการ โดยไม่เปลี่ยนค่าเดินทางในใบเสนอราคา"
   ],
@@ -191,7 +191,7 @@
   "Checking a route sends your chosen current location and the project address to Google. Locations and route results are not saved with the quote.": [
     "检查路线会将您选择的当前位置和项目地址发送给 Google。位置和路线结果不会随报价保存。",
     "मार्ग जाँचने पर आपका चुना हुआ वर्तमान स्थान और परियोजना का पता Google को भेजा जाता है। स्थान और मार्ग के परिणाम कोटेशन के साथ सहेजे नहीं जाते।",
-    "Comprobar una ruta envía a Google su ubicación actual elegida y la dirección del proyecto. Las ubicaciones y los resultados de ruta no se guardan con el presupuesto.",
+    "Comprobar una ruta envía a Google su ubicación actual elegida y la dirección del proyecto. Las ubicaciones y los resultados de ruta no se guardan con la cotización.",
     "يؤدي التحقق من المسار إلى إرسال موقعك الحالي المحدد وعنوان المشروع إلى Google. لا تُحفظ المواقع ونتائج المسار مع عرض السعر.",
     "การตรวจสอบเส้นทางจะส่งตำแหน่งปัจจุบันที่คุณเลือกและที่อยู่โครงการไปยัง Google โดยไม่บันทึกตำแหน่งและผลลัพธ์เส้นทางไว้กับใบเสนอราคา"
   ],

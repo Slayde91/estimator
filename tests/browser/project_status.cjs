@@ -64,7 +64,8 @@ async function idle() {
   const load=first.locator('.project-load-button'), actions=first.locator('summary');
   await expect(load).toHaveText('Load');
   await expect(load).toHaveCSS('background-color','rgb(208, 0, 27)');
-  await expect(actions).toHaveText('');
+  await expect(actions).toHaveText('▾');
+  await expect(actions).toHaveAccessibleName('Actions for Project 1');
   const [loadBox,estimateBox,titleBox,actionsBox]=await Promise.all([load.boundingBox(),first.locator('.project-card-estimate select').boundingBox(),first.locator('.project-title-button').boundingBox(),actions.boundingBox()]);
   assert.ok(estimateBox.x+estimateBox.width<=loadBox.x && Math.abs(loadBox.y+loadBox.height-estimateBox.y-estimateBox.height)<1,'Estimate Load sits immediately right of its dropdown');
   assert.ok(titleBox.x+titleBox.width<=actionsBox.x && Math.abs(titleBox.y-actionsBox.y)<1,'Small action arrow sits in the top-right of the card');
@@ -124,15 +125,15 @@ async function idle() {
   await expect(chooser.locator('label')).toHaveText(['New','Quote','Engage','Won','Lost']);
   const won = chooser.getByRole('checkbox', {name:'Won', exact:true});
   await won.uncheck();
-  await expect(board.locator('[data-status="Won"]')).toBeHidden();
+  await expect(board.locator('.project-kanban-column[data-status="Won"]')).toBeHidden();
   await won.press('Escape');
   await expect(toggle).toBeFocused();
   await page.reload(); await idle(); await projects();
-  await expect(board.locator('[data-status="Won"]')).toBeHidden();
+  await expect(board.locator('.project-kanban-column[data-status="Won"]')).toBeHidden();
   await toggle.click();
   await expect(won).not.toBeChecked();
   await won.check();
-  await expect(board.locator('[data-status="Won"]')).toContainText('Project 1');
+  await expect(board.locator('.project-kanban-column[data-status="Won"]')).toContainText('Project 1');
   await page.locator('#project-search').click();
   await expect(won).toBeHidden();
   await page.locator('#project-search').fill('Project 1');

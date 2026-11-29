@@ -1,5 +1,6 @@
 """Disposable Technical Library Document server and artifact inspector."""
 import argparse
+import base64
 from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
@@ -12,6 +13,11 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
 
+COMPANY_DETAILS = {
+    'name': 'Example Export Company', 'abn': '12 345 678 901',
+    'phone': '03 5555 1234', 'email': 'office@example.test',
+}
+
 
 def database_snapshot(path):
     with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as connection:
@@ -22,10 +28,15 @@ def database_snapshot(path):
 
 def inspect(pdf, xlsx):
     from openpyxl import load_workbook
+    from PIL import Image
     from pypdf import PdfReader
     from technical_item_fixture_data import REPORT_URL
+    from estimator.illustration_contacts import CONTACT_CAPTION
     reader = PdfReader(str(pdf))
     text = '\n'.join(page.extract_text() for page in reader.pages)
+    with Image.open(ROOT / 'static/classifire-logo.png') as logo:
+        logo_size = logo.size
+        logo_pixels = logo.convert('RGBA').tobytes()
     uris = [annotation.get_object()['/A']['/URI'] for page in reader.pages for annotation in page.get('/Annots', []) if '/A' in annotation.get_object() and '/URI' in annotation.get_object()['/A']]
     workbook = load_workbook(xlsx, data_only=False)
     cells = [cell for sheet in workbook for row in sheet for cell in row]
@@ -38,7 +49,13 @@ def inspect(pdf, xlsx):
                'Synthetic evidence only; retain every source condition.', 'Synthetic retained source diagram',
                'diagram-a.png')
     checks = {
+        'pdf_classifire_logo_each_page': all(
+            any(image.image.size == logo_size and image.image.convert('RGBA').tobytes() == logo_pixels
+                for image in page.images) for page in reader.pages),
+        'pdf_company_details_omitted': all(value not in text for value in COMPANY_DETAILS.values()),
         'pdf_source_image': any(image.image.size == (640, 360) for page in reader.pages for image in page.images),
+        'pdf_illustration_heading': 'Illustration' in text.splitlines() and 'Source diagram' not in text.splitlines(),
+        'unbranded_supplier_has_no_guessed_link': CONTACT_CAPTION not in text and all(c.value != CONTACT_CAPTION for c in cells),
         'pdf_report_hyperlink': uris == [REPORT_URL],
         'pdf_display_metadata_removed': 'Item ID:' not in text and 'Source SHA256:' not in text,
         'xlsx_display_metadata_removed': not any(cell.value in {'Id', 'Title', 'Subtitle'} for row in workbook['Item Details'] for cell in row) and not any(cell.value in {'Filename', 'Source SHA256', 'diagram-a.png'} for cell in cells),
@@ -70,6 +87,7 @@ def main():
         print(json.dumps(inspect(*args.inspect)))
         return
     from technical_item_fixture_data import technical_library
+    from PIL import Image
     from feature_server import create_server
     from estimator.storage import Store
     from estimator.native_dialogs import SaveSelection
@@ -77,9 +95,26 @@ def main():
     folder = args.directory.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     library = folder / 'reference-library'
-    technical_library(library)
+    data = technical_library(library)
+    # Keep an illustration exclusive to the Technical Library, alongside the
+    # original fixture's artwork shared with the Firestopping Library.
+    image_id = 'technical-diagram'
+    original = library / f'images/{image_id}.png'
+    with Image.open(library / 'images/diagram-a.png') as image:
+        image.resize((1280, 720)).save(original)
+    data['images'].append({**data['images'][0], 'id': image_id,
+                           'sha256': sha256(original.read_bytes()).hexdigest()})
+    data['libraries']['technical']['items'].append({
+        'id': 'boss-preview', 'title': 'BOSS illustration fixture',
+        'fields': [{'label': 'Manufacturer', 'value': 'BOSS'},
+                   {'label': 'Illustration', 'value': '', 'images': [{'id': image_id}]}],
+    })
+    (library / 'library.json').write_text(json.dumps(data), encoding='utf-8')
     project = folder / 'project.cf.json'
     store = Store(folder / 'qa.sqlite3')
+    logo = (ROOT / 'static/icons/takeoff-set-default.png').read_bytes()
+    store.save_company_settings({**store.company_settings(), **COMPANY_DETAILS,
+                                 'logo': 'data:image/png;base64,' + base64.b64encode(logo).decode('ascii')})
 
     class Dialogs:
         def choose_save(self, initial_directory, filename):

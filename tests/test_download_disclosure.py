@@ -102,6 +102,7 @@ class DownloadDisclosureTests(unittest.TestCase):
                 self.assertEqual(workbook['Summary']['E5'].value, 20)
                 headers = [cell.value for cell in workbook['Schedule'][5]]
                 if identity == 'ductwork':
+                    self.assertIsNone(workbook['Schedule'].cell(6, headers.index('Location') + 1).value)
                     self.assertEqual(workbook['Schedule'].cell(6, headers.index('Status / estimating basis') + 1).value,
                                      'Estimate: standard detail assumed')
                 self.assertNotIn('Status', headers)
@@ -122,7 +123,8 @@ class DownloadDisclosureTests(unittest.TestCase):
                            'notice': PRIVATE, 'diagram_status': PRIVATE},
                 'fields': [{'label': 'Report Number', 'value': REPORT, 'report_links': [{'label': REPORT, 'url': URL}]},
                            {'label': 'Service', 'value': 'Copper pipe 25 mm', 'report_links': []},
-                           {'label': 'Reference qualification', 'value': PRIVATE, 'report_links': []}],
+                           {'label': 'Reference qualification', 'value': PRIVATE, 'report_links': []},
+                           {'label': 'Published rating qualification', 'value': PRIVATE, 'report_links': []}],
                 'tables': [{'label': 'Installation options', 'caption': PRIVATE,
                             'columns': ['Service', 'FRL'], 'rows': [['Copper', '-/120/120']]}],
                 'images': [], 'sources': [[PRIVATE, 'private.pdf', 'private', 12, 'Table 7', 42]],

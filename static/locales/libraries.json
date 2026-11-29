@@ -1,4 +1,11 @@
 {
+  "Technical Library records are read-only.": [
+    "技术资料库的记录为只读。",
+    "तकनीकी लाइब्रेरी के रिकॉर्ड केवल पढ़े जा सकते हैं।",
+    "Los registros de la biblioteca técnica son de solo lectura.",
+    "سجلات المكتبة الفنية متاحة للقراءة فقط.",
+    "ระเบียนในคลังข้อมูลทางเทคนิคเป็นแบบอ่านอย่างเดียว"
+  ],
   "Add band": [
     "添加区间",
     "श्रेणी जोड़ें",
@@ -78,8 +85,8 @@
   ],
   "Current item only. Add it to the schedule to include it in the quote.": [
     "仅当前项目。将其添加到清单后才会计入报价。",
-    "केवल वर्तमान मद। उद्धरण में शामिल करने के लिए इसे अनुसूची में जोड़ें।",
-    "Solo el elemento actual. Añádalo a la programación para incluirlo en el presupuesto.",
+    "केवल वर्तमान मद। कोटेशन में शामिल करने के लिए इसे अनुसूची में जोड़ें।",
+    "Solo el elemento actual. Añádalo a la programación para incluirlo en la cotización.",
     "العنصر الحالي فقط. أضفه إلى الجدول لإدراجه في عرض السعر.",
     "เฉพาะรายการปัจจุบัน เพิ่มลงในตารางเพื่อรวมในใบเสนอราคา"
   ],
@@ -624,8 +631,8 @@
   ],
   "Totals include every schedule item and are included once in the quote.": [
     "合计包含清单中的全部项目，并在报价中仅计入一次。",
-    "योग में अनुसूची के सभी मद शामिल हैं और उद्धरण में केवल एक बार गिने जाते हैं।",
-    "Los totales incluyen todos los elementos y se incorporan una sola vez al presupuesto.",
+    "योग में अनुसूची के सभी मद शामिल हैं और कोटेशन में केवल एक बार गिने जाते हैं।",
+    "Los totales incluyen todos los elementos y se incorporan una sola vez a la cotización.",
     "تشمل المجاميع جميع عناصر الجدول وتُدرج مرة واحدة في عرض السعر.",
     "ยอดรวมครอบคลุมทุกรายการในตารางและนำไปรวมในใบเสนอราคาเพียงครั้งเดียว"
   ],
@@ -3110,8 +3117,8 @@
   "Previous 100 / Next 100 / Register layout": [
     "前100行／后100行／清单布局",
     "पिछले 100 / अगले 100 / रजिस्टर लेआउट",
-    "100 anteriores / siguientes / Diseño",
-    "100 السابقة / التالية / تخطيط السجل",
+    "100 anteriores / 100 siguientes / Diseño del registro",
+    "السجلات المائة السابقة / السجلات المائة التالية / تخطيط السجل",
     "ก่อนหน้า 100 / ถัดไป 100 / รูปแบบทะเบียน"
   ],
   "Page through register rows, or position the register below or beside the drawing.": [
@@ -4093,5 +4100,12 @@
     "ID del sistema CLASSIFIRE",
     "معرّف نظام CLASSIFIRE",
     "รหัสระบบ CLASSIFIRE"
+  ],
+  "Source title": [
+    "来源标题",
+    "स्रोत शीर्षक",
+    "Título de origen",
+    "عنوان المصدر",
+    "ชื่อเรื่องต้นฉบับ"
   ]
 }

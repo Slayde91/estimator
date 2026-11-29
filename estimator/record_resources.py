@@ -12,7 +12,7 @@ from uuid import UUID
 
 from .catalog import ValidationError
 from .commercial_documents import validate_rich_text
-from .commercial_files import MAX_FILE, MAX_TOTAL, WorkOrderFiles, validate_files
+from .commercial_files import MAX_FILE, MAX_TOTAL, WorkOrderFiles, _put, validate_files
 from .evidence_files import _directory, _open_regular
 
 SCHEMA = 'CREATE TABLE resources (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, notes TEXT NOT NULL, files TEXT NOT NULL)'
@@ -20,6 +20,12 @@ SCHEMA = 'CREATE TABLE resources (id INTEGER PRIMARY KEY CHECK(id=1), version IN
 
 class ResourceConflict(ValidationError):
     pass
+
+
+def _project_folder(path, project_id):
+    _directory(path.parent)
+    name = hashlib.sha256(path.name.encode('utf-8')).hexdigest()
+    return path.parent / '.ceasefire-evidence' / _uuid(project_id) / 'record-resources' / name
 
 
 def _uuid(value):
@@ -90,9 +96,7 @@ class RecordResources:
                     path = Path(self.projects._save_targets[identity[7:]].path)
                 else:
                     _, path = self.projects._project_path(identity)
-                _directory(path.parent)
-                name = hashlib.sha256(path.name.encode('utf-8')).hexdigest()
-                folder = path.parent / '.ceasefire-evidence' / project_id / 'record-resources' / name
+                folder = _project_folder(path, project_id)
             return folder, project_id
         if not isinstance(kind, str) or kind not in {'accounts', 'contacts', 'leads'}:
             raise ValidationError('Choose a saved record for Notes and Files.')
@@ -170,6 +174,28 @@ class RecordResources:
         folder, _ = self._target(owner)
         with self._connection(folder) as db:
             return self._state(db)
+
+    def copy_lead_to_new_project(self, lead_id, project_id, path):
+        """Stage the Lead's saved collection before the new numbered file is published."""
+        if path.exists() or path.is_symlink():
+            raise ResourceConflict('The selected file changed. Reload the project or use Save As to confirm its current contents.')
+        source, _ = self._target({'kind': 'leads', 'id': lead_id})
+        target = _project_folder(path, project_id)
+        with self._connection(source) as db:
+            state = self._state(db)
+        if not state['notes'] and not state['files'] and not (target / 'resources.sqlite3').exists():
+            return
+        with self._connection(target, write=True) as db:
+            saved = self._state(db)
+            # Validate every referenced blob, even when finishing a previous
+            # staging attempt. A missing file cannot yield a successful conversion.
+            origin = WorkOrderFiles(source / 'files')
+            destination = WorkOrderFiles(target / 'files').folder(project_id)
+            for item in state['files']:
+                _put(destination, item['id'], origin.read(lead_id, item))
+            if (state['notes'], state['files']) != (saved['notes'], saved['files']):
+                db.execute('UPDATE resources SET version=version+1,notes=?,files=? WHERE id=1',
+                           (json.dumps(state['notes'], ensure_ascii=False), json.dumps(state['files'])))
 
     def write(self, action, body, actor=None):
         fields = {'notes': {'notes'}, 'upload': {'filename','content_base64'}, 'remove-file': {'file_id'}}

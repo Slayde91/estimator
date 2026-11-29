@@ -33,23 +33,23 @@ def complete_work_order(fields, stage='Draft'):
     for key,value in {'start_date':'2026-11-10','urgency':'Medium Priority','description':'Fixture installation work'}.items():
         if not order.get(key,'').strip():
             order[key] = value
-    stages = ['Draft','Review','OHS Docs','Client Approval','In progress','Claim','Certify','Completed']
+    stages = ['Draft','Review','OHS Docs','In progress','Claim','Certify','Completed']
     index = stages.index(stage) if stage in stages else 0
-    roles = [('details_by','details_date'),('reviewed_by','review_date'),('prepared_by','prepared_date'),('client_approved_by','client_approval_date'),
+    roles = [('details_by','details_date'),('reviewed_by','review_date'),('prepared_by','prepared_date'),
              ('progress_by','progress_date'),('claimed_by','claim_date'),('closed_by','closed_date')]
     if index >= 2:
         order['approval'] = order.get('approval') or 'Approved'
-    for name,date in roles[:min(index,7)]:
+    for name,date in roles[:index]:
         order[name] = order.get(name) or 'Fixture Signer'
         order[date] = order.get(date) or '2026-11-09'
         result.setdefault('signatures',{}).setdefault(name,deepcopy(INK))
-    if index >= 5:
+    if index >= stages.index('Claim'):
         for row in result.get('work_tracking',{}).get('rows',[]):
             row['completed_percent'] = row.get('completed_percent') or '1'
-    if index >= 6:
+    if index >= stages.index('Certify'):
         for row in result.get('work_tracking',{}).get('rows',[]):
             row['claimed_percent'] = row.get('claimed_percent') or '1'
-    if index >= 7:
+    if index >= stages.index('Completed'):
         order['certification'] = order.get('certification') or 'Certification issued'
         order['completion'] = order.get('completion') or 'Completed'
     return result

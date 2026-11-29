@@ -15,6 +15,7 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Fl
 from reportlab.pdfgen import canvas
 
 from estimator.catalog import ValidationError
+from estimator.currency import use_currency
 from estimator.takeoff_exports import export_workspace, linked_register_results, linked_result_text
 from estimator.takeoff_markup_pdf_worker import page_transform, transform
 from tests import test_takeoff_workspace as fixtures
@@ -310,11 +311,13 @@ class TakeoffMarkedPDFTests(unittest.TestCase):
     def test_source_drawings_rotation_crop_userunit_styles_and_readable_legend_survive(self):
         ids = self.create_marks(); before = deepcopy(self.case.session['snapshot'])
         source = self.case.documents.document_path(self.document); original_hash = sha256(source.read_bytes()).hexdigest()
-        payload, kind, filename = self.export(ids)
+        with use_currency('NZD'):
+            payload, kind, filename = self.export(ids)
         self.assertEqual((kind, filename), ('application/pdf', 'CEASEFIRE-Marked-Drawing.pdf'))
         reader = PdfReader(BytesIO(payload), strict=True); self.assertEqual(len(reader.pages), 4)
         for index, page in enumerate(reader.pages):
             text = page.extract_text()
+            self.assertIn('NZBN:', text)
             self.assertIn(f'ORIGINAL DRAWING ROTATION {index*90}', text)
             self.assertIn(f'B-ROT-{index*90}', text); self.assertIn('100UC15', text)
             self.assertIn('16.00 m total', text); self.assertIn('Draft', text); self.assertIn('Unavailable', text)

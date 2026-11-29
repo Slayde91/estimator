@@ -13,39 +13,105 @@
   };
 
   const root = document.documentElement;
-  const button = document.getElementById('theme-toggle');
-  if (!root || !button || button.dataset.themeReady === 'true') return;
+  if (!root || document.getElementById('theme-toggle')?.dataset.themeReady === 'true') return;
+  const documentThemesOnly = document.currentScript?.hasAttribute('data-document-themes-only');
   const themes = [
-    { id: 'ceasefire', name: 'CLASSIFIRE' },
+    { id: 'ceasefire', name: 'Rouge et Noir' },
     { id: 'midnight', name: 'Midnight' },
     { id: 'ocean', name: 'Ocean' },
-    { id: 'forest', name: 'Forest' },
-    { id: 'slate', name: 'Slate' },
+    { id: 'modern-simple', name: 'Modern Simple', layout: 'sidebar', documentTheme: 'slate' },
+    { id: 'modern-colour', name: 'Indigo', layout: 'sidebar', documentTheme: 'ocean' },
+    { id: 'modern-plum', name: 'Deep Purple', layout: 'sidebar', documentTheme: 'slate' },
+    { id: 'cyberpunk', name: 'Cyberpunk' },
+    { id: 'cyberpunk-classifire', name: 'CLASSIFIRE', documentTheme: 'ceasefire' },
   ];
   const key = 'ceasefire.ui.theme.v1';
-  const status = document.getElementById('theme-status');
+  const documentThemes = [['ceasefire','CLASSIFIRE'], ['midnight','Midnight'], ['ocean','Ocean'],
+    ['forest','Forest'], ['slate','Slate'], ['cyberpunk','Cyberpunk']];
+  const documentKey = 'classifire.document.theme.v1';
+  let preferredDocumentTheme = null;
   let current = 0;
   try {
-    const stored = window.localStorage.getItem(key);
-    const index = themes.findIndex(theme => theme.id === stored);
+    const stored = documentThemesOnly ? null : window.localStorage.getItem(key);
+    const retired = ['forest', 'slate', 'modern-sage', 'modern-terracotta'];
+    const restored = retired.includes(stored) ? 'modern-simple' : stored;
+    const index = themes.findIndex(theme => theme.id === restored);
     if (index >= 0) current = index;
+    if (restored !== stored) window.localStorage.setItem(key, restored);
   } catch (_) { /* A blocked preference store still permits session appearance. */ }
-  function apply(announce) {
-    const theme = themes[current], next = themes[(current + 1) % themes.length];
+  try {
+    const stored = window.localStorage.getItem(documentKey);
+    if (documentThemes.some(([id]) => id === stored)) preferredDocumentTheme = stored;
+  } catch (_) { /* The selected print palette can also be used for this session only. */ }
+  // Apply the preference in the head so the startup screen paints in the saved palette.
+  function applyAppearance(theme) {
     root.setAttribute('data-theme', theme.id);
-    uiAttr(button, 'aria-label', "Theme: {0}. Next theme: {1}.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name, () => window.CeasefireI18n?.translate(next.name) || next.name]);
-    uiAttr(button, 'title', "Theme: {0}. Next theme: {1}.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name, () => window.CeasefireI18n?.translate(next.name) || next.name]);
-    if (announce && status) {
-      uiText(status, "{0} theme selected.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name]);
-      window.CeasefireNotifications?.show(status);
-    }
+    if (theme.layout) root.setAttribute('data-theme-layout', theme.layout);
+    else root.removeAttribute('data-theme-layout');
   }
-  window.CeasefireTheme = {downloadHeaders: () => ({'X-Estimator-Document-Theme': themes[current].id})};
-  apply(false);
-  button.dataset.themeReady = 'true';
-  button.addEventListener('click', () => {
-    current = (current + 1) % themes.length;
-    apply(true);
-    try { window.localStorage.setItem(key, themes[current].id); } catch (_) {}
-  });
+  // The technician portal uses the document palettes with its own page layout.
+  if (!documentThemesOnly) applyAppearance(themes[current]);
+  const appearanceAccent = () => themes[current].documentTheme || themes[current].id;
+  const printAccent = () => preferredDocumentTheme || appearanceAccent();
+  window.CeasefireTheme = {
+    documentThemes, preferredDocumentTheme: () => preferredDocumentTheme,
+    downloadHeaders(format = 'pdf') {
+      const headers = {'X-Estimator-Document-Theme': format === 'pdf' ? printAccent() : appearanceAccent()};
+      if (format === 'pdf' && preferredDocumentTheme) headers['X-Estimator-PDF-Palette'] = 'selected';
+      return headers;
+    },
+  };
+  function bind() {
+    const button = document.getElementById('theme-toggle');
+    const status = document.getElementById('theme-status');
+    const printButton = document.getElementById('document-theme-toggle');
+    const printLabel = document.getElementById('document-theme-name');
+    if (!button || button.dataset.themeReady === 'true') return;
+    function updatePrintButton(announce) {
+      if (!printButton) return;
+      const index = documentThemes.findIndex(([id]) => id === printAccent());
+      const [id, name] = documentThemes[index], next = documentThemes[(index + 1) % documentThemes.length][1];
+      printButton.dataset.palette = id;
+      const names = [name, next].map(term => () => window.CeasefireI18n?.translate(term) || term);
+      for (const attribute of ['aria-label', 'title']) uiAttr(printButton, attribute, 'Document theme: {0}. Next theme: {1}.', names);
+      if (printLabel) uiText(printLabel, name);
+      if (announce) {
+        const notice = document.getElementById('document-theme-status');
+        if (notice) {
+          uiText(notice, '{0} theme selected.', [names[0]]);
+          window.CeasefireNotifications?.show(notice);
+        }
+      }
+    }
+    function apply(announce) {
+      const theme = themes[current], next = themes[(current + 1) % themes.length];
+      applyAppearance(theme);
+      updatePrintButton(false);
+      document.querySelector?.('.app-header')?.classList?.toggle('app-top-bar', theme.layout !== 'sidebar');
+      const tagline = document.getElementById('header-tagline');
+      const taglineHost = theme.layout === 'sidebar' ? document.getElementById('main') : document.querySelector?.('.header-status-row');
+      if (tagline && taglineHost && tagline.parentElement !== taglineHost) taglineHost.prepend(tagline);
+      uiAttr(button, 'aria-label', "Theme: {0}. Next theme: {1}.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name, () => window.CeasefireI18n?.translate(next.name) || next.name]);
+      uiAttr(button, 'title', "Theme: {0}. Next theme: {1}.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name, () => window.CeasefireI18n?.translate(next.name) || next.name]);
+      if (announce && status) {
+        uiText(status, "{0} theme selected.", [() => window.CeasefireI18n?.translate(theme.name) || theme.name]);
+        window.CeasefireNotifications?.show(status);
+      }
+    }
+    apply(false);
+    printButton?.addEventListener('click', () => {
+      const index = documentThemes.findIndex(([id]) => id === printAccent());
+      preferredDocumentTheme = documentThemes[(index + 1) % documentThemes.length][0];
+      try { window.localStorage.setItem(documentKey, preferredDocumentTheme); } catch (_) {}
+      updatePrintButton(true);
+    });
+    button.dataset.themeReady = 'true';
+    button.addEventListener('click', () => {
+      current = (current + 1) % themes.length;
+      apply(true);
+      try { window.localStorage.setItem(key, themes[current].id); } catch (_) {}
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, {once:true});
+  else bind();
 })();

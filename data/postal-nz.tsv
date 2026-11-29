@@ -1,0 +1,6248 @@
+# New Zealand postal localities for country identification. Columns: postcode, locality or city, region.
+# Preserve four-digit postcodes. A blank region means the source does not establish the region.
+# Community postcode, locality and region records: Matthew Proctor, New Zealand Postcodes (2025-01-23), public domain.
+# https://www.matthewproctor.com/newzealand_postcodes
+# Source CSV SHA-256: 473b7b8a7a46d68d34b2383437cd220638b2e6be97e3a5391419c37d949d4729
+# Additional locality and city matches: Open NZ Postcodes contributors and Addressable.
+# https://github.com/s01ipsist/open_nz_postcodes/tree/c9718bad4d1b9655abf0072996a16493b0e3aa7e/street_postcodes
+# CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+# Includes data from Toitu Te Whenua Land Information New Zealand (https://data.linz.govt.nz/) and Stats NZ
+# (https://www.stats.govt.nz/) under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+# Changes: kept distinct postcode/name pairs, including unambiguous locality and city fields from coded streets,
+# and joined regions by postcode where known. No street names, addresses or coordinates are included.
+0110	Abbey Caves	Northland
+0110	Avenues	Northland
+0110	Horahora	Northland
+0110	Maunu	Northland
+0110	Morningside	Northland
+0110	Onerahi	Northland
+0110	Otaika	Northland
+0110	Port Whangarei	Northland
+0110	Raumanga	Northland
+0110	Whangarei	Northland
+0110	Whangarei Central	Northland
+0110	Woodhill	Northland
+0112	Glenbervie	Northland
+0112	Kamo	Northland
+0112	Kensington	Northland
+0112	Mairtown	Northland
+0112	Otangarei	Northland
+0112	Parahaki	Northland
+0112	Regent	Northland
+0112	Riverside	Northland
+0112	Te Kamo	Northland
+0112	Tikipunga	Northland
+0112	Whangarei	Northland
+0112	Whau Valley	Northland
+0114	Hikurangi	Northland
+0114	Waro	Northland
+0116	Ruakaka	
+0118	Marsden Point	
+0118	One Tree Point	
+0118	Ruakaka	
+0118	Whangarei	
+0140	Riverside	Northland
+0141	Otangarei	Northland
+0142	Sherwood Rise	Northland
+0143	Morningside	Northland
+0144	Tikipunga	Northland
+0145	Kensington	Northland
+0146	Maungakaramea	Northland
+0147	Woodhill	Northland
+0148	Woodhill	Northland
+0149	Riverside	Northland
+0150	Hikurangi	Northland
+0151	Ruakaka	Northland
+0152	Maungatapere	Northland
+0153	Tutukaka	Northland
+0154	Ngunguru	Northland
+0170	Maungatapere	Northland
+0170	Otaika	Northland
+0170	Puwera	Northland
+0170	Whangarei	Northland
+0171	Marsden Point	Northland
+0171	Mata	Northland
+0171	Oakleigh	Northland
+0171	One Tree Point	Northland
+0171	Ruakaka	Northland
+0171	Takahiwai	Northland
+0171	Whangarei	Northland
+0172	Nukutawhiti	Northland
+0172	Pakotai	Northland
+0172	Parakao	Northland
+0172	Purua	Northland
+0172	Titoki	Northland
+0172	Whangarei	Northland
+0173	Glenbervie	Northland
+0173	Kiripaka	Northland
+0173	Matapouri	Northland
+0173	Ngunguru	Northland
+0173	Tutukaka	Northland
+0173	Whangarei	Northland
+0174	Onerahi	Northland
+0174	Parua Bay	Northland
+0174	Tamaterau	Northland
+0174	Whangarei	Northland
+0174	Whangarei Heads	Northland
+0175	Glenbervie	Northland
+0175	Parua Bay	Northland
+0175	Pataua North	Northland
+0175	Tahere	Northland
+0175	Tikipunga	Northland
+0175	Whangarei	Northland
+0175	Whareora	Northland
+0176	Matarau	Northland
+0176	Moengawahine	Northland
+0176	Ngararatunua	Northland
+0176	Pipiwai	Northland
+0176	Purua	Northland
+0176	Ruatangata West	Northland
+0176	Te Kamo	Northland
+0176	Whangarei	Northland
+0178	Mangapai	Northland
+0178	Maungakaramea	Northland
+0178	Portland	Northland
+0178	Puwera	Northland
+0178	Springfield	Northland
+0178	Waipu	Northland
+0178	Whangarei	Northland
+0179	Kokopu	Northland
+0179	Maungatapere	Northland
+0179	Maunu	Northland
+0179	Poroti	Northland
+0179	Ruatangata West	Northland
+0179	Whangarei	Northland
+0181	Glenbervie Forest	Northland
+0181	Hikurangi	Northland
+0181	Marua	Northland
+0181	Opuawhanga	Northland
+0181	Whananaki	Northland
+0182	Hikurangi	Northland
+0182	Hukerenui	Northland
+0182	Kawakawa	Northland
+0182	Riponui	Northland
+0182	Towai	Northland
+0182	Whakapara	Northland
+0182	Whangarei	Northland
+0184	Helena Bay	Northland
+0184	Hikurangi	Northland
+0184	Oakura	Northland
+0184	Opuawhanga	Northland
+0184	Parekura Bay	Northland
+0184	Punaruku	Northland
+0184	Rawhiti	Northland
+0184	Russell	Northland
+0184	Whakapara	Northland
+0184	Whangaruru	Northland
+0184	Whangaruru North	Northland
+0185	Kauri	Northland
+0185	Matarau	Northland
+0185	Ruatangata East	Northland
+0185	Ruatangata West	Northland
+0185	Te Kamo	Northland
+0185	Whangarei	Northland
+0192	Parua Bay	Northland
+0192	Pataua South	Northland
+0192	Rukuwai	Northland
+0192	Taiharuru	Northland
+0193	Paparoa	Northland
+0193	Taipuha	Northland
+0193	Waiotira	Northland
+0200	Opua	Northland
+0200	Paihia	Northland
+0202	Russell	
+0204	Haruru	
+0204	Paihia	
+0210	Kawakawa	
+0211	Moerewa	
+0230	Kerikeri	
+0230	Waipapa	
+0241	Opua	Northland
+0242	Russell	Northland
+0243	Kawakawa	Northland
+0244	Moerewa	Northland
+0245	Kerikeri	Northland
+0246	Waipapa	Northland
+0247	Paihia	Northland
+0271	Haruru	Northland
+0272	Kawakawa	Northland
+0272	Manawaora	Northland
+0272	Motuarohia Island	Northland
+0272	Okiato	Northland
+0272	Opua	Northland
+0272	Russell	Northland
+0281	Kawakawa	Northland
+0281	Maromaku	Northland
+0281	Matawaia	Northland
+0281	Moerewa	Northland
+0281	Motatau	Northland
+0281	Pipiwai	Northland
+0281	Pokere	Northland
+0281	Waiomio	Northland
+0281	Whangarei	Northland
+0282	Karetu	Northland
+0282	Kawakawa	Northland
+0283	Karetu	Northland
+0283	Russell	Northland
+0283	Waihaha	Northland
+0283	Waikare	Northland
+0293	Haruru	Northland
+0293	Kerikeri	Northland
+0293	Puketona	Northland
+0293	Waitangi	Northland
+0294	Kerikeri	Northland
+0294	Purerua	Northland
+0294	Te Ti Mangonui	Northland
+0294	Waipapa	Northland
+0295	Kaeo	Northland
+0295	Kerikeri	Northland
+0295	Waipapa	Northland
+0310	Awakino Point	Northland
+0310	Dargaville	Northland
+0310	Turiwiri	Northland
+0340	Dargaville	Northland
+0341	Te Kopura	Northland
+0370	Arapohue	Northland
+0370	Dargaville	Northland
+0371	Aratapu	Northland
+0371	Dargaville	Northland
+0371	Mahuta	Northland
+0371	Redhill	Northland
+0371	Te Kopuru	Northland
+0372	Awakino Point	Northland
+0372	Dargaville	Northland
+0372	Kairara	Northland
+0372	Mamaranui	Northland
+0372	Parore	Northland
+0372	Tangowahine	Northland
+0373	Dargaville	Northland
+0373	Kaihu	Northland
+0373	Mamaranui	Northland
+0373	Omamari	Northland
+0374	Arapohue	Northland
+0374	Dargaville	Northland
+0374	Hoanga	Northland
+0374	Turiwiri	Northland
+0376	Aranga	Northland
+0376	Donnellys Crossing	Northland
+0376	Marlborough Forest	Northland
+0376	Northland Conservation Park	Northland
+0376	Tutamoe	Northland
+0376	Waipoua	Northland
+0376	Waipoua Forest	Northland
+0377	Baylys Beach	Northland
+0377	Dargaville	Northland
+0377	Parore	Northland
+0379	Donnellys Crossing	Northland
+0379	Kaihu	Northland
+0379	Whatoro	Northland
+0381	Arapohue	Northland
+0381	Dargaville	Northland
+0381	Kirikopuni	Northland
+0381	Maunu	Northland
+0381	Pukehuia	Northland
+0381	Tangiteroria	Northland
+0381	Whangarei	Northland
+0391	Pouto	Northland
+0391	Tangaihe	Northland
+0391	Te Kopuru	Northland
+0405	Kaikohe	
+0410	Kaitaia	
+0420	Cable Bay	Northland
+0420	Coopers Beach	Northland
+0420	Mangonui	Northland
+0420	Peria	Northland
+0420	Taipa	Northland
+0440	Kaikohe	Northland
+0441	Kaitaia	Northland
+0442	Mangonui	Northland
+0443	Rawene	Northland
+0444	Omapere	Northland
+0445	Opononi	Northland
+0446	Waimamaku	Northland
+0447	Okaihau	Northland
+0448	Kaeo	Northland
+0449	Ahipara	Northland
+0451	Awanui	Northland
+0453	Kohukohu	Northland
+0460	Pukenui	Northland
+0462	Broadwood	Northland
+0472	Haruru	Northland
+0472	Kaikohe	Northland
+0472	Kawakawa	Northland
+0472	Kerikeri	Northland
+0472	Moerewa	Northland
+0472	Ngawha Springs	Northland
+0472	Ohaeawai	Northland
+0472	Oromahoe	Northland
+0472	Pakaraka	Northland
+0472	Waimate North	Northland
+0473	Kaikohe	Northland
+0473	Omanaia	Northland
+0473	Omapere	Northland
+0473	Opononi	Northland
+0473	Otaua	Northland
+0473	Oue	Northland
+0473	Rawene	Northland
+0473	Taheke	Northland
+0473	Waima	Northland
+0473	Waimamaku	Northland
+0473	Whirinaki	Northland
+0474	Awarua	Northland
+0474	Donnellys Crossing	Northland
+0474	Kaikohe	Northland
+0474	Nukutawhiti	Northland
+0474	Otaua	Northland
+0474	Punakitere Valley	Northland
+0474	Tautoro	Northland
+0474	Whangarei	Northland
+0475	Horeke	Northland
+0475	Kaikohe	Northland
+0475	Marangai	Northland
+0475	Ohaeawai	Northland
+0475	Okaihau	Northland
+0476	Mangamuka	Northland
+0476	Northland Conservation Park	Northland
+0476	Okaihau	Northland
+0476	Omahuta Forest	Northland
+0476	Umawera	Northland
+0478	Kaeo	Northland
+0478	Matauri Bay	Northland
+0478	Whangaroa	Northland
+0479	Kaeo	Northland
+0479	Saies	Northland
+0479	Totara North	Northland
+0481	Ahipara	Northland
+0481	Broadwood	Northland
+0481	Herekino	Northland
+0481	Kaitaia	Northland
+0481	Kohukohu	Northland
+0481	Manukau	Northland
+0481	Takahue	Northland
+0482	Awanui	Northland
+0482	Kaiaka	Northland
+0482	Kaingaroa	Northland
+0482	Kaitaia	Northland
+0482	Peria	Northland
+0482	Wainui	Northland
+0483	Ahipara	Northland
+0483	Awanui	Northland
+0483	Kaingaroa	Northland
+0483	Kaitaia	Northland
+0483	Karikari Peninsula	Northland
+0483	Lake Ohia	Northland
+0483	Peria	Northland
+0483	Taipa	Northland
+0484	Awanui	Northland
+0484	Cape Reinga	Northland
+0484	Houhora	Northland
+0484	Ngataki	Northland
+0484	Pukenui	Northland
+0484	Te Hapua	Northland
+0484	Te Kao	Northland
+0484	Waiharara	Northland
+0484	Waipapakauri	Northland
+0486	Awanui	Northland
+0486	Kaimaumau	Northland
+0486	Paparore	Northland
+0486	Waiharara	Northland
+0486	Waiharera	Northland
+0486	Waipapakauri	Northland
+0491	Broadwood	Northland
+0491	Kohukohu	Northland
+0491	Mangamuka	Northland
+0491	Okaihau	Northland
+0491	Panguru	Northland
+0492	Mitimiti	Northland
+0492	Panguru	Northland
+0494	Hihi	Northland
+0494	Kaeo	Northland
+0494	Mangonui	Northland
+0494	Paraoanui	Northland
+0494	Taupo Bay	Northland
+0494	Totara North	Northland
+0496	Broadwood	Northland
+0496	Kohukohu	Northland
+0496	Pawarenga	Northland
+0505	Mangawhai	Northland
+0505	Mangawhai Heads	Northland
+0510	Waipu	
+0520	Maungaturoto	Northland
+0520	Rowsells	Northland
+0530	Ruawai	
+0540	Mangawhai	Northland
+0541	Mangawhai Heads	Northland
+0542	Kaiwaka	Northland
+0543	Paparoa	Northland
+0545	Waipu	Northland
+0547	Rowsells	Northland
+0549	Ruawai	Northland
+0550	Matakohe	Northland
+0571	Mareretu	Northland
+0571	Maungaturoto	Northland
+0571	Pahi	Northland
+0571	Paparoa	Northland
+0571	Taipuha	Northland
+0573	Hakaru	Northland
+0573	Kaiwaka	Northland
+0573	Mangawhai	Northland
+0573	Mangawhai Heads	Northland
+0582	Langs Beach	Northland
+0582	Mangawhai	Northland
+0582	Ruakaka	Northland
+0582	Waipu	Northland
+0583	Marohemo	Northland
+0583	Maungaturoto	Northland
+0583	Paparoa	Northland
+0583	Tinopai	Northland
+0583	Whakapirau	Northland
+0587	Brynderwyn	Northland
+0587	Maungaturoto	Northland
+0587	Ranganui	Northland
+0588	Maungaturoto	Northland
+0589	Huarau	Northland
+0589	Mareretu	Northland
+0589	Maungaturoto	Northland
+0591	Matakohe	Northland
+0591	Ruawai	Northland
+0592	Kaikohe	Northland
+0592	Matakohe	Northland
+0592	Omapere	Northland
+0592	Rehia	Northland
+0592	Ruawai	Northland
+0593	Matakohe	Northland
+0593	Pahi	Northland
+0593	Tinopai	Northland
+0594	Ararua	Northland
+0594	Matakohe	Northland
+0594	Ruawai	Northland
+0600	Auckland	Auckland
+0600	Avondale	Auckland
+0600	Blockhouse Bay	Auckland
+0600	New Lynn	Auckland
+0600	New Windsor	Auckland
+0600	Titirangi	Auckland
+0602	Auckland	Auckland
+0602	Glen Eden	Auckland
+0602	Glendene	Auckland
+0602	Kelston	Auckland
+0602	Te Atatu South	Auckland
+0604	Auckland	Auckland
+0604	Cornwallis	Auckland
+0604	Glen Eden	Auckland
+0604	Green Bay	Auckland
+0604	Huia	Auckland
+0604	Laingholm	Auckland
+0604	Nihotupu	Auckland
+0604	Oratia	Auckland
+0604	Parau	Auckland
+0604	Titirangi	Auckland
+0604	Waiatarua	Auckland
+0610	Auckland	Auckland
+0610	Henderson	Auckland
+0610	Massey	Auckland
+0610	Te Atatu Peninsula	Auckland
+0610	Te Atatu South	Auckland
+0612	Auckland	Auckland
+0612	Glen Eden	Auckland
+0612	Henderson	Auckland
+0612	Henderson Valley	Auckland
+0612	McLaren Park	Auckland
+0612	Ranui	Auckland
+0612	Sunnyvale	Auckland
+0612	Swanson	Auckland
+0612	Waiatarua	Auckland
+0614	Auckland	Auckland
+0614	Henderson	Auckland
+0614	Henderson Valley	Auckland
+0614	Massey	Auckland
+0614	Ranui	Auckland
+0614	Swanson	Auckland
+0614	Waitakere	Auckland
+0614	Westgate	Auckland
+0616	Auckland	
+0616	Hobsonville	
+0618	Auckland	Auckland
+0618	Herald Island	Auckland
+0618	Hobsonville	Auckland
+0618	West Harbour	Auckland
+0618	Whenuapai	Auckland
+0620	Auckland	Auckland
+0620	Castor Bay	Auckland
+0620	Forrest Hill	Auckland
+0620	Milford	Auckland
+0620	Sunnynook	Auckland
+0620	Sunset North	Auckland
+0620	Takapuna	Auckland
+0622	Auckland	Auckland
+0622	Bayswater	Auckland
+0622	Belmont	Auckland
+0622	Hauraki	Auckland
+0622	Milford	Auckland
+0622	Narrow Neck	Auckland
+0622	Takapuna	Auckland
+0624	Auckland	Auckland
+0624	Devonport	Auckland
+0624	Narrow Neck	Auckland
+0624	Stanley Point	Auckland
+0626	Auckland	Auckland
+0626	Beach Haven	Auckland
+0626	Birkdale	Auckland
+0626	Birkenhead	Auckland
+0626	Chatswood	Auckland
+0626	Northcote	Auckland
+0627	Auckland	Auckland
+0627	Glenfield	Auckland
+0627	Hillcrest	Auckland
+0627	North Shore	Auckland
+0627	Northcote	Auckland
+0627	Northcote Point	Auckland
+0627	Totara Vale	Auckland
+0627	Wairau Valley	Auckland
+0629	Auckland	Auckland
+0629	Bayview	Auckland
+0629	Glenfield	Auckland
+0629	Totara Vale	Auckland
+0629	Totaravale	Auckland
+0629	Wairau Valley	Auckland
+0630	Auckland	Auckland
+0630	Browns Bay	Auckland
+0630	Campbells Bay	Auckland
+0630	Long Bay	Auckland
+0630	Mairangi Bay	Auckland
+0630	Murrays Bay	Auckland
+0630	Northcross	Auckland
+0630	Rothesay Bay	Auckland
+0630	Sunnynook	Auckland
+0630	Torbay	Auckland
+0630	Waiake	Auckland
+0630	Windsor Park	Auckland
+0632	Albany	Auckland
+0632	Albany Heights	Auckland
+0632	Auckland	Auckland
+0632	Browns Bay	Auckland
+0632	Fairview Heights	Auckland
+0632	Glenfield	Auckland
+0632	Greenhithe	Auckland
+0632	Lucas Heights	Auckland
+0632	Meadowood	Auckland
+0632	Northcross	Auckland
+0632	Oteha	Auckland
+0632	Paremoremo	Auckland
+0632	Pinehill	Auckland
+0632	Rosedale	Auckland
+0632	Schnapper Rock	Auckland
+0632	Sunnynook	Auckland
+0632	Sunset North	Auckland
+0632	Torbay	Auckland
+0632	Totara Vale	Auckland
+0632	Unsworth Heights	Auckland
+0632	Windsor Park	Auckland
+0640	New Lynn	Auckland
+0641	Glen Eden	Auckland
+0642	Titirangi	Auckland
+0643	Green Bay	Auckland
+0644	Blockhouse Bay	Auckland
+0645	Glendene	Auckland
+0650	Sunnyvale	Auckland
+0651	Te Atatu	Auckland
+0652	Te Atatu South	Auckland
+0653	Swanson	Auckland
+0654	Te Atatu South	Auckland
+0655	Swanson	Auckland
+0656	Massey East	Auckland
+0657	West Harbour	Auckland
+0660	Waitakere	Auckland
+0661	Te Atatu Peninsula	Auckland
+0662	Brighams Creek	Auckland
+0663	Massey East	Auckland
+0740	Hauraki	Auckland
+0741	Milford	Auckland
+0742	Torbay	Auckland
+0743	Forrest Hill	Auckland
+0744	Devenport	Auckland
+0745	Glenfield	Auckland
+0746	Birkenhead	Auckland
+0747	Marlborough	Auckland
+0748	North Shore	Auckland
+0749	Birkdale	Auckland
+0750	Takapuna	Auckland
+0751	Glenfield	Auckland
+0752	Albany	Auckland
+0753	Browns Bay	Auckland
+0754	Mairangi Bay	Auckland
+0755	Albany	Auckland
+0756	Paremoremo	Auckland
+0757	Forrest Hill	Auckland
+0758	Mairangi Bay	Auckland
+0772	Auckland	Auckland
+0772	Karekare	Auckland
+0772	Piha	Auckland
+0781	Auckland	Auckland
+0781	Piha	Auckland
+0781	Te Henga / Bethells Beach	Auckland
+0781	Waitakere	Auckland
+0782	Auckland	Auckland
+0782	Taupaki	Auckland
+0782	Waitakere	Auckland
+0782	Westgate	Auckland
+0792	Auckland	Auckland
+0792	Coatesville	Auckland
+0792	Dairy Flat	Auckland
+0792	Long Bay	Auckland
+0792	Okura	Auckland
+0792	Red Vale	Auckland
+0792	Redvale	Auckland
+0793	Albany	Auckland
+0793	Auckland	Auckland
+0793	Coatesville	Auckland
+0793	Paremoremo	Auckland
+0793	Riverhead	Auckland
+0794	Auckland	Auckland
+0794	Dairy Flat	Auckland
+0794	Okura Bush	Auckland
+0794	Redvale	Auckland
+0794	Silverdale	Auckland
+0794	Stillwater	Auckland
+0794	Waitoki	Auckland
+0800	Helensville	
+0810	Huapai	Auckland
+0810	Kumeu	Auckland
+0812	Waimauku	
+0814	Auckland	Auckland
+0814	Kumeu	Auckland
+0814	Massey	Auckland
+0814	West Harbour	Auckland
+0814	Westgate	Auckland
+0814	Whenuapai	Auckland
+0816	Auckland	
+0816	Swanson	
+0816	Waitakere	
+0820	Riverhead	
+0830	Helensville	
+0830	Parakai	
+0840	Helensville	Auckland
+0841	Huapai	Auckland
+0842	Pahitoa	Auckland
+0843	Kaukapakapa	Auckland
+0871	Helensville	Auckland
+0871	Kaukapakapa	Auckland
+0871	Waitoki	Auckland
+0873	Kaukapakapa	Auckland
+0873	Makarau	Auckland
+0873	Parakakau	Auckland
+0873	Tahekeroa	Auckland
+0873	Wainui	Auckland
+0873	Warkworth	Auckland
+0874	Helensville	Auckland
+0874	Parakai	Auckland
+0874	Parkhurst	Auckland
+0874	Shelly Beach	Auckland
+0874	South Head	Auckland
+0874	Woodhill Forest	Auckland
+0875	Helensville	Auckland
+0875	Kaukapakapa	Auckland
+0875	Kumeu	Auckland
+0881	Muriwai	Auckland
+0881	Waimauku	Auckland
+0881	Woodhill	Auckland
+0882	Helensville	Auckland
+0882	Waimauku	Auckland
+0883	Pahitoa	Auckland
+0883	Waimauku	Auckland
+0891	Huapai	Auckland
+0891	Kumeu	Auckland
+0891	Waimauku	Auckland
+0892	Kumeu	Auckland
+0892	Riverhead	Auckland
+0900	Wellsford	
+0910	Warkworth	
+0920	Algies Bay	Auckland
+0920	Kawau Island	Auckland
+0920	Leigh	Auckland
+0920	Snells Beach	Auckland
+0930	Army Bay	Auckland
+0930	Gulf Harbour	Auckland
+0930	Manly	Auckland
+0930	Matakatia	Auckland
+0930	Stanmore Bay	Auckland
+0930	Tindalls Beach	Auckland
+0930	Whangaparaoa	Auckland
+0931	Hatfields Beach	Auckland
+0931	Orewa	Auckland
+0932	Arkles Bay	Auckland
+0932	Orewa	Auckland
+0932	Red Beach	Auckland
+0932	Redvale	Auckland
+0932	Silverdale	Auckland
+0932	Stanmore Bay	Auckland
+0932	Wainui	Auckland
+0932	Whangaparaoa	Auckland
+0932	\N	Auckland
+0940	Wellsford	Auckland
+0941	Warkworth	Auckland
+0942	Snells Beach	Auckland
+0943	Whangaparaoa	Auckland
+0944	Silverdale	Auckland
+0945	Red Beach	Auckland
+0946	Orewa	Auckland
+0947	Leigh	Auckland
+0948	Matakana	Auckland
+0950	Waiwera	Auckland
+0951	Puhoi	Auckland
+0960	Okiwi	Auckland
+0961	Okupu	Auckland
+0962	Tryphena	Auckland
+0963	Port Fitzroy	Auckland
+0972	Pakiri	Auckland
+0972	Tomarata	Auckland
+0972	Wayby	Auckland
+0972	Wellsford	Auckland
+0972	Whangaripo	Auckland
+0973	Port Albert	Auckland
+0973	Tauhoa	Auckland
+0973	Te Hana	Auckland
+0973	Wellsford	Auckland
+0973	Wharehine	Auckland
+0974	Te Arai	Auckland
+0974	Te Hana	Auckland
+0974	Tomarata	Auckland
+0974	Wellsford	Auckland
+0974	Whangaripo	Auckland
+0975	Hakaru	Northland
+0975	Kaiwaka	Northland
+0975	Mangawhai	Northland
+0975	Oruawharo	Northland
+0975	Te Arai	Northland
+0975	Topuni	Northland
+0975	Wellsford	Northland
+0977	Tapora	Auckland
+0977	Wellsford	Auckland
+0977	Wharehine	Auckland
+0981	Dome Forest	Auckland
+0981	Dome Valley	Auckland
+0981	Kaipara Flats	Auckland
+0981	Makarau	Auckland
+0981	Warkworth	Auckland
+0981	Woodcocks	Auckland
+0982	Algies Bay	Auckland
+0982	Mahurangi East	Auckland
+0982	Sandspit	Auckland
+0982	Snells Beach	Auckland
+0982	Warkworth	Auckland
+0983	Mahurangi East	Auckland
+0983	Mahurangi West	Auckland
+0983	Pohuehue	Auckland
+0983	Puhoi	Auckland
+0983	Warkworth	Auckland
+0984	Ahuroa	Auckland
+0984	Dome Forest	Auckland
+0984	Glorit	Auckland
+0984	Kaipara Flats	Auckland
+0984	Kaukapakapa	Auckland
+0984	Makarau	Auckland
+0984	Mangakura	Auckland
+0984	Tauhoa	Auckland
+0984	Warkworth	Auckland
+0984	Wellsford	Auckland
+0985	Big Omaha	Auckland
+0985	Leigh	Auckland
+0985	Matakana	Auckland
+0985	Ti Point	Auckland
+0985	Warkworth	Auckland
+0985	Wellsford	Auckland
+0985	Whangaripo	Auckland
+0985	Whangateau	Auckland
+0986	Matakana	Auckland
+0986	Omaha	Auckland
+0986	Point Wells	Auckland
+0986	Tawharanui	Auckland
+0986	Tawharanui Peninsula	Auckland
+0991	Great Barrier Island (Aotea Island)	Auckland
+0991	Whangapara	Auckland
+0992	Dairy Flat	Auckland
+0992	Silverdale	Auckland
+0992	Wainui	Auckland
+0993	Red Beach	Auckland
+0993	Silverdale	Auckland
+0993	Stillwater	Auckland
+0994	Orewa	
+0994	Puhoi	
+0994	Wainui	
+0994	Waitoki	
+0994	Waiwera	
+0994	Warkworth	
+1010	Auckland	Auckland
+1010	Auckland Central	Auckland
+1010	Eden Terrace	Auckland
+1010	Grafton	Auckland
+1010	Grey Lynn	Auckland
+1010	Mechanics Bay	Auckland
+1010	Parnell	Auckland
+1010	Rakino Island	Auckland
+1010	Surfdale	Auckland
+1011	Auckland	Auckland
+1011	Auckland Central	Auckland
+1011	Freemans Bay	Auckland
+1011	Herne Bay	Auckland
+1011	Ponsonby	Auckland
+1011	Saint Marys Bay	Auckland
+1011	St Marys Bay	Auckland
+1011	Westhaven	Auckland
+1021	Arch Hill	Auckland
+1021	Auckland	Auckland
+1021	Eden Terrace	Auckland
+1021	Grey Lynn	Auckland
+1021	Kingsland	Auckland
+1021	Morningside	Auckland
+1021	Ponsonby	Auckland
+1022	Auckland	Auckland
+1022	Morningside	Auckland
+1022	Mount Albert	Auckland
+1022	Mt Albert	Auckland
+1022	Point Chevalier	Auckland
+1022	Western Springs	Auckland
+1022	Westmere	Auckland
+1023	Auckland	Auckland
+1023	Epsom	Auckland
+1023	Grafton	Auckland
+1023	Newmarket	Auckland
+1023	Royal Oak	Auckland
+1024	Auckland	Auckland
+1024	Epsom	Auckland
+1024	Mount Eden	Auckland
+1024	Mt Eden	Auckland
+1024	Three Kings	Auckland
+1025	Auckland	Auckland
+1025	Morningside	Auckland
+1025	Mount Albert	Auckland
+1025	Mt Albert	Auckland
+1025	Mt Roskill	Auckland
+1025	Point Chevalier	Auckland
+1025	Sandringham	Auckland
+1025	Wesley	Auckland
+1026	Auckland	Auckland
+1026	Avondale	Auckland
+1026	Waterview	Auckland
+1041	Auckland	Auckland
+1041	Mount Eden	Auckland
+1041	Mount Roskill	Auckland
+1041	Mt Eden	Auckland
+1041	Mt Roskill	Auckland
+1041	Sandringham	Auckland
+1041	Wesley	Auckland
+1042	Auckland	Auckland
+1042	Hillsborough	Auckland
+1042	Lynfield	Auckland
+1042	Mount Roskill	Auckland
+1042	Three Kings	Auckland
+1050	Auckland	Auckland
+1050	Remuera	Auckland
+1050	St Johns	Auckland
+1051	Auckland	Auckland
+1051	Ellerslie	Auckland
+1051	Epsom	Auckland
+1051	Greenlane	Auckland
+1051	Mount Wellington	Auckland
+1051	Mt Wellington	Auckland
+1051	One Tree Hill	Auckland
+1051	Remuera	Auckland
+1052	Auckland	Auckland
+1052	Newmarket	Auckland
+1052	Parnell	Auckland
+1052	Point Resolution	Auckland
+1060	Auckland	Auckland
+1060	Ellerslie	Auckland
+1060	Mount Wellington	Auckland
+1060	Mt Wellington	Auckland
+1060	Penrose	Auckland
+1061	Auckland	Auckland
+1061	Ellerslie	Auckland
+1061	Greenlane	Auckland
+1061	Hillsborough	Auckland
+1061	One Tree Hill	Auckland
+1061	Onehunga	Auckland
+1061	Penrose	Auckland
+1061	Royal Oak	Auckland
+1061	Te Papapa	Auckland
+1062	Auckland	Auckland
+1062	Mount Wellington	Auckland
+1062	OTAHUHU	Auckland
+1062	Otahuhu	Auckland
+1071	Auckland	Auckland
+1071	Glendowie	Auckland
+1071	Kohimarama	Auckland
+1071	Mission Bay	Auckland
+1071	Orakei	Auckland
+1071	Saint Heliers	Auckland
+1071	St Heliers	Auckland
+1072	Auckland	Auckland
+1072	Glen Innes	Auckland
+1072	Meadowbank	Auckland
+1072	Mount Wellington	Auckland
+1072	Mt Wellington	Auckland
+1072	Panmure	Auckland
+1072	Point England	Auckland
+1072	Remuera	Auckland
+1072	Saint Heliers	Auckland
+1072	Saint Johns	Auckland
+1072	St Johns	Auckland
+1072	Stonefields	Auckland
+1072	Tamaki	Auckland
+1072	Wai o Taiki Bay	Auckland
+1081	Omiha	Auckland
+1081	Oneroa	Auckland
+1081	Onetangi	Auckland
+1081	Ostend	Auckland
+1081	Palm Beach	Auckland
+1081	Surfdale	Auckland
+1081	Waiheke Island	Auckland
+1140	Mechanics Bay	Auckland
+1141	Newmarket	Auckland
+1142	Newton	Auckland
+1143	Mechanics Bay	Auckland
+1144	Freemans Bay	Auckland
+1145	Grafton	Auckland
+1147	Herne Bay	Auckland
+1148	Auckland	Auckland
+1149	Parnell	Auckland
+1150	Auckland	Auckland
+1151	Point Resolution	Auckland
+1245	Western Springs	Auckland
+1246	Mount Albert	Auckland
+1340	Wesley	Auckland
+1342	Balmoral	Auckland
+1344	One Tree Hill	Auckland
+1345	Royal Oak	Auckland
+1346	Sandringham	Auckland
+1347	One Tree Hill	Auckland
+1348	Avondale	Auckland
+1349	Epsom	Auckland
+1350	Owairaka	Auckland
+1351	Balmoral	Auckland
+1352	Mount Eden	Auckland
+1440	Three Kings	Auckland
+1443	Lynfield	Auckland
+1445	Waikowhai	Auckland
+1446	Mount Eden	Auckland
+1541	Greenlane	Auckland
+1542	Ellerslie	Auckland
+1543	Greenlane	Auckland
+1544	Ellerslie	Auckland
+1545	Panmure	Auckland
+1546	Ellerslie	Auckland
+1640	Otahuhu	Auckland
+1641	Panmure	Auckland
+1642	Mount Wellington	Auckland
+1643	Onehunga	Auckland
+1740	Saint Heliers	Auckland
+1741	Panmure	Auckland
+1742	Meadowbank	Auckland
+1743	Point England	Auckland
+1744	Mission Bay	Auckland
+1745	Orakei	Auckland
+1746	New Windsor	Auckland
+1840	Oneroa	Auckland
+1841	Onetangi	Auckland
+1842	Blackpool	Auckland
+1843	Ostend	Auckland
+1971	Auckland	Auckland
+1971	Onetangi	Auckland
+1971	Waiheke Island	Auckland
+2010	Auckland	Auckland
+2010	Botany Downs	Auckland
+2010	Farm Cove	Auckland
+2010	Half Moon Bay	Auckland
+2010	Highland Park	Auckland
+2010	Howick	Auckland
+2010	Pakuranga	Auckland
+2010	Pakuranga Heights	Auckland
+2010	Sunnyhills	Auckland
+2012	Auckland	Auckland
+2012	Bucklands Beach	Auckland
+2012	Eastern Beach	Auckland
+2012	Farm Cove	Auckland
+2012	Half Moon Bay	Auckland
+2012	Sunnyhills	Auckland
+2013	Auckland	Auckland
+2013	Burswood	Auckland
+2013	Dannemora	Auckland
+2013	East Tamaki	Auckland
+2013	Flat Bush	Auckland
+2013	Golflands	Auckland
+2013	Huntington Park	Auckland
+2013	Northpark	Auckland
+2013	Otara	Auckland
+2014	Auckland	Auckland
+2014	Botany Downs	Auckland
+2014	Bucklands Beach	Auckland
+2014	Cockle Bay	Auckland
+2014	Golflands	Auckland
+2014	Half Moon Bay	Auckland
+2014	Howick	Auckland
+2014	Mellons Bay	Auckland
+2014	Shelly Park	Auckland
+2014	Somerville	Auckland
+2016	Auckland	Auckland
+2016	Dannemora	Auckland
+2016	East Tamaki	Auckland
+2016	East Tamaki Heights	Auckland
+2016	Flat Bush	Auckland
+2016	Ormiston	Auckland
+2016	Otara	Auckland
+2016	Shamrock Park	Auckland
+2016	Totara Park	Auckland
+2016	Wairere	Auckland
+2018	Auckland	Auckland
+2018	Beachlands	Auckland
+2018	Maraetai	Auckland
+2019	Auckland	
+2019	Clover Park	
+2019	East Tamaki	
+2019	Flat Bush	
+2019	Otara	
+2019	Totara Park	
+2022	Auckland	Auckland
+2022	Auckland Airport	Auckland
+2022	Favona	Auckland
+2022	Mangere	Auckland
+2022	Mangere Bridge	Auckland
+2022	Mangere South	Auckland
+2023	Auckland	Auckland
+2023	Clover Park	Auckland
+2023	Flat Bush	Auckland
+2023	Ormiston	Auckland
+2023	Otara	Auckland
+2023	Wiri	Auckland
+2024	Auckland	Auckland
+2024	Favona	Auckland
+2024	Mangere East	Auckland
+2024	Otahuhu	Auckland
+2024	Papatoetoe	Auckland
+2025	Auckland	Auckland
+2025	Manukau	Auckland
+2025	Middlemore Hospital	Auckland
+2025	Otara	Auckland
+2025	Papatoetoe	Auckland
+2025	Wiri	Auckland
+2102	Auckland	Auckland
+2102	Hillpark	Auckland
+2102	Manurewa	Auckland
+2102	Manurewa East	Auckland
+2102	Wattle Downs	Auckland
+2103	Auckland	Auckland
+2103	Clendon Park	Auckland
+2103	Wattle Downs	Auckland
+2103	Weymouth	Auckland
+2104	Auckland	Auckland
+2104	Manukau	Auckland
+2104	Papatoetoe	Auckland
+2104	Wiri	Auckland
+2105	Alfriston	Auckland
+2105	Auckland	Auckland
+2105	Clover Park	Auckland
+2105	Conifer Grove	Auckland
+2105	Flat Bush	Auckland
+2105	Goodwood Heights	Auckland
+2105	Manurewa	Auckland
+2105	Manurewa East	Auckland
+2105	Randwick Park	Auckland
+2105	Takanini	Auckland
+2105	The Gardens	Auckland
+2105	Totara Heights	Auckland
+2105	Totara Park	Auckland
+2105	Wairere	Auckland
+2110	Auckland	Auckland
+2110	Papakura	Auckland
+2110	Red Hill	Auckland
+2110	Takanini	Auckland
+2112	Auckland	Auckland
+2112	Conifer Grove	Auckland
+2112	Papakura	Auckland
+2112	Takanini	Auckland
+2113	Drury	Auckland
+2113	Karaka	Auckland
+2113	Opaheke	Auckland
+2113	Pahurehure	Auckland
+2113	Papakura	Auckland
+2113	Rosehill	Auckland
+2120	Pukekohe	Auckland
+2121	Tuakau	Waikato
+2122	Clarks Beach	Auckland
+2122	Waiau Pa	Auckland
+2123	Waiuku	Auckland
+2124	Karaka	
+2124	Paerata	
+2124	Papakura	
+2124	Pukekohe	
+2140	Pakuranga	Auckland
+2141	East Tamaki	Auckland
+2142	East Tamaki	Auckland
+2143	Botany Downs	Auckland
+2144	Eastern Beach	Auckland
+2145	Shelly Park	Auckland
+2146	Shelly Park	Auckland
+2147	Beachlands	Auckland
+2148	Maraetai	Auckland
+2149	Whitford	Auckland
+2150	Mangere	Auckland
+2151	Favona	Auckland
+2153	Mangere	Auckland
+2154	Mangere	Auckland
+2155	Papatoetoe	Auckland
+2156	Papatoetoe	Auckland
+2157	Wiri	Auckland
+2158	Mangere East	Auckland
+2159	Otara	Auckland
+2160	Wiri	Auckland
+2240	Homai	Auckland
+2241	Wiri	Auckland
+2242	Weymouth	Auckland
+2243	Manurewa East	Auckland
+2244	Pahurehure	Auckland
+2245	Takanini	Auckland
+2246	Pahurehure	Auckland
+2247	Drury	Auckland
+2248	Clevedon	Auckland
+2340	Pukekohe	Auckland
+2341	Waiuku	Auckland
+2342	Tuakau	Waikato
+2343	Bombay	Auckland
+2344	Patumahoe	Auckland
+2345	Waiau Pa	Auckland
+2402	Pokeno	
+2440	Pokeno	Waikato
+2441	Meremere	Waikato
+2471	Kopuku	Auckland
+2471	Mangatangi	Auckland
+2471	Mangatawhiri	Auckland
+2471	Maramarua	Auckland
+2471	Maramarua Forest	Auckland
+2471	Ngatea	Auckland
+2471	Pokeno	Auckland
+2471	Te Kauwhata	Auckland
+2471	Waitakaruru	Auckland
+2472	Bombay	Waikato
+2472	Pokeno	Waikato
+2473	Kaiaua	Waikato
+2473	Mangatangi	Waikato
+2473	Mangatawhiri	Waikato
+2473	Pukorokoro / Miranda	Waikato
+2473	Whakatiwai	Waikato
+2474	Mercer	Waikato
+2474	Meremere	Waikato
+2571	Auckland	Auckland
+2571	Beachlands	Auckland
+2571	Maraetai	Auckland
+2571	Waikopua	Auckland
+2571	Whitford	Auckland
+2576	Auckland	Auckland
+2576	Brookby	Auckland
+2576	Flat Bush	Auckland
+2576	Takanini	Auckland
+2576	Whitford	Auckland
+2577	Drury	Auckland
+2578	Drury	Auckland
+2578	Karaka	Auckland
+2578	Paerata	Auckland
+2578	Papakura	Auckland
+2578	Pukekohe	Auckland
+2578	Ramarama	Auckland
+2578	Runciman	Auckland
+2579	Ararimu	Auckland
+2579	Bombay	Auckland
+2579	Drury	Auckland
+2579	Ramarama	Auckland
+2580	Karaka	Auckland
+2580	Kingseat	Auckland
+2580	Paerata	Auckland
+2580	Papakura	Auckland
+2580	Pukekohe	Auckland
+2580	Weymouth	Auckland
+2582	Ardmore	Auckland
+2582	Auckland	Auckland
+2582	Clevedon	Auckland
+2582	Papakura	Auckland
+2583	Hunua	Auckland
+2583	Paparimu	Auckland
+2584	Hunua	Auckland
+2584	Opaheke	Auckland
+2584	Papakura	Auckland
+2585	Clevedon	Auckland
+2585	Kawakawa Bay	Auckland
+2585	Ness Valley	Auckland
+2585	Orere Point	Auckland
+2585	Whakatiri	Auckland
+2675	Ararimu	Auckland
+2675	Bombay	Auckland
+2675	Drury	Auckland
+2675	Mangatawhiri	Auckland
+2676	Karaka	Auckland
+2676	Paerata	Auckland
+2676	Papakura	Auckland
+2676	Pukekohe	Auckland
+2677	Buckland	Waikato
+2677	Drury	Waikato
+2677	Pukekohe	Waikato
+2677	Pukekohe East	Waikato
+2677	Ramarama	Waikato
+2678	Aka Aka	Auckland
+2678	Mauku	Auckland
+2678	Patumahoe	Auckland
+2678	Pukekohe	Auckland
+2678	Puni	Auckland
+2678	Waiuku	Auckland
+2679	Clarks Beach	Auckland
+2679	Glenbrook	Auckland
+2679	Kingseat	Auckland
+2679	Patumahoe	Auckland
+2679	Pukekohe	Auckland
+2679	Waiau Pa	Auckland
+2681	Glenbrook	Waikato
+2681	Waiuku	Waikato
+2682	Aka Aka	Auckland
+2682	Otaua	Auckland
+2682	Port Waikato	Auckland
+2682	Waiuku	Auckland
+2683	Karioitahi	Auckland
+2683	Otaua	Auckland
+2683	Pollok	Auckland
+2683	Waipipi	Auckland
+2683	Waiuku	Auckland
+2684	Awhitu	Auckland
+2684	Manukau Heads	Auckland
+2684	Pollok	Auckland
+2693	Onewhero	Waikato
+2693	Te Kohanga	Waikato
+2694	Tuakau	Waikato
+2695	Glen Murray	Waikato
+2695	Kaawa	Waikato
+2695	Onewhero	Waikato
+2695	Port Waikato	Waikato
+2695	Rangiriri	Waikato
+2695	Te Kauwhata	Waikato
+2695	Waikaretu	Waikato
+2696	Mercer	Waikato
+2696	Opuatia	Waikato
+2696	Pukekawa	Waikato
+2697	Glen Murray	Waikato
+2697	Onewhero	Waikato
+2697	Te Kohanga	Waikato
+3010	Fenton Park	Bay of Plenty
+3010	Glenholme	Bay of Plenty
+3010	Hannahs Bay	Bay of Plenty
+3010	Holdens Bay	Bay of Plenty
+3010	Kawaha Point	Bay of Plenty
+3010	Koutu	Bay of Plenty
+3010	Lynmore	Bay of Plenty
+3010	Ngapuna	Bay of Plenty
+3010	Ngongotaha	Bay of Plenty
+3010	Ohinemutu	Bay of Plenty
+3010	Owhata	Bay of Plenty
+3010	Rotorua	Bay of Plenty
+3010	Victoria	Bay of Plenty
+3010	Whakarewarewa	Bay of Plenty
+3015	Fairy Springs	Bay of Plenty
+3015	Fordlands	Bay of Plenty
+3015	Hillcrest	Bay of Plenty
+3015	Mangakakahi	Bay of Plenty
+3015	Matipo Heights	Bay of Plenty
+3015	Ngongotaha Valley	Bay of Plenty
+3015	Pomare	Bay of Plenty
+3015	Pukehangi	Bay of Plenty
+3015	Rotorua	Bay of Plenty
+3015	Selwyn Heights	Bay of Plenty
+3015	Springfield	Bay of Plenty
+3015	Sunnybrook	Bay of Plenty
+3015	Tihiotonga	Bay of Plenty
+3015	Tihoitonga	Bay of Plenty
+3015	Utuhina	Bay of Plenty
+3015	West Brook	Bay of Plenty
+3015	Western Heights	Bay of Plenty
+3020	Mamaku	Bay of Plenty
+3025	Murupara	Bay of Plenty
+3040	Ngapuna	Bay of Plenty
+3041	Ngongotaha	Bay of Plenty
+3042	Owhata	Bay of Plenty
+3043	Whakarewarewa	Bay of Plenty
+3044	Glenholme	Bay of Plenty
+3045	Ngapuna	Bay of Plenty
+3046	Koutu	Bay of Plenty
+3047	Mangakakahi	Bay of Plenty
+3048	Tihiotonga	Bay of Plenty
+3049	Mamaku	Bay of Plenty
+3060	Reporoa	Waikato
+3062	Murupara	Bay of Plenty
+3072	Hamurana	Waikato
+3072	Mamaku	Waikato
+3072	Ngongotaha	Waikato
+3072	Ngongotaha Valley	Waikato
+3072	Rotorua	Waikato
+3072	Tarukenga	Waikato
+3073	Kaingaroa Forest	Waikato
+3073	Murupara	Waikato
+3073	Reporoa	Waikato
+3073	Rerewhakaaitu	Waikato
+3073	Rotorua	Waikato
+3073	Tumunui	Waikato
+3073	Waimangu	Waikato
+3073	Waiotapu	Waikato
+3073	Whakarewarewa	Waikato
+3074	Lake Okataina	Bay of Plenty
+3074	Lake Rotoma	Bay of Plenty
+3074	Mourea	Bay of Plenty
+3074	Okere Falls	Bay of Plenty
+3074	Owhata	Bay of Plenty
+3074	Rotoiti Forest	Bay of Plenty
+3074	Rotorua	Bay of Plenty
+3074	Tikitere	Bay of Plenty
+3076	Lake Okareka	Bay of Plenty
+3076	Lake Tarawera	Bay of Plenty
+3076	Lynmore	Bay of Plenty
+3076	Punaroma	Bay of Plenty
+3076	Rotorua	Bay of Plenty
+3076	Whakarewarewa	Bay of Plenty
+3077	Atiamuri	Bay of Plenty
+3077	Guthrie	Bay of Plenty
+3077	Horohoro	Bay of Plenty
+3077	Kapenga	Bay of Plenty
+3077	Ngakuru	Bay of Plenty
+3077	Rotorua	Bay of Plenty
+3077	Waikite Valley	Bay of Plenty
+3078	Atiamuri	Waikato
+3078	Kinleith	Waikato
+3078	Kinleith Forest	Waikato
+3078	Ohakuri	Waikato
+3078	Reporoa	Waikato
+3078	Tirohanga	Waikato
+3078	Tokoroa	Waikato
+3079	Galatea	Bay of Plenty
+3079	Kaingaroa Forest	Bay of Plenty
+3079	Minginui	Bay of Plenty
+3079	Murupara	Bay of Plenty
+3079	Ruatahuna	Bay of Plenty
+3081	Broadlands	Waikato
+3081	Reporoa	Waikato
+3081	Tahorakui	Waikato
+3083	Mihi	Waikato
+3083	Ohaaki	Waikato
+3083	Ohakuri	Waikato
+3083	Reporoa	Waikato
+3083	Tahorakui	Waikato
+3083	Tahorakuri Forest	Waikato
+3096	Hamurana	
+3097	Hamurana	
+3097	Ngongotaha	
+3097	Rotorua	
+3110	Bellevue	Bay of Plenty
+3110	Bethlehem	Bay of Plenty
+3110	Brookfield	Bay of Plenty
+3110	Judea	Bay of Plenty
+3110	Matapihi	Bay of Plenty
+3110	Matua	Bay of Plenty
+3110	Motiti Island	Bay of Plenty
+3110	Omanawa	Bay of Plenty
+3110	Omanu Beach	Bay of Plenty
+3110	Otumoetai	Bay of Plenty
+3110	Tauranga	Bay of Plenty
+3110	Tauriko	Bay of Plenty
+3110	Waikareao Estuary	Bay of Plenty
+3112	Gate Pa	Bay of Plenty
+3112	Greerton	Bay of Plenty
+3112	Hairini	Bay of Plenty
+3112	Maungatapu	Bay of Plenty
+3112	Ohauiti	Bay of Plenty
+3112	Parkvale	Bay of Plenty
+3112	Poike	Bay of Plenty
+3112	Pyes Pa	Bay of Plenty
+3112	Tauranga	Bay of Plenty
+3112	Tauranga South	Bay of Plenty
+3112	Welcome Bay	Bay of Plenty
+3114	Omokoroa	Bay of Plenty
+3114	Omokoroa Beach	Bay of Plenty
+3116	Mount Maunganui	Bay of Plenty
+3116	Mt Maunganui	Bay of Plenty
+3116	Omanu	Bay of Plenty
+3118	Kairua	Bay of Plenty
+3118	Papamoa	Bay of Plenty
+3118	Papamoa Beach	Bay of Plenty
+3119	Te Puke	Bay of Plenty
+3120	Coastlands	Bay of Plenty
+3120	Edgecumbe	Bay of Plenty
+3120	Maraetotara	Bay of Plenty
+3120	Poroporo	Bay of Plenty
+3120	Whakatane	Bay of Plenty
+3121	Ohope	Bay of Plenty
+3121	Ohope Beach	Bay of Plenty
+3122	Opotiki	Bay of Plenty
+3122	Otara	Bay of Plenty
+3122	Tirohanga	Bay of Plenty
+3122	Waiotahi	Bay of Plenty
+3123	Taneatua	Bay of Plenty
+3127	Kawerau	Bay of Plenty
+3129	Katikati	Bay of Plenty
+3140	Tauranga	Bay of Plenty
+3141	Tauranga	Bay of Plenty
+3142	Greerton	Bay of Plenty
+3143	Tauranga	Bay of Plenty
+3144	Tauranga	Bay of Plenty
+3145	Otumoetai	Bay of Plenty
+3146	Judea	Bay of Plenty
+3147	Bethlehem	Bay of Plenty
+3148	Hairini	Bay of Plenty
+3149	Omanu	Bay of Plenty
+3150	Mount Maunganui	Bay of Plenty
+3151	Kairua	Bay of Plenty
+3152	Omanu Beach	Bay of Plenty
+3153	Te Puke	Bay of Plenty
+3154	Omokoroa Beach	Bay of Plenty
+3158	Whakatane	Bay of Plenty
+3159	Poroporo	Bay of Plenty
+3160	Edgecumbe	Bay of Plenty
+3161	Ohope Beach	Bay of Plenty
+3162	Opotiki	Bay of Plenty
+3163	Taneatua	Bay of Plenty
+3164	Waimana	Bay of Plenty
+3166	Katikati	Bay of Plenty
+3167	Te Teko	Bay of Plenty
+3168	Matata	Bay of Plenty
+3169	Kawerau	Bay of Plenty
+3171	Lower Kaimai	Bay of Plenty
+3171	Minden	Bay of Plenty
+3171	Omanawa	Bay of Plenty
+3171	Pyes Pa	Bay of Plenty
+3171	Tauranga	Bay of Plenty
+3171	Tauriko	Bay of Plenty
+3172	Matakana Island	Bay of Plenty
+3172	Omokoroa	Bay of Plenty
+3172	Omokoroa Beach	Bay of Plenty
+3172	Tauranga	Bay of Plenty
+3172	Te Puna	Bay of Plenty
+3172	Whakamarama	Bay of Plenty
+3173	Ohauiti	Bay of Plenty
+3173	Omanawa	Bay of Plenty
+3173	Oropi	Bay of Plenty
+3173	Pyes Pa	Bay of Plenty
+3173	Tauranga	Bay of Plenty
+3174	Tauranga	
+3174	Te Puna	
+3175	Kairua	Bay of Plenty
+3175	Matapihi	Bay of Plenty
+3175	Mount Maunganui	Bay of Plenty
+3175	Papamoa	Bay of Plenty
+3175	Papamoa Beach	Bay of Plenty
+3175	Tauranga	Bay of Plenty
+3175	Upper Papamoa	Bay of Plenty
+3175	Waitao	Bay of Plenty
+3175	Welcome Bay	Bay of Plenty
+3176	Bethlehem	Bay of Plenty
+3176	Minden	Bay of Plenty
+3176	Tauranga	Bay of Plenty
+3176	Te Puna	Bay of Plenty
+3176	Whakamarama	Bay of Plenty
+3177	Athenree	Bay of Plenty
+3177	Athenree Gorge	Bay of Plenty
+3177	Bowentown	Bay of Plenty
+3177	Katikati	Bay of Plenty
+3177	Tahawai	Bay of Plenty
+3177	Tanners Point	Bay of Plenty
+3177	Waihi	Bay of Plenty
+3177	Waihi Beach	Bay of Plenty
+3178	Aongatete	Bay of Plenty
+3178	Katikati	Bay of Plenty
+3178	Tahawai	Bay of Plenty
+3178	Whakamarama	Bay of Plenty
+3179	Minden	
+3179	Tauranga	
+3179	Whakamarama	
+3180	Whakamarama	
+3181	Whakamarama	
+3182	Te Puke	Bay of Plenty
+3182	Te Ranga	Bay of Plenty
+3183	Papamoa	Bay of Plenty
+3183	Te Puke	Bay of Plenty
+3183	Upper Papamoa	Bay of Plenty
+3186	Ohinepanea	Bay of Plenty
+3186	Paengaroa	Bay of Plenty
+3186	Pongakawa	Bay of Plenty
+3186	Pukehina	Bay of Plenty
+3186	Te Puke	Bay of Plenty
+3187	Papamoa	Bay of Plenty
+3187	Papamoa Beach	Bay of Plenty
+3187	Te Puke	Bay of Plenty
+3188	Hamurana	Bay of Plenty
+3188	Ngawaro	Bay of Plenty
+3188	Rangiuru	Bay of Plenty
+3188	Te Puke	Bay of Plenty
+3188	Te Ranga	Bay of Plenty
+3189	Maketu	Bay of Plenty
+3189	Paengaroa	Bay of Plenty
+3189	Pongakawa	Bay of Plenty
+3189	Pukehina	Bay of Plenty
+3189	Te Puke	Bay of Plenty
+3191	Awakeri	Bay of Plenty
+3191	Coastlands	Bay of Plenty
+3191	Maraetotara	Bay of Plenty
+3191	Ohope	Bay of Plenty
+3191	Otangihaku	Bay of Plenty
+3191	Poroporo	Bay of Plenty
+3191	Ruatoki	Bay of Plenty
+3191	Taneatua	Bay of Plenty
+3191	Tawera	Bay of Plenty
+3191	Whakatane	Bay of Plenty
+3191	White Pine Bush	Bay of Plenty
+3192	Awakeri	Bay of Plenty
+3192	Edgecumbe	Bay of Plenty
+3192	Kawerau	Bay of Plenty
+3192	Lake Matahina	Bay of Plenty
+3192	Otakiri	Bay of Plenty
+3192	Poroporo	Bay of Plenty
+3192	Putauaki	Bay of Plenty
+3192	Rotoma	Bay of Plenty
+3192	Te Teko	Bay of Plenty
+3192	Waiohau	Bay of Plenty
+3192	Whakatane	Bay of Plenty
+3193	Awakeri	Bay of Plenty
+3193	Edgecumbe	Bay of Plenty
+3193	Manawahe	Bay of Plenty
+3193	Matata	Bay of Plenty
+3193	Otakiri	Bay of Plenty
+3193	Poroporo	Bay of Plenty
+3193	Rotoma	Bay of Plenty
+3193	Te Teko	Bay of Plenty
+3193	Thornton	Bay of Plenty
+3193	Whakatane	Bay of Plenty
+3194	Awakaponga	Bay of Plenty
+3194	Coastlands	Bay of Plenty
+3194	Manawahe	Bay of Plenty
+3194	Matata	Bay of Plenty
+3194	Pikowai	Bay of Plenty
+3194	Rotoma	Bay of Plenty
+3194	Thornton	Bay of Plenty
+3194	Whakatane	Bay of Plenty
+3196	Nukuhou	Bay of Plenty
+3196	Waimana	Bay of Plenty
+3197	Opotiki	Bay of Plenty
+3197	Otara	Bay of Plenty
+3197	Tirohanga	Bay of Plenty
+3197	Toatoa	Bay of Plenty
+3197	Torere	Bay of Plenty
+3197	Waioeka	Bay of Plenty
+3198	Kutarere	Bay of Plenty
+3198	Opotiki	Bay of Plenty
+3198	Otara	Bay of Plenty
+3198	Waimana	Bay of Plenty
+3198	Wainui	Bay of Plenty
+3198	Waiotahe	Bay of Plenty
+3198	Waiotahe Valley	Bay of Plenty
+3198	Whakatane	Bay of Plenty
+3199	Cape Runaway	Gisborne
+3199	Hicks Bay	Gisborne
+3199	Maraenui	Gisborne
+3199	Omaio	Gisborne
+3199	Opotiki	Gisborne
+3199	Te Kaha	Gisborne
+3199	Waihau Bay	Gisborne
+3199	Waikura Valley	Gisborne
+3200	Avalon	Waikato
+3200	Avalon Industrial	Waikato
+3200	Baverstock	Waikato
+3200	Beerescourt	Waikato
+3200	Burbush	Waikato
+3200	Forest Lake	Waikato
+3200	Grandview Heights	Waikato
+3200	Hamilton	Waikato
+3200	Maeroa	Waikato
+3200	Nawton	Waikato
+3200	Northgate	Waikato
+3200	Northgate Industrial	Waikato
+3200	Pukete	Waikato
+3200	Pukete Industrial	Waikato
+3200	Rotokauri	Waikato
+3200	St Andrews	Waikato
+3200	Te Rapa	Waikato
+3200	Te Rapa Park	Waikato
+3200	Te Rapa Straight	Waikato
+3200	Western Heights	Waikato
+3200	Whitiora	Waikato
+3204	Dinsdale	Waikato
+3204	Frankton	Waikato
+3204	Frankton Junction	Waikato
+3204	Hamilton	Waikato
+3204	Hamilton Central	Waikato
+3204	Hamilton Lake	Waikato
+3204	Waikato Hospital	Waikato
+3206	Bader	Waikato
+3206	Deanwell	Waikato
+3206	Fitzroy	Waikato
+3206	Glenview	Waikato
+3206	Hamilton	Waikato
+3206	Melville	Waikato
+3206	Peacocke	Waikato
+3206	Tamahere	Waikato
+3210	Beerescourt	Waikato
+3210	Chartwell	Waikato
+3210	Chedworth	Waikato
+3210	Claudelands	Waikato
+3210	Fairview Downs	Waikato
+3210	Flagstaff	Waikato
+3210	Hamilton	Waikato
+3210	Harrowfield	Waikato
+3210	Huntingdon	Waikato
+3210	Huntington	Waikato
+3210	North Huntingdon	Waikato
+3210	Puketaha	Waikato
+3210	Queenwood	Waikato
+3210	Rototuna	Waikato
+3210	Rototuna North	Waikato
+3210	St Andrews	Waikato
+3214	Chartwell	Waikato
+3214	Claudelands	Waikato
+3214	Enderley	Waikato
+3214	Fairfield	Waikato
+3214	Fairview Downs	Waikato
+3214	Hamilton	Waikato
+3214	Hillcrest	Waikato
+3214	Ruakura	Waikato
+3216	Hamilton	Waikato
+3216	Hamilton East	Waikato
+3216	Hillcrest	Waikato
+3216	Riverlea	Waikato
+3216	Silverdale	Waikato
+3216	Tamahere	Waikato
+3218	Hamilton	Waikato
+3218	Temple View	Waikato
+3225	Raglan	Waikato
+3240	Hamilton West	Waikato
+3241	Te Rapa	Waikato
+3242	Hamilton West	Waikato
+3243	Frankton Junction	Waikato
+3244	Hamilton	Waikato
+3245	Melville	Waikato
+3246	Melville	Waikato
+3247	Hamilton East	Waikato
+3248	Claudelands	Waikato
+3249	Te Rapa	Waikato
+3251	Hamilton East	Waikato
+3252	Claudelands	Waikato
+3253	Newstead	Waikato
+3254	Newstead	Waikato
+3255	Hamilton East	Waikato
+3256	Claudelands	Waikato
+3257	Claudelands	Waikato
+3260	Matangi	Waikato
+3261	Whatawhata	Waikato
+3262	Horotiu	Waikato
+3263	Te Kowhai	Waikato
+3264	Gordonton	Waikato
+3265	Raglan	Waikato
+3266	Te Uku	Waikato
+3281	Gordonton	Waikato
+3281	Hamilton	Waikato
+3281	Horsham Downs	Waikato
+3281	Ngaruawahia	Waikato
+3281	Puketaha	Waikato
+3281	Rototuna North	Waikato
+3281	Taupiri	Waikato
+3281	Whitikahu	Waikato
+3282	Fitzroy	Waikato
+3282	Glenview	Waikato
+3282	Hamilton	Waikato
+3282	Peacocke	Waikato
+3282	Rukuhia	Waikato
+3283	Cambridge	Waikato
+3283	Hamilton	Waikato
+3283	Matangi	Waikato
+3283	Tamahere	Waikato
+3284	Eureka	Waikato
+3284	Hamilton	Waikato
+3284	Matangi	Waikato
+3285	Aramiro	Waikato
+3285	Hamilton	Waikato
+3285	Karamu	Waikato
+3285	Te Pahu	Waikato
+3285	Whatawhata	Waikato
+3286	Eureka	
+3286	Hamilton	
+3286	Newstead	
+3287	Eureka	
+3287	Gordonton	
+3287	Hamilton	
+3287	Matangi	
+3287	Newstead	
+3287	Tauwhare	
+3288	Avalon	Waikato
+3288	Burbush	Waikato
+3288	Hamilton	Waikato
+3288	Horotiu	Waikato
+3288	Ngaruawahia	Waikato
+3288	Pukete	Waikato
+3288	Te Kowhai	Waikato
+3288	Te Rapa Park	Waikato
+3288	Whatawhata	Waikato
+3289	Baverstock	Waikato
+3289	Burbush	Waikato
+3289	Grandview Heights	Waikato
+3289	Hamilton	Waikato
+3289	Rotokauri	Waikato
+3289	Temple View	Waikato
+3289	Whatawhata	Waikato
+3290	Hamilton	Waikato
+3290	Ngahinapouri	Waikato
+3290	Ohaupo	Waikato
+3290	Temple View	Waikato
+3290	Whatawhata	Waikato
+3293	Hamilton	Waikato
+3293	Raglan	Waikato
+3293	Waitetuna	Waikato
+3293	Whatawhata	Waikato
+3295	Ngaruawahia	Waikato
+3295	Raglan	Waikato
+3295	Te Uku	Waikato
+3295	Waingaro	Waikato
+3295	Waitetuna	Waikato
+3296	Raglan	Waikato
+3296	Ruapuke	Waikato
+3297	Raglan	Waikato
+3300	Morrinsville	Waikato
+3310	Waitoa	Waikato
+3320	Te Aroha	Waikato
+3330	Acacia Bay	Waikato
+3330	Hilltop	Waikato
+3330	Nukuhau	Waikato
+3330	Rainbow Point	Waikato
+3330	Rangatira Park	Waikato
+3330	Richmond Heights	Waikato
+3330	Tauhara	Waikato
+3330	Taupo	Waikato
+3330	Two Mile Bay	Waikato
+3330	Waipahihi	Waikato
+3330	Wharewaka	Waikato
+3332	Taupo	Waikato
+3332	Wairakei	Waikato
+3334	Tokaanu	Waikato
+3334	Turangi	Waikato
+3340	Morrinsville	Waikato
+3341	Waitoa	Waikato
+3342	Te Aroha	Waikato
+3343	Te Aroha	Waikato
+3351	Taupo	Waikato
+3352	Taupo	Waikato
+3353	Turangi	Waikato
+3360	Tarawera	Waikato
+3371	Hamilton	Waikato
+3371	Kiwitahi	Waikato
+3371	Morrinsville	Waikato
+3371	Richmond Downs	Waikato
+3371	Tauwhare	Waikato
+3372	Eureka	Waikato
+3372	Hamilton	Waikato
+3372	Morrinsville	Waikato
+3372	Motumaoho	Waikato
+3372	Tauhei	Waikato
+3373	Hoe-O-Tainui	Waikato
+3373	Mangateparu	Waikato
+3373	Morrinsville	Waikato
+3373	Patetonga	Waikato
+3373	Tahuna	Waikato
+3374	Morrinsville	Waikato
+3374	Springdale	Waikato
+3374	Tatuanui	Waikato
+3374	Te Puninga	Waikato
+3375	Mangateparu	Waikato
+3375	Morrinsville	Waikato
+3375	Tauhei	Waikato
+3377	Kinloch	Waikato
+3377	Marotiri	Waikato
+3377	Oruanui	Waikato
+3377	Taupo	Waikato
+3377	Wairakei	Waikato
+3378	Rotokawa	Waikato
+3378	Tauhara	Waikato
+3378	Taupo	Waikato
+3378	Waipahihi	Waikato
+3378	Wairakei	Waikato
+3378	Waitahanui	Waikato
+3378	Wharewaka	Waikato
+3379	Hilltop	Hawke's Bay
+3379	Iwitahi	Hawke's Bay
+3379	Maunganamu	Hawke's Bay
+3379	Rangitaiki	Hawke's Bay
+3379	Tauhara Forest	Hawke's Bay
+3379	Taupo	Hawke's Bay
+3380	Ngarua	Waikato
+3380	Springdale	Waikato
+3380	Waitoa	Waikato
+3381	Kuratau	Waikato
+3381	Omori	Waikato
+3381	Pukawa Bay	Waikato
+3381	Taupo	Waikato
+3381	Tihoi	Waikato
+3381	Tokaanu	Waikato
+3381	Turangi	Waikato
+3381	Waihaha	Waikato
+3382	Desert Road	Waikato
+3382	Hatepe	Waikato
+3382	Motuoapa	Waikato
+3382	Motutere	Waikato
+3382	Otukou	Waikato
+3382	Rangipo	Waikato
+3382	Tauranga Taupo	Waikato
+3382	Turangi	Waikato
+3382	Waiotaka Valley	Waikato
+3384	Oruanui	
+3384	Rangatira Park	
+3384	Reporoa	
+3384	Tahorakuri Forest	
+3384	Taupo	
+3384	Wairakei	
+3385	Acacia Bay	
+3385	Kinloch	
+3385	Nukuhau	
+3385	Taupo	
+3391	Manawaru	Waikato
+3391	Te Aroha	Waikato
+3391	Te Aroha West	Waikato
+3392	Mangaiti	Waikato
+3392	Otway	Waikato
+3392	Te Aroha	Waikato
+3393	Mangaiti	Waikato
+3393	Otway	Waikato
+3393	Te Aroha	Waikato
+3393	Waihou	Waikato
+3393	Waitoa	Waikato
+3400	Matamata	Waikato
+3401	Tamihana	Waikato
+3401	Waharoa	Waikato
+3410	North Putaruru	Waikato
+3410	Okoroire	Waikato
+3410	Piarere	Waikato
+3410	Tirau	Waikato
+3411	Lichfield	Waikato
+3411	Putaruru	Waikato
+3415	Arapuni	Waikato
+3415	Putaruru	Waikato
+3420	Tokoroa	Waikato
+3421	Mangakino	Waikato
+3432	Cambridge	Waikato
+3432	Leamington	Waikato
+3434	Cambridge	Waikato
+3434	Leamington	Waikato
+3434	Tamahere	Waikato
+3440	Matamata	Waikato
+3441	Waharoa	Waikato
+3442	Tirau	Waikato
+3443	Putaruru	Waikato
+3444	Tokoroa	Waikato
+3445	Mangakino	Waikato
+3450	Leamington	Waikato
+3451	Hautapu	Waikato
+3471	Gordon	Waikato
+3471	Manawaru	Waikato
+3471	Matamata	Waikato
+3471	Okauia	Waikato
+3471	Turangaomoana	Waikato
+3471	Waharoa	Waikato
+3472	Cambridge	Waikato
+3472	Hinuera	Waikato
+3472	Karapiro	Waikato
+3472	Matamata	Waikato
+3473	Kaimai	Waikato
+3473	Matamata	Waikato
+3473	Te Poi	Waikato
+3474	Matamata	Waikato
+3474	Ngarua	Waikato
+3474	Waharoa	Waikato
+3474	Waitoa	Waikato
+3474	Wardville	Waikato
+3475	Richmond Downs	Waikato
+3475	Walton	Waikato
+3481	Arapuni	Waikato
+3481	Putaruru	Waikato
+3481	Te Waotu	Waikato
+3481	Waotu	Waikato
+3482	Lichfield	Waikato
+3482	Ngatira	Waikato
+3482	Putaruru	Waikato
+3483	Mamaku	Waikato
+3483	Ngatira	Waikato
+3483	Putaruru	Waikato
+3484	Okoroire	Waikato
+3484	Piarere	Waikato
+3484	Tirau	Waikato
+3485	Matamata	Waikato
+3485	Okoroire	Waikato
+3485	Tapapa	Waikato
+3485	Te Poi	Waikato
+3485	Tirau	Waikato
+3491	Kinleith	Waikato
+3491	Lichfield	Waikato
+3491	Putaruru	Waikato
+3491	Tokoroa	Waikato
+3491	Wiltsdown	Waikato
+3492	Mangakino	Waikato
+3492	Marotiri	Waikato
+3492	Taupo	Waikato
+3492	Tihoi	Waikato
+3492	Whakamaru	Waikato
+3493	Bruntwood	Waikato
+3493	Cambridge	Waikato
+3493	Hamilton	Waikato
+3493	Pukemoremore	Waikato
+3493	Tamahere	Waikato
+3493	Tauwhare	Waikato
+3494	Cambridge	Waikato
+3494	Karapiro	Waikato
+3494	Maungatautari	Waikato
+3494	Pukeatua	Waikato
+3495	Cambridge	Waikato
+3495	Leamington	Waikato
+3495	Ohaupo	Waikato
+3495	Rotoorangi	Waikato
+3495	Te Awamutu	Waikato
+3496	Cambridge	Waikato
+3496	Karapiro	Waikato
+3496	Te Miro	Waikato
+3496	Whitehall	Waikato
+3500	Thames	Waikato
+3503	Ngatea	Waikato
+3503	Turua	Waikato
+3506	Coromandel	Waikato
+3506	Great Mercury Island (Ahuahu)	Waikato
+3506	Preece Point	Waikato
+3506	Te Rerenga	Waikato
+3506	Whangapoua	Waikato
+3508	Tairua	Waikato
+3510	Wharekaho	Waikato
+3510	Whitianga	Waikato
+3540	Thames	Waikato
+3541	Ngatea	Waikato
+3542	Whitianga	Waikato
+3543	Coromandel	Waikato
+3544	Tairua	Waikato
+3545	Turua	Waikato
+3546	Pauanui	Waikato
+3547	Colville	Waikato
+3574	Ngatea	Waikato
+3574	Orongo	Waikato
+3574	Pipiroa	Waikato
+3574	Thames	Waikato
+3574	Turua	Waikato
+3575	Kereta	Waikato
+3575	Ruamahunga	Waikato
+3575	Tapu	Waikato
+3575	Te Mata	Waikato
+3575	Te Puru	Waikato
+3575	Thames	Waikato
+3575	Thornton Bay	Waikato
+3575	Waiomu	Waikato
+3576	Kaiaua	Waikato
+3576	Mangatarata	Waikato
+3576	Ngatea	Waikato
+3576	Pukorokoro / Miranda	Waikato
+3576	Waitakaruru	Waikato
+3576	Whitianga	Waikato
+3577	Parawai	Waikato
+3577	Thames	Waikato
+3578	Kopu	Waikato
+3578	Matatoki	Waikato
+3578	Nevesville	Waikato
+3578	Puriri	Waikato
+3578	Thames	Waikato
+3579	Hikuai	Waikato
+3579	Pauanui	Waikato
+3579	Pukepoto	Waikato
+3579	Slipper Island (Whakahau)	Waikato
+3579	Tairua	Waikato
+3581	Ahimia	Waikato
+3581	Coromandel	Waikato
+3581	Manaia	Waikato
+3581	Preece Point	Waikato
+3581	Te Kouma	Waikato
+3581	Wyuna Bay	Waikato
+3582	Coromandel	Waikato
+3582	Otapaurau	Waikato
+3582	Te Rerenga	Waikato
+3582	Whangapoua	Waikato
+3583	Coromandel	Waikato
+3583	Kennedy Bay	Waikato
+3583	Kennedys Bay	Waikato
+3583	Tuateawa	Waikato
+3584	Amodeo Bay	Waikato
+3584	Colville	Waikato
+3584	Coromandel	Waikato
+3584	Port Charles	Waikato
+3584	Port Jackson	Waikato
+3584	Waikawau	Waikato
+3591	Cooks Beach	Waikato
+3591	Coroglen	Waikato
+3591	Ferry Landing	Waikato
+3591	Hahei	Waikato
+3591	Hot Water Beach	Waikato
+3591	Kaimarama	Waikato
+3591	Pumpkin Hill	Waikato
+3591	Purangi	Waikato
+3591	Whenuakite	Waikato
+3591	Whitianga	Waikato
+3592	Coroglen	Waikato
+3592	Kuaotunu	Waikato
+3592	Kuaotunu West	Waikato
+3592	Matarangi	Waikato
+3592	Opito Bay	Waikato
+3592	Wharekaho	Waikato
+3592	Whitianga	Waikato
+3597	Kaihere	Waikato
+3597	Ngatea	Waikato
+3597	Pipiroa	Waikato
+3597	Turua	Waikato
+3600	Karangahake	Waikato
+3600	Paeroa	Waikato
+3610	Waihi	Waikato
+3611	Athenree	Bay of Plenty
+3611	Waihi Beach	Bay of Plenty
+3620	Whangamata	Waikato
+3640	Paeroa	Waikato
+3641	Waihi	Waikato
+3642	Waihi Beach	Bay of Plenty
+3643	Whangamata	Waikato
+3671	Kerepehi	Waikato
+3671	Netherton	Waikato
+3671	Paeroa	Waikato
+3672	Netherton	Waikato
+3672	Paeroa	Waikato
+3673	Paeroa	Waikato
+3673	Tirohia	Waikato
+3674	Hikutaia	Waikato
+3674	Karangahake	Waikato
+3674	Komata	Waikato
+3674	Paeroa	Waikato
+3674	Puriri	Waikato
+3674	Thames	Waikato
+3681	Waihi	Waikato
+3681	Waihi Beach	Waikato
+3682	Waihi	Waikato
+3682	Waikino	Waikato
+3691	Onemana	Waikato
+3691	Opoutere	Waikato
+3691	Waihi	Waikato
+3691	Whangamata	Waikato
+3691	Whiritoa	Waikato
+3700	Huntly	Waikato
+3700	Starrtown	Waikato
+3710	Te Kauwhata	Waikato
+3720	Ngaruawahia	Waikato
+3721	Taupiri	Waikato
+3740	Starrtown	Waikato
+3741	Te Kauwhata	Waikato
+3742	Ngaruawahia	Waikato
+3771	Glen Afton	Waikato
+3771	Huntly	Waikato
+3771	Ngaruawahia	Waikato
+3771	Ohinewai	Waikato
+3771	Pukekapia	Waikato
+3771	Pukemiro	Waikato
+3771	Rangiriri	Waikato
+3771	Rotowaro	Waikato
+3771	Te Kauwhata	Waikato
+3771	Te Ohaki	Waikato
+3771	Waikokowai	Waikato
+3772	Glen Murray	Waikato
+3772	Huntly	Waikato
+3772	Naike	Waikato
+3772	Onewhero	Waikato
+3772	Rangiriri	Waikato
+3772	Rotongaro	Waikato
+3772	Ruawaro	Waikato
+3772	Te Kauwhata	Waikato
+3781	Maramarua Forest	Waikato
+3781	Te Kauwhata	Waikato
+3781	Waerenga	Waikato
+3782	Maramarua Forest	Waikato
+3782	Rangiriri	Waikato
+3782	Te Kauwhata	Waikato
+3782	Whangamarino	Waikato
+3784	Hoe-O-Tainui	Waikato
+3784	Huntly	Waikato
+3784	Ohinewai	Waikato
+3784	Tahuna	Waikato
+3784	Te Hoe	Waikato
+3784	Te Kauwhata	Waikato
+3784	Waerenga	Waikato
+3784	Waiterimu	Waikato
+3791	Gordonton	Waikato
+3791	Hamilton	Waikato
+3791	Komakorau	Waikato
+3791	Ngaruawahia	Waikato
+3791	Rototuna North	Waikato
+3791	Taupiri	Waikato
+3792	Ngaruawahia	Waikato
+3792	Orini	Waikato
+3792	Taupiri	Waikato
+3792	Whitikahu	Waikato
+3793	Glen Massey	Waikato
+3793	Ngaruawahia	Waikato
+3793	Te Akau	Waikato
+3793	Waingaro	Waikato
+3794	Glen Massey	Waikato
+3794	Huntly	Waikato
+3794	Matira	Waikato
+3794	Ngaruawahia	Waikato
+3794	Pepepe	Waikato
+3794	Pukemiro	Waikato
+3794	Te Akau	Waikato
+3800	Kihikihi	Waikato
+3800	Te Awamutu	Waikato
+3802	Pirongia	Waikato
+3803	Ohaupo	Waikato
+3840	Te Awamutu	Waikato
+3841	Kihikihi	Waikato
+3843	Kawhia	Waikato
+3872	Kihikihi	Waikato
+3872	Parawera	Waikato
+3872	Te Awamutu	Waikato
+3872	Wharepuhunga	Waikato
+3873	Maihiihi	Waikato
+3873	Ngahape	Waikato
+3873	Otorohanga	Waikato
+3873	Parawera	Waikato
+3873	Pokuru	Waikato
+3873	Te Awamutu	Waikato
+3873	Te Kawa	Waikato
+3873	Waikeria	Waikato
+3873	Wharepuhunga	Waikato
+3874	Matapara	Waikato
+3874	Te Awamutu	Waikato
+3874	Tokanui	Waikato
+3874	Waikeria	Waikato
+3874	Wharepuhunga	Waikato
+3875	Kihikihi	Waikato
+3875	Pokuru	Waikato
+3875	Te Awamutu	Waikato
+3875	Te Mawhai	Waikato
+3875	Tokanui	Waikato
+3876	Ngahinapouri	Waikato
+3876	Ohaupo	Waikato
+3876	Pirongia	Waikato
+3876	Puketotara	Waikato
+3876	Te Awamutu	Waikato
+3877	Matapara	Waikato
+3877	Parawera	Waikato
+3877	Te Awamutu	Waikato
+3877	Wharepapa South	Waikato
+3878	Hauturu	Waikato
+3878	Honikiwi	Waikato
+3878	Otorohanga	Waikato
+3878	Te Rauamoa	Waikato
+3879	Cambridge	Waikato
+3879	Kihikihi	Waikato
+3879	Parawera	Waikato
+3879	Rotoorangi	Waikato
+3879	Te Awamutu	Waikato
+3880	Pukeatua	Waikato
+3880	Te Awamutu	Waikato
+3880	Wharepapa South	Waikato
+3881	Cambridge	Waikato
+3881	Ohaupo	Waikato
+3882	Hamilton	Waikato
+3882	Ngahinapouri	Waikato
+3882	Ohaupo	Waikato
+3882	Rukuhia	Waikato
+3882	Te Kowhai	Waikato
+3883	Ngahinapouri	Waikato
+3883	Ngaroto	Waikato
+3883	Ohaupo	Waikato
+3883	Te Awamutu	Waikato
+3885	Oparau	Waikato
+3886	Hauturu	Waikato
+3886	Oparau	Waikato
+3886	Owhiro	Waikato
+3886	Te Anga	Waikato
+3886	Te Kuiti	Waikato
+3889	Kawhia	Waikato
+3894	Makomako	Waikato
+3894	Raglan	Waikato
+3894	Te Mata	Waikato
+3894	Te Papatapu	Waikato
+3895	Makomako	Waikato
+3895	Moerangi	Waikato
+3895	Te Mata	Waikato
+3900	Otorohanga	Waikato
+3910	Te Kuiti	Waikato
+3912	Piopio	Waikato
+3920	Taumarunui	Manawatu-Wanganui
+3924	Manunui	Manawatu-Wanganui
+3924	Taumarunui	Manawatu-Wanganui
+3926	Ohura	Manawatu-Wanganui
+3940	Otorohanga	Waikato
+3941	Te Kuiti	Waikato
+3942	Piopio	Waikato
+3943	Hangatiki	Waikato
+3944	Benneydale	Waikato
+3945	Mahoenui	Waikato
+3946	Taumarunui	Manawatu-Wanganui
+3947	Ohura	Manawatu-Wanganui
+3948	National Park	Manawatu-Wanganui
+3949	Tongariro	Manawatu-Wanganui
+3970	Piopio	Waikato
+3970	Wairere Falls	Waikato
+3971	Mangaotaki	Waikato
+3971	Piopio	Waikato
+3971	Pomarangai	Waikato
+3971	Waitanguru	Waikato
+3972	Maihiihi	Waikato
+3972	Otewa	Waikato
+3972	Otorohanga	Waikato
+3973	Honikiwi	Waikato
+3973	Otorohanga	Waikato
+3973	Pirongia	Waikato
+3973	Puketotara	Waikato
+3973	Tihiroa	Waikato
+3974	Otorohanga	Waikato
+3974	Te Kawa	Waikato
+3975	Maihiihi	Waikato
+3975	Otewa	Waikato
+3975	Otorohanga	Waikato
+3975	Waimahora	Waikato
+3976	Hangatiki	Waikato
+3976	Otorohanga	Waikato
+3977	Hangatiki	Waikato
+3977	Otorohanga	Waikato
+3977	Te Kuiti	Waikato
+3977	Waitomo	Waikato
+3978	Mahoenui	Waikato
+3979	Aria	Manawatu-Wanganui
+3979	Matiere	Manawatu-Wanganui
+3979	Waitewhenua	Manawatu-Wanganui
+3980	Ohura	Manawatu-Wanganui
+3980	Tatu	Manawatu-Wanganui
+3980	Tokirima	Manawatu-Wanganui
+3980	Waitaanga	Manawatu-Wanganui
+3981	Arapae	Waikato
+3981	Aria	Waikato
+3981	Te Kuiti	Waikato
+3981	Te Mapara	Waikato
+3982	Puketutu	Waikato
+3982	Rangitoto	Waikato
+3982	Te Kuiti	Waikato
+3983	Aria	Waikato
+3983	Kopaki	Waikato
+3983	Puketutu	Waikato
+3983	Te Kuiti	Waikato
+3985	Hangatiki	Waikato
+3985	Mangaotaki	Waikato
+3985	Marokopa	Waikato
+3985	Piopio	Waikato
+3985	Te Anga	Waikato
+3985	Te Kuiti	Waikato
+3985	Waikawau	Waikato
+3985	Waitanguru	Waikato
+3985	Waitomo	Waikato
+3986	Te Kuiti	Waikato
+3987	Benneydale	Waikato
+3987	Kopaki	Waikato
+3987	Mangaokewa	Waikato
+3987	Maniaiti / Benneydale	Waikato
+3987	Pureora Forest Park	Waikato
+3987	Te Kuiti	Waikato
+3987	Waipa Valley	Waikato
+3988	Marokopa	Waikato
+3988	Owhiro	Waikato
+3988	Piopio	Waikato
+3988	Taharoa	Waikato
+3988	Te Anga	Waikato
+3988	Te Kuiti	Waikato
+3988	Waitomo	Waikato
+3989	Kakahi	Manawatu-Wanganui
+3989	National Park	Manawatu-Wanganui
+3989	Oio	Manawatu-Wanganui
+3989	Owhango	Manawatu-Wanganui
+3989	Raurimu	Manawatu-Wanganui
+3989	Tongariro	Manawatu-Wanganui
+3989	Tongariro Forest Park	Manawatu-Wanganui
+3989	Tongariro National Park	Manawatu-Wanganui
+3989	Turangi	Manawatu-Wanganui
+3990	Erua	Manawatu-Wanganui
+3990	Kaitieke	Manawatu-Wanganui
+3990	National Park	Manawatu-Wanganui
+3990	Owhango	Manawatu-Wanganui
+3990	Raurimu	Manawatu-Wanganui
+3990	Retaruke	Manawatu-Wanganui
+3990	Upper Ruatiti	Manawatu-Wanganui
+3991	Aukopae	Manawatu-Wanganui
+3991	Ohura	Manawatu-Wanganui
+3991	Taumarunui	Manawatu-Wanganui
+3991	Tokirima	Manawatu-Wanganui
+3992	Hikumutu	Manawatu-Wanganui
+3992	Manunui	Manawatu-Wanganui
+3992	Taumarunui	Manawatu-Wanganui
+3993	Kirikau	Manawatu-Wanganui
+3993	Taumarunui	Manawatu-Wanganui
+3993	Whanganui National Park	Manawatu-Wanganui
+3994	Manunui	Manawatu-Wanganui
+3994	Ngapuke	Manawatu-Wanganui
+3994	Ongarue	Manawatu-Wanganui
+3994	Taringamotu	Manawatu-Wanganui
+3994	Taumarunui	Manawatu-Wanganui
+3995	Matiere	Manawatu-Wanganui
+3995	Ohura	Manawatu-Wanganui
+3995	Otangiwai	Manawatu-Wanganui
+3996	Matiere	Manawatu-Wanganui
+3996	Okahukura	Manawatu-Wanganui
+3996	Ongarue	Manawatu-Wanganui
+3996	Taumarunui	Manawatu-Wanganui
+3997	Matiere	Manawatu-Wanganui
+3997	Ongarue	Manawatu-Wanganui
+3997	Otangiwai	Manawatu-Wanganui
+3997	Waimiha	Manawatu-Wanganui
+3998	Waimiha	Manawatu-Wanganui
+4010	Awapuni	Gisborne
+4010	Elgin	Gisborne
+4010	Gisborne	Gisborne
+4010	Inner Kaiti	Gisborne
+4010	Inner Kati	Gisborne
+4010	Kaiti	Gisborne
+4010	Lytton West	Gisborne
+4010	Makaraka	Gisborne
+4010	Mangapapa	Gisborne
+4010	Matokitoki	Gisborne
+4010	Okitu	Gisborne
+4010	Outer Kaiti	Gisborne
+4010	Riverdale	Gisborne
+4010	Tamarau	Gisborne
+4010	Te Hapara	Gisborne
+4010	Wainui	Gisborne
+4010	Whataupoko	Gisborne
+4022	Te Karaka	Gisborne
+4032	Ruatoria	Gisborne
+4040	Kaiti	Gisborne
+4041	Tamarau	Gisborne
+4042	Te Karaka	Gisborne
+4043	Ruatoria	Gisborne
+4044	Tiniroto	Gisborne
+4045	Patutahi	Gisborne
+4046	Tolaga Bay	Gisborne
+4047	Tokomaru	Gisborne
+4048	Te Puia	Gisborne
+4049	Rangitukia	Gisborne
+4050	Te Araroa	Gisborne
+4051	Matawai	Gisborne
+4052	Motu	Gisborne
+4071	Awapuni	Gisborne
+4071	Gisborne	Gisborne
+4071	Lytton West	Gisborne
+4071	Makaraka	Gisborne
+4071	Makauri	Gisborne
+4071	Matawhero	Gisborne
+4071	Matokitoki	Gisborne
+4071	Ormond	Gisborne
+4071	Waerengaahika	Gisborne
+4071	Waihirere	Gisborne
+4071	Waipaoa	Gisborne
+4072	Gisborne	Gisborne
+4072	Manutuke	Gisborne
+4072	Muriwai	Gisborne
+4072	Ngatapa	Gisborne
+4072	Patutahi	Gisborne
+4072	Pehiri	Gisborne
+4072	Rere	Gisborne
+4072	Tahunga	Gisborne
+4072	Waerengaokuri	Gisborne
+4072	Waituhi	Gisborne
+4072	Wharekopae	Gisborne
+4073	Gisborne	Gisborne
+4073	Makorori	Gisborne
+4073	Tolaga Bay	Gisborne
+4073	Waimata	Gisborne
+4073	Wainui	Gisborne
+4073	Whangara	Gisborne
+4075	Matawai	Gisborne
+4075	Rakauroa	Gisborne
+4077	Mangatuna	Gisborne
+4077	Tauwhareparae	Gisborne
+4077	Tolaga Bay	Gisborne
+4078	Bartletts	Gisborne
+4078	Hangaroa	Gisborne
+4078	Manutuke	Gisborne
+4078	Morere	Gisborne
+4078	Muriwai	Gisborne
+4078	Nuhaka	Gisborne
+4078	Tiniroto	Gisborne
+4078	Waingake	Gisborne
+4079	Anaura Bay	Gisborne
+4079	Mangatuna	Gisborne
+4079	Raukumara	Gisborne
+4079	Ruatoria	Gisborne
+4079	Te Puia Springs	Gisborne
+4079	Tokomaru	Gisborne
+4079	Tokomaru Bay	Gisborne
+4079	Waipiro	Gisborne
+4081	Raukumara	Gisborne
+4081	Ruatoria	Gisborne
+4081	Te Puia Springs	Gisborne
+4081	Tokomaru Bay	Gisborne
+4081	Waipiro	Gisborne
+4081	Waitakaro	Gisborne
+4082	Ruatoria	Gisborne
+4082	Tikitiki	Gisborne
+4083	Pakihiroa	Gisborne
+4083	Raukumara	Gisborne
+4083	Ruatoria	Gisborne
+4086	Ruatoria	Gisborne
+4086	Tikitiki	Gisborne
+4086	Whakaangiangi	Gisborne
+4087	Hicks Bay	Gisborne
+4087	Te Araroa	Gisborne
+4087	Tikitiki	Gisborne
+4091	Ahititi	Gisborne
+4091	Tauwhareparae	Gisborne
+4091	Te Karaka	Gisborne
+4091	Tolaga Bay	Gisborne
+4091	Whatatutu	Gisborne
+4092	Matawai	Gisborne
+4092	Motu	Gisborne
+4092	Otoko	Gisborne
+4092	Rakauroa	Gisborne
+4092	Te Karaka	Gisborne
+4093	Te Karaka	Gisborne
+4094	Te Karaka	Gisborne
+4094	Whatatutu	Gisborne
+4102	Clive	Hawke's Bay
+4102	Haumoana	Hawke's Bay
+4102	Te Awanga	Hawke's Bay
+4104	Bay View	Hawke's Bay
+4104	Napier	Hawke's Bay
+4104	Petane	Hawke's Bay
+4108	Frasertown	Hawke's Bay
+4108	North Clyde	Hawke's Bay
+4108	Wairoa	Hawke's Bay
+4110	Ahuriri	Hawke's Bay
+4110	Awatoto	Hawke's Bay
+4110	Bay View	Hawke's Bay
+4110	Bluff Hill	Hawke's Bay
+4110	Hospital Hill	Hawke's Bay
+4110	Maraenui	Hawke's Bay
+4110	Marewa	Hawke's Bay
+4110	Meeanee	Hawke's Bay
+4110	Napier	Hawke's Bay
+4110	Napier South	Hawke's Bay
+4110	Onekawa	Hawke's Bay
+4110	Onekawa Industrial	Hawke's Bay
+4110	Pandora	Hawke's Bay
+4110	Te Awa	Hawke's Bay
+4110	Westshore	Hawke's Bay
+4112	Greenmeadows	Hawke's Bay
+4112	Jervoistown	Hawke's Bay
+4112	Meeanee	Hawke's Bay
+4112	Napier	Hawke's Bay
+4112	Pirimai	Hawke's Bay
+4112	Poraiti	Hawke's Bay
+4112	Puk-kura	Hawke's Bay
+4112	Tamatea	Hawke's Bay
+4112	Taradale	Hawke's Bay
+4112	Waiohiki	Hawke's Bay
+4120	Bridge Pa	Hawke's Bay
+4120	Camberley	Hawke's Bay
+4120	Flaxmere	Hawke's Bay
+4120	Frimley	Hawke's Bay
+4120	HASTINGS	Hawke's Bay
+4120	Hastings	Hawke's Bay
+4120	Longlands	Hawke's Bay
+4120	Mahora	Hawke's Bay
+4120	Napier	Hawke's Bay
+4120	Pakipaki	Hawke's Bay
+4120	Pirimai	Hawke's Bay
+4120	Raureka	Hawke's Bay
+4120	Saint Leonards	Hawke's Bay
+4120	St Leonards	Hawke's Bay
+4120	Tomoana	Hawke's Bay
+4120	Woolwich	Hawke's Bay
+4122	Akina	Hawke's Bay
+4122	Hastings	Hawke's Bay
+4122	Hastings Central	Hawke's Bay
+4122	Longlands	Hawke's Bay
+4122	Mayfair	Hawke's Bay
+4122	Parkvale	Hawke's Bay
+4122	Waipatu	Hawke's Bay
+4130	Havelock North	Hawke's Bay
+4130	Otane	Hawke's Bay
+4140	Onekawa	Hawke's Bay
+4141	Taradale	Hawke's Bay
+4142	Pirimai	Hawke's Bay
+4143	Napier South	Hawke's Bay
+4144	Ahuriri	Hawke's Bay
+4145	Greenmeadows	Hawke's Bay
+4146	Pirimai	Hawke's Bay
+4147	Tamatea	Hawke's Bay
+4148	Clive	Hawke's Bay
+4149	Petane	Hawke's Bay
+4153	Saint Leonards	Hawke's Bay
+4154	Flaxmere	Hawke's Bay
+4155	Parkvale	Hawke's Bay
+4156	Parkvale	Hawke's Bay
+4157	Havelock North	Hawke's Bay
+4158	Parkvale	Hawke's Bay
+4159	Mayfair	Hawke's Bay
+4160	Wairoa	Hawke's Bay
+4161	Pahowai	Hawke's Bay
+4162	Tutira	Hawke's Bay
+4163	Frasertown	Hawke's Bay
+4164	Tuai	Hawke's Bay
+4165	Nuhaka	Hawke's Bay
+4166	Mahia	Hawke's Bay
+4171	Blackburn	Hawke's Bay
+4171	Hastings	Hawke's Bay
+4171	Kereru	Hawke's Bay
+4171	Longlands	Hawke's Bay
+4171	Maraekakaho	Hawke's Bay
+4171	Napier	Hawke's Bay
+4172	Clive	Hawke's Bay
+4172	Hastings	Hawke's Bay
+4172	Haumoana	Hawke's Bay
+4172	Havelock North	Hawke's Bay
+4172	Karamu	Hawke's Bay
+4172	Longlands	Hawke's Bay
+4172	Mangateretere	Hawke's Bay
+4172	Pakipaki	Hawke's Bay
+4172	Poukawa	Hawke's Bay
+4172	Pukahu	Hawke's Bay
+4172	Te Awanga	Hawke's Bay
+4172	Tomoana	Hawke's Bay
+4172	Waipatu	Hawke's Bay
+4172	Whakatu	Hawke's Bay
+4174	Bridge Pa	Hawke's Bay
+4174	Hastings	Hawke's Bay
+4174	Longlands	Hawke's Bay
+4174	Otane	Hawke's Bay
+4174	Pakipaki	Hawke's Bay
+4174	Raukawa	Hawke's Bay
+4174	Te Hauke	Hawke's Bay
+4174	Te Onepu	Hawke's Bay
+4175	Bridge Pa	Hawke's Bay
+4175	Fernhill	Hawke's Bay
+4175	Flaxmere	Hawke's Bay
+4175	Hastings	Hawke's Bay
+4175	Longlands	Hawke's Bay
+4175	Napier	Hawke's Bay
+4175	Roys Hill	Hawke's Bay
+4175	Twyford	Hawke's Bay
+4175	Woolwich	Hawke's Bay
+4178	Hastings	Hawke's Bay
+4178	Otane	Hawke's Bay
+4178	Pakipaki	Hawke's Bay
+4178	Poukawa	Hawke's Bay
+4178	Te Hauke	Hawke's Bay
+4179	Crownthorpe	Hawke's Bay
+4179	Hastings	Hawke's Bay
+4179	Otamauri	Hawke's Bay
+4179	Pukehamoamoa	Hawke's Bay
+4179	Puketitiri	Hawke's Bay
+4179	Sherenden	Hawke's Bay
+4179	Waiwhare	Hawke's Bay
+4179	Whanawhana	Hawke's Bay
+4180	Clive	
+4180	Hastings	
+4180	Haumoana	
+4180	Mangateretere	
+4180	Te Awanga	
+4181	Kotemaori	Hawke's Bay
+4181	Napier	Hawke's Bay
+4181	Putorino	Hawke's Bay
+4181	Tangoio	Hawke's Bay
+4181	Tutira	Hawke's Bay
+4182	Bay View	Hawke's Bay
+4182	Eskdale	Hawke's Bay
+4182	Glengarry	Hawke's Bay
+4182	Napier	Hawke's Bay
+4182	Poraiti	Hawke's Bay
+4182	Puketapu	Hawke's Bay
+4182	Tangoio	Hawke's Bay
+4182	Tarawera	Hawke's Bay
+4182	Te Haroto	Hawke's Bay
+4182	Te Pohue	Hawke's Bay
+4183	Fernhill	Hawke's Bay
+4183	Meeanee	Hawke's Bay
+4183	Napier	Hawke's Bay
+4183	Napier South	Hawke's Bay
+4183	Pakowhai	Hawke's Bay
+4183	Puketapu	Hawke's Bay
+4183	Taradale	Hawke's Bay
+4183	Waiohiki	Hawke's Bay
+4184	Napier	Hawke's Bay
+4184	Puketapu	Hawke's Bay
+4184	Puketitiri	Hawke's Bay
+4184	Rissington	Hawke's Bay
+4186	Dartmoor	Hawke's Bay
+4186	Napier	Hawke's Bay
+4186	Patoka	Hawke's Bay
+4188	Kotemaori	Hawke's Bay
+4188	Putorino	Hawke's Bay
+4189	Kotemaori	Hawke's Bay
+4189	Mohaka	Hawke's Bay
+4189	Putere	Hawke's Bay
+4189	Raupunga	Hawke's Bay
+4189	Tuai	Hawke's Bay
+4189	Wairoa	Hawke's Bay
+4191	Raupunga	Hawke's Bay
+4193	Frasertown	Hawke's Bay
+4193	Wairoa	Hawke's Bay
+4195	Frasertown	Hawke's Bay
+4195	Ohuka	Hawke's Bay
+4195	Ruakituri	Hawke's Bay
+4195	Te Urewera	Hawke's Bay
+4195	Tuai	Hawke's Bay
+4195	Wairoa	Hawke's Bay
+4196	Frasertown	Hawke's Bay
+4196	Opoiti	Hawke's Bay
+4196	Wairoa	Hawke's Bay
+4196	Whakaki	Hawke's Bay
+4197	Mohaka	Hawke's Bay
+4197	Raupunga	Hawke's Bay
+4197	Wairoa	Hawke's Bay
+4198	Bartletts	Hawke's Bay
+4198	Mahia	Hawke's Bay
+4198	Nuhaka	Hawke's Bay
+4198	Waitaniwha	Hawke's Bay
+4198	Whakaki	Hawke's Bay
+4200	Waipukurau	Hawke's Bay
+4202	Otane	Hawke's Bay
+4203	Clinton	Hawke's Bay
+4203	Takapau	Hawke's Bay
+4210	Waipawa	Hawke's Bay
+4240	Waipawa	Hawke's Bay
+4241	Otane	Hawke's Bay
+4242	Waipukurau	Hawke's Bay
+4243	Takapau	Hawke's Bay
+4244	Onga Onga	Hawke's Bay
+4245	Porangahau	Hawke's Bay
+4271	Aramoana	Hawke's Bay
+4271	Omakere	Hawke's Bay
+4271	Otane	Hawke's Bay
+4271	Patangata	Hawke's Bay
+4271	Pourerere	Hawke's Bay
+4272	Ongaonga	Hawke's Bay
+4272	Ruataniwha	Hawke's Bay
+4273	Argyll East	Hawke's Bay
+4273	Tikokino	Hawke's Bay
+4273	Waipawa	Hawke's Bay
+4274	Tikokino	Hawke's Bay
+4275	Waipawa	Hawke's Bay
+4275	Waipukurau	Hawke's Bay
+4276	Otane	Hawke's Bay
+4276	Pukehou	Hawke's Bay
+4277	Elsthorpe	Hawke's Bay
+4277	Otane	Hawke's Bay
+4277	Patangata	Hawke's Bay
+4277	Waipawa	Hawke's Bay
+4278	Blackburn	Hawke's Bay
+4278	Ongaonga	Hawke's Bay
+4279	Blackburn	Hawke's Bay
+4279	Ongaonga	Hawke's Bay
+4279	Tikokino	Hawke's Bay
+4281	Hatuma	Hawke's Bay
+4281	Maharakeke	Hawke's Bay
+4281	Takapau	Hawke's Bay
+4281	Waipukurau	Hawke's Bay
+4282	Flemington	Hawke's Bay
+4282	Waipu	Hawke's Bay
+4282	Waipukurau	Hawke's Bay
+4282	Wanstead	Hawke's Bay
+4283	Ongaonga	Hawke's Bay
+4283	Ruataniwha	Hawke's Bay
+4283	Waipukurau	Hawke's Bay
+4284	Blackhead	Hawke's Bay
+4284	Oueroa	Hawke's Bay
+4284	Porangahau	Hawke's Bay
+4284	Waipukurau	Hawke's Bay
+4284	Wallingford	Hawke's Bay
+4284	Wanstead	Hawke's Bay
+4285	Waipukurau	Hawke's Bay
+4286	Ashley Clinton	Hawke's Bay
+4286	Takapau	Hawke's Bay
+4287	Norsewood	Hawke's Bay
+4287	Ormondville	Hawke's Bay
+4287	Takapau	Hawke's Bay
+4288	Ashley Clinton	Hawke's Bay
+4288	Maharakeke	Hawke's Bay
+4288	Takapau	Hawke's Bay
+4291	Mangaorapa	Hawke's Bay
+4291	Porangahau	Hawke's Bay
+4292	Porangahau	Hawke's Bay
+4293	Porangahau	Hawke's Bay
+4294	Havelock North	Hawke's Bay
+4294	Maraetotara	Hawke's Bay
+4294	Ocean Beach	Hawke's Bay
+4294	Tuki Tuki	Hawke's Bay
+4294	Waimarama	Hawke's Bay
+4295	Elsthorpe	Hawke's Bay
+4295	Kahuranaki	Hawke's Bay
+4295	Kairakau	Hawke's Bay
+4310	Blagdon	Taranaki
+4310	Brooklands	Taranaki
+4310	Ferndale	Taranaki
+4310	Frankleigh Park	Taranaki
+4310	Hurdon	Taranaki
+4310	Hurworth	Taranaki
+4310	Lower Vogeltown	Taranaki
+4310	Lynmouth	Taranaki
+4310	Marfell	Taranaki
+4310	Moturoa	Taranaki
+4310	New Plymouth	Taranaki
+4310	New Plymouth Central	Taranaki
+4310	Port Taranaki	Taranaki
+4310	Spotswood	Taranaki
+4310	Upper Vogeltown	Taranaki
+4310	Vogeltown	Taranaki
+4310	Welbourn	Taranaki
+4310	Westown	Taranaki
+4310	Whalers Gate	Taranaki
+4312	Bell Block	Taranaki
+4312	Fitzroy	Taranaki
+4312	Glen Avon	Taranaki
+4312	Highlands Park	Taranaki
+4312	Merrilands	Taranaki
+4312	New Plymouth	Taranaki
+4312	New Plymouth Central	Taranaki
+4312	Strandon	Taranaki
+4312	Waiwhakaiho	Taranaki
+4312	Welbourn	Taranaki
+4314	Kaitake	Taranaki
+4314	New Plymouth	Taranaki
+4314	Oakura	Taranaki
+4320	Waitara	Taranaki
+4322	Eltham	Taranaki
+4330	Inglewood	Taranaki
+4332	Stratford	Taranaki
+4335	Okato	Taranaki
+4340	Brooklands	Taranaki
+4341	Fitzroy	Taranaki
+4342	New Plymouth	Taranaki
+4343	Frankleigh Park	Taranaki
+4344	Moturoa	Taranaki
+4345	Oakura	Taranaki
+4346	Waitara	Taranaki
+4347	Inglewood	Taranaki
+4348	Okato	Taranaki
+4349	Urenui	Taranaki
+4350	Mokau	Waikato
+4351	Bell Block	Taranaki
+4352	Stratford	Taranaki
+4353	Eltham	Taranaki
+4360	Merrilands	Taranaki
+4371	Burgess Park	Taranaki
+4371	Egmont Village	Taranaki
+4371	Hurdon	Taranaki
+4371	Hurworth	Taranaki
+4371	Korito	Taranaki
+4371	Mangorei	Taranaki
+4371	New Plymouth	Taranaki
+4371	Ridgewood	Taranaki
+4372	Egmont Village	Taranaki
+4372	Hillsborough	Taranaki
+4372	New Plymouth	Taranaki
+4372	Tarurutangi	Taranaki
+4373	Brixton	Taranaki
+4373	Everett Park	Taranaki
+4373	Huirangi	Taranaki
+4373	Inglewood	Taranaki
+4373	Lepperton	Taranaki
+4373	New Plymouth	Taranaki
+4373	New Plymouth Airport	Taranaki
+4373	Paraite	Taranaki
+4373	Sentry Hill	Taranaki
+4373	Waitara	Taranaki
+4374	Hurford	Taranaki
+4374	Kaitake	Taranaki
+4374	Koru	Taranaki
+4374	New Plymouth	Taranaki
+4374	Oakura	Taranaki
+4374	Okato	Taranaki
+4374	Omata	Taranaki
+4374	Pitone	Taranaki
+4374	Tataraimaka	Taranaki
+4374	Whalers Gate	Taranaki
+4375	Okoki	Taranaki
+4375	Onaero	Taranaki
+4375	Urenui	Taranaki
+4376	Awakino	Waikato
+4376	Hamilton	Waikato
+4376	Mokau	Waikato
+4376	Palmerston North	Waikato
+4376	Peacocke	Waikato
+4376	Tongaporutu	Waikato
+4376	Urenui	Waikato
+4377	Mimi	Taranaki
+4377	Urenui	Taranaki
+4377	Uruti	Taranaki
+4377	Waiiti	Taranaki
+4378	Ahititi	Taranaki
+4378	Mount Messenger	Taranaki
+4378	Okau	Taranaki
+4378	Okoki	Taranaki
+4378	Tongaporutu	Taranaki
+4378	Urenui	Taranaki
+4378	Uruti	Taranaki
+4379	Urenui	Taranaki
+4379	Uruti	Taranaki
+4381	Newall	Taranaki
+4381	Okato	Taranaki
+4381	Warea	Taranaki
+4382	Brixton	Taranaki
+4382	New Plymouth	Taranaki
+4382	Sentry Hill	Taranaki
+4382	Waitara	Taranaki
+4383	Motunui	Taranaki
+4383	Onaero	Taranaki
+4383	Tikorangi	Taranaki
+4383	Urenui	Taranaki
+4383	Waitara	Taranaki
+4386	Egmont Village	Taranaki
+4386	Inglewood	Taranaki
+4386	Kaimiro	Taranaki
+4387	Matau	Taranaki
+4387	Norfolk	Taranaki
+4387	Purangi	Taranaki
+4387	Stratford	Taranaki
+4387	Tarata	Taranaki
+4388	Everett Park	Taranaki
+4388	Inglewood	Taranaki
+4388	Norfolk	Taranaki
+4388	Stratford	Taranaki
+4388	Tariki	Taranaki
+4388	Te Tawa	Taranaki
+4389	Everett Park	Taranaki
+4389	Inglewood	Taranaki
+4389	Waiongona	Taranaki
+4390	Inglewood	Taranaki
+4390	Kaimata	Taranaki
+4390	Ratapiko	Taranaki
+4390	Stratford	Taranaki
+4390	Tariki	Taranaki
+4391	Cardiff	Taranaki
+4391	Dawson Falls	Taranaki
+4391	Pembroke	Taranaki
+4391	Stratford	Taranaki
+4392	Aotuhia	Manawatu-Wanganui
+4392	Douglas	Manawatu-Wanganui
+4392	Huinga	Manawatu-Wanganui
+4392	Huiroa	Manawatu-Wanganui
+4392	Makahu	Manawatu-Wanganui
+4392	Puniwhakau	Manawatu-Wanganui
+4392	Stratford	Manawatu-Wanganui
+4392	Taunoka	Manawatu-Wanganui
+4392	Toko	Manawatu-Wanganui
+4392	Tututawa	Manawatu-Wanganui
+4392	Whanganui	Manawatu-Wanganui
+4392	Whanganui National Park	Manawatu-Wanganui
+4393	Cardiff	Taranaki
+4393	Huinga	Taranaki
+4393	Ngaere	Taranaki
+4393	Pukengahu	Taranaki
+4393	Stratford	Taranaki
+4394	Midhirst	Taranaki
+4394	Pembroke	Taranaki
+4394	Stratford	Taranaki
+4394	Tariki	Taranaki
+4394	Te Popo	Taranaki
+4394	Toko	Taranaki
+4394	Tuna	Taranaki
+4395	Huiroa	Taranaki
+4395	Matau	Taranaki
+4395	Pohokura	Taranaki
+4395	Stratford	Taranaki
+4395	Te Wera	Taranaki
+4396	Kohuratahi	Manawatu-Wanganui
+4396	Stratford	Manawatu-Wanganui
+4396	Tahora	Manawatu-Wanganui
+4396	Tangarakau	Manawatu-Wanganui
+4396	Whangamomona	Manawatu-Wanganui
+4397	Stratford	Taranaki
+4397	Tahora	Taranaki
+4398	Eltham	Taranaki
+4398	Maata	Taranaki
+4398	Rawhitiroa	Taranaki
+4399	Eltham	Taranaki
+4399	Matemateaonga	Taranaki
+4399	Moeroa	Taranaki
+4410	Fitzherbert	Manawatu-Wanganui
+4410	Hokowhitu	Manawatu-Wanganui
+4410	Palmerston North	Manawatu-Wanganui
+4410	Summerhill	Manawatu-Wanganui
+4410	Takaro	Manawatu-Wanganui
+4410	Terrace End	Manawatu-Wanganui
+4410	West End	Manawatu-Wanganui
+4412	Awapuni	Manawatu-Wanganui
+4412	Cloverlea	Manawatu-Wanganui
+4412	Highbury	Manawatu-Wanganui
+4412	Longburn	Manawatu-Wanganui
+4412	Palmerston North	Manawatu-Wanganui
+4412	Takaro	Manawatu-Wanganui
+4412	West End	Manawatu-Wanganui
+4412	Westbrook	Manawatu-Wanganui
+4414	Kelvin Grove	Manawatu-Wanganui
+4414	Milson	Manawatu-Wanganui
+4414	Palmerston North	Manawatu-Wanganui
+4414	Roslyn	Manawatu-Wanganui
+4440	Hokowhitu	Manawatu-Wanganui
+4441	Terrace End	Manawatu-Wanganui
+4442	Takaro	Manawatu-Wanganui
+4443	West End	Manawatu-Wanganui
+4444	Terrace End	Manawatu-Wanganui
+4445	Awapuni	Manawatu-Wanganui
+4446	Hokowhitu	Manawatu-Wanganui
+4448	Summerhill	Manawatu-Wanganui
+4470	Ashhurst	Manawatu-Wanganui
+4470	Bunnythorpe	Manawatu-Wanganui
+4470	Kelvin Grove	Manawatu-Wanganui
+4470	Milson	Manawatu-Wanganui
+4470	Palmerston North	Manawatu-Wanganui
+4470	Whakarongo	Manawatu-Wanganui
+4471	Aokautere	Manawatu-Wanganui
+4471	Fitzherbert	Manawatu-Wanganui
+4471	Palmerston North	Manawatu-Wanganui
+4472	Fitzherbert	
+4472	Linton	
+4472	Palmerston North	
+4472	Turitea	
+4473	Carnarvon	Manawatu-Wanganui
+4473	Glen Oroua	Manawatu-Wanganui
+4473	Rongotea	Manawatu-Wanganui
+4473	Tangimoana	Manawatu-Wanganui
+4474	Opiki	Manawatu-Wanganui
+4474	Palmerston North	Manawatu-Wanganui
+4474	Shannon	Manawatu-Wanganui
+4474	Tokomaru	Manawatu-Wanganui
+4475	Feilding	Manawatu-Wanganui
+4475	Kairanga	Manawatu-Wanganui
+4475	Longburn	Manawatu-Wanganui
+4475	Milson	Manawatu-Wanganui
+4475	Palmerston North	Manawatu-Wanganui
+4475	Westbrook	Manawatu-Wanganui
+4476	Awahuri	Manawatu-Wanganui
+4476	Palmerston North	Manawatu-Wanganui
+4476	Rongotea	Manawatu-Wanganui
+4477	Longburn	Manawatu-Wanganui
+4477	Mangawhata	Manawatu-Wanganui
+4477	Palmerston North	Manawatu-Wanganui
+4477	Rangiotu	Manawatu-Wanganui
+4477	Tiakitahuna	Manawatu-Wanganui
+4478	Bunnythorpe	Manawatu-Wanganui
+4478	Feilding	Manawatu-Wanganui
+4478	Milson	Manawatu-Wanganui
+4478	Newbury	Manawatu-Wanganui
+4478	Palmerston North	Manawatu-Wanganui
+4479	Awahuri	Manawatu-Wanganui
+4479	Bulls	Manawatu-Wanganui
+4479	Feilding	Manawatu-Wanganui
+4479	Halcombe	Manawatu-Wanganui
+4479	Ohakea	Manawatu-Wanganui
+4479	Palmerston North	Manawatu-Wanganui
+4479	Rongotea	Manawatu-Wanganui
+4479	Sanson	Manawatu-Wanganui
+4479	Tangimoana	Manawatu-Wanganui
+4481	Bunnythorpe	Manawatu-Wanganui
+4481	Palmerston North	Manawatu-Wanganui
+4500	Aramoho	Manawatu-Wanganui
+4500	Bastia Hill	Manawatu-Wanganui
+4500	College Estate	Manawatu-Wanganui
+4500	Durie Hill	Manawatu-Wanganui
+4500	Gonville	Manawatu-Wanganui
+4500	Kowhai Park	Manawatu-Wanganui
+4500	Okoia	Manawatu-Wanganui
+4500	Otamatea	Manawatu-Wanganui
+4500	Putiki	Manawatu-Wanganui
+4500	Saint Johns Hill	Manawatu-Wanganui
+4500	St Johns Hill	Manawatu-Wanganui
+4500	Tawhero	Manawatu-Wanganui
+4500	Wanganui Central	Manawatu-Wanganui
+4500	Wanganui East	Manawatu-Wanganui
+4500	Whanganui	Manawatu-Wanganui
+4500	Whanganui East	Manawatu-Wanganui
+4501	Balgownie	Manawatu-Wanganui
+4501	Castlecliff	Manawatu-Wanganui
+4501	College Estate	Manawatu-Wanganui
+4501	Gonville	Manawatu-Wanganui
+4501	Otamatea	Manawatu-Wanganui
+4501	Putiki	Manawatu-Wanganui
+4501	Saint Johns Hill	Manawatu-Wanganui
+4501	Springvale	Manawatu-Wanganui
+4501	St Johns Hill	Manawatu-Wanganui
+4501	Tawhero	Manawatu-Wanganui
+4501	Wanganui Airport	Manawatu-Wanganui
+4501	Westmere	Manawatu-Wanganui
+4501	Whanganui	Manawatu-Wanganui
+4501	Whanganui Airport	Manawatu-Wanganui
+4510	Waverley	Taranaki
+4520	Patea	Taranaki
+4520	White Tank	Taranaki
+4540	Wanganui	Taranaki
+4541	Wanganui	Manawatu-Wanganui
+4542	Wanganui East	Manawatu-Wanganui
+4543	Gonville	Manawatu-Wanganui
+4544	Waverley	Taranaki
+4545	White Tank	Taranaki
+4547	Turakina South	Manawatu-Wanganui
+4548	Ratana	Manawatu-Wanganui
+4549	Waitotara	Taranaki
+4571	Brunswick	Manawatu-Wanganui
+4571	Otamatea	Manawatu-Wanganui
+4571	Whanganui	Manawatu-Wanganui
+4572	Fordell	Manawatu-Wanganui
+4572	Kaitoke	Manawatu-Wanganui
+4572	Marybank	Manawatu-Wanganui
+4572	Okoia	Manawatu-Wanganui
+4572	Whangaehu	Manawatu-Wanganui
+4572	Whanganui	Manawatu-Wanganui
+4572	Wiritoa	Manawatu-Wanganui
+4573	Horopito	Manawatu-Wanganui
+4573	Kakatahi	Manawatu-Wanganui
+4573	Mangamahu	Manawatu-Wanganui
+4573	Okoia	Manawatu-Wanganui
+4573	Parikino	Manawatu-Wanganui
+4573	Raetihi	Manawatu-Wanganui
+4573	Whanganui	Manawatu-Wanganui
+4573	Whanganui East	Manawatu-Wanganui
+4574	Kai Iwi	Manawatu-Wanganui
+4574	Mowhanau	Manawatu-Wanganui
+4574	Pakaraka	Manawatu-Wanganui
+4574	Westmere	Manawatu-Wanganui
+4574	Whanganui	Manawatu-Wanganui
+4575	Parikino	Manawatu-Wanganui
+4575	Upokongaro	Manawatu-Wanganui
+4575	Upokonui	Manawatu-Wanganui
+4575	Whanganui	Manawatu-Wanganui
+4576	Matahiwi	Manawatu-Wanganui
+4576	Parikino	Manawatu-Wanganui
+4576	Pipiriki	Manawatu-Wanganui
+4576	Ranana	Manawatu-Wanganui
+4576	Whanganui	Manawatu-Wanganui
+4577	Fordell	Manawatu-Wanganui
+4577	Kauangaroa	Manawatu-Wanganui
+4577	Mangamahu	Manawatu-Wanganui
+4577	Whanganui	Manawatu-Wanganui
+4578	Ahuiti	Taranaki
+4578	Kai Iwi	Taranaki
+4578	Paparangi	Taranaki
+4578	Taunoka	Taranaki
+4578	Whanganui	Taranaki
+4581	Koitiata	Manawatu-Wanganui
+4581	Marton	Manawatu-Wanganui
+4581	Ratana	Manawatu-Wanganui
+4581	Turakina	Manawatu-Wanganui
+4581	Whangaehu	Manawatu-Wanganui
+4581	Whanganui	Manawatu-Wanganui
+4582	Okoia	Manawatu-Wanganui
+4582	Whanganui	Manawatu-Wanganui
+4584	Aramoho	Manawatu-Wanganui
+4584	Brunswick	Manawatu-Wanganui
+4584	Papaiti	Manawatu-Wanganui
+4584	Whakaihuwaka	Manawatu-Wanganui
+4584	Whanganui	Manawatu-Wanganui
+4585	Kakatahi	Manawatu-Wanganui
+4585	Whanganui	Manawatu-Wanganui
+4586	Hunterville	Manawatu-Wanganui
+4586	Kakatahi	Manawatu-Wanganui
+4586	Mangamahu	Manawatu-Wanganui
+4586	Papanui Junction	Manawatu-Wanganui
+4586	Whanganui	Manawatu-Wanganui
+4587	Nukumaru	Manawatu-Wanganui
+4587	Pakaraka	Manawatu-Wanganui
+4587	Waitotara	Manawatu-Wanganui
+4587	Whanganui	Manawatu-Wanganui
+4588	Ngamatapouri	Taranaki
+4588	Tawhiwhi	Taranaki
+4588	Waiinu Beach	Taranaki
+4588	Waitotara	Taranaki
+4588	Whanganui	Taranaki
+4591	Moeawatea	Taranaki
+4591	Nukuhau	Taranaki
+4591	Waverley	Taranaki
+4592	Mangawhio	Taranaki
+4592	Waitotara	Taranaki
+4592	Waverley	Taranaki
+4592	Whanganui	Taranaki
+4597	Matukuroa	Taranaki
+4597	Patea	Taranaki
+4598	Alton	Taranaki
+4598	Hurleyville	Taranaki
+4598	Kakaramea	Taranaki
+4598	Manutahi	Taranaki
+4598	Patea	Taranaki
+4610	Hawera	Taranaki
+4612	Manaia	Taranaki
+4614	Hawera	Taranaki
+4614	Normanby	Taranaki
+4616	Opunake	Taranaki
+4625	Ohakune	Manawatu-Wanganui
+4632	Raetihi	Manawatu-Wanganui
+4640	Hawera	Taranaki
+4641	Manaia	Taranaki
+4642	Kaponga	Taranaki
+4645	Opunake	Taranaki
+4646	Raetihi	Manawatu-Wanganui
+4660	Ohakune	Manawatu-Wanganui
+4671	Hawera	Taranaki
+4671	Manaia	Taranaki
+4671	Ohawe	Taranaki
+4671	Okaiawa	Taranaki
+4671	Tokaora	Taranaki
+4672	Hawera	Taranaki
+4672	Manutahi	Taranaki
+4672	Meremere	Taranaki
+4672	Mokoia	Taranaki
+4672	Ohangai	Taranaki
+4672	Patea	Taranaki
+4673	Eltham	Taranaki
+4673	Hawera	Taranaki
+4673	Matapu	Taranaki
+4673	Normanby	Taranaki
+4673	Te Roti	Taranaki
+4674	Ararata	Taranaki
+4674	Hawera	Taranaki
+4675	Hawera	Taranaki
+4675	Matapu	Taranaki
+4675	Normanby	Taranaki
+4675	Okaiawa	Taranaki
+4678	Auroa	Taranaki
+4678	Awatuna	Taranaki
+4678	Hawera	Taranaki
+4678	Kapuni	Taranaki
+4678	Kaupokonui	Taranaki
+4678	Manaia	Taranaki
+4678	Okaiawa	Taranaki
+4678	Otakeho	Taranaki
+4679	Awatuna	Taranaki
+4679	Hawera	Taranaki
+4679	Kaponga	Taranaki
+4679	Riverlea	Taranaki
+4681	Oaonui	Taranaki
+4681	Opunake	Taranaki
+4681	Rahotu	Taranaki
+4682	Opunake	Taranaki
+4682	Pihama	Taranaki
+4682	Te Kiri	Taranaki
+4682	Waiteika	Taranaki
+4684	Opunake	Taranaki
+4684	Rahotu	Taranaki
+4684	Upper Kahui	Taranaki
+4685	Opunake	Taranaki
+4685	Parihaka Pa	Taranaki
+4685	Pungarehu	Taranaki
+4685	Rahotu	Taranaki
+4691	Ohakune	Manawatu-Wanganui
+4691	Raetihi	Manawatu-Wanganui
+4691	Rangataua	Manawatu-Wanganui
+4691	Tangiwai	Manawatu-Wanganui
+4691	Waimarino	Manawatu-Wanganui
+4694	Raetihi	Manawatu-Wanganui
+4696	Erua	Manawatu-Wanganui
+4696	Horopito	Manawatu-Wanganui
+4696	National Park	Manawatu-Wanganui
+4696	Orautoha	Manawatu-Wanganui
+4696	Parinui	Manawatu-Wanganui
+4696	Raetihi	Manawatu-Wanganui
+4696	Ruatiti	Manawatu-Wanganui
+4696	Te Ranga	Manawatu-Wanganui
+4702	FEILDING	Manawatu-Wanganui
+4702	Feilding	Manawatu-Wanganui
+4702	Maewa	Manawatu-Wanganui
+4710	Marton	Manawatu-Wanganui
+4720	Taihape	Manawatu-Wanganui
+4730	Hunterville	Manawatu-Wanganui
+4740	FEILDING	Manawatu-Wanganui
+4741	Marton	Manawatu-Wanganui
+4742	Taihape	Manawatu-Wanganui
+4744	Kimbolton	Manawatu-Wanganui
+4745	Hunterville	Manawatu-Wanganui
+4746	Mangaweka	Manawatu-Wanganui
+4771	Apiti	Manawatu-Wanganui
+4771	Umutoi	Manawatu-Wanganui
+4774	Apiti	Manawatu-Wanganui
+4774	Kimbolton	Manawatu-Wanganui
+4774	Mangaweka	Manawatu-Wanganui
+4774	Ohingaiti	Manawatu-Wanganui
+4774	Rangiwahia	Manawatu-Wanganui
+4775	Aorangi	Manawatu-Wanganui
+4775	Ashhurst	Manawatu-Wanganui
+4775	Bunnythorpe	Manawatu-Wanganui
+4775	Colyton	Manawatu-Wanganui
+4775	Feilding	Manawatu-Wanganui
+4775	Halcombe	Manawatu-Wanganui
+4775	Newbury	Manawatu-Wanganui
+4775	Palmerston North	Manawatu-Wanganui
+4775	Pohangina	Manawatu-Wanganui
+4777	Apiti	Manawatu-Wanganui
+4777	Ashhurst	Manawatu-Wanganui
+4777	Beaconsfield	Manawatu-Wanganui
+4777	Cheltenham	Manawatu-Wanganui
+4777	Feilding	Manawatu-Wanganui
+4777	Halcombe	Manawatu-Wanganui
+4777	Kimbolton	Manawatu-Wanganui
+4777	Kiwitea	Manawatu-Wanganui
+4777	Pohangina	Manawatu-Wanganui
+4779	Beaconsfield	Manawatu-Wanganui
+4779	Feilding	Manawatu-Wanganui
+4779	Halcombe	Manawatu-Wanganui
+4779	Waituna West	Manawatu-Wanganui
+4780	Feilding	Manawatu-Wanganui
+4780	Rewa	Manawatu-Wanganui
+4780	Waituna West	Manawatu-Wanganui
+4781	Hunterville	Manawatu-Wanganui
+4781	Silverhope	Manawatu-Wanganui
+4782	Hunterville	Manawatu-Wanganui
+4782	Papanui Junction	Manawatu-Wanganui
+4782	Pukeroa	Manawatu-Wanganui
+4782	Taihape	Manawatu-Wanganui
+4783	Hunterville	Manawatu-Wanganui
+4783	Kimbolton	Manawatu-Wanganui
+4783	Ohingaiti	Manawatu-Wanganui
+4783	Pakihikura	Manawatu-Wanganui
+4784	Hunterville	Manawatu-Wanganui
+4784	Silverhope	Manawatu-Wanganui
+4785	Hunterville	Manawatu-Wanganui
+4785	Kimbolton	Manawatu-Wanganui
+4785	Ohingaiti	Manawatu-Wanganui
+4785	Poukiore	Manawatu-Wanganui
+4785	Taihape	Manawatu-Wanganui
+4786	Rewa	Manawatu-Wanganui
+4787	Cliff Road	Manawatu-Wanganui
+4787	Crofton	Manawatu-Wanganui
+4787	Hunterville	Manawatu-Wanganui
+4787	Marton	Manawatu-Wanganui
+4788	Marton	Manawatu-Wanganui
+4788	Turakina	Manawatu-Wanganui
+4789	Bulls	Manawatu-Wanganui
+4789	Lake Alice	Manawatu-Wanganui
+4789	Marton	Manawatu-Wanganui
+4791	Hunterville	Manawatu-Wanganui
+4791	Ohakune	Manawatu-Wanganui
+4791	Papanui Junction	Manawatu-Wanganui
+4791	Raketapauma	Manawatu-Wanganui
+4791	Rangiwaea	Manawatu-Wanganui
+4791	Taihape	Manawatu-Wanganui
+4791	Tangiwai	Manawatu-Wanganui
+4792	Erehwon	Hawke's Bay
+4792	Kaweka Forest Park	Hawke's Bay
+4792	Moawhango	Hawke's Bay
+4792	Ngamahango	Hawke's Bay
+4792	Pukeokahu	Hawke's Bay
+4792	Taihape	Hawke's Bay
+4793	Ohotu	Manawatu-Wanganui
+4793	Pukeokahu	Manawatu-Wanganui
+4793	Taihape	Manawatu-Wanganui
+4793	Taoroa Junction	Manawatu-Wanganui
+4794	Mangaweka	Manawatu-Wanganui
+4794	Taihape	Manawatu-Wanganui
+4794	Taoroa Junction	Manawatu-Wanganui
+4794	Utiku	Manawatu-Wanganui
+4795	Taihape	Manawatu-Wanganui
+4795	Waiouru	Manawatu-Wanganui
+4795	Waiouru Military Area	Manawatu-Wanganui
+4795	Waiouru Military Camp	Manawatu-Wanganui
+4796	Taihape	Manawatu-Wanganui
+4797	Mangaweka	Manawatu-Wanganui
+4797	Ruahine	Manawatu-Wanganui
+4810	Ashhurst	Manawatu-Wanganui
+4814	Foxton	Manawatu-Wanganui
+4815	Foxton	Manawatu-Wanganui
+4815	Foxton Beach	Manawatu-Wanganui
+4816	Bulls	Manawatu-Wanganui
+4816	Ohakea	Manawatu-Wanganui
+4817	Sanson	Manawatu-Wanganui
+4818	Bulls	Manawatu-Wanganui
+4820	Linton	Manawatu-Wanganui
+4820	Linton Military Camp	Manawatu-Wanganui
+4820	Longburn	Manawatu-Wanganui
+4820	Palmerston North	Manawatu-Wanganui
+4821	Shannon	Manawatu-Wanganui
+4822	Tangimoana	Manawatu-Wanganui
+4825	Waiouru	Manawatu-Wanganui
+4825	Waiouru Military Area	Manawatu-Wanganui
+4825	Waiouru Military Camp	Manawatu-Wanganui
+4826	Waiouru	Manawatu-Wanganui
+4826	Waiouru Military Camp	Manawatu-Wanganui
+4847	Ashhurst	Manawatu-Wanganui
+4848	Foxton	Manawatu-Wanganui
+4849	Foxton Beach	Manawatu-Wanganui
+4860	Shannon	Manawatu-Wanganui
+4861	Waiouru	Manawatu-Wanganui
+4862	Sanson	Manawatu-Wanganui
+4863	Bulls	Manawatu-Wanganui
+4864	Tokomaru	Manawatu-Wanganui
+4865	Rongotea	Manawatu-Wanganui
+4866	Longburn	Manawatu-Wanganui
+4867	Bunnythorpe	Manawatu-Wanganui
+4884	Ashhurst	Manawatu-Wanganui
+4884	Pohangina	Manawatu-Wanganui
+4891	Foxton	Manawatu-Wanganui
+4891	Foxton Beach	Manawatu-Wanganui
+4891	Himatangi	Manawatu-Wanganui
+4891	Himatangi Beach	Manawatu-Wanganui
+4893	Foxton	Manawatu-Wanganui
+4893	Marotiri	Manawatu-Wanganui
+4893	Moutoa	Manawatu-Wanganui
+4894	Bulls	Manawatu-Wanganui
+4894	Lake Alice	Manawatu-Wanganui
+4894	Parewanui	Manawatu-Wanganui
+4894	Santoft	Manawatu-Wanganui
+4894	Tangimoana	Manawatu-Wanganui
+4900	Eketahuna	Manawatu-Wanganui
+4910	Pahiatua	Manawatu-Wanganui
+4920	Woodville	Manawatu-Wanganui
+4930	Dannevirke	Manawatu-Wanganui
+4940	Eketahuna	Manawatu-Wanganui
+4941	Pahiatua	Manawatu-Wanganui
+4942	Dannevirke	Manawatu-Wanganui
+4943	Norsewood	Manawatu-Wanganui
+4944	Pongaroa	Manawatu-Wanganui
+4945	Woodville	Manawatu-Wanganui
+4970	Akitio	Hawke's Bay
+4970	Dannevirke	Hawke's Bay
+4970	Herbertville	Hawke's Bay
+4970	Pongaroa	Hawke's Bay
+4970	Ti-tree Point	Hawke's Bay
+4970	Waitahora	Hawke's Bay
+4970	Weber	Hawke's Bay
+4971	Dannevirke	Manawatu-Wanganui
+4971	Pahiatua	Manawatu-Wanganui
+4971	Waione	Manawatu-Wanganui
+4971	Waipatiki	Manawatu-Wanganui
+4971	Waitahora	Manawatu-Wanganui
+4971	Weber	Manawatu-Wanganui
+4972	Dannevirke	Manawatu-Wanganui
+4972	Kiritaki	Manawatu-Wanganui
+4972	Kumeroa	Manawatu-Wanganui
+4972	Maharahara	Manawatu-Wanganui
+4973	Dannevirke	Manawatu-Wanganui
+4973	Te Uri	Manawatu-Wanganui
+4973	Waipatiki	Manawatu-Wanganui
+4973	Weber	Manawatu-Wanganui
+4974	Ngamoko	Manawatu-Wanganui
+4974	Norsewood	Manawatu-Wanganui
+4974	Ormondville	Manawatu-Wanganui
+4974	Takapau	Manawatu-Wanganui
+4975	Dannevirke	Manawatu-Wanganui
+4975	Tahoraiti	Manawatu-Wanganui
+4976	Dannevirke	Manawatu-Wanganui
+4976	Raumati	Manawatu-Wanganui
+4977	Dannevirke	Manawatu-Wanganui
+4977	Makotuku	Manawatu-Wanganui
+4977	Matamau	Manawatu-Wanganui
+4977	Ormondville	Manawatu-Wanganui
+4978	Dannevirke	Manawatu-Wanganui
+4978	Piripiri	Manawatu-Wanganui
+4979	Waione	Manawatu-Wanganui
+4979	Weber	Manawatu-Wanganui
+4981	Kaitawa	Manawatu-Wanganui
+4981	Pahiatua	Manawatu-Wanganui
+4982	Kumeroa	Manawatu-Wanganui
+4982	Mangatainoka	Manawatu-Wanganui
+4982	Ngaturi	Manawatu-Wanganui
+4982	Pahiatua	Manawatu-Wanganui
+4983	Ballance	Manawatu-Wanganui
+4983	Mangamutu	Manawatu-Wanganui
+4983	Pahiatua	Manawatu-Wanganui
+4984	Konini	Manawatu-Wanganui
+4984	Pahiatua	Manawatu-Wanganui
+4985	Makuri	Manawatu-Wanganui
+4985	Pahiatua	Manawatu-Wanganui
+4986	Alfredton	Manawatu-Wanganui
+4986	Eketahuna	Manawatu-Wanganui
+4986	Haunui	Manawatu-Wanganui
+4986	Pahiatua	Manawatu-Wanganui
+4987	Konini	Manawatu-Wanganui
+4987	Pahiatua	Manawatu-Wanganui
+4988	Mangamaire	Manawatu-Wanganui
+4988	Pahiatua	Manawatu-Wanganui
+4989	Makuri	Manawatu-Wanganui
+4989	Pahiatua	Manawatu-Wanganui
+4989	Pongaroa	Manawatu-Wanganui
+4990	Pongaroa	Manawatu-Wanganui
+4990	Waimiro	Manawatu-Wanganui
+4991	Akitio	Manawatu-Wanganui
+4991	Aohanga	Manawatu-Wanganui
+4991	Pongaroa	Manawatu-Wanganui
+4991	Waione	Manawatu-Wanganui
+4991	Weber	Manawatu-Wanganui
+4992	Pongaroa	Manawatu-Wanganui
+4992	Waione	Manawatu-Wanganui
+4993	Eketahuna	Manawatu-Wanganui
+4993	Pahiatua	Manawatu-Wanganui
+4993	Tane	Manawatu-Wanganui
+4994	Eketahuna	Wellington
+4995	Eketahuna	Manawatu-Wanganui
+4995	Nireaha	Manawatu-Wanganui
+4996	Alfredton	Wellington
+4996	Eketahuna	Wellington
+4996	Pongaroa	Wellington
+4996	Tinui	Wellington
+4996	Tiraumea	Wellington
+4997	Hopelands	Manawatu-Wanganui
+4997	Kumeroa	Manawatu-Wanganui
+4997	Woodville	Manawatu-Wanganui
+4998	Papatawa	Manawatu-Wanganui
+4998	Woodville	Manawatu-Wanganui
+4999	Ashhurst	Manawatu-Wanganui
+4999	Mangatainoka	Manawatu-Wanganui
+4999	Pahiatua	Manawatu-Wanganui
+4999	Woodville	Manawatu-Wanganui
+5010	Alicetown	Wellington
+5010	Avalon	Wellington
+5010	Belmont	Wellington
+5010	Belmont Regional Park	Wellington
+5010	Boulcott	Wellington
+5010	Gracefield	Wellington
+5010	Harbour View	Wellington
+5010	Hutt Central	Wellington
+5010	Judgeford	Wellington
+5010	Kelson	Wellington
+5010	Lower Hutt	Wellington
+5010	Lower Hutt Central	Wellington
+5010	Maungaraki	Wellington
+5010	Melling	Wellington
+5010	Moera	Wellington
+5010	Normandale	Wellington
+5010	Porirua	Wellington
+5010	Seaview	Wellington
+5010	Tirohanga	Wellington
+5010	Waiwhetu	Wellington
+5010	Woburn	Wellington
+5011	Avalon	Wellington
+5011	Boulcott	Wellington
+5011	Epuni	Wellington
+5011	Fairfield	Wellington
+5011	Hutt Central	Wellington
+5011	Lower Hutt	Wellington
+5011	Naenae	Wellington
+5011	Taita	Wellington
+5011	Waterloo	Wellington
+5011	Woburn	Wellington
+5012	Alicetown	Wellington
+5012	Korokoro	Wellington
+5012	Lower Hutt	Wellington
+5012	Petone	Wellington
+5013	Days Bay	Wellington
+5013	Eastbourne	Wellington
+5013	Lower Hutt	Wellington
+5013	Lowry Bay	Wellington
+5013	Mahina Bay	Wellington
+5013	Muritai	Wellington
+5013	Point Howard	Wellington
+5013	Sunshine Bay	Wellington
+5013	York Bay	Wellington
+5014	Lower Hutt	Wellington
+5014	Wainuiomata	Wellington
+5016	Horokiwi	Wellington
+5016	Korokoro	Wellington
+5016	Wellington	Wellington
+5018	Birchville	Wellington
+5018	Brown Owl	Wellington
+5018	Clouston Park	Wellington
+5018	Ebdentown	Wellington
+5018	Elderslea	Wellington
+5018	Haywards	Wellington
+5018	Heretaunga	Wellington
+5018	Kaitoke	Wellington
+5018	Kingsley Heights	Wellington
+5018	Lower Hutt	Wellington
+5018	Maidstone	Wellington
+5018	Mangaroa	Wellington
+5018	Maoribank	Wellington
+5018	Maymorn	Wellington
+5018	Riverstone Terraces	Wellington
+5018	Te Marua	Wellington
+5018	Timberlea	Wellington
+5018	Totara Park	Wellington
+5018	Trentham	Wellington
+5018	Trentham Military Camp	Wellington
+5018	Upper Hutt	Wellington
+5018	Upper Hutt Central	Wellington
+5018	Wallaceville	Wellington
+5019	Lower Hutt	Wellington
+5019	Manor Park	Wellington
+5019	Pinehaven	Wellington
+5019	Silverstream	Wellington
+5019	Stokes Valley	Wellington
+5019	Taita	Wellington
+5019	Upper Hutt	Wellington
+5022	Elsdon	Wellington
+5022	Kenepuru	Wellington
+5022	Mana Island	Wellington
+5022	Porirua	Wellington
+5022	Porirua City Centre	Wellington
+5022	Takapuwahia	Wellington
+5022	Tawa	Wellington
+5022	Titahi Bay	Wellington
+5024	Aotea	Wellington
+5024	Ascot Park	Wellington
+5024	Auckland	Wellington
+5024	Cannons Creek	Wellington
+5024	Papakowhai	Wellington
+5024	Paremata	Wellington
+5024	Porirua	Wellington
+5024	Porirua East	Wellington
+5024	Ranui	Wellington
+5024	Ranui Heights	Wellington
+5024	Waitangirua	Wellington
+5024	Whitby	Wellington
+5026	Camborne	Wellington
+5026	Hongoeka	Wellington
+5026	Karehana Bay	Wellington
+5026	Mana	Wellington
+5026	Paremata	Wellington
+5026	Plimmerton	Wellington
+5026	Porirua	Wellington
+5026	Pukerua Bay	Wellington
+5028	Glenside	Wellington
+5028	Grenada North	Wellington
+5028	Grenada Village	Wellington
+5028	Takapu Valley	Wellington
+5028	Tawa	Wellington
+5028	Wellington	Wellington
+5032	Maungakotukutuku	Wellington
+5032	Motungarara Island / Fishermans Island	Wellington
+5032	Nikau Valley	Wellington
+5032	Paekakariki	Wellington
+5032	Paraparaumu	Wellington
+5032	Paraparaumu Beach	Wellington
+5032	Raumati Beach	Wellington
+5032	Raumati South	Wellington
+5034	Maunganui	Wellington
+5034	Paekakariki	Wellington
+5034	Queen Elizabeth Park	Wellington
+5036	Otaihanga	Wellington
+5036	Paraparaumu	Wellington
+5036	Waikanae	Wellington
+5036	Waikanae Beach	Wellington
+5036	Waikanae Park	Wellington
+5040	Alicetown	Wellington
+5041	Taita	Wellington
+5042	Lower Hutt	Wellington
+5043	Gracefield	Wellington
+5044	Naenae	Wellington
+5045	Petone	Wellington
+5046	Petone	Wellington
+5047	Eastbourne	Wellington
+5048	Wainuiomata	Wellington
+5049	Homedale	Wellington
+5050	Maungaraki	Wellington
+5140	Kingsley Heights	Wellington
+5141	Stokes Valley	Wellington
+5142	Silverstream	Wellington
+5143	Trentham	Wellington
+5240	Ranui Heights	Wellington
+5242	Onepoto	Wellington
+5243	Cannons Creek	Wellington
+5245	Whitby	Wellington
+5247	Paremata	Wellington
+5249	Linden	Wellington
+5250	Waikanae	Wellington
+5252	Paraparaumu Beach	Wellington
+5254	Paraparaumu	Wellington
+5255	Raumati Beach	Wellington
+5258	Paekakariki	Wellington
+5371	Blue Mountains	Wellington
+5371	Mangaroa	Wellington
+5371	Upper Hutt	Wellington
+5371	Whitemans Valley	Wellington
+5372	Akatarawa	Wellington
+5372	Craigs Flat	Wellington
+5372	Kaitoke	Wellington
+5372	Upper Hutt	Wellington
+5373	Homedale	Wellington
+5373	Lower Hutt	Wellington
+5373	Wainuiomata	Wellington
+5381	Judgeford	Wellington
+5381	Moonshine Valley	Wellington
+5381	Paekakariki Hill	Wellington
+5381	Pauatahanui	Wellington
+5381	Porirua	Wellington
+5381	Pukerua Bay	Wellington
+5381	Upper Hutt	Wellington
+5391	Peka Peka	Wellington
+5391	Reikorangi	Wellington
+5391	Waikanae	Wellington
+5510	Levin	Manawatu-Wanganui
+5510	Waitarere	Manawatu-Wanganui
+5510	Waitarere Beach	Manawatu-Wanganui
+5512	Otaki	Wellington
+5512	Otaki Beach	Wellington
+5540	Levin	Manawatu-Wanganui
+5541	Manakau	Manawatu-Wanganui
+5542	Otaki	Wellington
+5543	Otaki	Wellington
+5544	Te Horo	Wellington
+5570	Kuku	Manawatu-Wanganui
+5570	Levin	Manawatu-Wanganui
+5570	Muhunoa East	Manawatu-Wanganui
+5570	Ohau	Manawatu-Wanganui
+5571	Hokio Beach	Manawatu-Wanganui
+5571	Koputaroa	Manawatu-Wanganui
+5571	Levin	Manawatu-Wanganui
+5571	Shannon	Manawatu-Wanganui
+5572	Foxton	Manawatu-Wanganui
+5572	Levin	Manawatu-Wanganui
+5572	Poroutawhao	Manawatu-Wanganui
+5572	Waitarere	Manawatu-Wanganui
+5573	Manakau	Wellington
+5573	Waikawa Beach	Wellington
+5574	Levin	Manawatu-Wanganui
+5574	Waitarere	Manawatu-Wanganui
+5575	Koputaroa	Manawatu-Wanganui
+5575	Levin	Manawatu-Wanganui
+5575	Shannon	Manawatu-Wanganui
+5581	Manakau	Wellington
+5581	Otaki	Wellington
+5581	Peka Peka	Wellington
+5581	Te Horo	Wellington
+5581	Te Horo Beach	Wellington
+5581	Waikanae	Wellington
+5582	Hautere	
+5582	Otaki	
+5582	Te Horo	
+5583	Manakau	
+5583	Otaki	
+5710	Featherston	Wellington
+5710	Rimutaka Hill	Wellington
+5711	Martinborough	Wellington
+5712	Greytown	Wellington
+5713	Carterton	Wellington
+5713	Clareville	Wellington
+5740	Featherston	Wellington
+5741	Martinborough	Wellington
+5742	Greytown	Wellington
+5743	Carterton	Wellington
+5771	Featherston	Wellington
+5771	Kahutara	Wellington
+5771	Lake Reserve	Wellington
+5771	South Featherston	Wellington
+5771	Tauherenikau	Wellington
+5771	Tauwharenikau	Wellington
+5772	Aorangi Forest Park	Wellington
+5772	Cape Palliser	Wellington
+5772	Featherston	Wellington
+5772	Kahutara	Wellington
+5772	Pirinoa	Wellington
+5772	Western Lake	Wellington
+5772	Whangaimoana	Wellington
+5773	Cross Creek	Wellington
+5773	Featherston	Wellington
+5773	Ocean Beach	Wellington
+5773	South Featherston	Wellington
+5773	Tauherenikau	Wellington
+5773	Tauwharenikau	Wellington
+5773	Western Lake	Wellington
+5781	Dyerville	Wellington
+5781	Martinborough	Wellington
+5781	Pahautea	Wellington
+5781	Ruakokoputuna	Wellington
+5782	Martinborough	Wellington
+5782	Tora	Wellington
+5782	Tuturumuri	Wellington
+5782	Waipawa	Wellington
+5782	White Rock	Wellington
+5783	Martinborough	Wellington
+5784	Hinakura	Wellington
+5784	Martinborough	Wellington
+5791	Carrington	Wellington
+5791	Carterton	Wellington
+5791	Clareville	Wellington
+5791	Dalefield	Wellington
+5791	Mount Holdsworth	Wellington
+5791	Waingawa	Wellington
+5791	West Taratahi	Wellington
+5792	Ahiaruhe	Wellington
+5792	Carterton	Wellington
+5792	Gladstone	Wellington
+5792	Kokotau	Wellington
+5792	Longbush	Wellington
+5792	Martinborough	Wellington
+5792	Parkvale	Wellington
+5792	Ponatahi	Wellington
+5792	Taumata Island	Wellington
+5792	Waihakeke	Wellington
+5794	Ahikouka	Wellington
+5794	Greytown	Wellington
+5794	Martinborough	Wellington
+5794	Morison Bush	Wellington
+5794	Papawai	Wellington
+5794	Woodside	Wellington
+5810	Homebush	Wellington
+5810	Kuripuni	Wellington
+5810	Lansdowne	Wellington
+5810	Masterton	Wellington
+5810	Solway	Wellington
+5810	Te Ore Ore	Wellington
+5840	Masterton	Wellington
+5842	Masterton	Wellington
+5871	Bideford	Wellington
+5871	Lansdowne	Wellington
+5871	Masterton	Wellington
+5871	Opaki	Wellington
+5871	Rangitumau	Wellington
+5872	Homewood	Wellington
+5872	Kaiwhata	Wellington
+5872	Mangapakeha	Wellington
+5872	Masterton	Wellington
+5872	Riversdale Beach	Wellington
+5872	Whareama	Wellington
+5881	Kopuaranga	Wellington
+5881	Mikimiki	Wellington
+5881	Mount Bruce	Wellington
+5881	Opaki	Wellington
+5882	Alfredton	Wellington
+5882	Eketahuna	Wellington
+5882	Ihuraua	Wellington
+5882	Kopuaranga	Wellington
+5882	Masterton	Wellington
+5882	Mauriceville	Wellington
+5883	Admiral Hill	Wellington
+5883	Flat Point	Wellington
+5883	Gladstone	Wellington
+5883	Glenburn	Wellington
+5883	Homewood	Wellington
+5883	Kourarau Hill	Wellington
+5883	Masterton	Wellington
+5883	Te Wharau	Wellington
+5884	Gladstone	Wellington
+5884	Hinakura	Wellington
+5884	Longbush	Wellington
+5884	Martinborough	Wellington
+5884	Te Whiti	Wellington
+5885	Homebush	Wellington
+5885	Masterton	Wellington
+5886	Masterton	Wellington
+5886	Te Ore Ore	Wellington
+5886	Upper Tauheru	Wellington
+5886	Whangaehu Valley	Wellington
+5887	Carterton	Wellington
+5887	Clareville	Wellington
+5887	East Taratahi	Wellington
+5887	West Taratahi	Wellington
+5888	Kaituna	Wellington
+5888	Masterton	Wellington
+5888	Matahiwi	Wellington
+5888	Solway	Wellington
+5888	Upper Plain	Wellington
+5889	Castlepoint	Wellington
+5889	Mangapakeha	Wellington
+5889	Masterton	Wellington
+5889	Mataikona	Wellington
+5889	Tauweru	Wellington
+5889	Tinui	Wellington
+5890	Masterton	Wellington
+5890	Ngaumu	Wellington
+5890	Stronvar	Wellington
+5890	Tauweru	Wellington
+5890	Wainuioru	Wellington
+5890	Weraiti	Wellington
+5894	Tinui	Wellington
+5894	Tinui Valley	Wellington
+6011	Aro Valley	Wellington
+6011	Mount Cook	Wellington
+6011	Mount Victoria	Wellington
+6011	Mt Cook	Wellington
+6011	Mt Victoria	Wellington
+6011	Oriental Bay	Wellington
+6011	Pipitea	Wellington
+6011	Roseneath	Wellington
+6011	Te Aro	Wellington
+6011	Thorndon	Wellington
+6011	Wellington	Wellington
+6011	Wellington Central	Wellington
+6012	Aro Valley	Wellington
+6012	Chatham Island	Wellington
+6012	Chatham Islands	Wellington
+6012	Highbury	Wellington
+6012	Karori	Wellington
+6012	Kelburn	Wellington
+6012	Northland	Wellington
+6012	Wadestown	Wellington
+6012	Wellington	Wellington
+6012	Wilton	Wellington
+6021	Aro Valley	Wellington
+6021	Brooklyn	Wellington
+6021	Hataitai	Wellington
+6021	Kelburn	Wellington
+6021	Kilbirnie	Wellington
+6021	Kingston	Wellington
+6021	Makara	Wellington
+6021	Mornington	Wellington
+6021	Mount Cook	Wellington
+6021	Mt Cook	Wellington
+6021	Newtown	Wellington
+6021	Roseneath	Wellington
+6021	Vogeltown	Wellington
+6021	Wellington	Wellington
+6022	Breaker Bay	Wellington
+6022	Karaka Bays	Wellington
+6022	Kilbirnie	Wellington
+6022	Lyall Bay	Wellington
+6022	Maupuia	Wellington
+6022	Miramar	Wellington
+6022	Moa Point	Wellington
+6022	Rongotai	Wellington
+6022	Seatoun	Wellington
+6022	Strathmore Park	Wellington
+6022	Wellington	Wellington
+6023	Berhampore	Wellington
+6023	Houghton Bay	Wellington
+6023	Island Bay	Wellington
+6023	Melrose	Wellington
+6023	Owhiro Bay	Wellington
+6023	Southgate	Wellington
+6023	Wellington	Wellington
+6035	Broadmeadows	Wellington
+6035	Crofton Downs	Wellington
+6035	Kaiwharawhara	Wellington
+6035	Khandallah	Wellington
+6035	Ngaio	Wellington
+6035	Ngauranga	Wellington
+6035	Pipitea	Wellington
+6035	Wellington	Wellington
+6035	Wilton	Wellington
+6037	Broadmeadows	Wellington
+6037	Churton Park	Wellington
+6037	Glenside	Wellington
+6037	Grenada Village	Wellington
+6037	Johnsonville	Wellington
+6037	Newlands	Wellington
+6037	Ohariu	Wellington
+6037	Paparangi	Wellington
+6037	Wellington	Wellington
+6037	Woodridge	Wellington
+6140	Mount Victoria	Wellington
+6141	Mount Victoria	Wellington
+6142	Mount Victoria	Wellington
+6143	Kelburn	Wellington
+6144	Kaiwharawhara	Wellington
+6145	Kelburn	Wellington
+6146	Mount Victoria	Wellington
+6147	Karori	Wellington
+6148	Mount Victoria	Wellington
+6149	Wellington	Wellington
+6150	Kelburn	Wellington
+6160	Kelburn	Wellington
+6241	Rongotai	Wellington
+6242	Berhampore	Wellington
+6243	Miramar	Wellington
+6244	Strathmore Park	Wellington
+6440	Newlands	Wellington
+6441	Ngaio	Wellington
+6442	Newlands	Wellington
+6443	Ngaio	Wellington
+6972	Karori West	Wellington
+6972	Makara	Wellington
+6972	Makara Beach	Wellington
+6972	Wellington	Wellington
+7005	Mapua	Tasman
+7005	Ruby Bay	Tasman
+7007	Murchison	Tasman
+7010	Atawhai	Nelson
+7010	Beachville	Nelson
+7010	Bishopdale	Nelson
+7010	Britannia Heights	Nelson
+7010	Maitai	Nelson
+7010	Marybank	Nelson
+7010	Nelson	Nelson
+7010	Nelson Central	Nelson
+7010	Nelson East	Nelson
+7010	Nelson South	Nelson
+7010	Port Nelson	Nelson
+7010	Stepheyville	Nelson
+7010	Stepneyville	Nelson
+7010	The Brook	Nelson
+7010	The Wood	Nelson
+7010	Toi Toi	Nelson
+7010	Wakapuaka	Nelson
+7010	Wakatu	Nelson
+7010	Washington Valley	Nelson
+7011	Annesbrook	Nelson
+7011	Bishopdale	Nelson
+7011	Enner Glynn	Nelson
+7011	Moana	Nelson
+7011	Monaco	Nelson
+7011	Nelson	Nelson
+7011	Nelson Airport	Nelson
+7011	Stoke	Nelson
+7011	Tahunanui	Nelson
+7011	Wakatu	Nelson
+7020	Appleby	Nelson
+7020	Hope	Nelson
+7020	Nelson	Nelson
+7020	Richmond	Nelson
+7020	Stoke	Nelson
+7022	Brightwater	Tasman
+7025	Pigeon Valley	Tasman
+7025	Wai-iti	Tasman
+7025	Wakefield	Tasman
+7040	Nelson East	Nelson
+7041	Stoke	Nelson
+7042	Nelson South	Nelson
+7043	Port Nelson	Nelson
+7044	Wakatu	Nelson
+7045	Nelson	Nelson
+7046	Nelson South	Nelson
+7047	Nelson East	Nelson
+7048	Mapua	Tasman
+7049	Murchison	Tasman
+7050	Richmond	Tasman
+7051	Brightwater	Tasman
+7052	Wakefield	Tasman
+7053	Saint Arnaud	Tasman
+7054	Collingwood	Tasman
+7055	Tapawera	Tasman
+7071	Delaware Bay	Nelson
+7071	Glenduan	Nelson
+7071	Hira	Nelson
+7071	Marlborough Sounds	Nelson
+7071	Nelson	Nelson
+7071	Nydia Bay	Nelson
+7071	Rai Valley	Nelson
+7071	Todds Valley	Nelson
+7071	Wakapuaka	Nelson
+7071	Whangamoa	Nelson
+7072	Atapo	Tasman
+7072	Glenhope	Tasman
+7072	Howard	Tasman
+7072	Kikiwa	Tasman
+7072	Lake Rotoroa	Tasman
+7072	St. Arnaud	Tasman
+7073	Bainham	Tasman
+7073	Baton	Tasman
+7073	Collingwood	Tasman
+7073	Kaihoka	Tasman
+7073	Mangarakau	Tasman
+7073	Pakawau	Tasman
+7073	Puponga	Tasman
+7073	Rakopi	Tasman
+7073	Rockville	Tasman
+7077	Gowanbridge	Tasman
+7077	Longford	Tasman
+7077	Mangles Valley	Tasman
+7077	Matakitaki	Tasman
+7077	Matiri	Tasman
+7077	Murchison	Tasman
+7077	Owen River	Tasman
+7077	Six Mile	Tasman
+7077	St. Arnaud	Tasman
+7077	Tutaki	Tasman
+7081	Aniseed Valley	Nelson
+7081	Appleby	Nelson
+7081	Best Island	Nelson
+7081	Hope	Nelson
+7081	Moturoa / Rabbit Island	Nelson
+7081	Redwood Valley	Nelson
+7081	Richmond	Nelson
+7081	Upper Moutere	Nelson
+7091	Brightwater	Tasman
+7091	Hope	Tasman
+7091	Lee Valley	Tasman
+7091	Richmond	Tasman
+7091	Wairoa Valley	Tasman
+7091	Wakefield	Tasman
+7095	Belgrove	Tasman
+7095	Brightwater	Tasman
+7095	Eighty Eight Valley	Tasman
+7095	Foxhill	Tasman
+7095	Golden Downs	Tasman
+7095	Hiwipango	Tasman
+7095	Wai-iti	Tasman
+7095	Wakefield	Tasman
+7096	Belgrove	Tasman
+7096	Dovedale	Tasman
+7096	Glenhope	Tasman
+7096	Golden Downs	Tasman
+7096	Kohatu	Tasman
+7096	Motueka	Tasman
+7096	Motupiko	Tasman
+7096	Pigeon Valley	Tasman
+7096	Spooners Range	Tasman
+7096	St. Arnaud	Tasman
+7096	Stanley Brook	Tasman
+7096	Tadmor	Tasman
+7096	Tapawera	Tasman
+7096	Thorpe	Tasman
+7096	Wakefield	Tasman
+7096	Woodstock	Tasman
+7100	Havelock	Marlborough
+7110	Motupipi	Tasman
+7110	Takaka	Tasman
+7120	Lower Moutere	Tasman
+7120	Motueka	Tasman
+7120	Port Motueka	Tasman
+7142	Takaka	Tasman
+7143	Port Motueka	Tasman
+7144	Upper Moutere	Tasman
+7145	Rai Valley	Marlborough
+7146	Riwaka	Tasman
+7150	Havelock	Marlborough
+7173	Bronte	Tasman
+7173	Mahana	Tasman
+7173	Mapua	Tasman
+7173	Motueka	Tasman
+7173	Ruby Bay	Tasman
+7173	Tasman	Tasman
+7173	Upper Moutere	Tasman
+7175	Braeburn	Tasman
+7175	Lower Moutere	Tasman
+7175	Tasman	Tasman
+7175	Upper Moutere	Tasman
+7178	Canvastown	Marlborough
+7178	Havelock	Marlborough
+7178	Kaiuma Bay	Marlborough
+7178	Okaramio	Marlborough
+7182	Collingwood	Tasman
+7182	Golden Bay / Mohua	Tasman
+7182	Milnthorpe	Tasman
+7182	Onekaka	Tasman
+7182	Parapara	Tasman
+7182	Patons Rock	Tasman
+7182	Puramahoi	Tasman
+7182	Rangihaeata	Tasman
+7182	Takaka	Tasman
+7183	Abel Tasman National Park	Tasman
+7183	Awaroa Bay	Tasman
+7183	Clifton	Tasman
+7183	East Takaka	Tasman
+7183	Ligar Bay	Tasman
+7183	Motupipi	Tasman
+7183	Pohara	Tasman
+7183	Takaka	Tasman
+7183	Tata Beach	Tasman
+7183	Torrent Bay	Tasman
+7183	Upper Takaka	Tasman
+7183	Uruwhenua	Tasman
+7183	Wainui Bay	Tasman
+7192	Pelorus Bridge	Marlborough
+7192	Rai Valley	Marlborough
+7192	Tinline	Marlborough
+7193	Admiralty Bay	Marlborough
+7193	Bulwer	Marlborough
+7193	Elaine Bay	Marlborough
+7193	Kapowai	Marlborough
+7193	Marlborough Sounds	Marlborough
+7193	Okiwi Bay	Marlborough
+7193	Rangitoto ki te Tonga / D'Urville Island	Marlborough
+7193	South East Bay	Marlborough
+7193	Stephens Island / Takapourewa	Marlborough
+7193	Waiona Bay	Marlborough
+7194	Rai Valley	Marlborough
+7194	Whangamoa	Marlborough
+7195	Brightlands Bay	Marlborough
+7195	Duncan Bay	Marlborough
+7195	Marlborough Sounds	Marlborough
+7195	Tennyson Inlet	Marlborough
+7195	Tira-ora	Marlborough
+7196	Brooklyn	Tasman
+7196	Motueka	Tasman
+7196	Motueka Valley	Tasman
+7196	Ngatimoti	Tasman
+7196	Thorpe	Tasman
+7197	Kaiteriteri	Tasman
+7197	Marahau	Tasman
+7197	Motueka	Tasman
+7197	Sandy Bay	Tasman
+7198	Brooklyn	Tasman
+7198	Kairuru	Tasman
+7198	Motueka	Tasman
+7198	Riwaka	Tasman
+7198	Takaka Hill	Tasman
+7201	Blenheim	Marlborough
+7201	Blenheim Central	Marlborough
+7201	Burleigh	Marlborough
+7201	Islington	Marlborough
+7201	Mayfield	Marlborough
+7201	Omaka	Marlborough
+7201	Redwoodtown	Marlborough
+7201	Riversdale	Marlborough
+7201	Springlands	Marlborough
+7201	Taylor Pass	Marlborough
+7201	Thomsons Ford	Marlborough
+7201	Witherlea	Marlborough
+7201	Yelverton	Marlborough
+7202	Blenheim	Marlborough
+7202	Grovetown	Marlborough
+7202	Spring Creek	Marlborough
+7204	Hawkesbury	Marlborough
+7204	Renwick	Marlborough
+7206	Blenheim	Marlborough
+7206	Renwick	Marlborough
+7206	Woodbourne	Marlborough
+7210	Seddon	Marlborough
+7220	Picton	Marlborough
+7220	Waikawa	Marlborough
+7240	Witherlea	Marlborough
+7241	Blenheim	Marlborough
+7242	Witherlea	Marlborough
+7243	Renwick	Marlborough
+7244	Spring Creek	Marlborough
+7246	Tuamarina	Marlborough
+7247	Seddon	Marlborough
+7248	Ward	Marlborough
+7250	Picton	Marlborough
+7251	Waikawa	Marlborough
+7260	Kekerengu	Canterbury
+7271	Blenheim	Marlborough
+7271	Hillersden	Marlborough
+7271	Renwick	Marlborough
+7271	Ruatapu	Marlborough
+7271	Springlands	Marlborough
+7271	Wairau Valley	Marlborough
+7271	Woodbourne	Marlborough
+7272	Blenheim	Marlborough
+7272	Burleigh	Marlborough
+7272	Fairhall	Marlborough
+7272	Hawkesbury	Marlborough
+7272	Renwick	Marlborough
+7272	Springlands	Marlborough
+7272	Thomsons Ford	Marlborough
+7273	Blenheim	Marlborough
+7273	Dillons Point	Marlborough
+7273	Grovetown	Marlborough
+7273	Kaituna	Marlborough
+7273	Koromiko	Marlborough
+7273	Mount Pleasant	Marlborough
+7273	Picton	Marlborough
+7273	Rapaura	Marlborough
+7273	Rarangi	Marlborough
+7273	Renwick	Marlborough
+7273	Spring Creek	Marlborough
+7273	Thomsons Ford	Marlborough
+7273	Tuamarina	Marlborough
+7274	Awatere Valley	Marlborough
+7274	Blenheim	Marlborough
+7274	Kaikoura	Marlborough
+7274	Kekerengu	Marlborough
+7274	Lower Dashwood	Marlborough
+7274	Redwood Pass	Marlborough
+7274	Riverlands	Marlborough
+7274	Seddon	Marlborough
+7274	Taylor Pass	Marlborough
+7274	Upcot	Marlborough
+7274	Witherlea	Marlborough
+7275	North Bank	Marlborough
+7275	Onamalutu	Marlborough
+7275	Te Rou	Marlborough
+7275	Wairau Valley	Marlborough
+7276	Avondale	Marlborough
+7276	Waihopai Valley	Marlborough
+7281	Anakiwa	Marlborough
+7281	Havelock	Marlborough
+7281	Linkwater	Marlborough
+7281	Maraetai Bay	Marlborough
+7281	Marlborough Sounds	Marlborough
+7281	Ngakuta Bay	Marlborough
+7281	Picton	Marlborough
+7281	Port Underwood	Marlborough
+7281	Waikawa	Marlborough
+7281	Whatamango Bay	Marlborough
+7282	Arapaoa Island	Marlborough
+7282	Beatrix Bay	Marlborough
+7282	Black Rock	Marlborough
+7282	Crail Bay	Marlborough
+7282	Double Cove	Marlborough
+7282	Havelock	Marlborough
+7282	Kenepuru Head	Marlborough
+7282	Linkwater	Marlborough
+7282	Lochmara Bay	Marlborough
+7282	Mahau Sound	Marlborough
+7282	Manaroa	Marlborough
+7282	Marlborough Sounds	Marlborough
+7282	Moetapu Bay	Marlborough
+7282	Onahau Bay	Marlborough
+7282	Picton	Marlborough
+7282	Portage	Marlborough
+7282	Punga Cove	Marlborough
+7282	Resolution Bay	Marlborough
+7282	Ruakaka Bay	Marlborough
+7282	Saint Omer	Marlborough
+7282	Te Mahia	Marlborough
+7282	Te Weuweu Bay	Marlborough
+7282	Totaranui	Marlborough
+7284	Anakoha	Marlborough
+7284	Forsyth Bay	Marlborough
+7284	Marlborough Sounds	Marlborough
+7284	Whakatahuri	Marlborough
+7285	Blind River	Marlborough
+7285	Lake Grassmere	Marlborough
+7285	Seddon	Marlborough
+7285	Taimate	Marlborough
+7285	Ward	Marlborough
+7300	Kaikoura	Canterbury
+7300	Kaikoura Flat	Canterbury
+7300	Kaikoura Peninsula	Canterbury
+7300	South Bay	Canterbury
+7300	Waioruarangi	Canterbury
+7310	Cheviot	Canterbury
+7332	Waiau	Canterbury
+7334	Hanmer Forest Park	Canterbury
+7334	Hanmer Springs	Canterbury
+7340	Kaikoura Suburban	Canterbury
+7341	Cheviot	Canterbury
+7343	Waiau	Canterbury
+7345	Culverden	Canterbury
+7348	Hawarden	Canterbury
+7360	Hanmer Springs	Canterbury
+7371	Clarence	Canterbury
+7371	Hapuku	Canterbury
+7371	Kaikoura	Canterbury
+7371	Kaikoura Flat	Canterbury
+7371	Langridge	Canterbury
+7371	Peketa	Canterbury
+7371	Seaward Valley	Canterbury
+7371	Waipapa Bay	Canterbury
+7373	Charwell Forks	Canterbury
+7373	Inland Road	Canterbury
+7373	Kaikoura	Canterbury
+7373	Stag And Spey	Canterbury
+7374	Goose Bay	Canterbury
+7374	Kaikoura	Canterbury
+7374	Oaro	Canterbury
+7374	Peketa	Canterbury
+7379	Rotherham	Canterbury
+7379	Waiau	Canterbury
+7381	Cheviot	Canterbury
+7381	Spotswood	Canterbury
+7382	Cheviot	Canterbury
+7382	Domett	Canterbury
+7382	Ethelton	Canterbury
+7382	Lowry Hills Range	Canterbury
+7383	Cheviot	Canterbury
+7383	Domett	Canterbury
+7383	Gore Bay	Canterbury
+7383	Greta Valley	Canterbury
+7383	Motunau	Canterbury
+7384	Cheviot	Canterbury
+7384	Conway Flat	Canterbury
+7384	Ferniehurst	Canterbury
+7384	Hawkeswood	Canterbury
+7384	Hawkswood	Canterbury
+7385	Hawarden	Canterbury
+7385	Hurunui	Canterbury
+7385	Lake Sumner National Park	Canterbury
+7385	MacDonald Downs	Canterbury
+7385	Masons Flat	Canterbury
+7385	Medbury	Canterbury
+7385	Pyramid Valley	Canterbury
+7385	The Peaks	Canterbury
+7385	Waikari	Canterbury
+7387	Greta Valley	Canterbury
+7387	Motunau	Canterbury
+7387	Tormore	Canterbury
+7391	Amuri Plain	Canterbury
+7391	Culverden	Canterbury
+7391	Rotherham	Canterbury
+7392	Balmoral	Canterbury
+7392	Culverden	Canterbury
+7392	Hanmer Springs	Canterbury
+7392	Island Hills	Canterbury
+7392	Lewis Pass	Canterbury
+7392	Mount Culverden	Canterbury
+7392	Poplars Range	Canterbury
+7392	Reefton	Canterbury
+7392	Tekoa Range	Canterbury
+7395	Emu Plain	Canterbury
+7395	Hanmer Forest	Canterbury
+7395	Hanmer Springs	Canterbury
+7395	Lyford	Canterbury
+7395	Waiau	Canterbury
+7400	Bells	Canterbury
+7400	Fernside	Canterbury
+7400	Rangiora	Canterbury
+7400	Tuahiwi	Canterbury
+7400	Waikuku	Canterbury
+7402	Waikuku	Canterbury
+7402	Waikuku Beach	Canterbury
+7410	Amberley	Canterbury
+7420	Waikari	Canterbury
+7430	Oxford	Canterbury
+7430	Starvation Hill	Canterbury
+7440	Bells	Canterbury
+7441	Amberley	Canterbury
+7442	Waikari	Canterbury
+7443	Oxford	Canterbury
+7444	Cust	Canterbury
+7445	Sefton	Canterbury
+7446	Leithfield	Canterbury
+7447	Waipara	Canterbury
+7448	Waikuku Beach	Canterbury
+7471	Cust	Canterbury
+7471	Fernside	Canterbury
+7471	Rangiora	Canterbury
+7471	West Eyreton	Canterbury
+7472	Amberley	Canterbury
+7472	Ashley	Canterbury
+7472	Ashley Forest	Canterbury
+7472	Balcairn	Canterbury
+7472	Loburn	Canterbury
+7472	North Loburn	Canterbury
+7472	Rangiora	Canterbury
+7472	Sefton	Canterbury
+7473	Glentui	Canterbury
+7473	Loburn	Canterbury
+7473	Okuku	Canterbury
+7473	Oxford	Canterbury
+7473	Rangiora	Canterbury
+7473	Waikuku	Canterbury
+7474	North Loburn	Canterbury
+7475	Fernside	
+7475	Ohoka	
+7475	Rangiora	
+7475	Swannanoa	
+7475	West Eyreton	
+7476	Eyrewell	
+7476	Swannanoa	
+7476	West Eyreton	
+7477	Amberley	
+7477	Ashley	
+7477	Balcairn	
+7477	Rangiora	
+7477	Sefton	
+7481	Amberley	Canterbury
+7481	Balcairn	Canterbury
+7481	Leithfield	Canterbury
+7481	Sefton	Canterbury
+7482	Amberley	Canterbury
+7482	Broomfield	Canterbury
+7482	Glasnevin	Canterbury
+7482	Waipara	Canterbury
+7483	Amberley	Canterbury
+7483	Glasnevin	Canterbury
+7483	Greta Valley	Canterbury
+7483	Motunau	Canterbury
+7483	Omihi	Canterbury
+7483	Scargill	Canterbury
+7483	Waikari	Canterbury
+7483	Waipara	Canterbury
+7483	Weka Pass	Canterbury
+7491	Waikari	Canterbury
+7495	Burnt Hill	Canterbury
+7495	Coopers Creek	Canterbury
+7495	Eyrewell	Canterbury
+7495	Glentui	Canterbury
+7495	Lees Valley	Canterbury
+7495	Okuku	Canterbury
+7495	Oxford	Canterbury
+7495	Starvation Hill	Canterbury
+7495	View Hill	Canterbury
+7495	West Eyreton	Canterbury
+7500	Sheffield	Canterbury
+7500	Waddington	Canterbury
+7510	Darfield	Canterbury
+7520	Akaroa	Canterbury
+7540	Sheffield	Canterbury
+7541	Darfield	Canterbury
+7542	Akaroa	Canterbury
+7543	Kirwee	Canterbury
+7544	Hororata	Canterbury
+7545	Duvauchelle	Canterbury
+7546	Little River	Canterbury
+7548	Doyleston	Canterbury
+7571	Coalgate	Canterbury
+7571	Darfield	Canterbury
+7571	Hawkins	Canterbury
+7571	Kirwee	Canterbury
+7571	Sheffield	Canterbury
+7572	Hororata	Canterbury
+7572	Lake Coleridge	Canterbury
+7572	Snowdon	Canterbury
+7572	Windwhistle	Canterbury
+7580	Arthur's Pass	Canterbury
+7580	Castle Hill	Canterbury
+7580	Craigieburn	Canterbury
+7580	Greymouth	Canterbury
+7580	Kumara	Canterbury
+7580	Lake Pearson	Canterbury
+7580	Sheffield	Canterbury
+7580	Springfield	Canterbury
+7581	Akaroa	Canterbury
+7581	Duvauchelle	Canterbury
+7581	Robinsons Bay	Canterbury
+7581	Takamatua	Canterbury
+7582	Duvauchelle	Canterbury
+7582	French Farm	Canterbury
+7582	Little River	Canterbury
+7582	Peraki	Canterbury
+7582	Wainui	Canterbury
+7583	Akaroa	Canterbury
+7583	Goughs Bay	Canterbury
+7583	Le Bons Bay	Canterbury
+7583	Little Akaloa	Canterbury
+7583	Long Bay	Canterbury
+7583	Okains Bay	Canterbury
+7583	Pigeon Bay	Canterbury
+7583	Robinsons Bay	Canterbury
+7591	Ataahua	Canterbury
+7591	Birdlings Flat	Canterbury
+7591	Little River	Canterbury
+7591	Peraki	Canterbury
+7591	Prices Valley	Canterbury
+7591	Te Oka	Canterbury
+7600	Burnham	Canterbury
+7600	Christchurch	Canterbury
+7602	Southbridge	Canterbury
+7604	Prebbleton	Canterbury
+7608	Lincoln	Canterbury
+7610	Tuahiwi	Canterbury
+7610	Waikuku	Canterbury
+7610	Woodend	Canterbury
+7610	Woodend Beach	Canterbury
+7612	Pegasus	
+7614	Rolleston	Canterbury
+7615	Rolleston	
+7616	Springston	Canterbury
+7618	West Melton	
+7630	Camside	Canterbury
+7630	Kaiapoi	Canterbury
+7630	Kairaki Beach	Canterbury
+7630	Pines Beach	Canterbury
+7630	The Pines Beach	Canterbury
+7632	Leeston	Canterbury
+7640	Lincoln	Canterbury
+7641	Woodend	Canterbury
+7642	Southbridge	Canterbury
+7643	Rolleston	Canterbury
+7644	Kaiapoi	Canterbury
+7645	Tai Tapu	Canterbury
+7646	Coalgate	Canterbury
+7647	Lincoln	Canterbury
+7649	Springfield	Canterbury
+7656	Leeston	Canterbury
+7657	Dunsandel	Canterbury
+7670	Christchurch	Canterbury
+7670	Coutts Island	Canterbury
+7671	Aylesbury	Canterbury
+7671	Charing Cross	Canterbury
+7671	Darfield	Canterbury
+7671	Greendale	Canterbury
+7671	Kirwee	Canterbury
+7671	West Melton	Canterbury
+7672	Ataahua	Canterbury
+7672	Gebbies Valley	Canterbury
+7672	Lincoln	Canterbury
+7672	Motukarara	Canterbury
+7672	Tai Tapu	Canterbury
+7673	Coalgate	Canterbury
+7673	Glentunnel	Canterbury
+7673	Whitecliffs	Canterbury
+7674	Christchurch	Canterbury
+7674	Halswell	Canterbury
+7674	Lincoln	Canterbury
+7674	Motukarara	Canterbury
+7674	Prebbleton	Canterbury
+7674	Rolleston	Canterbury
+7674	Springston	Canterbury
+7674	Springston South	Canterbury
+7674	Tai Tapu	Canterbury
+7675	Rolleston	Canterbury
+7675	West Melton	Canterbury
+7676	Christchurch	Canterbury
+7676	Halswell	Canterbury
+7676	Hornby South	Canterbury
+7676	McLeans Island	Canterbury
+7676	Prebbleton	Canterbury
+7676	Rolleston	Canterbury
+7676	Templeton	Canterbury
+7676	West Melton	Canterbury
+7676	Yaldhurst	Canterbury
+7677	Burnham	
+7677	Rolleston	
+7677	Springston	
+7678	Christchurch	
+7678	Rolleston	
+7678	Templeton	
+7681	Springfield	Canterbury
+7682	Doyleston	Canterbury
+7682	Dunsandel	Canterbury
+7682	Hororata	Canterbury
+7682	Leeston	Canterbury
+7683	Doyleston	Canterbury
+7683	Leeston	Canterbury
+7683	Southbridge	Canterbury
+7691	Clarkville	Canterbury
+7691	Fernside	Canterbury
+7691	Flaxton	Canterbury
+7691	Kaiapoi	Canterbury
+7691	Rangiora	Canterbury
+7691	Tuahiwi	Canterbury
+7691	Waikuku	Canterbury
+7691	Woodend	Canterbury
+7691	Woodend Beach	Canterbury
+7692	Clarkville	Canterbury
+7692	Kaiapoi	Canterbury
+7692	Ohoka	Canterbury
+7692	Swannanoa	Canterbury
+7692	Wetheral	Canterbury
+7700	Allenton	Canterbury
+7700	Ashburton	Canterbury
+7700	Elgin	Canterbury
+7700	Hampstead	Canterbury
+7700	Netherby	Canterbury
+7700	Newland	Canterbury
+7700	Tinwald	Canterbury
+7710	Rakaia	Canterbury
+7730	Methven	Canterbury
+7740	Hampstead	Canterbury
+7741	Tinwald	Canterbury
+7742	Allenton	Canterbury
+7743	Rakaia	Canterbury
+7745	Methven	Canterbury
+7746	Mount Somers	Canterbury
+7747	Hinds	Canterbury
+7748	Mayfield	Canterbury
+7771	Alford Forest	Canterbury
+7771	Ashburton	Canterbury
+7771	Ashburton Forks	Canterbury
+7771	Ashburton Lakes	Canterbury
+7771	Greenstreet	Canterbury
+7771	Lagmhor	Canterbury
+7771	Mayfield	Canterbury
+7771	Mount Somers	Canterbury
+7771	Staveley	Canterbury
+7771	Tinwald	Canterbury
+7771	Valetta	Canterbury
+7771	Westerfield	Canterbury
+7772	Ashburton	Canterbury
+7772	Chertsey	Canterbury
+7772	Dromore	Canterbury
+7772	Elgin	Canterbury
+7772	Fairton	Canterbury
+7772	Lauriston	Canterbury
+7772	Mitcham	Canterbury
+7772	Netherby	Canterbury
+7772	Newland	Canterbury
+7773	Ashburton	Canterbury
+7773	Coldstream	Canterbury
+7773	Ealing	Canterbury
+7773	Hinds	Canterbury
+7773	Lowcliffe	Canterbury
+7774	Ashburton	Canterbury
+7774	Ashton	Canterbury
+7774	Eiffelton	Canterbury
+7774	Flemington	Canterbury
+7774	Huntingdon	Canterbury
+7774	Tinwald	Canterbury
+7774	Willowby	Canterbury
+7775	Ashburton	Canterbury
+7775	Hinds	Canterbury
+7775	Lismore	Canterbury
+7775	Mayfield	Canterbury
+7775	Ruapuna	Canterbury
+7775	Tinwald	Canterbury
+7775	Winslow	Canterbury
+7776	Allenton	Canterbury
+7776	Ashburton	Canterbury
+7776	Ashburton Forks	Canterbury
+7776	Lauriston	Canterbury
+7776	Lyndhurst	Canterbury
+7776	Methven	Canterbury
+7776	Winchmore	Canterbury
+7777	Ashburton	Canterbury
+7777	Elgin	Canterbury
+7777	Pendarves	Canterbury
+7777	Seafield	Canterbury
+7777	Wakanui	Canterbury
+7778	Ashburton	Canterbury
+7778	Cavendish	Canterbury
+7778	Maronan	Canterbury
+7778	Mayfield	Canterbury
+7778	Montalto	Canterbury
+7778	Mount Somers	Canterbury
+7778	Ruapuna	Canterbury
+7778	Surrey Hills	Canterbury
+7778	Tinwald	Canterbury
+7778	Westerfield	Canterbury
+7781	Dorie	Canterbury
+7781	Rakaia	Canterbury
+7782	Barrhill	Canterbury
+7782	Hatfield	Canterbury
+7782	Highbank	Canterbury
+7782	Lauriston	Canterbury
+7782	Methven	Canterbury
+7782	Mount Hutt	Canterbury
+7782	Pudding Hill	Canterbury
+7782	Rakaia	Canterbury
+7783	Bankside	Canterbury
+7783	Southbridge	Canterbury
+7783	Te Pirita	Canterbury
+7784	Ashburton	Canterbury
+7784	Hatfield	Canterbury
+7784	Lauriston	Canterbury
+7784	Mitcham	Canterbury
+7784	Rakaia	Canterbury
+7784	Somerton	Canterbury
+7791	Double Hill	Canterbury
+7791	Lake Coleridge	Canterbury
+7791	Methven	Canterbury
+7802	Coal Creek	West Coast
+7802	Cobden	West Coast
+7802	Greymouth	West Coast
+7802	Point Elizabeth	West Coast
+7802	Runanga	West Coast
+7803	Dunollie	West Coast
+7803	Greymouth	West Coast
+7803	Nine Mile	West Coast
+7803	Rapahoe	West Coast
+7803	Rewanui	West Coast
+7803	Runanga	West Coast
+7804	Blackball	West Coast
+7804	Coal Creek	West Coast
+7804	Greymouth	West Coast
+7804	Roa	West Coast
+7805	Blaketown	West Coast
+7805	Camerons	West Coast
+7805	Dobson	West Coast
+7805	Dunganville	West Coast
+7805	Gladstone	West Coast
+7805	Greymouth	West Coast
+7805	Hohonu	West Coast
+7805	Kaiata	West Coast
+7805	Karoro	West Coast
+7805	Marsden	West Coast
+7805	Paroa	West Coast
+7805	Rutherglen	West Coast
+7805	South Beach	West Coast
+7805	Stillwater	West Coast
+7805	Taylorville	West Coast
+7810	Hokitika	West Coast
+7811	Blue Spur	West Coast
+7811	Hokitika	West Coast
+7811	Kaniere	West Coast
+7811	Kokatahi	West Coast
+7812	Ross	West Coast
+7822	Hector	West Coast
+7822	Ngakawau	West Coast
+7823	Granity	West Coast
+7823	Waimangaroa	West Coast
+7825	Cape Foulwind	West Coast
+7825	Carters Beach	West Coast
+7825	Westport	West Coast
+7830	Blacks Point	West Coast
+7830	Reefton	West Coast
+7832	Awatuna	West Coast
+7832	Greymouth	West Coast
+7832	Kumara	West Coast
+7832	Kumara Junction	West Coast
+7840	Cobden	West Coast
+7841	Runanga	West Coast
+7842	Hokitika	West Coast
+7843	Ahaura	West Coast
+7844	Haast	West Coast
+7845	Moana	West Coast
+7846	Ikamatua	West Coast
+7847	Springs Junction	West Coast
+7848	Waimangaroa	West Coast
+7851	Reefton	West Coast
+7856	Franz Josef/Waiau	West Coast
+7857	Whataroa	West Coast
+7859	Weheka	West Coast
+7860	Ross	West Coast
+7861	Kumara	West Coast
+7862	Maruia	West Coast
+7863	Harihari	West Coast
+7864	Market Cross	West Coast
+7865	Charleston	West Coast
+7866	Carters Beach	West Coast
+7867	Hector	West Coast
+7871	Ahaura	West Coast
+7871	Atarau	West Coast
+7871	Blackball	West Coast
+7871	Fox River	West Coast
+7871	Ikamatua	West Coast
+7871	Paparoa National Park	West Coast
+7871	Punakaiki	West Coast
+7871	Reefton	West Coast
+7871	Te Miko	West Coast
+7871	Totara Flat	West Coast
+7872	Arnold Valley	West Coast
+7872	Bell Hill	West Coast
+7872	Dunganville	West Coast
+7872	Haupiri	West Coast
+7872	Hochstetter	West Coast
+7872	Moana	West Coast
+7872	Ngahere	West Coast
+7873	Barrytown	West Coast
+7873	Greymouth	West Coast
+7873	Punakaiki	West Coast
+7875	Aickens	West Coast
+7875	Arnold Valley	West Coast
+7875	Arthur's Pass National Park	West Coast
+7875	Dillmanstown	West Coast
+7875	Dunganville	West Coast
+7875	Greymouth	West Coast
+7875	Hohonu	West Coast
+7875	Inchbonnie	West Coast
+7875	Jacksons	West Coast
+7875	Kumara	West Coast
+7875	Kumara Junction	West Coast
+7875	Moana	West Coast
+7881	Kokatahi	West Coast
+7881	Kowhitirangi	West Coast
+7882	Arahura Valley	West Coast
+7882	Awatuna	West Coast
+7882	Blue Spur	West Coast
+7882	Goldsborough	West Coast
+7882	Greymouth	West Coast
+7882	Hokitika	West Coast
+7882	Kumara Junction	West Coast
+7882	Seaview	West Coast
+7883	Kowhitirangi	West Coast
+7883	Ross	West Coast
+7883	Ruatapu	West Coast
+7883	Totara River	West Coast
+7884	Harihari	West Coast
+7885	Fergusons	West Coast
+7885	Kakapotahi	West Coast
+7885	Pukekura	West Coast
+7885	Ross	West Coast
+7886	Bruce Bay	West Coast
+7886	Fox Glacier	West Coast
+7886	Franz Josef/Waiau	West Coast
+7886	Haast	West Coast
+7886	Jackson Bay	West Coast
+7886	Karangarua	West Coast
+7886	Mahitahi	West Coast
+7886	Okarito	West Coast
+7886	Paringa	West Coast
+7886	Waiho	West Coast
+7886	Whataroa	West Coast
+7891	Birchfield	West Coast
+7891	Denniston	West Coast
+7891	Fairdown	West Coast
+7891	Millerton	West Coast
+7891	Mokihinui	West Coast
+7891	Mokihinui Mine	West Coast
+7891	Seddonville	West Coast
+7891	Stockton	West Coast
+7891	Waimangaroa	West Coast
+7891	Westport	West Coast
+7892	Cape Foulwind	West Coast
+7892	Carters Beach	West Coast
+7892	Charleston	West Coast
+7892	Lower Buller Gorge	West Coast
+7892	Te Kuha	West Coast
+7892	Virgin Flat	West Coast
+7892	Westport	West Coast
+7893	Karamea	West Coast
+7893	Little Wanganui	West Coast
+7893	Oparara	West Coast
+7895	Cronadun	West Coast
+7895	Crushington	West Coast
+7895	Inangahua	West Coast
+7895	Lower Buller Gorge	West Coast
+7895	Maimai	West Coast
+7895	Maruia	West Coast
+7895	Mawheraiti	West Coast
+7895	Murchison	West Coast
+7895	Reefton	West Coast
+7895	Shenandoah	West Coast
+7895	Springs Junction	West Coast
+7895	Upper Buller Gorge	West Coast
+7895	Victoria Forest Park	West Coast
+7895	Waiuta	West Coast
+7895	Westport	West Coast
+7901	Ben Ohau	Canterbury
+7901	Ohau	Canterbury
+7901	Pukaki	Canterbury
+7901	Twizel	Canterbury
+7903	Pleasant Point	Canterbury
+7903	Totara Valley	Canterbury
+7910	Fairview	Canterbury
+7910	Gleniti	Canterbury
+7910	Glenwood	Canterbury
+7910	Highfield	Canterbury
+7910	Kensington	Canterbury
+7910	Maori Hill	Canterbury
+7910	Maori Park	Canterbury
+7910	Marchwiel	Canterbury
+7910	Oceanview	Canterbury
+7910	Otipua Creek	Canterbury
+7910	Parkside	Canterbury
+7910	Redruth	Canterbury
+7910	Scarborough	Canterbury
+7910	Seaview	Canterbury
+7910	Timaru	Canterbury
+7910	Timaru Central	Canterbury
+7910	Timaru Port	Canterbury
+7910	Waimataitai	Canterbury
+7910	Washdyke	Canterbury
+7910	Washdyke Flat	Canterbury
+7910	Watlington	Canterbury
+7910	West End	Canterbury
+7912	Kingsdown	Canterbury
+7912	Pareora	Canterbury
+7920	Temuka	Canterbury
+7924	Waimate	Canterbury
+7925	Fairlie	Canterbury
+7930	Denfield	Canterbury
+7930	Geraldine	Canterbury
+7940	Timaru	Canterbury
+7941	Puhuka	Canterbury
+7942	Parkside	Canterbury
+7943	Kensington	Canterbury
+7944	Twizel	Canterbury
+7945	Lake Tekapo	Canterbury
+7946	Glentanner	Canterbury
+7947	Pleasant Point	Canterbury
+7948	Temuka	Canterbury
+7949	Fairlie	Canterbury
+7956	Geraldine	Canterbury
+7957	Cave	Canterbury
+7958	Winchester	Canterbury
+7960	Waimate	Canterbury
+7971	Esk Valley	Canterbury
+7971	Hunter	Canterbury
+7971	Makikihi	Canterbury
+7971	Normanby	Canterbury
+7971	Otaio	Canterbury
+7971	Pareora	Canterbury
+7971	Saint Andrews	Canterbury
+7971	Scarborough	Canterbury
+7971	Timaru	Canterbury
+7971	Waimate	Canterbury
+7972	Adair	Canterbury
+7972	Cave	Canterbury
+7972	Fairview	Canterbury
+7972	Maungati	Canterbury
+7972	Pareora West	Canterbury
+7972	Saint Andrews	Canterbury
+7972	Southburn	Canterbury
+7972	Taiko	Canterbury
+7972	Timaru	Canterbury
+7973	Levels	Canterbury
+7973	Seadown	Canterbury
+7973	Timaru	Canterbury
+7973	Washdyke	Canterbury
+7974	Cave	Canterbury
+7974	Claremont	Canterbury
+7974	Gleniti	Canterbury
+7974	Hadlow	Canterbury
+7974	Levels Valley	Canterbury
+7974	Otipua Creek	Canterbury
+7974	Pleasant Point	Canterbury
+7974	Timaru	Canterbury
+7975	Kerrytown	
+7975	Levels	
+7975	Levels Valley	
+7975	Rosewill	
+7975	Timaru	
+7975	Washdyke	
+7977	Elephant Hill	Canterbury
+7977	Ikawai	Canterbury
+7977	Waihao Downs	Canterbury
+7977	Waihaorunga	Canterbury
+7977	Waimate	Canterbury
+7978	Hunter	Canterbury
+7978	Makikihi	Canterbury
+7978	Waimate	Canterbury
+7979	Glenavy	Canterbury
+7979	Ikawai	Canterbury
+7979	Morven	Canterbury
+7979	Waihao Forks	Canterbury
+7979	Waimate	Canterbury
+7980	Glenavy	Canterbury
+7980	Morven	Canterbury
+7980	Waimate	Canterbury
+7982	Fairlie	Canterbury
+7982	Geraldine	Canterbury
+7982	Hazelburn	Canterbury
+7982	Kakahu	Canterbury
+7982	Middle Valley	Canterbury
+7982	Pleasant Point	Canterbury
+7982	Totara Valley	Canterbury
+7983	Cave	Canterbury
+7983	Pleasant Point	Canterbury
+7983	Sutherlands	Canterbury
+7984	Albury	Canterbury
+7984	Cave	Canterbury
+7984	Hunters Hills	Canterbury
+7984	Maungati	Canterbury
+7984	Mawaro	Canterbury
+7984	Southburn	Canterbury
+7984	Taiko	Canterbury
+7985	Geraldine	Canterbury
+7985	Hilton	Canterbury
+7985	Kakahu	Canterbury
+7985	Temuka	Canterbury
+7985	Waitohi	Canterbury
+7985	Waitohi Flat	Canterbury
+7985	Winchester	Canterbury
+7986	Clandeboye	Canterbury
+7986	Milford	Canterbury
+7986	Orari	Canterbury
+7986	Orton	Canterbury
+7986	Rangitata Island	Canterbury
+7986	Temuka	Canterbury
+7986	Winchester	Canterbury
+7987	Albury	Canterbury
+7987	Ashwick Flat	Canterbury
+7987	Burkes Pass	Canterbury
+7987	Coal Stream	Canterbury
+7987	Fairlie	Canterbury
+7987	Kimbell	Canterbury
+7987	Middle Valley	Canterbury
+7987	Waikarua	Canterbury
+7988	Esk Valley	Canterbury
+7988	Otaio	Canterbury
+7988	Saint Andrews	Canterbury
+7988	Southburn	Canterbury
+7990	Mount Peel	Canterbury
+7990	Peel Forest	Canterbury
+7990	Sherwood Downs	Canterbury
+7991	Geraldine	Canterbury
+7991	Geraldine Downs	Canterbury
+7991	Geraldine Flat	Canterbury
+7991	Hilton	Canterbury
+7991	Kakahu	Canterbury
+7991	Orari Bridge	Canterbury
+7991	Orari Gorge	Canterbury
+7991	Pleasant Valley	Canterbury
+7991	Te Moana	Canterbury
+7991	Woodbury	Canterbury
+7992	Arundel	Canterbury
+7992	Belfield	Canterbury
+7992	Geraldine	Canterbury
+7992	Mount Peel	Canterbury
+7992	Orari	Canterbury
+7992	Orari Bridge	Canterbury
+7992	Peel Forest	Canterbury
+7992	Rangitata	Canterbury
+7992	Temuka	Canterbury
+7999	Aoraki/Mount Cook National Park	Canterbury
+7999	Ben Ohau	Canterbury
+7999	Burkes Pass	Canterbury
+7999	Cattle Creek	Canterbury
+7999	Glenbrook	Canterbury
+7999	Glentanner	Canterbury
+7999	Huxley Gorge	Canterbury
+7999	Lake Tekapo	Canterbury
+7999	Mount Cook	Canterbury
+7999	Mount Cook National Park	Canterbury
+7999	Ohau	Canterbury
+7999	Pukaki	Canterbury
+7999	Tekapo	Canterbury
+7999	Totara Peak	Canterbury
+7999	Twizel	Canterbury
+8011	Addington	Canterbury
+8011	Christchurch	Canterbury
+8011	Christchurch Central	Canterbury
+8011	Linwood	Canterbury
+8011	Phillipstown	Canterbury
+8011	Riccarton	Canterbury
+8011	Sydenham	Canterbury
+8011	Waltham	Canterbury
+8013	Christchurch	Canterbury
+8013	Christchurch Central	Canterbury
+8013	Edgeware	Canterbury
+8013	Mairehau	Canterbury
+8013	Richmond	Canterbury
+8013	Shirley	Canterbury
+8014	Christchurch	Canterbury
+8014	Christchurch Central	Canterbury
+8014	Fendalton	Canterbury
+8014	Merivale	Canterbury
+8014	Saint Albans	Canterbury
+8014	St Albans	Canterbury
+8014	Strowan	Canterbury
+8016	Chatham Island	
+8016	Chatham Islands	
+8016	Pitt Island (Rangiauria)	
+8022	Cashmere	Canterbury
+8022	Cashmere Hills	Canterbury
+8022	Christchurch	Canterbury
+8022	Cracroft	Canterbury
+8022	Ferrymead	Canterbury
+8022	Governors Bay	Canterbury
+8022	Halswell	Canterbury
+8022	Heathcote Valley	Canterbury
+8022	Hillsborough	Canterbury
+8022	Huntsbury	Canterbury
+8022	Saint Martins	Canterbury
+8022	St Martins	Canterbury
+8022	Woolston	Canterbury
+8023	Beckenham	Canterbury
+8023	Bromley	Canterbury
+8023	Christchurch	Canterbury
+8023	Ferrymead	Canterbury
+8023	Hillsborough	Canterbury
+8023	Opawa	Canterbury
+8023	Sydenham	Canterbury
+8023	Waltham	Canterbury
+8023	Woolston	Canterbury
+8024	Addington	Canterbury
+8024	Barrington	Canterbury
+8024	Beckenham	Canterbury
+8024	Christchurch	Canterbury
+8024	Hillmorton	Canterbury
+8024	Middleton	Canterbury
+8024	Riccarton	Canterbury
+8024	Sockburn	Canterbury
+8024	Somerfield	Canterbury
+8024	Spreydon	Canterbury
+8024	Sydenham	Canterbury
+8025	Aidanfield	Canterbury
+8025	Christchurch	Canterbury
+8025	Cracroft	Canterbury
+8025	Halswell	Canterbury
+8025	Hillmorton	Canterbury
+8025	Hoon Hay	Canterbury
+8025	Hornby	Canterbury
+8025	Islington	Canterbury
+8025	Kennedys Bush	Canterbury
+8025	Prebbleton	Canterbury
+8025	Taitapu	Canterbury
+8025	Westmorland	Canterbury
+8025	Wigram	Canterbury
+8041	Addington	Canterbury
+8041	Burnside	Canterbury
+8041	Christchurch	Canterbury
+8041	Fendalton	Canterbury
+8041	Ilam	Canterbury
+8041	Middleton	Canterbury
+8041	Riccarton	Canterbury
+8041	Upper Riccarton	Canterbury
+8042	Avonhead	Canterbury
+8042	Broomfield	Canterbury
+8042	Burnside	Canterbury
+8042	Christchurch	Canterbury
+8042	Hei Hei	Canterbury
+8042	Hornby	Canterbury
+8042	Hornby South	Canterbury
+8042	Ilam	Canterbury
+8042	Islington	Canterbury
+8042	Riccarton	Canterbury
+8042	Russley	Canterbury
+8042	Sockburn	Canterbury
+8042	Templeton	Canterbury
+8042	Upper Riccarton	Canterbury
+8042	Wigram	Canterbury
+8042	Yaldhurst	Canterbury
+8051	Belfast	Canterbury
+8051	Bishopdale	Canterbury
+8051	Casebrook	Canterbury
+8051	Christchurch	Canterbury
+8051	Christchurch Airport	Canterbury
+8051	Coutts Island	Canterbury
+8051	Harewood	Canterbury
+8051	Mairehau	Canterbury
+8051	Marshland	Canterbury
+8051	McLeans Island	Canterbury
+8051	Mcleans Island	Canterbury
+8051	Northwood	Canterbury
+8051	Redwood	Canterbury
+8051	West Melton	Canterbury
+8052	Belfast	Canterbury
+8052	Bishopdale	Canterbury
+8052	Bryndwr	Canterbury
+8052	Christchurch	Canterbury
+8052	Fendalton	Canterbury
+8052	Mairehau	Canterbury
+8052	Northcote	Canterbury
+8052	Papanui	Canterbury
+8052	Shirley	Canterbury
+8052	St Albans	Canterbury
+8052	Strowan	Canterbury
+8053	Bishopdale	Canterbury
+8053	Bryndwr	Canterbury
+8053	Burnside	Canterbury
+8053	Casebrook	Canterbury
+8053	Christchurch	Canterbury
+8053	Christchurch Airport	Canterbury
+8053	Harewood	Canterbury
+8053	Ilam	Canterbury
+8053	Mcleans Island	Canterbury
+8053	Northcote	Canterbury
+8053	Papanui	Canterbury
+8053	Russley	Canterbury
+8053	Yaldhurst	Canterbury
+8061	Aranui	Canterbury
+8061	Avondale	Canterbury
+8061	Avonside	Canterbury
+8061	Bexley	Canterbury
+8061	Brighton	Canterbury
+8061	Burwood	Canterbury
+8061	Christchurch	Canterbury
+8061	Dallington	Canterbury
+8061	New Brighton	Canterbury
+8061	Shirley	Canterbury
+8061	Wainoni	Canterbury
+8062	Brighton	Canterbury
+8062	Bromley	Canterbury
+8062	Christchurch	Canterbury
+8062	Linwood	Canterbury
+8062	New Brighton	Canterbury
+8062	Phillipstown	Canterbury
+8062	South New Brighton	Canterbury
+8062	Southshore	Canterbury
+8062	Wainoni	Canterbury
+8062	Woolston	Canterbury
+8081	Christchurch	Canterbury
+8081	Clifton	Canterbury
+8081	Ferrymead	Canterbury
+8081	Heathcote Valley	Canterbury
+8081	Moncks Bay	Canterbury
+8081	Mount Pleasant	Canterbury
+8081	Mt Pleasant	Canterbury
+8081	Redcliffs	Canterbury
+8081	Richmond Hill	Canterbury
+8081	Scarborough	Canterbury
+8081	Sumner	Canterbury
+8082	Cass Bay	Canterbury
+8082	Corsair Bay	Canterbury
+8082	Lyttelton	Canterbury
+8083	Belfast	Canterbury
+8083	Bottle Lake	Canterbury
+8083	Brighton	Canterbury
+8083	Brooklands	Canterbury
+8083	Burwood	Canterbury
+8083	Christchurch	Canterbury
+8083	Kainga	Canterbury
+8083	Marshland	Canterbury
+8083	New Brighton	Canterbury
+8083	North Beach	Canterbury
+8083	North New Brighton	Canterbury
+8083	Ouruhia	Canterbury
+8083	Parklands	Canterbury
+8083	Shirley	Canterbury
+8083	Spencerville	Canterbury
+8083	Styx	Canterbury
+8083	Waimairi Beach	Canterbury
+8140	Christchurch	Canterbury
+8141	Christchurch	Canterbury
+8142	Christchurch	Canterbury
+8143	Saint Albans	Canterbury
+8144	Christchurch	Canterbury
+8145	Opawa	Canterbury
+8146	Saint Albans	Canterbury
+8147	Linwood	Canterbury
+8148	Avonside	Canterbury
+8149	Spreydon	Canterbury
+8240	Sydenham	Canterbury
+8241	Woolston	Canterbury
+8242	Beckenham	Canterbury
+8243	Spreydon	Canterbury
+8244	Somerfield	Canterbury
+8245	Halswell	Canterbury
+8246	Hillsborough	Canterbury
+8247	Mount Pleasant	Canterbury
+8440	Riccarton	Canterbury
+8441	Hornby	Canterbury
+8442	Upper Riccarton	Canterbury
+8443	Wigram	Canterbury
+8444	Ilam	Canterbury
+8445	Templeton	Canterbury
+8540	Fendalton	Canterbury
+8542	Papanui	Canterbury
+8543	Harewood	Canterbury
+8544	Harewood	Canterbury
+8545	Burnside	Canterbury
+8546	Belfast	Canterbury
+8640	Dallington	Canterbury
+8641	New Brighton	Canterbury
+8642	Bromley	Canterbury
+8643	Aranui	Canterbury
+8840	Sumner	Canterbury
+8841	Lyttelton	Canterbury
+8842	North New Brighton	Canterbury
+8941	Diamond Harbour	Canterbury
+8942	Diamond Harbour	Canterbury
+8971	Allandale	Canterbury
+8971	Charteris Bay	Canterbury
+8971	Diamond Harbour	Canterbury
+8971	Governors Bay	Canterbury
+8971	Lyttelton	Canterbury
+8971	Te Rapaki-o-Te Rakiwhakaputa	Canterbury
+8971	Teddington	Canterbury
+8972	Diamond Harbour	Canterbury
+8972	Pigeon Bay	Canterbury
+8972	Port Levy	Canterbury
+8972	Purau	Canterbury
+9010	Dalmore	Otago
+9010	Dunedin	Otago
+9010	Glenleith	Otago
+9010	Halfway Bush	Otago
+9010	Helensburgh	Otago
+9010	Kaikorai	Otago
+9010	Leith Valley	Otago
+9010	Liberton	Otago
+9010	Maori Hill	Otago
+9010	Normanby	Otago
+9010	North East Valley	Otago
+9010	Opoho	Otago
+9010	Pine Hill	Otago
+9010	Roslyn	Otago
+9010	Upper Junction	Otago
+9010	Wakari	Otago
+9010	Woodhaugh	Otago
+9011	Balaclava	Otago
+9011	Belleknowes	Otago
+9011	Bradford	Otago
+9011	Brockville	Otago
+9011	Burnside	Otago
+9011	Calton Hill	Otago
+9011	Caversham	Otago
+9011	Clyde Hill	Otago
+9011	Dunedin	Otago
+9011	Glenross	Otago
+9011	Kenmure	Otago
+9011	Kensington	Otago
+9011	Lookout Point	Otago
+9011	Maryhill	Otago
+9011	Mornington	Otago
+9011	Mount Grand	Otago
+9011	Roslyn	Otago
+9011	The Glen	Otago
+9012	Calton Hill	Otago
+9012	Caversham	Otago
+9012	Concord	Otago
+9012	Corstorphine	Otago
+9012	Dunedin	Otago
+9012	Dunedin Central	Otago
+9012	Dunedin South	Otago
+9012	Forbury	Otago
+9012	Kensington	Otago
+9012	Kew	Otago
+9012	Saint Clair	Otago
+9012	Saint Kilda	Otago
+9012	South Dunedin	Otago
+9013	Andersons Bay	Otago
+9013	Dunedin	Otago
+9013	Highcliff	Otago
+9013	Lawyers Head	Otago
+9013	Musselburgh	Otago
+9013	Ocean Grove	Otago
+9013	Saint Kilda	Otago
+9013	Shiel Hill	Otago
+9013	Tainui	Otago
+9013	Vauxhall	Otago
+9013	Waverley	Otago
+9014	Broad Bay	Otago
+9014	Company Bay	Otago
+9014	Dunedin	Otago
+9014	Macandrew Bay	Otago
+9014	Portobello	Otago
+9016	Belleknowes	Otago
+9016	Dunedin	Otago
+9016	Dunedin Central	Otago
+9016	Dunedin North	Otago
+9016	Dunedin South	Otago
+9016	Mornington	Otago
+9016	North Dunedin	Otago
+9016	Opoho	Otago
+9016	Roslyn	Otago
+9016	Waverley	Otago
+9018	Abbotsford	Otago
+9018	Burnside	Otago
+9018	Chain Hills	Otago
+9018	Concord	Otago
+9018	Corstorphine	Otago
+9018	Dunedin	Otago
+9018	Fairfield	Otago
+9018	Green Island	Otago
+9018	Kenmure	Otago
+9018	Mount Grand	Otago
+9018	Sunnyvale	Otago
+9018	Waldronville	Otago
+9019	Outram	Otago
+9022	Dunedin	Otago
+9022	Maia	Otago
+9022	Ravensbourne	Otago
+9022	Saint Leonards	Otago
+9022	Sawyers Bay	Otago
+9023	Careys Bay	Otago
+9023	Dunedin	Otago
+9023	Port Chalmers	Otago
+9023	Roseneath	Otago
+9023	Sawyers Bay	Otago
+9023	Upper Junction	Otago
+9024	Chain Hills	Otago
+9024	East Taieri	Otago
+9024	Kinmont Park	Otago
+9024	Mosgiel	Otago
+9035	Brighton	Otago
+9035	Dunedin	Otago
+9035	Ocean View	Otago
+9035	Westwood	Otago
+9040	Maryhill	Otago
+9041	Opoho	Otago
+9042	Kaikorai	Otago
+9043	North Dunedin	Otago
+9044	Saint Kilda	Otago
+9045	Caversham	Otago
+9046	Tainui	Otago
+9047	Saint Clair	Otago
+9048	Portobello	Otago
+9049	Saint Kilda	Otago
+9050	Port Chalmers	Otago
+9052	Green Island	Otago
+9053	Mosgiel	Otago
+9054	Dunedin	Otago
+9058	Dunedin	Otago
+9059	Dunedin	Otago
+9062	Outram	Otago
+9067	Middlemarch	Otago
+9069	Waitati	Otago
+9073	Berwick	Otago
+9073	Berwick Forest	Otago
+9073	Circle Hill	Otago
+9073	Clarendon	Otago
+9073	Henley	Otago
+9073	Milton	Otago
+9073	Momona	Otago
+9073	Mosgiel	Otago
+9073	Outram	Otago
+9073	Taieri Beach	Otago
+9073	Taieri Mouth	Otago
+9073	Titri	Otago
+9073	Waihola	Otago
+9073	Waipori Falls	Otago
+9073	Woodside	Otago
+9074	Clarks	Otago
+9074	Clarks Junction	Otago
+9074	Hindon	Otago
+9074	Lee Flat	Otago
+9074	Lee Stream	Otago
+9074	Middlemarch	Otago
+9074	Mount Allan	Otago
+9074	Outram	Otago
+9074	Pukerangi	Otago
+9074	Shannon	Otago
+9074	Waipori	Otago
+9074	Woodside	Otago
+9076	Blackhead	Otago
+9076	Dunedin	Otago
+9076	Halfway Bush	Otago
+9076	Mount Grand	Otago
+9076	Saddle Hill	Otago
+9076	Scroggs Hill	Otago
+9076	Wingatui	Otago
+9077	Cape Saunders	Otago
+9077	Dunedin	Otago
+9077	Harington Point	Otago
+9077	Harwood	Otago
+9077	Highcliff	Otago
+9077	Lower Portobello	Otago
+9077	Macandrew Bay	Otago
+9077	Ocean Grove	Otago
+9077	Okia Flat	Otago
+9077	Otakou	Otago
+9077	Portobello	Otago
+9077	Sandymount	Otago
+9077	The Cove	Otago
+9081	Careys Bay	Otago
+9081	Dunedin	Otago
+9081	Heyward Point	Otago
+9081	Long Beach	Otago
+9081	Mihiwaka	Otago
+9081	Osborne	Otago
+9081	Port Chalmers	Otago
+9081	Purakaunui	Otago
+9081	Waitati	Otago
+9082	Aramoana	Otago
+9082	Deborah Bay	Otago
+9082	Port Chalmers	Otago
+9085	Dunedin	Otago
+9085	Mount Cargill	Otago
+9085	Upper Junction	Otago
+9085	Upper Waitati	Otago
+9085	Waitati	Otago
+9091	Akatore	Otago
+9091	Brighton	Otago
+9091	Dunedin	Otago
+9091	Kuri Bush	Otago
+9091	Milton	Otago
+9091	Taieri Beach	Otago
+9091	Taieri Mouth	Otago
+9092	Allanton	Otago
+9092	Henley	Otago
+9092	Mosgiel	Otago
+9092	North Taieri	Otago
+9092	Owhiro	Otago
+9092	Riverside	Otago
+9210	Kaitangata	Otago
+9220	Milton	Otago
+9230	Balclutha	Otago
+9230	Finegand	Otago
+9231	Balclutha	Otago
+9231	Inch Clutha	Otago
+9231	Stirling	Otago
+9240	Balclutha	Otago
+9241	Milton	Otago
+9242	Clydevale	Otago
+9271	Ahuriri Flat	Otago
+9271	Balclutha	Otago
+9271	Finegand	Otago
+9271	Glenomaru	Otago
+9271	Glenomaru Valley	Otago
+9271	Kaka Point	Otago
+9271	Otanomomo	Otago
+9271	Paretai	Otago
+9271	Romahapa	Otago
+9272	Awamangu	Otago
+9272	Balclutha	Otago
+9272	Benhar	Otago
+9272	Hillend	Otago
+9272	Pukeawa	Otago
+9272	Stony Creek	Otago
+9273	Balclutha	Otago
+9273	Clifton	Otago
+9273	Clinton	Otago
+9273	Kaihiku	Otago
+9273	Kakapuaka	Otago
+9273	Pukeawa	Otago
+9273	Romahapa	Otago
+9273	Te Houka	Otago
+9273	Waitepeka	Otago
+9273	Waiwera South	Otago
+9273	Warepa	Otago
+9274	Balclutha	Otago
+9274	Clydevale	Otago
+9274	Greenfield	Otago
+9274	Pukeawa	Otago
+9274	Puketi	Otago
+9274	Rongahere	Otago
+9274	Tuapeka Mouth	Otago
+9281	Inch Clutha	Otago
+9281	Kaitangata	Otago
+9282	Kaitangata	Otago
+9282	Milton	Otago
+9282	Toko Mouth	Otago
+9282	Wangaloa	Otago
+9291	Circle Hill	Otago
+9291	Milburn	Otago
+9291	Milton	Otago
+9291	Table Hill	Otago
+9292	Akatore	Otago
+9292	Balclutha	Otago
+9292	Crichton	Otago
+9292	Glenledi	Otago
+9292	Glenore	Otago
+9292	Hillend	Otago
+9292	Lovells Flat	Otago
+9292	Milton	Otago
+9292	Toko Mouth	Otago
+9292	Tokoiti	Otago
+9300	Fernhill	Otago
+9300	Frankton	Otago
+9300	Kawarau Falls	Otago
+9300	Kelvin Heights	Otago
+9300	Kelvin Peninsula	Otago
+9300	Lower Shotover	Otago
+9300	Queenstown	Otago
+9300	Queenstown Hill	Otago
+9300	Sunshine Bay	Otago
+9302	Arrowtown	Otago
+9304	Lake Hayes	Otago
+9304	Lower Shotover	Otago
+9304	Queenstown	Otago
+9305	Albert Town	Otago
+9305	Wanaka	Otago
+9310	Cromwell	Otago
+9310	Lake Tekapo	Otago
+9310	Levels	Otago
+9310	Timaru	Otago
+9320	Alexandra	Otago
+9320	Bridge Hill	Otago
+9320	Little Valley	Otago
+9330	Clyde	Otago
+9332	Ranfurly	Otago
+9340	Bridge Hill	Otago
+9341	Clyde	Otago
+9342	Cromwell	Otago
+9343	Wanaka	Otago
+9344	Albert Town	Otago
+9345	Lake Hawea	Otago
+9346	Makarora	Otago
+9347	Tarras	Otago
+9348	Queenstown	Otago
+9349	Frankton	Otago
+9350	Glenorchy	Otago
+9351	Arrowtown	Otago
+9352	Omakau	Otago
+9353	Ranfurly	Otago
+9354	Naseby	Otago
+9355	Wedderburn	Otago
+9356	Mataura	Southland
+9371	Arrow Junction	Otago
+9371	Arrowtown	Otago
+9371	Arthurs Point	Otago
+9371	Ben Lomond	Otago
+9371	Closeburn	Otago
+9371	Coronet Peak	Otago
+9371	Dalefield	Otago
+9371	Drift Bay	Otago
+9371	Frankton	Otago
+9371	Gibbston	Otago
+9371	Jacks Point	Otago
+9371	Kawarau Falls	Otago
+9371	Lake Hayes	Otago
+9371	Lower Shotover	Otago
+9371	Mount Creighton	Otago
+9371	Queenstown	Otago
+9371	Skippers	Otago
+9371	Speargrass Flat	Otago
+9371	Upper Shotover	Otago
+9371	Wye Creek	Otago
+9372	Glenorchy	Otago
+9372	Kinloch	Otago
+9376	Matakanui	Otago
+9376	Omakau	Otago
+9377	Becks	Otago
+9377	Cambrians	Otago
+9377	Lauder	Otago
+9377	Omakau	Otago
+9377	Saint Bathans	Otago
+9381	Glendhu	Otago
+9382	Albert Town	Otago
+9382	Cardrona	Otago
+9382	Dingle Burn	Otago
+9382	Glendhu Bay	Otago
+9382	Hawea Flat	Otago
+9382	Hunter Valley	Otago
+9382	John Creek	Otago
+9382	Lake Hawea	Otago
+9382	Luggate	Otago
+9382	Makarora	Otago
+9382	Makarora Wharf	Otago
+9382	Minaret Bay	Otago
+9382	Treble Cone	Otago
+9382	Wanaka	Otago
+9383	Bendigo	Otago
+9383	Cromwell	Otago
+9383	Lindis Crossing	Otago
+9383	Lindis Pass	Otago
+9383	Luggate	Otago
+9383	Mount Pisa	Otago
+9383	Northburn	Otago
+9383	Queensberry	Otago
+9383	Tarras	Otago
+9383	Wanaka	Otago
+9384	Bannockburn	Otago
+9384	Cromwell	Otago
+9384	Gibbston	Otago
+9384	Lowburn	Otago
+9384	Mount Pisa	Otago
+9384	Nevis	Otago
+9386	Cambrians	Otago
+9386	Hills Creek	Otago
+9386	Idaburn	Otago
+9386	Omakau	Otago
+9386	Oturehua	Otago
+9386	Saint Bathans	Otago
+9387	Ida Valley	Otago
+9387	Moa Creek	Otago
+9387	Oturehua	Otago
+9387	Poolburn	Otago
+9391	Alexandra	Otago
+9391	Blackmans	Otago
+9391	Clyde	Otago
+9391	Earnscleugh	Otago
+9391	Springvale	Otago
+9391	Waikerikeri	Otago
+9392	Alexandra	Otago
+9392	Bridge Hill	Otago
+9392	Conroys Gully	Otago
+9392	Fruitlands	Otago
+9392	Roxburgh	Otago
+9393	Alexandra	Otago
+9393	Chatto Creek	Otago
+9393	Galloway	Otago
+9393	Letts Gully	Otago
+9393	Omakau	Otago
+9393	Ophir	Otago
+9393	Springvale	Otago
+9395	Gimmerburn	Otago
+9395	Ranfurly	Otago
+9395	Wedderburn	Otago
+9396	Naseby	Otago
+9396	Ranfurly	Otago
+9397	Hyde	Otago
+9397	Kokonga	Otago
+9397	Kyeburn	Otago
+9397	Ranfurly	Otago
+9397	Tiroiti	Otago
+9397	Waipiata	Otago
+9398	Orangapai	Otago
+9398	Paerau	Otago
+9398	Patearoa	Otago
+9398	Puketoi	Otago
+9398	Ranfurly	Otago
+9400	Ardgowan	Otago
+9400	Awamoa	Otago
+9400	Oamaru	Otago
+9400	Oamaru Central	Otago
+9400	Oamaru North	Otago
+9400	South Hill	Otago
+9401	Deborah	Otago
+9401	Holmes Hill	Otago
+9401	Oamaru	Otago
+9401	Waiareka Junction	Otago
+9401	Weston	Otago
+9401	Whitstone	Otago
+9410	Ben Omar	Otago
+9410	Birchwood	Otago
+9410	Hampden	Otago
+9410	Hillgrove	Otago
+9410	Makareao	Otago
+9410	Waianakarua	Otago
+9410	Waynes	Otago
+9412	Berwen	Canterbury
+9412	Lake Ohau	Canterbury
+9412	Ohau	Canterbury
+9412	Omarama	Canterbury
+9412	Otematata	Canterbury
+9412	Quailburn	Canterbury
+9430	Palmerston	Otago
+9435	Aviemore	Canterbury
+9435	Hakataramea	Canterbury
+9435	Kurow	Canterbury
+9435	Otiake	Canterbury
+9435	Wharekuri	Canterbury
+9441	Roxburgh	Otago
+9442	Hampden	Otago
+9443	Palmerston	Otago
+9444	Oamaru	Otago
+9445	Duntroon	Otago
+9446	Kurow	Canterbury
+9447	Otematata	Canterbury
+9448	Omarama	Canterbury
+9471	Bucklands Crossing	Otago
+9471	Evansdale	Otago
+9471	Karitane	Otago
+9471	Merton	Otago
+9471	Seacliff	Otago
+9471	Waikouaiti	Otago
+9471	Warrington	Otago
+9472	Flag Swamp	Otago
+9472	Goodwood	Otago
+9472	Palmerston	Otago
+9472	Waikouaiti	Otago
+9481	Glenpark	Otago
+9481	Goodwood	Otago
+9481	Mount Trotter	Otago
+9481	Palmerston	Otago
+9481	Stoneburn	Otago
+9482	Bushey	Otago
+9482	Hampden	Otago
+9482	Hillgrove	Otago
+9482	Katiki	Otago
+9482	Moeraki	Otago
+9482	Palmerston	Otago
+9482	Shag Point	Otago
+9483	Dunback	Otago
+9483	Glenpark	Otago
+9483	Green Valley	Otago
+9483	Macraes	Otago
+9483	Macraes Flat	Otago
+9483	Makareao	Otago
+9483	Meadowbank	Otago
+9483	Moonlight	Otago
+9483	Morrisons	Otago
+9483	Nenthorn	Otago
+9483	Palmerston	Otago
+9483	Stoneburn	Otago
+9483	Waihemo	Otago
+9483	Waynes	Otago
+9491	Alma	Canterbury
+9491	Danseys Pass	Canterbury
+9491	Deborah	Canterbury
+9491	Elderslie	Canterbury
+9491	Enfield	Canterbury
+9491	Five Forks	Canterbury
+9491	Fuchsia Creek	Canterbury
+9491	Island Cliff	Canterbury
+9491	Kia Ora	Canterbury
+9491	Livingstone	Canterbury
+9491	Oamaru	Canterbury
+9491	Queens Flat	Canterbury
+9491	Tapui	Canterbury
+9491	Tokarahi	Canterbury
+9491	Weston	Canterbury
+9491	Whitstone	Canterbury
+9491	Windsor	Canterbury
+9492	Alma	Otago
+9492	Awamoa	Otago
+9492	Enfield	Otago
+9492	Five Forks	Otago
+9492	Fuchsia Creek	Otago
+9492	Incholme	Otago
+9492	Kauru Hill	Otago
+9492	Kia Ora	Otago
+9492	Maheno	Otago
+9492	Maraeweka	Otago
+9492	Oamaru	Otago
+9492	Oamaru North	Otago
+9492	Reidston	Otago
+9492	Rosebery	Otago
+9492	Teschemakers	Otago
+9492	Weston	Otago
+9492	Windsor	Otago
+9492	Windsor Park	Otago
+9493	Hilderthorpe	Otago
+9493	Oamaru	Otago
+9493	Pukeuri	Otago
+9493	Richmond	Otago
+9493	Waitaki Bridge	Otago
+9494	Awamoko	Otago
+9494	Duntroon	Otago
+9494	Earthquakes	Otago
+9494	Georgetown	Otago
+9494	Island Cliff	Otago
+9494	Kokoamo	Otago
+9494	Kurow	Otago
+9494	Maerewhenua	Otago
+9494	Ngapara	Otago
+9494	Oamaru	Otago
+9494	Oamaru North	Otago
+9494	Otekaieke	Otago
+9494	Otiake	Otago
+9494	Papakaio	Otago
+9494	Peebles	Otago
+9494	Waitaki Bridge	Otago
+9495	Awamoa	Otago
+9495	Hampden	Otago
+9495	Herbert	Otago
+9495	Kakanui	Otago
+9495	Maheno	Otago
+9495	Mount Stalker	Otago
+9495	Oamaru	Otago
+9495	Waianakarua	Otago
+9498	Cattle Creek	Canterbury
+9498	Hakataramea	Canterbury
+9498	Hakataramea Valley	Canterbury
+9498	Kaingapai	Canterbury
+9498	Kirkliston	Canterbury
+9498	Kurow	Canterbury
+9498	Otematata	Canterbury
+9498	Station Peak	Canterbury
+9500	Dumbarton	Otago
+9500	Roxburgh	Otago
+9500	Roxburgh East	Otago
+9510	Waikouaiti	Otago
+9522	Tapanui	Otago
+9532	Gabriels Gully	Otago
+9532	Lawrence	Otago
+9534	Clinton	Otago
+9535	Owaka	Otago
+9541	Waikouaiti	Otago
+9542	Tapanui	Otago
+9543	Lawrence	Otago
+9544	Millers Flat	Otago
+9546	Owaka	Otago
+9548	Clinton	Otago
+9571	Knobby Range	Otago
+9571	Lake Roxburgh Village	Otago
+9571	Roxburgh	Otago
+9571	Roxburgh East	Otago
+9571	Roxburgh Hydro	Otago
+9571	Shingle Creek	Otago
+9572	Ettrick	Otago
+9572	Lawrence	Otago
+9572	Millers Flat	Otago
+9572	Raes Junction	Otago
+9572	Roxburgh	Otago
+9572	Teviot	Otago
+9583	Clinton	Otago
+9583	Slopedown	Otago
+9584	Ashley Downs	Otago
+9584	Clinton	Otago
+9584	Kuriwao	Otago
+9584	Popotunoa	Otago
+9584	Wairuna	Otago
+9584	Waiwera South	Otago
+9585	New Haven	Otago
+9585	Owaka	Otago
+9586	Caberfeidh	Otago
+9586	Chaslands	Otago
+9586	Hinahina	Otago
+9586	Katea	Otago
+9586	Maclennan	Otago
+9586	Owaka	Otago
+9586	Owaka Valley	Otago
+9586	Papatowai	Otago
+9586	Puketiro	Otago
+9586	Purakauiti	Otago
+9586	Purakaunui	Otago
+9586	Purekireki	Otago
+9586	Tarara	Otago
+9587	Crookston	Otago
+9587	Dunrobin	Otago
+9587	Edievale	Otago
+9587	Ettrick	Otago
+9587	Heriot	Otago
+9587	Kelso	Otago
+9587	Moa Flat	Otago
+9587	Park Hill	Otago
+9587	Roxburgh	Otago
+9587	Tapanui	Otago
+9587	Wilden	Otago
+9588	Raes Junction	Otago
+9591	Beaumont	Otago
+9591	Craigellachie	Otago
+9591	Evans Flat	Otago
+9591	Gabriels Gully	Otago
+9591	Kononi	Otago
+9591	Lawrence	Otago
+9591	Tuapeka Flat	Otago
+9591	Tuapeka West	Otago
+9593	Berwick Forest	Otago
+9593	Forsyth	Otago
+9593	Johnston	Otago
+9593	Lawrence	Otago
+9593	Manuka Creek	Otago
+9593	Outram	Otago
+9593	Waitahuna	Otago
+9593	Waitahuna West	Otago
+9596	Middlemarch	Otago
+9596	Ngapuna	Otago
+9597	Middlemarch	Otago
+9597	Mosgiel	Otago
+9597	Pukerangi	Otago
+9597	Rocklands	Otago
+9597	Sutton	Otago
+9598	Middlemarch	Otago
+9598	Mount Stoker	Otago
+9598	Ngapuna	Otago
+9600	Te Anau	Southland
+9610	Otautau	Southland
+9620	Tuatapere	Southland
+9630	Nightcaps	Southland
+9635	Birchwood	Southland
+9635	Ohai	Southland
+9640	Te Anau	Southland
+9641	Otautau	Southland
+9642	Tuatapere	Southland
+9643	Manapouri	Southland
+9644	Nightcaps	Southland
+9645	Ohai	Southland
+9672	Hillside	Southland
+9672	Manapouri	Southland
+9672	Mavora	Southland
+9672	Mount Nicholas	Southland
+9672	Te Anau	Southland
+9672	The Key	Southland
+9679	Blackmount	Southland
+9679	Fiordland National Park	Southland
+9679	Manapouri	Southland
+9679	Otautau	Southland
+9679	Te Anau	Southland
+9679	The Key	Southland
+9679	Whare Creek	Southland
+9682	Birchwood	Southland
+9682	Blackmount	Southland
+9682	Eastern Bush	Southland
+9682	Feldwick	Southland
+9682	Merrivale	Southland
+9682	Monowai	Southland
+9682	Orawia	Southland
+9682	Otahu Flat	Southland
+9682	Otautau	Southland
+9682	Raymonds Gap	Southland
+9682	Scotts Gap	Southland
+9682	Waikoura	Southland
+9682	Wairaki	Southland
+9683	Bayswater	Southland
+9683	Drummond	Southland
+9683	Fairfax	Southland
+9683	Flints Bush	Southland
+9683	Gladfield	Southland
+9683	Gropers Bush	Southland
+9683	Hazletts	Southland
+9683	Isla Bank	Southland
+9683	Otautau	Southland
+9683	Ringway	Southland
+9683	Riverton/Aparima	Southland
+9683	Winton	Southland
+9689	Bayswater	Southland
+9689	Birchwood	Southland
+9689	Dunrobin	Southland
+9689	Gowan Hill	Southland
+9689	Ngaro	Southland
+9689	Nightcaps	Southland
+9689	Ohai	Southland
+9689	Opio	Southland
+9689	Otautau	Southland
+9689	Tinkertown	Southland
+9689	Waikoura	Southland
+9689	Wairio	Southland
+9689	Woodlaw	Southland
+9689	Wreys Bush	Southland
+9691	Clifden	Southland
+9691	Eastern Bush	Southland
+9691	Fiordland National Park	Southland
+9691	Happy Valley	Southland
+9691	Lillburn	Southland
+9691	Otautau	Southland
+9691	Papatotara	Southland
+9691	Rowallan	Southland
+9691	Tuatapere	Southland
+9691	Wairoto	Southland
+9710	Croydon	Southland
+9710	East Gore	Southland
+9710	Gore	Southland
+9710	Whiterigg	Southland
+9712	Mataura	Southland
+9720	Winton	Southland
+9730	Lumsden	Southland
+9740	East Gore	Southland
+9741	Winton	Southland
+9742	Lumsden	Southland
+9743	Waikaka	Southland
+9744	Riversdale	Southland
+9745	Waikaia	Southland
+9746	Balfour	Southland
+9747	Mossburn	Southland
+9748	Kingston	Otago
+9749	Athol	Southland
+9750	Garston	Southland
+9752	Dipton	Southland
+9771	Blue Mountains	Southland
+9771	Clinton	Southland
+9771	Conical Hill	Southland
+9771	Conical Hills	Southland
+9771	Gore	Southland
+9771	McNab	Southland
+9771	Pomahaka	Southland
+9771	Popotunoa	Southland
+9771	Pukerau	Southland
+9771	Rankleburn	Southland
+9771	Tapanui	Southland
+9771	Waikaka Valley	Southland
+9771	Waikoikoi	Southland
+9771	Waipahi	Southland
+9772	Charlton	Southland
+9772	Diamond Peak	Southland
+9772	East Gore	Southland
+9772	Ferndale	Southland
+9772	Gore	Southland
+9772	Kaiwera	Southland
+9772	Mataura	Southland
+9772	Otaraia	Southland
+9772	Pukerau	Southland
+9772	Tuturau	Southland
+9772	Waikana	Southland
+9773	Chatton	Southland
+9773	Chatton North	Southland
+9773	East Chatton	Southland
+9773	East Gore	Southland
+9773	Gore	Southland
+9773	Knapdale	Southland
+9773	Maitland	Southland
+9773	Otama	Southland
+9773	Otamita	Southland
+9773	Waikaka	Southland
+9773	Wendon Valley	Southland
+9774	Brydone	Southland
+9774	Croydon Bush	Southland
+9774	Gore	Southland
+9774	Mataura	Southland
+9774	Te Tipua	Southland
+9774	Tuturau	Southland
+9774	Upper Charlton	Southland
+9774	Waimumu	Southland
+9774	Waitane	Southland
+9775	Crossans Corner	Southland
+9775	Glenkenich	Southland
+9775	Gore	Southland
+9775	Kelso	Southland
+9775	Leithen Bush	Southland
+9775	Maitland	Southland
+9775	Merino Downs	Southland
+9775	Tapanui	Southland
+9775	Waikaka	Southland
+9775	Waikaka Valley	Southland
+9775	Waikoikoi	Southland
+9775	Willowbank	Southland
+9776	Ardlussa	Southland
+9776	Balfour	Southland
+9776	Croydon Bush	Southland
+9776	Glenure	Southland
+9776	Gore	Southland
+9776	Kingston Crossing	Southland
+9776	Longridge	Southland
+9776	Longridge North	Southland
+9776	Mandeville	Southland
+9776	Riversdale	Southland
+9776	Waimea	Southland
+9776	Waipounamu	Southland
+9777	Dipton	Southland
+9777	Freshford	Southland
+9777	Gore	Southland
+9777	Hokonui Hills	Southland
+9777	Mandeville	Southland
+9777	Otama	Southland
+9777	Riversdale	Southland
+9777	Upper Charlton	Southland
+9777	Waikaia	Southland
+9777	Waiparu	Southland
+9777	Waipounamu	Southland
+9777	Wendon	Southland
+9777	Wendonside	Southland
+9778	Argyle Hill	Southland
+9778	Garston	Southland
+9778	Piano Flat	Southland
+9778	Potters	Southland
+9778	Steeple Burn	Southland
+9778	Waikaia	Southland
+9779	Balfour	Southland
+9779	Riversdale	Southland
+9779	St Patricks	Southland
+9781	Browns	Southland
+9781	Invercargill	Southland
+9781	Lochiel	Southland
+9781	Ryal Bush	Southland
+9781	Springhills	Southland
+9781	Thomsons Crossing	Southland
+9781	Tussock Creek	Southland
+9781	Winton	Southland
+9782	Benmore	Southland
+9782	Browns	Southland
+9782	Centre Bush	Southland
+9782	Dipton	Southland
+9782	Hokonui	Southland
+9782	Kauana	Southland
+9782	Limehills	Southland
+9782	Otapiri	Southland
+9782	Otapiri Gorge	Southland
+9782	Springhills	Southland
+9782	Winton	Southland
+9783	Castle Downs	Southland
+9783	Dipton West	Southland
+9783	Drummond	Southland
+9783	Dunearn	Southland
+9783	Heddon Bush	Southland
+9783	Limehills	Southland
+9783	Oreti Plains	Southland
+9783	South Hillend	Southland
+9783	Taringatura	Southland
+9783	Winton	Southland
+9791	Caroline	Southland
+9791	Castle Downs	Southland
+9791	Dipton	Southland
+9791	Dipton West	Southland
+9791	Hokonui Hills	Southland
+9792	Braxton	Southland
+9792	Castlerock	Southland
+9792	Dipton	Southland
+9792	Lumsden	Southland
+9792	Mossburn	Southland
+9792	Wether Hill	Southland
+9793	Acton	Southland
+9793	Athol	Southland
+9793	Cecil Peak	Southland
+9793	Fairlight	Southland
+9793	Garston	Southland
+9793	Halfway Bay	Southland
+9793	Kingston	Southland
+9793	Lower Nevis	Southland
+9793	Lowther	Southland
+9793	Lumsden	Southland
+9793	Nokomai	Southland
+9793	Parawa	Southland
+9793	Te Anau	Southland
+9793	Walter Peak	Southland
+9794	Balfour	Southland
+9794	Josephville	Southland
+9794	Lintley	Southland
+9794	Longridge North	Southland
+9794	Lumsden	Southland
+9794	Riversdale	Southland
+9810	Anderson Park	Southland
+9810	Ascot	Southland
+9810	Avenal	Southland
+9810	Gladstone	Southland
+9810	Glengarry	Southland
+9810	Grasmere	Southland
+9810	Hargest	Southland
+9810	Hawthorndale	Southland
+9810	Invercargill	Southland
+9810	Invercargill Airport	Southland
+9810	Invercargill Central	Southland
+9810	Invercargill West	Southland
+9810	Lorneville	Southland
+9810	Prestonville	Southland
+9810	Queens Park	Southland
+9810	Richmond	Southland
+9810	Rosedale	Southland
+9810	Turnbull Thomson	Southland
+9810	Turnbull Thomson Park	Southland
+9810	Waihopai	Southland
+9810	Waikiwi	Southland
+9810	Waverley	Southland
+9810	West Invercargill	Southland
+9810	Windsor	Southland
+9812	Appleby	Southland
+9812	Clifton	Southland
+9812	Georgetown	Southland
+9812	Heidelberg	Southland
+9812	Invercargill	Southland
+9812	Invercargill Central	Southland
+9812	Kew	Southland
+9812	Kingswell	Southland
+9812	Motu Rimu	Southland
+9812	Newfield	Southland
+9812	Rockdale	Southland
+9812	Seaward Bush	Southland
+9812	Strathern	Southland
+9812	Tisbury	Southland
+9812	Woodend	Southland
+9814	Bluff	Southland
+9814	Ocean Beach	Southland
+9816	Wallacetown	Southland
+9818	Halfmoon Bay (Oban)	Southland
+9818	Halfmoon Bay / Oban	Southland
+9818	Stewart Island	Southland
+9818	Stewart Island/Rakiura	Southland
+9822	Riverton	Southland
+9822	Riverton North	Southland
+9822	Riverton Rocks	Southland
+9822	Riverton South	Southland
+9822	Riverton/Aparima	Southland
+9825	Edendale	Southland
+9831	Wyndham	Southland
+9840	Richmond	Southland
+9841	Glengarry	Southland
+9842	East End	Southland
+9843	Waikiwi	Southland
+9844	Strathern	Southland
+9845	Hawthorndale	Southland
+9846	Half-moon Bay	Southland
+9847	Riverton	Southland
+9848	Edendale	Southland
+9849	Wyndham	Southland
+9871	Invercargill	Southland
+9871	Kennington	Southland
+9871	Longbush	Southland
+9871	Mill Road	Southland
+9871	Morton Mains	Southland
+9871	Oteramika	Southland
+9871	Seaward Bush	Southland
+9871	Woodlands	Southland
+9871	Wyndham	Southland
+9872	Dacre	Southland
+9872	Glencoe	Southland
+9872	Grove Bush	Southland
+9872	Hedgehope	Southland
+9872	Invercargill	Southland
+9872	Mabel Bush	Southland
+9872	Mataura	Southland
+9872	Mill Road	Southland
+9872	Myross Bush	Southland
+9872	Pebbly Hill	Southland
+9872	Roslyn Bush	Southland
+9872	Te Tipua	Southland
+9872	Waihopai	Southland
+9874	Argyle Corner	Southland
+9874	Branxholme	Southland
+9874	Invercargill	Southland
+9874	Lorneville	Southland
+9874	Makarewa	Southland
+9874	Northope	Southland
+9874	Otahuti	Southland
+9874	Spar Bush	Southland
+9874	Taramoa	Southland
+9874	Underwood	Southland
+9874	Waianiwa	Southland
+9874	Wallacetown	Southland
+9874	West Plains	Southland
+9874	Wrights Bush	Southland
+9875	Ashers	Southland
+9875	Awarua Wetlands	Southland
+9875	Fortrose	Southland
+9875	Gorge Road	Southland
+9875	Invercargill	Southland
+9875	Kapuka	Southland
+9875	Otara	Southland
+9875	Tokanui	Southland
+9875	Waimahaka	Southland
+9876	Anderson Park	Southland
+9876	Branxholme	Southland
+9876	Grove Bush	Southland
+9876	Invercargill	Southland
+9876	Lorneville	Southland
+9876	Makarewa	Southland
+9876	Rakahouka	Southland
+9876	Roslyn Bush	Southland
+9877	Awarua	Southland
+9877	Awarua Plains	Southland
+9877	Awarua Wetlands	Southland
+9877	Bluff	Southland
+9877	Clifton	Southland
+9877	Green Island	Southland
+9877	Greenhills	Southland
+9877	Greenpoint	Southland
+9877	Invercargill	Southland
+9877	Mokotua	Southland
+9877	Motu Rimu	Southland
+9877	Omaui	Southland
+9877	Rimu	Southland
+9877	Tisbury	Southland
+9877	Waimatua	Southland
+9877	Woodend	Southland
+9879	Invercargill	Southland
+9879	Invercargill Airport	Southland
+9879	New River Ferry	Southland
+9879	Oreti Beach	Southland
+9879	Otatara	Southland
+9879	Sandy Point	Southland
+9879	Taramoa	Southland
+9879	West Plains	Southland
+9881	Colac Bay/Oraka	Southland
+9881	Longwood	Southland
+9881	Orepuki	Southland
+9881	Pahia	Southland
+9881	Riverton/Aparima	Southland
+9881	Round Hill	Southland
+9881	Ruahine	Southland
+9881	Te Waewae	Southland
+9881	Tihaka	Southland
+9881	Tuatapere	Southland
+9881	Waihoaka	Southland
+9883	Ermedale	Southland
+9883	Flints Bush	Southland
+9883	Gropers Bush	Southland
+9883	Gummies Bush	Southland
+9883	Invercargill	Southland
+9883	Otaitai Bush	Southland
+9883	Otautau	Southland
+9883	Pourakino Valley	Southland
+9883	Riverton/Aparima	Southland
+9883	Taramoa	Southland
+9883	Thornbury	Southland
+9883	Waimatuku	Southland
+9883	Waipango	Southland
+9884	Curio Bay	Southland
+9884	Haldane	Southland
+9884	Niagara	Southland
+9884	Progress Valley	Southland
+9884	Quarry Hills	Southland
+9884	Slope Point	Southland
+9884	Tokanui	Southland
+9884	Waikawa	Southland
+9884	Waikawa Valley	Southland
+9891	Glenham	Southland
+9891	Mataura Island	Southland
+9891	Menzies Ferry	Southland
+9891	Pine Bush	Southland
+9891	Tokanui	Southland
+9891	Waimahaka	Southland
+9891	Wyndham	Southland
+9892	Glenham	Southland
+9892	Mataura	Southland
+9892	Mimihau	Southland
+9892	Mokoreta	Southland
+9892	Oware	Southland
+9892	Redan	Southland
+9892	Tuturau	Southland
+9892	Wyndham	Southland
+9893	Ashers	Southland
+9893	Brydone	Southland
+9893	Dacre	Southland
+9893	Edendale	Southland
+9893	Gorge Road	Southland
+9893	Invercargill	Southland
+9893	Kamahi	Southland
+9893	Kapuka	Southland
+9893	Mataura	Southland
+9893	Seaward Downs	Southland
+9893	Wyndham	Southland

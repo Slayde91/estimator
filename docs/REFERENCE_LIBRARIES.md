@@ -226,19 +226,18 @@ their state. Its grouped controls and calculated breakdown use the existing
 workbook calculation engine. The editor retains numeric precision and identifies
 input or formula errors explicitly.
 
-An unedited item uses the original workbook's captured rates. **Refresh from
-Pricing Library** captures the currently saved shared catalog and rates on the
-server and recalculates this item. It does not use unsaved pricing editor changes
-or current-project pricing, and does not save the library item. The captured
-rates remain fixed even if shared prices change again while the editor is open.
+Opening a shared item uses the last saved Pricing Library. If the workstation
+has no saved pricing, the item uses its captured rates or the supplier workbook
+rates. If shared prices change while the editor is open, **Refresh from Pricing
+Library** recalculates the draft against the current rates before you save it.
 
 **Save Library Item** stores the individual item's inputs and chosen pricing
 snapshot. The same editor accepts a PNG, JPEG or WebP screenshot as the item's
 source diagram. Images up to 15 MB are decoded, orientation-corrected, reduced
 to a maximum 2000 × 2000 pixels and stored as a high-quality JPEG with a separate
 240 × 160 thumbnail. The full image appears in the library detail and the
-thumbnail appears in each matching Firestopping Schedule row. Reopening uses
-those saved values; future shared pricing changes have no automatic effect.
+thumbnail appears in each matching Firestopping Schedule row. Reopening a shared
+item restores its saved inputs and calculates its price at the current shared rates.
 Successful saving refreshes its displayed price, searchable fields,
 related-link title and diagram. **Cancel** returns to the library and discards
 only this item session. Project **Save / Save As** instead stores pending edits as
@@ -258,8 +257,8 @@ as an item overlay; removing one reveals the immutable supplier diagram again
 when it exists. Neither saving nor refreshing rewrites the source workbook,
 supplier bundle, PDFs, shared prices or project files. Back up the application
 database as well as the local supplier bundle to retain these edits.
-Displayed library prices are recalculated from those frozen snapshots using the
-effective policy, so historical cached amounts cannot restore removed allowances.
+Displayed shared-library prices use the current calculation policy and saved
+shared pricing when available. Project-local copies retain their captured rates.
 List pages batch compatible items and cache by exact inputs, pricing and policy;
 original stored amounts remain available as source evidence in the editor.
 

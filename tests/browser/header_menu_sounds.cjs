@@ -1,9 +1,9 @@
 "use strict";
 const { chromium, expect } = require("@playwright/test");
-const { spawn } = require("node:child_process"), fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict"), { createHash } = require("node:crypto");
+const { spawn, execFileSync } = require("node:child_process"), fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict"), { createHash } = require("node:crypto");
 const root = path.resolve(__dirname, "../.."), output = process.env.CEASEFIRE_BROWSER_OUTPUT || path.join(root, ".runtime/browser-qa", `header-menu-sounds-${Date.now()}`);
 fs.mkdirSync(output, { recursive: true });
-const sourceFiles = ["static/header-menu-sounds.js", "static/downloads.js", "static/calculators.js", "static/penetration.js", "static/app.js", "estimator/server.py", "static/sounds/mgs1-menu-move.mp3", "static/sounds/mgs-confirm2.mp3", "static/sounds/flame-whoosh.wav", "static/sounds/select.mp3", "static/sounds/select-2.mp3", "static/sounds/type.mp3", "static/sounds/checkpoint.ogg", "static/sounds/classifire.mp3", "static/sounds/glitch.mp3", "static/sounds/page.mp3", "static/sounds/shutter.mp3", "static/sounds/radiobleep.mp3", "static/notifications.js", "static/sounds/loading.mp3", "static/sounds/zoom.mp3", "static/sounds/electric.mp3", "static/takeoffs.js", "tests/browser/header_menu_sounds.cjs", "tests/browser/header_menu_sounds_fixture.py"];
+const sourceFiles = ["static/header-menu-sounds.js", "static/downloads.js", "static/calculators.js", "static/penetration.js", "static/app.js", "estimator/server.py", "static/sounds/mgs1-menu-move.mp3", "static/sounds/mgs-confirm2.mp3", "static/sounds/flame-whoosh.wav", "static/sounds/select.mp3", "static/sounds/select-2.mp3", "static/sounds/type.mp3", "static/sounds/checkpoint.ogg", "static/sounds/classifire.mp3", "static/sounds/glitch.mp3", "static/sounds/page.mp3", "static/sounds/shutter.mp3", "static/sounds/card.mp3", "static/sounds/radiobleep.mp3", "static/notifications.js", "static/sounds/loading.mp3", "static/sounds/zoom.mp3", "static/sounds/electric.mp3", "static/takeoffs.js", "tests/browser/header_menu_sounds.cjs", "tests/browser/header_menu_sounds_fixture.py"];
 const expectedSounds = [
   ["mgs1-menu-move.mp3", "ac2d686c78fa5dabc2415a0f3b39f4ced124f5fc1613ba3918e06daa7b47f8d0"],
   ["mgs-confirm2.mp3", "e9e7e156e24a4fde706f922ee135e88df51dc5ba94eed6344e66bbd6298e3e86"],
@@ -15,9 +15,8 @@ const expectedSounds = [
   ["glitch.mp3", "45e0abf3cabe3dca39741e3e68e0fe59169df57b9ff8a425848878a1477a7135"],
   ["page.mp3", "170023a6ce7840b7b8ab96576201c6170be7bfabc870a8502f805f09f4ac1024"],
   ["shutter.mp3", "09d62171adf3e5286acfdcd9e290ebd746af4f5ffa13817276c9b87001d5f0e6"],
+  ["card.mp3", "8f7ee00b651b1e2aea89d191d8a01d03697b283bb667b440a939e877d6ebaef6"],
   ["radiobleep.mp3", "8e7b045e7146ea12e21a9d6f9dbdd48e84285598e5936180c64c851d1660d686"],
-  ["zoom.mp3", "0aeca2cc58610c358039eda7edd40b769466825ed67938be378e1912e3549235"],
-  ["electric.mp3", "7743b6a05297ab38719078601ac2fedf7f15b5849822e9eb40185e8420ae8f24"],
 ];
 const digest = value => createHash("sha256").update(value).digest("hex");
 const sourceHashes = () => Object.fromEntries(sourceFiles.map(file => [file, digest(fs.readFileSync(path.join(root, file)))]));
@@ -37,6 +36,33 @@ const snapshot = () => page.evaluate(() => ({ calculators: window.CeasefireCalcu
 const idle = () => page.waitForFunction(() => { const status = window.CeasefireDesktop?.status(); return status?.ready && !status.busy; });
 async function played(source, prior) {
   await page.waitForFunction(({ source, prior }) => window.qaMenuAudio.playing.filter(row => row.source === source && row.trusted).length > prior, { source, prior });
+}
+async function checkCardTabPair(first, second, selectedAttribute = 'aria-pressed') {
+  const card = '/sounds/card.mp3';
+  const navigationCalls = () => page.evaluate(() => window.qaMenuAudio.calls
+    .map(row => row.source).filter(src => /\/(card|page|select|shutter)\.mp3$/.test(src)));
+  await expect(first).toHaveAttribute(selectedAttribute,'true');
+  const before = await navigationCalls();
+  await first.click();
+  assert.deepEqual(await navigationCalls(), before, 'Clicking the selected tab stays silent');
+  for (const [button, key] of [[second, null], [first, 'Space']]) {
+    const prior = await page.evaluate(src => window.qaMenuAudio.playing.filter(row => row.source === src).length, card);
+    if (key) await button.press(key); else await button.click();
+    await expect(button).toHaveAttribute(selectedAttribute, 'true');
+    await played(card, prior);
+    const afterSwitch = await navigationCalls();
+    await button.press('Enter');
+    assert.deepEqual(await navigationCalls(), afterSwitch, 'Activating the same tab by keyboard stays silent');
+  }
+  assert.deepEqual((await navigationCalls()).slice(before.length), [card, card]);
+  await page.evaluate(() => window.CeasefireAudioSettings.setEnabled(false));
+  try {
+    await second.click();
+    await expect(second).toHaveAttribute(selectedAttribute, 'true');
+    assert.equal((await navigationCalls()).length, before.length + 2);
+  } finally {
+    await page.evaluate(() => window.CeasefireAudioSettings.setEnabled(true));
+  }
 }
 async function noDownloadAudio() {
   assert.deepEqual(await page.evaluate(() => ({
@@ -64,11 +90,12 @@ async function noDownloadAudio() {
     }
     const certificateWorkspaceCreation = url.origin === origin && url.pathname === "/api/certifications/workspaces" && request.method() === "POST";
     const takeoffSessionCreation = url.origin === origin && url.pathname === "/api/takeoffs/sessions" && request.method() === "POST";
+    const dashboardNavigation = request.method() === "POST" && ["/api/dashboards/query", "/api/dashboards/resume"].includes(url.pathname);
     if (certificateWorkspaceCreation) certificateWorkspaceRequests.push(request.postDataJSON());
     if (url.origin === origin && url.pathname === "/api/project/save-as" && request.method() === "POST") {
       saveRequests++; savedCertificateWorkspaces.push(request.postDataJSON().certifications?.workspace_id);
     }
-    if (url.origin === origin && !["GET", "HEAD"].includes(request.method()) && !certificateWorkspaceCreation && !takeoffSessionCreation && !/^\/api\/(?:calculate|download-progress|project\/save-as|penetration\/(?:definition|calculate|references)|calculators\/[^/]+\/(?:worksheet|calculate))$/.test(url.pathname)) {
+    if (url.origin === origin && !["GET", "HEAD"].includes(request.method()) && !certificateWorkspaceCreation && !takeoffSessionCreation && !dashboardNavigation && !/^\/api\/(?:calculate|download-progress|project\/save(?:-as)?|penetration\/(?:definition|calculate|references)|calculators\/[^/]+\/(?:worksheet|calculate))$/.test(url.pathname)) {
       evidence.blocked_requests.push({ method: request.method(), path: url.pathname }); await route.abort(); return;
     }
     await route.continue();
@@ -162,17 +189,19 @@ async function noDownloadAudio() {
   await home.press("Enter"); await idle(); assert.equal(await confirmCalls(), beforeRepeat, "An already selected header page stays silent");
   await page.locator('.app-header nav [data-view="help"]').press("Enter"); await played("/sounds/mgs-confirm2.mp3", prior); await idle();
   evidence.checks.keyboardClickAndNestedHover = true;
-  // Main-section buttons are silent, including Home cards and global Save.
   await home.click(); await idle();
+  await expect(page.locator("#home-dashboards-root")).toBeVisible();
+  const dashboardTabs = page.getByRole('group',{name:'Dashboard tabs',exact:true});
+  await checkCardTabPair(dashboardTabs.getByRole('button',{name:'Pipeline',exact:true}),
+    dashboardTabs.getByRole('button',{name:'My work',exact:true}));
+  evidence.checks.dashboardCardTabSound = true;
   const buttonCalls = () => page.evaluate(() => window.qaMenuAudio.calls.filter(row => !['/sounds/classifire.mp3','/sounds/radiobleep.mp3'].includes(row.source)).length);
-  let silentStart = await buttonCalls();
-  const homeHelp = page.locator('#view-home [data-home-view="help"]');
-  await homeHelp.hover(); await homeHelp.click(); await idle();
-  assert.equal(await buttonCalls(), silentStart);
   await page.locator('.app-header nav [data-view="settings"]').click(); await idle();
-  const theme = page.locator('#theme-toggle'); silentStart = await buttonCalls();
+  const theme = page.locator('#theme-toggle'); let silentStart = await buttonCalls();
   await theme.hover(); await theme.click(); assert.equal(await buttonCalls(), silentStart);
+  const beforeHomeConfirm = await confirmCalls();
   await home.click(); await idle();
+  await expect.poll(confirmCalls).toBe(beforeHomeConfirm+1);
   const beforeSaveCalls = await buttonCalls();
   const bleepCalls = () => page.evaluate(() => window.qaMenuAudio.calls.filter(row => row.source === '/sounds/radiobleep.mp3').length);
   const bleepPlays = () => page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source === '/sounds/radiobleep.mp3').length);
@@ -221,6 +250,23 @@ async function noDownloadAudio() {
   await expect(formTab).toHaveAttribute('aria-pressed','true');
   assert.equal(await pageCalls(),repeats,'A blocked Documentation tab has no page sound');
   evidence.checks.blockedDocumentationSilent = true;
+  assert.deepEqual(await snapshot(), before, 'Menu audio and cancelled Save preserve the original draft');
+  await require('./native_download_helpers.cjs').ensureSavedProject(page);
+  const downloadBaseline=await snapshot();
+  for(const key of ['calculators','penetration'])assert.deepEqual(downloadBaseline[key],before[key], 'The explicit fixture Save retains '+key);
+  const savedProject=JSON.parse(fs.readFileSync(path.join(output,'audio-project.cf.json'),'utf8'));
+  assert.ok(savedProject.estimate.project_no);
+  assert.deepEqual(downloadBaseline.details,{...before.details,project_no:savedProject.estimate.project_no}, 'Only the assigned Project number changes during first Save');
+  await expect(page.locator('#project-no')).toHaveValue(savedProject.estimate.project_no);
+  await expect(page.locator('#project-no')).toHaveAttribute('readonly','');
+  // The editor holds pricing overrides. The project file freezes every effective rate at save time.
+  const frozenPricing = execFileSync(process.env.CEASEFIRE_PYTHON || 'python', ['-B', '-X', 'utf8', '-c', [
+    'import json, sys',
+    'from estimator.catalog import effective_catalog, freeze_pricing, validate_configuration',
+    'config = validate_configuration(json.load(sys.stdin))',
+    'json.dump(freeze_pricing(config, effective_catalog(config)), sys.stdout)',
+  ].join('\n')], { cwd: root, input: JSON.stringify(downloadBaseline.pricing), encoding: 'utf8', windowsHide: true });
+  assert.deepEqual(savedProject.estimate.configuration, JSON.parse(frozenPricing), 'Save retains all effective prices in the project snapshot');
   // These owned lightweight controls isolate delegated routing from Takeoff
   // document/session operations, which have their own browser acceptance gates.
   await page.evaluate(() => {
@@ -254,11 +300,12 @@ async function noDownloadAudio() {
   for (const id of [...tabIds.slice(1), tabIds[0]]) {
     const selected = page.locator(`#calculator-pages button[data-calculator-page="${id}"]`), original = await selected.elementHandle();
     const start = await page.evaluate(() => window.qaMenuAudio.calls.length);
-    prior = await page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source.endsWith("select-2.mp3")).length);
+    prior = await page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source === '/sounds/card.mp3').length);
     await selected.click();
     await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await played('/sounds/card.mp3', prior);
     assert.equal(await original.evaluate((button, id) => button === document.querySelector(`#calculator-pages button[data-calculator-page="${id}"]`), id), true, "Changing pages retains the clicked native button and its focus");
-    assert.deepEqual(await page.evaluate(start => window.qaMenuAudio.calls.slice(start).filter(row => row.event === "click").map(row => row.source), start), [], "Calculator tabs stay silent");
+    assert.deepEqual(await page.evaluate(start => window.qaMenuAudio.calls.slice(start).filter(row => row.event === "click").map(row => row.source), start), ['/sounds/card.mp3'], "The worksheet button plays Card once on click");
     await original.dispose();
   }
   evidence.checks.calculatorTabNativeClickWithoutReplacementInterruption = { pages: tabIds.length, pageIds: tabIds, minimumPlaybackSeconds: 0.2 };
@@ -279,6 +326,7 @@ async function noDownloadAudio() {
   await expect(page.locator(".document-download-progress")).toHaveCount(0);
   await noDownloadAudio();
   evidence.checks.realDocumentDownloadSilentUntilNativeSave = { filename: templateReceipt.filename, destination: templateReceipt.destination, ordinaryClickPreserved: true, visualProgressPreserved: true };
+  await idle(); // The successful export also completes its project Save.
   // Independent Document consumers share the same downloader. Native owned
   // controls trigger two real requests; successful and cancelled preparations
   // stay silent and retain their independent progress and receipt handling.
@@ -309,13 +357,33 @@ async function noDownloadAudio() {
   evidence.checks.concurrentDocumentSuccessAndCancellation = true;
   await submenu.hover();
   await page.locator('#calculator-navigation-menu').getByRole('button', { name: 'Firestopping', exact: true }).click(); await idle();
+  const itemTabs = page.locator('#penetration-input-groups').getByRole('tab');
+  const gear = page.locator('#penetration-settings');
   silentStart = await buttonCalls();
-  for (const group of ['Additional Allowances', 'Penetration']) {
-    const tab = page.locator(`#penetration-input-groups button[data-penetration-group="${group}"]`);
-    await tab.hover(); await tab.click(); await expect(tab).toHaveAttribute('aria-selected','true');
+  await itemTabs.first().press('End');
+  await expect(gear).toBeFocused();
+  assert.equal(await buttonCalls(), silentStart, 'Moving focus across the item tabs does not activate a section');
+  await checkCardTabPair(itemTabs.first(), gear, 'aria-selected');
+  const scheduleTabs = page.locator('#penetration-schedule-view-tabs').getByRole('tab');
+  await checkCardTabPair(scheduleTabs.first(), scheduleTabs.last(), 'aria-selected');
+  silentStart = await buttonCalls();
+  await scheduleTabs.last().press('End');
+  assert.equal(await buttonCalls(), silentStart, 'End on the selected Breakdown tab stays silent');
+  await page.locator('#estimate-navigation-toggle').hover();
+  await page.locator('#estimate-navigation-menu [data-estimator-kind="estimate"]').click();
+  await idle();
+  for (const id of ['main-section-tabs', 'main-output-tabs']) {
+    const tabs = page.locator('#' + id).getByRole('tab');
+    await checkCardTabPair(tabs.first(), tabs.nth(1), 'aria-selected');
+    const prior = await page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source === '/sounds/card.mp3').length);
+    await tabs.nth(1).press('Home');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await played('/sounds/card.mp3', prior);
+    silentStart = await buttonCalls();
+    await tabs.first().press('Home');
+    assert.equal(await buttonCalls(), silentStart, 'Home on the selected first estimate tab stays silent');
   }
-  assert.equal(await buttonCalls(), silentStart);
-  evidence.checks.calculatorTabsSilent = true;
+  evidence.checks.estimateCardTabSounds = true;
   await page.mouse.move(0, 0);
   prior = await page.evaluate(() => window.qaMenuAudio.calls.length);
   await page.locator(".app-header .brand").hover();
@@ -355,11 +423,11 @@ async function noDownloadAudio() {
   const typingPlayers = await page.evaluate(() => window.qaMenuAudio.media.filter(audio => audio.src.endsWith("type.mp3")).length);
   assert.equal(typingPlayers, 0, "Ordinary sentences finish typing without loading a sound");
   evidence.checks.silentPrinting = { typingPlayers };
-  assert.ok((await page.evaluate(() => window.qaMenuAudio.calls.filter(row => !['/sounds/classifire.mp3','/sounds/radiobleep.mp3','/sounds/page.mp3','/sounds/mgs-confirm2.mp3','/sounds/glitch.mp3','/sounds/shutter.mp3'].includes(row.source))))
+  assert.ok((await page.evaluate(() => window.qaMenuAudio.calls.filter(row => !['/sounds/classifire.mp3','/sounds/radiobleep.mp3','/sounds/page.mp3','/sounds/mgs-confirm2.mp3','/sounds/glitch.mp3','/sounds/shutter.mp3','/sounds/card.mp3'].includes(row.source))))
     .every(row => ["pointerenter", "pointerover", "click"].includes(row.event)), "Button playback attempts occur in their input event");
   await page.mouse.move(0, 0);
   await page.screenshot({ path: path.join(output, "header-menu-audio.png") });
-  assert.deepEqual(await snapshot(), before, "Menu audio preserves the entire initialized calculator, pricing and project draft");
+  assert.deepEqual(await snapshot(), downloadBaseline, "Menu audio and download saves preserve the initialized calculator, saved pricing and project draft");
   evidence.checks.draftsPreserved = true;
   await page.locator('#projects-navigation-toggle').click();await idle();
   const projectBoards=page.locator('#project-pages'),workOrders=projectBoards.getByRole('button',{name:'Work Orders',exact:true});
@@ -401,6 +469,13 @@ async function noDownloadAudio() {
     }
   }
   evidence.checks.projectAndContactsTabSound = true;
+  const pageBeforeReports = await page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source === '/sounds/page.mp3').length);
+  await page.locator('.scheduler-tabs').getByRole('button',{name:'Reports',exact:true}).click();
+  await played('/sounds/page.mp3',pageBeforeReports);
+  const reportTabs = page.locator('.scheduler-report-modes');
+  await checkCardTabPair(reportTabs.getByRole('button',{name:'Payroll Report',exact:true}),
+    reportTabs.getByRole('button',{name:'Project Report',exact:true}));
+  evidence.checks.schedulerReportCardTabSound = true;
   await page.locator('#calculator-navigation-toggle').click(); await idle();
   const calculatorTabs = page.locator('#calculator-kind-pages button');
   const labels = ['Firestopping', 'Duct', 'Steel (spray)', 'Steel (intumescent)', 'Steel (board)', 'Factor Calcs'];
@@ -421,6 +496,43 @@ async function noDownloadAudio() {
   }
   assert.equal(await pageCalls(), priorPageCalls, 'Calculator tab changes play only the shutter');
   evidence.checks.calculatorTabSounds = labels;
+  const cardClip = '/sounds/card.mp3';
+  let cardActivations = 0, silentCalculatorActivations = 0;
+  async function activateCalculatorCard(button) {
+    const expanded = await button.getAttribute('aria-expanded');
+    const selected = (expanded ?? await button.getAttribute('aria-pressed')) === 'true';
+    const before = await page.evaluate(src => ({ calls: window.qaMenuAudio.calls.length,
+      playing: window.qaMenuAudio.playing.filter(row => row.source === src && row.trusted).length }), cardClip);
+    if (++cardActivations % 2) await button.click(); else await button.press('Space');
+    if (selected) silentCalculatorActivations++; else await played(cardClip, before.playing);
+    await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy', 'false');
+    if (expanded !== null) await expect(button).toHaveAttribute('aria-expanded', String(!selected));
+    else await expect(button).toHaveAttribute('aria-pressed', 'true');
+    assert.deepEqual(await page.evaluate(start => window.qaMenuAudio.calls.slice(start).map(row => row.source), before.calls), selected ? [] : [cardClip]);
+  }
+  for (const [calculator, sheets, settingsCount] of [
+    ['Duct', ['SCHEDULE','SUMMARY','PRODUCT SETTINGS'], 3],
+    ['Steel (spray)', ['SCHEDULE','SUMMARY','SETTINGS'], 8],
+    ['Steel (intumescent)', ['SCHEDULE','SUMMARY','SETTINGS'], 3],
+    ['Steel (board)', ['SCHEDULE','BOARD SUMMARY'], 0],
+    ['Factor Calcs', [], 2]
+  ]) {
+    const kind = page.locator('#calculator-kind-pages').getByRole('button',{name:calculator,exact:true});
+    const changed = await kind.getAttribute('aria-pressed') !== 'true';
+    const shutterBefore = await page.evaluate(() => window.qaMenuAudio.playing.filter(row => row.source === '/sounds/shutter.mp3' && row.trusted).length);
+    await kind.click();
+    if (changed) await played('/sounds/shutter.mp3', shutterBefore);
+    await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy', 'false');
+    const pages = page.locator('#calculator-pages');
+    for (const name of sheets) await activateCalculatorCard(pages.getByRole('button',{name,exact:true}));
+    const sections = page.locator('#calculator-workspace [data-calculator-settings-section]');
+    await expect(sections).toHaveCount(settingsCount);
+    for (const button of await sections.all()) await activateCalculatorCard(button);
+    if (settingsCount) await activateCalculatorCard(sections.last());
+    if (sheets.length) await activateCalculatorCard(pages.getByRole('button',{name:sheets.at(-1),exact:true}));
+  }
+  evidence.checks.calculatorCardActivations = cardActivations;
+  evidence.checks.silentCalculatorActivations = silentCalculatorActivations;
   await require('./section_navigation.cjs').chooseTakeoff(page, 'Steel');
   const tabs = page.locator('#takeoff-pages button');
   assert.deepEqual(await tabs.allTextContents(), ['Steel', 'Duct', 'Walls/Floors', 'Defect Reports', 'Service Plans']);
@@ -437,11 +549,11 @@ async function noDownloadAudio() {
   }
   evidence.checks.takeoffTabSounds = await tabs.allTextContents();
   await page.locator('#takeoff-pages').getByRole('button', { name: 'Steel', exact: true }).click();
-  const zoom = '/sounds/zoom.mp3';
+  const toolSelect = '/sounds/select.mp3';
   for (const label of ['Zoom out (Ctrl+-)', 'Zoom in (Ctrl++)']) {
-    const before = await page.evaluate(source => window.qaMenuAudio.playing.filter(row => row.source === source && row.trusted).length, zoom);
+    const before = await page.evaluate(source => window.qaMenuAudio.playing.filter(row => row.source === source && row.trusted).length, toolSelect);
     await page.getByTitle(label, { exact: true }).click();
-    await played(zoom, before);
+    await played(toolSelect, before);
   }
   evidence.checks.takeoffZoomSounds = true;
   evidence.audio_events = await page.evaluate(() => ({ calls: window.qaMenuAudio.calls, playing: window.qaMenuAudio.playing, csp: window.qaMenuAudio.csp }));

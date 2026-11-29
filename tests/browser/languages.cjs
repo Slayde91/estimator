@@ -1,3 +1,4 @@
+const { referenceFixtureArgs, verifyWorkstationCatalogue } = require('./reference_fixture.cjs');
 const {fillProjectDetails}=require('./project_actions.cjs');
 // Real rendered language switching uses only a disposable, isolated fixture.
 const {chromium,expect}=require('@playwright/test');
@@ -8,7 +9,7 @@ const {chooseTakeoff}=require('./section_navigation.cjs');
 const {openCertificateEditor}=require('./certification_generation.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`languages-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,...referenceFixtureArgs()],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',v=>logs+=v);
 const ready=new Promise((resolve,reject)=>{let data='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',v=>{data+=v;if(data.includes('\n')){clearTimeout(timer);resolve(JSON.parse(data.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}`));});});
 const errors=[],evidence={languages:[],requests:[]};
@@ -22,12 +23,11 @@ async function chooseLanguage(locale){
 }
 async function snapshot(){await idle();return page.evaluate(()=>({project:window.CeasefireProject.configuration(),calculators:window.CeasefireCalculators.projectSnapshot(),penetrations:window.CeasefirePenetrations.projectSnapshot(),takeoffs:window.CeasefireTakeoffs.projectSnapshot(),inputs:[...document.querySelectorAll('#main-estimate-form input,#main-estimate-form select,#main-estimate-form textarea')].map(el=>[el.id,el.type,el.value,el.checked]),totals:[...document.querySelectorAll('[id^="sum-"]')].map(el=>[el.id,el.textContent])}));}
 (async()=>{
- const fixture=await ready;assert.notEqual(fixture.port,8765);evidence.port=fixture.port;
+ const fixture=await ready;assert.notEqual(fixture.port,8765);await verifyWorkstationCatalogue(fixture);evidence.port=fixture.port;
  browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1366,height:1000}});
  page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(!['GET','HEAD'].includes(r.method()))evidence.requests.push({method:r.method(),url:r.url()});});
  await page.goto(`http://127.0.0.1:${fixture.port}/`);await idle();
- await expect(page.locator('.home-laser-art')).toHaveAttribute('src','/home-steel-frame.png');
- await expect.poll(()=>page.locator('.home-laser-art').evaluate(el=>el.naturalWidth)).toBe(1122);
+ await expect(page.locator('#view-home').getByRole('heading',{name:'Dashboards',exact:true,level:1})).toBeVisible();
  await page.evaluate(async()=>{await window.CeasefireCalculators.completeProjectSnapshot();await window.CeasefirePenetrations.completeProjectSnapshot();});
  await chooseTakeoff(page,'Steel');await idle();
  await page.locator('nav [data-view="estimate"]').click();await idle();
@@ -99,12 +99,22 @@ async function snapshot(){await idle();return page.evaluate(()=>({project:window
    if(previousOutput)await page.locator('#'+previousOutput).click();
    assert.deepEqual(await snapshot(),baseline,'Mandarin table labels preserve project values and totals');
    evidence.mandarinTables={taskRows:true,documentButton:true,notesRemoved:true,canonicalStateUnchanged:true};
+   await page.locator('.nav-button[data-view="contacts"]').click();
+   const contacts=page.locator('#contacts-root');
+   await expect(contacts.locator('h1')).toHaveText(await page.evaluate(()=>CeasefireI18n.translate('Leads')));
+   await expect(contacts.getByRole('searchbox')).toHaveAccessibleName('搜索销售线索');
+   await expect(contacts.getByRole('button',{name:'新建销售线索'})).toBeVisible();
+   await page.locator('.nav-button[data-view="pricing"]').click();
+   await expect(page.locator('#rate-group option[value="access_hire"]')).toContainText('高空作业设备租赁');
+   await expect(page.locator('#pricing-body .pricing-group-caption').filter({hasText:'高空作业设备租赁'}).first()).toBeVisible();
+   await expect(page.locator('#pricing-body input[title="平方米/单位"]').first()).toBeVisible();
+   await page.locator('.nav-button[data-view="estimate"]').click();await idle();
   }
   if(['ar','ur'].includes(locale))await expect(page.locator('#input-B28')).toHaveCSS('direction','ltr');
   await expect(page.locator('#client')).toHaveValue('Home');
   if(['ko','tl','vi','fr','bn','ur'].includes(locale)){
    await page.locator('nav [data-view="help"]').click();
-   const prose=await page.locator('#view-help .help-card p').evaluateAll(nodes=>nodes.map(el=>({source:window.CeasefireI18n.source(el),display:el.textContent})).filter(item=>item.source.length>60));
+   const prose=await page.locator('#view-help .help-grid li').evaluateAll(nodes=>nodes.map(el=>({source:window.CeasefireI18n.source(el),display:el.textContent})));
    assert.ok(prose.length>=5);for(const item of prose)assert.notEqual(item.display,item.source,`${locale} detailed Help is translated`);
    assert.deepEqual(await snapshot(),baseline,'detailed language display preserves complete project/pricing/calculator state');
    await page.screenshot({path:path.join(output,`${locale}-help.png`)});

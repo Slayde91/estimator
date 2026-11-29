@@ -67,15 +67,39 @@ async function save(page){
   await expect(card(heading)).toHaveCount(1);
   await card(heading).getByRole('button',{name:heading,exact:true}).click();
   await expect(board(other).getByLabel('Client',{exact:true})).toHaveValue('Unfiled fixture company');
-  await expect(board(other).locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveCount(0);
+  await expect(board(other).locator('.commercial-details').getByLabel('Site address',{exact:true})).toHaveValue('21 Fixture Street');
   await expect(board(other).getByLabel('Linked Project',{exact:true})).toHaveValue('');
   await expect(board(other).getByLabel('Linked Project',{exact:true})).toHaveAttribute('placeholder','No linked Project');
   await expect(board(other).getByLabel('Linked Project',{exact:true})).toHaveAttribute('readonly','');
+  await expect(board(other).getByText(/^Saves to /)).toHaveCount(0);
   await board(other).getByLabel('Introduction',{exact:true}).fill(edited);
   await save(other);
   await board(other).locator('.commercial-editor-actions').getByRole('button',{name:'Back to Quotes',exact:true}).click();
-  await card(heading).locator('.commercial-card-menu summary').click();
-  await card(heading).getByLabel('Move to',{exact:true}).selectOption('Presented');
+  await other.evaluate(()=>localStorage.setItem('ceasefire.takeoff-signature.v1.'+window.ClassifireAccess.user.id,
+    JSON.stringify({version:1,ratio:2,strokes:[[[0,.3],[.5,1],[1,0]]]})));
+  const quoteStage = status => board(other).locator('.commercial-column[data-status="'+status+'"]');
+  await card(heading).dragTo(quoteStage('Presented'));
+  await expect(board(other).locator('.commercial-message')).toContainText('one status at a time');
+  for(const stage of ['Review','Presented']) {
+    await card(heading).dragTo(quoteStage(stage));
+    const sign=other.getByRole('dialog',{name:'Sign and move',exact:true});
+    await sign.getByLabel('Name',{exact:true}).fill('Recovered '+stage+' signer');
+    await sign.getByLabel('Date',{exact:true}).fill('2026-11-11');
+    await sign.getByRole('button',{name:'Sign and move',exact:true}).click();
+    await expect(quoteStage(stage)).toContainText(heading);
+  }
+  await card(heading).dragTo(quoteStage('Review'));
+  const clear=other.getByRole('dialog',{name:'Clear signatures',exact:true});
+  await clear.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(quoteStage('Presented')).toContainText(heading);
+  await card(heading).dragTo(quoteStage('Review'));
+  await clear.getByRole('button',{name:'Clear and move',exact:true}).click();
+  await expect(quoteStage('Review')).toContainText(heading);
+  await card(heading).dragTo(quoteStage('Presented'));
+  const repeat=other.getByRole('dialog',{name:'Sign and move',exact:true});
+  await repeat.getByLabel('Name',{exact:true}).fill('New reviewer');
+  await repeat.getByLabel('Date',{exact:true}).fill('2026-11-11');
+  await repeat.getByRole('button',{name:'Sign and move',exact:true}).click();
   await expect(board(other).locator('.project-kanban-column').filter({has:other.getByRole('heading',{name:'Presented',exact:true})})).toContainText(heading);
   assert.equal(await currentFile(other),null);
   assert.equal(fs.existsSync(info.project),false);
@@ -85,7 +109,6 @@ async function save(page){
   const purchases=other.locator('#commercial-purchase-order-root');
   const requested=purchases.locator('.commercial-column').filter({has:other.getByRole('heading',{name:'Requested',exact:true})});
   const otherWorkspace=await other.evaluate(()=>window.CeasefireCertification.sessionId());
-  await other.evaluate(()=>localStorage.setItem('ceasefire.takeoff-signature.v1.'+window.ClassifireAccess.user.id,JSON.stringify({version:1,ratio:2,strokes:[[[0,.3],[.5,1],[1,0]]]})));
   await purchases.locator('.commercial-card').dragTo(requested);
   const signing=other.getByRole('dialog',{name:'Sign and move',exact:true});
   await signing.getByLabel('Name',{exact:true}).fill('Unfiled fixture signer');

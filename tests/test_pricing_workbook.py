@@ -696,6 +696,22 @@ def raw_pricing_text(payload, replacements, *, shared=False):
 
 
 class CostInputRoundTripTests(unittest.TestCase):
+    def test_nzd_default_prices_preserve_catalogue_on_reimport(self):
+        from estimator.active_pricing import default_pricing_configuration
+        from estimator.currency import use_currency
+        from estimator.pricing_workbook import export_pricing_workbook as export_current
+
+        settings = default_pricing_configuration()
+        with use_currency('NZD'):
+            data = export_current(settings)
+        sheet = load_workbook(BytesIO(data), read_only=True)[COMBINED_SHEET]
+        for header in ('Supplier price', 'Sell price'):
+            column = next(cell.column for cell in sheet[1] if cell.value == header)
+            self.assertIn('NZ$', sheet.cell(2, column).number_format)
+        imported = import_pricing_workbook(data, 'pricing.xlsx', settings, active_library=True)['configuration']
+        settings['catalog']['sources']['pricing_import']['sha256'] = hashlib.sha256(data).hexdigest()
+        self.assertEqual(imported, settings)
+
     def test_cost_metadata_and_unused_yield_survive_current_workbook(self):
         from estimator.pricing_workbook import export_pricing_workbook as export_current
         config = {'inventory': {'915': {'supplier_price': 2345.123456, 'markup': .15, 'pricing_yield': 7.25}},

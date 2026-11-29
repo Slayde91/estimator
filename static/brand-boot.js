@@ -34,7 +34,7 @@
       if (state !== "pending") return;
       const logo = host()?.querySelector("img");
       if (logo?.decode) await logo.decode();
-      await document.fonts?.ready;
+      await Promise.all([document.fonts?.ready, window.CeasefireI18n?.ready]);
       // Let the initialized home layout paint before revealing its controls.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       finish("ready");

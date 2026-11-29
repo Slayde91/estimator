@@ -24,7 +24,7 @@ QUOTE = [*DETAILS, _entry('rate_schedule.introduction', 'Schedule of Rates intro
 WORK = [*DETAILS, _entry('order.start_date', 'Proposed start date'),
         _entry('order.urgency', 'Category / urgency'),
         _entry('order.description', 'Description of works'),
-        _entry('order.estimated_cost', 'Estimated cost (AUD)', 'number')]
+        _entry('order.estimated_cost', 'Estimated cost (including GST)', 'number')]
 
 
 def _signer(key, label, date_key, date_label):
@@ -33,15 +33,14 @@ def _signer(key, label, date_key, date_label):
 
 
 WORK_STAGES = (
-    ('Review', _signer('details_by', 'Work order details reviewed by', 'details_date', 'Details review date')),
+    ('Review', _signer('details_by', 'Requested by', 'details_date', 'Details review date')),
     ('OHS Docs', [_entry('order.approval', 'Approval'),
                 *_signer('reviewed_by', 'Reviewed by', 'review_date', 'Review date')]),
-    ('Client Approval', _signer('prepared_by', 'Prepared by', 'prepared_date', 'Date')),
-    ('In progress', _signer('client_approved_by', 'Approved by', 'client_approval_date', 'Approval date')),
+    ('In progress', _signer('prepared_by', 'Prepared by', 'prepared_date', 'Date')),
     ('Claim', [_entry('order.quote_id', 'Linked Quote'),
                      _entry('work_tracking.completed_percent', '% completed', 'completed'),
                      *_signer('progress_by', 'Progress signed by', 'progress_date', 'Date')]),
-    ('Certify', [_entry('work_tracking.claimed_percent', '% claimed', 'claimed'),
+    ('Certify', [_entry('work_tracking.claimed_percent', 'Progress claimed on a linked invoice', 'claimed'),
                *_signer('claimed_by', 'Claim signed by', 'claim_date', 'Date')]),
     ('Completed', [_entry('order.certification', 'Certification details'), _entry('order.completion', 'Completion'),
                  *_signer('closed_by', 'Closed by', 'closed_date', 'Date')]),
@@ -49,6 +48,8 @@ WORK_STAGES = (
 
 
 def entries(kind, status, operation='save'):
+    if kind == 'invoice':
+        return [_entry('invoice.due_date', 'Due date')]
     if operation == 'save' and status == 'Draft':
         return []
     if kind == 'quote':
@@ -142,5 +143,5 @@ def missing(kind, status, fields, operation='save', *, legacy_details=False):
 def require_ready(kind, status, fields, operation='save', *, legacy_details=False):
     absent = missing(kind, status, fields, operation, legacy_details=legacy_details)
     if absent:
-        label = {'quote': 'Quote', 'work_order': 'Work Order'}[kind]
+        label = {'quote': 'Quote', 'work_order': 'Work Order', 'invoice': 'Invoice'}[kind]
         raise ValidationError('Complete required ' + label + ' fields: ' + ', '.join(entry['label'] for entry in absent) + '.')

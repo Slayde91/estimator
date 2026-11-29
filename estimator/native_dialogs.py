@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from .catalog import ValidationError
+from .project_file import MAX_PROJECT_FILE
 
 DIALOG_STARTUP_SECONDS = 20
 DIALOG_RESPONSE_SECONDS = 600
@@ -125,10 +126,12 @@ try {
             if ([System.IO.File]::Exists($path)) {
                 $info = New-Object System.IO.FileInfo($path)
                 if ([CeasefireDialogOwner]::UnsafeReparse($path)) { throw 'Linked files cannot be overwritten.' }
-                if ($info.Length -gt 16777216) { throw 'The existing file exceeds the 16 MB project limit.' }
                 $stream = [System.IO.File]::OpenRead($path)
                 $sha = [System.Security.Cryptography.SHA256]::Create()
-                try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+                try {
+                    if ($stream.Length -gt $request.max_project_bytes) { throw 'The existing file exceeds the project size limit.' }
+                    $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+                }
                 finally { $sha.Dispose(); $stream.Dispose() }
                 $fingerprint = @{size=$info.Length; mtime_ns=($info.LastWriteTimeUtc.Ticks - 621355968000000000) * 100; sha256=$hash}
             }
@@ -172,13 +175,18 @@ try:
                 if target.is_symlink() or not target.is_file():
                     raise ValueError('Linked or nonregular files cannot be overwritten.')
                 info = target.stat()
-                if info.st_size > 16777216:
-                    raise ValueError('The existing file exceeds the 16 MB project limit.')
+                maximum = request['max_project_bytes']
+                if info.st_size > maximum:
+                    raise ValueError('The existing file exceeds the project size limit.')
+                digest = hashlib.sha256()
+                size = 0
                 with target.open('rb') as stream:
-                    payload = stream.read(16777217)
-                if len(payload) > 16777216:
-                    raise ValueError('The existing file exceeds the 16 MB project limit.')
-                fingerprint = dict(size=info.st_size, mtime_ns=info.st_mtime_ns, sha256=hashlib.sha256(payload).hexdigest())
+                    while chunk := stream.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > maximum:
+                            raise ValueError('The existing file exceeds the project size limit.')
+                        digest.update(chunk)
+                fingerprint = dict(size=size, mtime_ns=info.st_mtime_ns, sha256=digest.hexdigest())
             result = dict(path=path, fingerprint=fingerprint)
     print(json.dumps(result))
 finally:
@@ -235,7 +243,8 @@ class NativeDialogs:
         return response["path"] if response else None
 
     def choose_save(self, initial_directory, filename):
-        response = self._run({"kind": "save", "directory": initial_directory, "filename": filename})
+        response = self._run({"kind": "save", "directory": initial_directory, "filename": filename,
+                              "max_project_bytes": MAX_PROJECT_FILE})
         return SaveSelection(response["path"], response.get("fingerprint")) if response else None
 
     def choose_open(self, initial_directory=None):

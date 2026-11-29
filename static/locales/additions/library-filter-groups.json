@@ -6,5 +6,6 @@
   "Plastic pipes": ["플라스틱 배관", "Mga plastik na tubo", "Ống nhựa"],
   "Lagged metal pipes": ["보온 금속 배관", "Mga metal na tubong may insulasyon", "Ống kim loại có bảo ôn"],
   "Unlagged metal pipes": ["비보온 금속 배관", "Mga metal na tubong walang insulasyon", "Ống kim loại không bảo ôn"],
+  "Plumbing fixtures": ["급배수 기구", "Mga kagamitang pantubero", "Thiết bị cấp thoát nước"],
   "{0} minutes": ["{0}분", "{0} minuto", "{0} phút"]
 }

@@ -1,4 +1,4 @@
-const { cycleTheme } = require('./theme_navigation.cjs');
+const { cycleTheme, themeIds, themeColors } = require('./theme_navigation.cjs');
 "use strict";
 // Layout/keyboard checks use a synthetic library, PDF, browser and random-port
 // server. No request, draft or writable path belongs to the live application.
@@ -58,7 +58,7 @@ async function navigationState() {
   }));
 }
 async function theme(id) {
-  for (let i = 0; i < 5 && await page.locator("html").getAttribute("data-theme") !== id; i++) await cycleTheme(page);
+  for (let i = 0; i < themeIds.length && await page.locator("html").getAttribute("data-theme") !== id; i++) await cycleTheme(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", id);
 }
 async function noOverflow(label) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `No horizontal page overflow: ${label}`); }
@@ -191,7 +191,8 @@ async function textSettings(width, currentTheme) {
   const appearanceLayout = await require('./appearance_layout_helpers.cjs').assertAppearanceLayout(panel());
   for (const name of labels.slice(0, 8)) await expect(panel().getByLabel(name, { exact: true })).toBeVisible();
   const colours = await panel().locator(".field > span:first-child").evaluateAll(elements => elements.map(el => getComputedStyle(el).color));
-  assert.ok(colours.every(colour => colour === "rgb(255, 255, 255)"), `Dark settings labels remain white in ${currentTheme}: ${JSON.stringify(colours)}`);
+  const labelInk=currentTheme==='ceasefire'?'rgb(255, 255, 255)':(await themeColors(page,['ink'])).ink;
+  assert.ok(colours.every(colour => colour === labelInk), `Settings labels use the active theme ink in ${currentTheme}: ${JSON.stringify(colours)}`);
   const toolbar = panel().getByRole("toolbar", { name: "Textbox text formatting", exact: true }), editor = panel().getByRole("textbox", { name: "Textbox text", exact: true });
   await expect(editor).toHaveAttribute("contenteditable", "true"); await expect(editor).toHaveAttribute("aria-multiline", "true");
   for (const name of ["Bold", "Italic", "Underline", "Bullet list", "Numbered list"]) await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();

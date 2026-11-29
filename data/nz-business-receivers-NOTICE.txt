@@ -1,0 +1,32 @@
+New Zealand business number lookup
+
+The New Zealand Ministry of Business, Innovation and Employment (MBIE)
+eInvoicing website is the source of the bundled eInvoicing receiver data.
+Crown copyright. CLASSIFIRE extracts and indexes the NZBN, legal name,
+trading name and region. The workbook labels its legal names as at
+1 October 2026. It lists businesses registered to receive eInvoices.
+It covers a subset of the New Zealand Business Number Register.
+
+Publisher and monthly source workbook
+https://www.einvoicing.govt.nz/get-set-up/small-and-medium-businesses
+https://www.einvoicing.govt.nz/assets/eInvoicing/nz-businesses-registered-to-receive-einvoices.xlsx
+Reproduction terms
+https://www.einvoicing.govt.nz/copyright
+
+For a new monthly release, download the publisher's workbook and run
+python scripts/build_nz_business_receivers.py <workbook.xlsx> from the app
+directory. Update the snapshot date in this notice when redistributing it.
+
+The Department of Internal Affairs, Charities Services, provides the live
+New Zealand Charities Register data. CLASSIFIRE combines its published
+street and postal address components for display.
+https://www.charities.govt.nz/charities-in-new-zealand/the-charities-register/open-data
+https://register.charities.govt.nz/CharitiesRegister/OpenData.aspx
+Creative Commons Attribution 3.0 New Zealand
+https://creativecommons.org/licenses/by/3.0/nz/
+
+For participating New Zealand entities, the Global Legal Entity Identifier
+Foundation (GLEIF) publishes registered identifiers, legal names and
+headquarters addresses in the Global LEI Index under CC0 1.0.
+https://www.gleif.org/en/lei-data/gleif-api
+https://www.gleif.org/en/meta/lei-data-terms-of-use

@@ -59,6 +59,21 @@ class PhysicalOperationTests(unittest.TestCase):
             prepare_changes(self.snapshot, commands)
         self.assertEqual(self.snapshot, before)
 
+    def test_bulk_create_preserves_order_and_owner_review(self):
+        self.snapshot['physical'] = new_graph(self.snapshot['project_id'], version=2)
+        defect = self.create()
+        defect['kind'] = 'defect'
+        barrier = self.create()
+        barrier['entity']['defect_id'] = defect['entity']['id']
+        with self.assertRaisesRegex(ValidationError, 'existing defect'):
+            prepare_changes(self.snapshot, [barrier, defect])
+        defect['entity']['confirmation'] = 'confirmed'
+        combined = prepare_changes(self.snapshot, [defect, barrier])
+        first = prepare_changes(self.snapshot, [defect])
+        separate = prepare_changes({**self.snapshot, 'physical': first['graph']}, [barrier])
+        self.assertEqual(combined['graph'], separate['graph'])
+        self.assertEqual(combined['graph']['defects'][0]['confirmation'], 'unconfirmed')
+
     def test_source_hash_page_and_region_are_checked(self):
         command = self.create()
         ref = {'document_id': self.document_id, 'document_sha256': '1' * 64, 'page': 1,

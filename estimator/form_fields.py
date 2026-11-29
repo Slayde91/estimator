@@ -7,6 +7,7 @@ import json
 import re
 from uuid import UUID, uuid4, uuid5
 
+from .account_types import ACCOUNT_TYPES, ADMINISTRATOR
 from .catalog import ValidationError
 from .commercial_files import filename
 from .commercial_documents import validate_rich_text
@@ -136,13 +137,16 @@ def _options(value):
 
 
 def validate_template(body,staff=None):
-    allowed = {'id','version','name','description','roles','status','mode','settings','fields'}
+    allowed = {'id','version','name','description','roles','account_types','status','mode','settings','fields'}
     if set(body)-allowed:
         raise ValidationError('The form template contains unknown properties.')
     _size_limited(body,2*1024*1024)
     name = text(body.get('name'),200,'template name',required=True).strip()
     description = text(body.get('description',''),4000,'template description')
     roles = _roles(body.get('roles'),ROLES)
+    account_types = _roles(body['account_types'], ACCOUNT_TYPES) if 'account_types' in body else None
+    stage_access = roles if account_types is None else {
+        'admin' if account == ADMINISTRATOR else 'editor' for account in account_types}
     status, mode = body.get('status'), body.get('mode','timeline')
     if status not in ('draft','published','archived') or mode not in ('timeline','workflow'):
         raise ValidationError('Choose a valid template status and mode.')
@@ -161,7 +165,7 @@ def validate_template(body,staff=None):
             raise ValidationError('Include each stage name and permitted roles.')
         key = identifier(stage.get('id'))
         stage_roles = _roles(stage.get('roles'),{'admin','editor'})
-        if key in stage_ids or status=='published' and mode=='workflow' and not set(stage_roles).intersection(roles):
+        if key in stage_ids or status=='published' and mode=='workflow' and not set(stage_roles).intersection(stage_access):
             raise ValidationError('Each stage needs a unique identifier and a permitted template role.')
         stage_ids.add(key)
         text(stage.get('name'),200,'stage name',required=True)
@@ -343,7 +347,7 @@ def validate_template(body,staff=None):
             raise ValidationError('Choose each register cell once.')
         used.add((key,row,col))
     return {'name':name,'description':description,'roles':roles,'status':status,'mode':mode,
-            'settings':settings,'fields':fields}
+            'settings':settings,'fields':fields, **({'account_types': account_types} if account_types else {})}
 
 
 def _blank(value):

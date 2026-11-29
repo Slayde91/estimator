@@ -97,14 +97,19 @@ async function registerCase(page,physical) {
 
 async function assertRegisterControlParity(page) {
   const original=page.viewportSize(),evidence=[];
+  const transfer=await page.locator('html').evaluate(root=>{
+    if(root.dataset.theme==='ceasefire')return {background:'rgb(173, 0, 29)',color:'rgb(255, 255, 255)'};
+    const probe=document.createElement('span');probe.style.background='var(--theme-button)';probe.style.color='var(--theme-on-button)';
+    root.append(probe);const css=getComputedStyle(probe),value={background:css.backgroundColor,color:css.color};probe.remove();return value;
+  });
   try {for(const width of [1384,825,390]) {
     await page.setViewportSize({width,height:764});const steel=await registerCase(page,false),physical=await registerCase(page,true);
     // Content length can change the dialog's height; its control family must match.
     const dialogStyle=value=>({...value,width:undefined,height:undefined});
     assert.deepEqual(dialogStyle(physical.dialog),dialogStyle(steel.dialog),`Filter dialog paint/spacing at ${width}`);
     for(const key of ['buttons','selected','search','filter','openFilter','activeFilter','dialogSearch','dialogButtons'])assert.deepEqual(physical[key],steel[key],`Steel/Defect Reports ${key} at ${width}`);
-    assert.equal(steel.buttons.transfer.default.css.backgroundColor,'rgb(173, 0, 29)');
-    assert.equal(steel.buttons.transfer.default.css.color,'rgb(255, 255, 255)');
+    assert.equal(steel.buttons.transfer.default.css.backgroundColor,transfer.background);
+    assert.equal(steel.buttons.transfer.default.css.color,transfer.color);
     assert.equal(physical.buttons.selection.default.width,42);assert.equal(physical.buttons.selection.default.height,42);assert.equal(physical.filter.default.width,24);assert.equal(physical.filter.default.height,24);
     evidence.push({width,steel,physical});
   }} finally {await page.setViewportSize(original);}

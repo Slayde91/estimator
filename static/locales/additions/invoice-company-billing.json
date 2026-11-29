@@ -1,0 +1,12 @@
+{
+  "The Company billing address changed. Reopen the invoice and review the address.": [
+    "회사의 청구지 주소가 변경되었습니다. 청구서를 다시 열어 주소를 확인하세요.",
+    "Nagbago ang billing address ng kompanya. Buksan muli ang invoice at suriin ang address.",
+    "Địa chỉ thanh toán của công ty đã thay đổi. Hãy mở lại hóa đơn và kiểm tra địa chỉ."
+  ],
+  "Reopen the saved invoice before updating the billing Company.": [
+    "청구 대상 회사 정보를 수정하기 전에 저장된 청구서를 다시 여세요.",
+    "Buksan muli ang naka-save na invoice bago baguhin ang mga detalye ng kompanyang sinisingil.",
+    "Mở lại hóa đơn đã lưu trước khi cập nhật thông tin công ty được lập hóa đơn."
+  ]
+}

@@ -34,24 +34,6 @@
   --theme-header:#f6fbfdf5; --theme-input:#fff; --theme-border:#718e9a;
   --theme-edge:#155e75; --theme-navigation:#102f3e; --theme-section:#155e75;
 }
-:root[data-theme="forest"] {
-  color-scheme:light;
-  --accent:#166534; --accent-dark:#14532d; --ink:#20382a; --muted:#506758;
-  --line:#cedfd2; --paper:#fff; --canvas:#f0f7f2; --navy:#1a3d29;
-  --theme-button:#166534; --theme-button-hover:#14532d; --theme-focus:#166534;
-  --theme-surface:#fff; --theme-raised:#f5faf6; --theme-soft:#e6f2e9;
-  --theme-header:#f7fbf8f5; --theme-input:#fff; --theme-border:#738c7a;
-  --theme-edge:#166534; --theme-navigation:#142f20; --theme-section:#166534;
-}
-:root[data-theme="slate"] {
-  color-scheme:light;
-  --accent:#334155; --accent-dark:#1e293b; --ink:#243044; --muted:#526177;
-  --line:#d3dce8; --paper:#fff; --canvas:#f1f5f9; --navy:#263549;
-  --theme-button:#334155; --theme-button-hover:#1e293b; --theme-focus:#334155;
-  --theme-surface:#fff; --theme-raised:#f7f9fc; --theme-soft:#e7edf5;
-  --theme-header:#f8fafcf5; --theme-input:#fff; --theme-border:#7a899d;
-  --theme-edge:#334155; --theme-navigation:#1e293b; --theme-section:#334155;
-}
 
 /* Explicit surfaces avoid filters, canvas/image overrides and semantic status colors. */
 @media screen {
@@ -65,7 +47,7 @@
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.app-header nav,.section-navigation-menu,.section-navigation-subgroup,.calculator-navigation-menu) { background:var(--theme-navigation); }
   :root[data-theme]:not([data-theme="ceasefire"]) .nav-button.active { background:var(--theme-button); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.section-navigation-choice[aria-pressed=true],.calculator-navigation-choice[aria-pressed=true]) { background:var(--theme-button); color:#fff; }
-  :root[data-theme]:not([data-theme="ceasefire"]) :is(.card,.summary-card,.home-card,.project-tools,.estimator-choice,.project-browser-entry,dialog,.library-summary-table,.library-editor-diagram,.library-result) { background:var(--theme-surface); color:var(--ink); border-color:var(--line); }
+  :root[data-theme]:not([data-theme="ceasefire"]) :is(.card,.summary-card,.home-card,.project-tools,.estimator-choice,.project-browser-entry,dialog,.library-editor-diagram,.library-result) { background:var(--theme-surface); color:var(--ink); border-color:var(--line); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.card,.summary-card,.home-card,.project-tools) { border-top-color:var(--theme-edge); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.home-card,.estimator-choice,.project-browser-entry):hover { background:var(--theme-raised); border-color:var(--theme-border); }
   :root[data-theme]:not([data-theme="ceasefire"]) .estimator-choice[aria-pressed=true] { background:var(--theme-soft); box-shadow:inset 3px 0 0 var(--theme-edge); }
@@ -79,9 +61,6 @@
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.field>span:first-child,.help-card p,.help-card li,.work-summary) { color:var(--ink); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(th,.work-summary-panel,.tabs):not(:where(.penetration-settings-table th,.calculator-grid *)) { background:var(--theme-soft); color:var(--ink); border-color:var(--line); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(td,.workflow-section) { border-color:var(--line); }
-  :root[data-theme]:not([data-theme="ceasefire"]) .library-summary-table tbody td { background:var(--theme-surface); color:var(--ink); }
-  :root[data-theme]:not([data-theme="ceasefire"]) .library-summary-table .library-summary-total>* { background:var(--theme-button); color:#fff; border-color:var(--theme-border); }
-  :root[data-theme]:not([data-theme="ceasefire"]) .library-summary-table .library-summary-related>* { background:var(--theme-soft); color:var(--ink); }
   :root[data-theme]:not([data-theme="ceasefire"]) .pricing-table .pricing-availability { background:var(--theme-surface); }
   :root[data-theme]:not([data-theme="ceasefire"]) tbody tr:hover { background:var(--theme-raised); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.library-source,.library-related-record,.library-image,.penetration-diagram) { background:var(--theme-raised); color:var(--ink); border-color:var(--line); }
@@ -91,18 +70,18 @@
   :root[data-theme]:not([data-theme="ceasefire"]) .library-item-actions .library-add-transfer:hover:not(:disabled) { background:var(--theme-soft); color:var(--accent); }
   :root[data-theme]:not([data-theme="ceasefire"]) .grand-total { background:var(--theme-button); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.grand-total>span,.grand-total .currency-note) { color:#fff; }
-  :root[data-theme]:not([data-theme="ceasefire"]) :is(.calculator-workspace,.calculator-tools,.calculator-sheet-heading,.calculator-sheet-footer,.calculator-pages,.calculator-settings-chooser,.calculator-page,.calculator-settings-choice,.calculator-grid,.calculator-overview,.calculator-overview-metric,.calculator-summary-metric,.calculator-contents,.calculator-document-card,.calculator-projected-note,.calculator-schedule-tools) { background:var(--theme-surface); color:var(--ink); border-color:var(--theme-border); }
+  :root[data-theme]:not([data-theme="ceasefire"]) :is(.calculator-workspace,.calculator-tools,.calculator-sheet-heading,.calculator-sheet-footer,.calculator-pages,.calculator-settings-chooser,.calculator-page,.calculator-settings-choice,.calculator-grid,.calculator-overview,.calculator-overview-metric,.calculator-summary-metric,.calculator-contents,.calculator-projected-note,.calculator-schedule-tools) { background:var(--theme-surface); color:var(--ink); border-color:var(--theme-border); }
 
 
 
   :root[data-theme]:not([data-theme="ceasefire"]) .calculator-grid :is(td.calculator-role-label,td.calculator-role-note,td.calculator-editable,td.calculator-role-spacer,.calculator-value-present,.calculator-value-empty,.calculator-value-present.calculator-published-thickness):not(.calculator-line-number) { background:var(--theme-surface)!important; color:var(--ink); }
   :root[data-theme]:not([data-theme="ceasefire"]) .calculator-grid :is(input,select,textarea):not([aria-invalid=true]) { background:var(--theme-input); color:var(--ink); border-color:var(--theme-border); }
-  :root[data-theme]:not([data-theme="ceasefire"]) :is(.calculator-contents-title,.calculator-overview-label,.calculator-summary-metric span,.calculator-overview p,.calculator-overview-full>p,.calculator-product-totals>p,.calculator-documents summary,.calculator-document-group h4,.calculator-document-meta,.calculator-document-coverage,.calculator-document-notes) { color:var(--ink); }
+  :root[data-theme]:not([data-theme="ceasefire"]) :is(.calculator-contents-title,.calculator-overview-label,.calculator-summary-metric span,.calculator-overview p,.calculator-overview-full>p,.calculator-product-totals>p) { color:var(--ink); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.calculator-summary-metric strong,.calculator-grid .calculator-product-totals .calculator-number) { color:var(--accent); }
   :root[data-theme]:not([data-theme="ceasefire"]) .calculator-grid td.calculator-editable { box-shadow:inset 4px 0 0 var(--theme-edge); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.takeoff-register,.takeoff-toolbar,.takeoff-viewer-toolbar,.takeoff-document-controls,.takeoff-search,.takeoff-modal,.takeoff-annotation-panel) { background:var(--theme-surface); color:var(--ink); border-color:var(--line); }
   :root[data-theme]:not([data-theme="ceasefire"]) :is(.takeoff-register th,.takeoff-column-filter-menu) { background:var(--theme-soft); color:var(--ink); }
-  :root[data-theme="midnight"] :is(.gear-symbol,.calculator-symbol-button,.penetration-group,.library-summary-table th,.library-summary-table td) { color:var(--ink); }
+  :root[data-theme="midnight"] :is(.gear-symbol,.calculator-symbol-button,.penetration-group) { color:var(--ink); }
   /* White CLASSI and dark mark squares through the original alpha mask.
      The notch excludes the red square; FIRE and the print artwork retain red. */
   :root[data-theme="midnight"] .app-header .brand { position:relative; }
@@ -110,6 +89,7 @@
   :root[data-theme="midnight"] footer { color:var(--muted); }
   /* Tint only application controls; retained drawing pixels and artwork bytes stay unchanged. */
   :root[data-theme="midnight"] :is(.takeoff-icon-button img,.takeoff-transfer-icon,.calculator-document-icon) { filter:brightness(0) invert(1); }
+  :root:is([data-theme="cyberpunk"],[data-theme="cyberpunk-classifire"]) .calculator-document-icon { filter:brightness(0) invert(1); }
   :root[data-theme="midnight"] .takeoff-action-icon { color:#fff; }
   :root[data-theme="midnight"] :is(input,select)[aria-invalid=true] { background:#fff2f2; color:#7d1019; border-color:#a20b16; }
   :root[data-theme="midnight"] :is(.calculator-error,.penetration-field-error) { color:#ffb4be; }
@@ -208,4 +188,337 @@
   :root[data-theme] #company-settings-save:hover:not(:disabled) { background:#920711; border-color:#920711; }
   :root[data-theme] #company-settings-save:disabled { background:#8c2430; color:#fff; border-color:#8c2430; opacity:1; }
   :root[data-theme] input[type=file]::file-selector-button { background:#fff; color:#000; border:1px solid #777; border-radius:4px; padding:5px 9px; }
+}
+
+/* Application chrome shares the selected palette, including older controls
+   which call the brand stripe "red". Drawing colours, signed ink, company
+   artwork, calendar entries and printed documents retain their own colours. */
+@media screen {
+  /* The sidebar appearances show the supplied full-colour logo. Other
+     alternate palettes tint the same artwork on the header and startup screen. */
+  :root[data-theme]:not([data-theme="ceasefire"],[data-theme-layout="sidebar"]) {
+    --theme-wordmark:linear-gradient(var(--theme-edge),var(--theme-edge)) 13.85% top / 6.5% 40% no-repeat,
+                     linear-gradient(to right,var(--ink) 68%,var(--theme-edge) 68%);
+    & :is(.app-header .brand-logo,#classifire-boot img) { opacity:0; }
+    & .app-header .brand::after, & #classifire-boot::after {
+      content:""; position:absolute; inset:0; pointer-events:none; clip-path:none;
+      background:var(--theme-wordmark);
+      mask:url('/classifire-logo.png') center / contain no-repeat;
+    }
+    & #classifire-boot::after { inset:auto; width:min(850px,90vw,210vh); aspect-ratio:3; }
+  }
+  :root[data-theme]:not([data-theme="ceasefire"]) {
+    --red:var(--theme-edge);
+    --gold:var(--accent);
+    --brand-red:var(--theme-button);
+    --border:var(--line);
+    --panel:var(--theme-surface);
+    --surface:var(--theme-surface);
+    --input:var(--theme-input);
+    --input-bg:var(--theme-input);
+    --text:var(--ink);
+    --theme-background:var(--canvas);
+    --theme-on-button:#fff;
+    --theme-on-nav:var(--theme-nav-ink,color-mix(in srgb,white 92%,var(--theme-edge)));
+    --theme-focus-ring:color-mix(in srgb,var(--theme-focus) 30%,transparent);
+    --theme-pressed:color-mix(in srgb,var(--theme-surface) 84%,var(--theme-edge));
+    --success:color-mix(in srgb,light-dark(#17683f,#91e6b4) 78%,var(--accent));
+    --warning-text:color-mix(in srgb,light-dark(#795318,#ffd38c) 80%,var(--accent));
+    --warning-bg:color-mix(in srgb,var(--theme-surface) 85%,var(--warning-text));
+    --error:color-mix(in srgb,light-dark(#a21e35,#ffabb8) 83%,var(--accent));
+    --selected-tab-background:var(--theme-button);
+    --selected-tab-hover:var(--theme-button-hover);
+    accent-color:var(--theme-edge);
+
+    & :is(input[type=checkbox],input[type=radio],input[type=range],progress) { accent-color:var(--theme-edge); }
+    &:not(.app-busy) :is(.app-header nav button,#view-home .home-card):enabled:not([aria-disabled=true]):not([aria-busy=true]) { cursor:var(--app-cursor-link); }
+    & :is(button,a,input,select,textarea,summary):focus-visible { outline-color:var(--theme-focus); }
+    & :is(input,select,textarea):focus:not([aria-invalid=true]) { border-color:var(--theme-focus); box-shadow:0 0 0 3px var(--theme-focus-ring); }
+    & input[type=file]::file-selector-button { background:var(--theme-raised); color:var(--ink); border-color:var(--theme-border); }
+    & input[type=file]::file-selector-button:hover { background:var(--theme-soft); }
+    & :is(.field>span:first-child,.header-tagline,.local-badge,.calculated-yield,footer) { color:var(--muted); }
+    & :is(.page-heading,.workspace-title-row,.section-heading,.card,.summary-card) :is(h1,h2,h3) { color:var(--ink); }
+    & .workspace-title-accent { color:var(--accent); }
+    & .app-header .header-project-name { background:var(--theme-pressed); color:var(--button-accent-ink,var(--accent)); }
+    & .app-header nav :is(.nav-button,.section-navigation-choice,.calculator-navigation-choice) { color:var(--theme-on-nav); }
+    & .app-header nav :is(.nav-button,.section-navigation-choice,.calculator-navigation-choice):is(:hover,:focus-visible) {
+      background:var(--theme-button-hover); color:var(--theme-on-button);
+    }
+    & .app-header nav :is(.active,[aria-pressed=true]) { background:var(--theme-button); color:var(--theme-on-button); }
+    & .app-header nav .nav-icon:hover .takeoff-navigation-image { filter:invert(1) contrast(1.2); }
+    & :is(.section-navigation-menu,.section-navigation-subgroup,.calculator-navigation-menu) { border-color:var(--theme-border); }
+
+    & .app-header .brand { position:relative; }
+    &[data-brand-boot="pending"], &[data-brand-boot="pending"] body { background:var(--canvas)!important; }
+
+    & :is(#company-settings-save,#settings-play-button,#view-play button[data-game],#play-actions [data-game-action="start"],
+          #play-pause,#play-resume,#project-save,#project-estimate-create,#project-details-load,#project-details-create-quote,
+          [data-project-action-copy="project-details-load"],[data-project-action-copy="project-details-create-quote"],
+          .button.primary,.button.save-button,.button.pdf-button,.button.excel-button,.button.add-icon-action,
+          .button.library-create-action,.button.project-load-button,.button.contacts-lead-convert,
+          .button.scheduler-add-action,.button.scheduler-primary-action,.button.takeoff-preview-transfer,
+          .button.calculator-export-pdf,.button.calculator-export-excel,.button.theme-toggle) {
+      background:var(--theme-button); border-color:var(--theme-button); color:var(--theme-on-button); box-shadow:none;
+      &:hover:not(:disabled) { background:var(--theme-button-hover); border-color:var(--theme-button-hover); color:var(--theme-on-button); }
+      &:disabled { background:var(--theme-soft); border-color:var(--theme-border); color:var(--muted); opacity:1; }
+    }
+    &:where(:not([data-theme-layout="sidebar"])) #header-project-actions {
+      background:var(--theme-surface); border-color:var(--theme-border);
+    }
+    & #header-project-actions {
+      & .button.save-button { background:var(--theme-button); border-color:var(--theme-button); color:var(--theme-on-button); }
+      & .button.project-attachment-zone { background:var(--theme-raised); border-color:var(--theme-border); color:var(--accent); }
+      & .button:is(:hover,.is-dragover):not(:disabled) { background:var(--theme-button-hover); border-color:var(--theme-button-hover); color:var(--theme-on-button); }
+    }
+    & :is(.secondary,.refresh-button,.pricing-reset-button,.pricing-discard-button,.calculator-document-action,.takeoff-download-button,.calculator-settings-note) {
+      color:var(--ink); background:var(--theme-raised); border-color:var(--theme-border);
+      &:hover:not(:disabled) { color:var(--accent); background:var(--theme-soft); border-color:var(--theme-focus); }
+    }
+    & :is(.project-title-button,.text-button,.gear-symbol,.library-subtitle,.gear-button,.documentation-revision-count,
+          .project-details-toggle,.project-details-toggle[aria-expanded=true],.scheduler-location-link) { color:var(--button-accent-ink,var(--accent)); }
+    & :is(.pricing-switch-track,.takeoff-register .takeoff-state) { background:var(--theme-soft); color:var(--ink); }
+    & .pricing-source-switch[aria-checked=true] .pricing-switch-track { background:var(--theme-button); }
+    & .pricing-switch-track::after { background:var(--ink); }
+    & .pricing-source-switch[aria-checked=true] .pricing-switch-track::after { background:var(--theme-on-button); }
+    & .documentation-view-revisions[aria-expanded=true] { border-color:var(--theme-focus); box-shadow:0 0 0 2px var(--theme-focus-ring); }
+
+    & :is(#project-pages,#library-pages,#calculator-kind-pages,#document-pages,#takeoff-pages,#calculator-pages,
+          .main-section-tabs,.main-output-tabs,.contacts-tabs,.scheduler-tabs,.calculator-workspace-toolbar) {
+      background:var(--theme-navigation); border-color:var(--theme-edge);
+      & :is(.calculator-page,.main-section-tab,.workspace-section-tab) {
+        background:transparent; color:var(--theme-on-nav); border-color:transparent;
+        &:is(:hover,:focus-visible) { background:var(--theme-button-hover); color:var(--theme-on-button); }
+        &:is([aria-pressed=true],[aria-selected=true],[aria-expanded=true]) {
+          background:var(--theme-button); border-bottom-color:var(--theme-on-button); color:var(--theme-on-button);
+        }
+        &:not(:hover):is([aria-pressed=false],[aria-selected=false]) { color:var(--theme-on-nav); }
+      }
+    }
+    & :is(.workspace-tabs-divider,.estimate-tabs-divider) { background:var(--theme-edge); }
+    & :is(.calculator-schedule-tools,.calculator-warnings,.takeoff-register-editor,.takeoff-tab-panel,.takeoff-settings-note,
+          .library-schedule-target-dialog,.searchable-choice-popup,.takeoff-column-filter,.takeoff-control-menu,
+          .takeoff-search-results,.pricing-uses,.quote-notes,.forms-dialog,.library-schedule-quantity) {
+      background:var(--theme-surface); border-color:var(--theme-border); color:var(--ink);
+    }
+    & :is(.automatic-badge,.status-label,.takeoff-register .takeoff-state,.takeoff-physical-register .status-label) {
+      background:var(--theme-soft); border-color:var(--line); color:var(--ink);
+    }
+    & :is(.message,.app-header .header-status-row .status-label,.takeoff-state.confirmed) {
+      color:var(--success); background:color-mix(in srgb,var(--theme-surface) 91%,var(--success)); border-color:color-mix(in srgb,var(--line) 70%,var(--success));
+    }
+    & :is(.message.info,.calculator-status,.snapshot-message,.app-header .header-status-row .status-label.unsaved,.takeoff-state.reviewed) {
+      color:var(--warning-text); background:var(--warning-bg); border-color:color-mix(in srgb,var(--line) 70%,var(--warning-text));
+    }
+    & :is(.message.error,.calculation-errors,.contacts-form .notice.error,#contacts-root .notice.error) {
+      color:var(--error); background:color-mix(in srgb,var(--theme-surface) 90%,var(--error)); border-color:var(--error);
+    }
+    & :is(.form-field-error,.contacts-field-error,.calculator-error,.penetration-field-error,.certification-field-error) { color:var(--error); }
+    & :is(.commercial-required-label,.certification-required,#swms-root .swms-required-label)::after,
+    & .commercial-board-signing .field:has(>:required)>span::after { color:var(--error); }
+    & :is(input,select,textarea)[aria-invalid=true] { color:var(--error); border-color:var(--error); background:color-mix(in srgb,var(--theme-surface) 93%,var(--error)); }
+    & .commercial-requirement-invalid { outline-color:var(--error); }
+    & :is(.pricing-table .pricing-availability-label,.pricing-uses>summary,.library-image figcaption,.swms-message,.help-card p) { color:var(--ink); }
+    & :is(.searchable-choice-list [role=option],.takeoff-section-option,.commercial-pricing-option,.contacts-lookup-option):is(:hover,.active,[aria-selected=true]),
+    & :is(.takeoff-register tr.selected td,.takeoff-register-detail>td,.materials-table .duplicated-work-item,.penetration-selected-row) {
+      background:var(--theme-pressed); color:var(--ink); border-color:var(--theme-edge);
+    }
+    & .table-scroll { scrollbar-color:var(--theme-border) var(--theme-raised); }
+    & .pricing-table .pricing-availability input:disabled { background:var(--theme-soft); color:var(--muted); }
+    & .labour-table tr.labour-total>:is(th,td) { background:var(--theme-section); color:var(--theme-on-button); border-top-color:var(--theme-edge); }
+
+    & #calculator-grid { --calculator-section-bg:var(--theme-raised); --calculator-section-ink:var(--ink); }
+    & #calculator-grid :is(thead th,th[scope=col],.calculator-source-heading,.calculator-role-column_header,.calculator-overview-column_header,
+          .calculator-role-title,.calculator-role-section,.calculator-role-compact_title,.calculator-overview-section,.calculator-overview h3) {
+      background:var(--theme-raised); color:var(--ink); border-bottom-color:var(--theme-edge);
+    }
+    & #calculator-grid :is(.calculator-overview-title,.calculator-role-compact_summary_title,.calculator-section-anchor,
+          .calculator-schedule-section>h4,.calculator-product-totals>h4,.calculator-product-heading),
+    & #main :is(.penetration-breakdown-table,.penetration-schedule table) thead th,
+    & #main .penetration-breakdown-table tfoot th,
+    & :is(.penetration-settings-subheading,#scheduler-root .scheduler-report-day td,#swms-root .swms-risk-matrix th) {
+      background:var(--theme-section); color:var(--theme-on-button); border-color:var(--theme-edge);
+    }
+    & #main .penetration-breakdown-table tbody th[scope=row], & #main .penetration-schedule tbody td[data-schedule-column=item],
+    & #scheduler-root .scheduler-report-detail thead th { background:var(--theme-raised); color:var(--ink); border-color:var(--line); }
+    & #main .penetration-breakdown-table tfoot td:not([colspan]) { background:var(--theme-soft); color:var(--accent); }
+    & .penetration-settings-table {
+      color-scheme:inherit; --red:inherit; --accent:inherit; --accent-dark:inherit; --ink:inherit; --muted:inherit; --line:inherit;
+      --paper:inherit; --navy:inherit; --theme-button:inherit; --theme-button-hover:inherit; --theme-focus:inherit;
+      --theme-surface:inherit; --theme-raised:inherit; --theme-soft:inherit; --theme-input:inherit; --theme-border:inherit; --theme-edge:inherit;
+      color:var(--ink); border-color:var(--line);
+      & thead th { color:var(--theme-on-button); background:var(--theme-section); border-color:var(--theme-edge); }
+      & .settings-group-heading th { color:var(--ink); background:var(--theme-raised); border-color:var(--line); }
+      & tbody :is(td,th:not([scope=rowgroup])) { color:var(--ink); background:var(--theme-surface); }
+      & .penetration-field-error { color:var(--error); }
+    }
+    & :is(.calculator-form-table,.calculator-overview,.calculator-contents,.commercial-work-tracking,.pricing-table) { border-color:var(--line); }
+    & .commercial-invoice-lines thead th { background:var(--theme-section); color:var(--theme-on-button); }
+    & .calculator-contents a { background:var(--theme-raised); color:var(--accent); border-color:var(--theme-edge); }
+    & :is(.takeoff-markup-settings,.takeoff-viewports,.takeoff-physical-details,.takeoff-ocr-dialog,.takeoff-visual-search-panel) {
+      background:var(--theme-raised); border-color:var(--theme-border); color:var(--ink);
+      & :is(.field>span:first-child,h3,h4,.text-button,.takeoff-identity) { color:var(--ink); }
+      & .helper { color:var(--muted); }
+    }
+    & :is(#takeoff-markup-settings,.takeoff-physical-details) .field>span:first-child { color:var(--ink); }
+    & .takeoff-ocr-dialog { border-top-color:var(--theme-edge); }
+    & .takeoff-ocr-options :is(select,input[type=number]) { border-color:var(--theme-border); }
+    & :is(.takeoff-markup-settings>.takeoff-viewports-heading,.takeoff-tool-rail,.takeoff-search-result,.takeoff-register .takeoff-column-filter-button) {
+      background:var(--theme-raised); color:var(--ink); border-color:var(--theme-border);
+    }
+    & #takeoffs-workspace :is(.takeoff-toolbar,.takeoff-markup-rail,.takeoff-register-controls) .button:not(.primary,.takeoff-preview-transfer,.calculator-export-pdf,.calculator-export-excel,.active,.takeoff-tool-active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true]),
+    & .takeoff-settings-tools .text-button { background:var(--theme-raised); color:var(--ink); border-color:var(--theme-border); }
+    & #takeoffs-workspace button:is(.active,.takeoff-tool-active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true]) {
+      background:var(--theme-pressed); color:var(--button-accent-ink,var(--accent)); border-color:var(--theme-focus); box-shadow:inset 0 0 0 1px var(--theme-focus);
+      &:focus-visible { outline-color:var(--theme-focus); }
+    }
+    & #takeoffs-workspace .takeoff-register .takeoff-column-filter-button:is(.active,[aria-expanded=true]) { background:var(--theme-pressed); color:var(--button-accent-ink,var(--accent)); }
+    & :is(#technical-library-workspace,#penetration-library-workspace,.library-link-picker) select.library-filter-active {
+      border-color:var(--theme-focus); box-shadow:0 0 0 2px var(--theme-focus-ring);
+    }
+    & :is(.scheduler-toolbar [aria-pressed=true],.scheduler-timeline-point[aria-current=true]) { background:var(--theme-button); color:var(--theme-on-button); }
+    & #view-play {
+      --play-muted:var(--muted); --play-mint:var(--accent); color:var(--ink);
+      & :is(.play-card,.play-stat) { background:var(--theme-raised); border-color:var(--theme-border); }
+      & :is(.play-card-tag,.play-tactics strong) { color:var(--accent); }
+      & :is(.play-cover,.play-card-tags span,.play-stage) { border-color:var(--theme-border); }
+      & .play-stats { background:var(--line); border-color:var(--line); }
+      & .play-stat dt { color:var(--muted); }
+      & .play-stat dd { color:var(--ink); }
+      & .play-pause-overlay { background:color-mix(in srgb,var(--theme-surface) 94%,transparent); }
+      & :focus-visible { outline-color:var(--theme-focus); }
+      & #play-actions [aria-pressed=true] { background:var(--theme-button); color:var(--theme-on-button); border-color:var(--theme-edge); }
+      & #play-result { background:var(--theme-soft); border-color:var(--success); color:var(--ink); }
+    }
+  }
+}
+
+@media screen {
+  html:root[data-theme] #main :is(#document-pages,.form-builder-tabs) {
+    background:transparent;
+    & > .calculator-page[aria-pressed=false]:not(:hover,:focus-visible) {
+      background:transparent;
+      color:var(--ink);
+    }
+  }
+}
+
+/* The Modern palettes share their controls, typography and sidebar layout. */
+@media screen {
+  html:root[data-theme="modern-simple"] {
+    --ink:#191919; --muted:#595959; --line:#dedede; --paper:#fff; --canvas:#f7f7f7;
+    --accent:#222; --accent-dark:#000; --navy:#242424;
+    --theme-surface:#fff; --theme-raised:#fafafa; --theme-soft:#f1f1f1; --theme-header:#fff;
+    --theme-input:#fff; --theme-border:#929292; --theme-edge:#222; --theme-section:#303030;
+    --theme-button:#222; --theme-button-hover:#424242; --theme-focus:#262626;
+    --theme-navigation:#fff; --theme-nav-ink:#222; --theme-icon-surface:#303030;
+  }
+  html:root[data-theme="modern-colour"] {
+    --ink:#202b47; --muted:#52617a; --line:#ccd6e8; --paper:#fff; --canvas:#f2f5fc;
+    --accent:#10686b; --accent-dark:#114c59; --navy:#29316b;
+    --theme-surface:#fff; --theme-raised:#f5f7ff; --theme-soft:#e8eefb; --theme-header:#f0f3ff;
+    --theme-input:#fff; --theme-border:#8391a9; --theme-edge:#414598; --theme-section:#354675;
+    --theme-button:#414598; --theme-button-hover:#303477; --theme-focus:#116d77;
+    --theme-navigation:#f0f3ff; --theme-nav-ink:#2c3967; --theme-icon-surface:#294368;
+    --modern-accent-surface:#e2f1f0; --modern-accent-ink:#204e53; --modern-accent-border:#90b8ba;
+  }
+  html:root[data-theme="modern-plum"] {
+    --ink:#38243a; --muted:#6c546c; --line:#deccde; --paper:#fff; --canvas:#f9f3f9;
+    --accent:#853d54; --accent-dark:#632f45; --navy:#592d5c;
+    --theme-surface:#fff; --theme-raised:#fcf6fc; --theme-soft:#eddded; --theme-header:#f2e7f3;
+    --theme-input:#fff; --theme-border:#9c829b; --theme-edge:#793c72; --theme-section:#663260;
+    --theme-button:#793c72; --theme-button-hover:#5e2c58; --theme-focus:#883b5b;
+    --theme-navigation:#f2e7f3; --theme-nav-ink:#563051; --theme-icon-surface:#53304f;
+    --modern-accent-surface:#f6e5e9; --modern-accent-ink:#64334a; --modern-accent-border:#c19ba8;
+  }
+  html:root[data-theme-layout="sidebar"]:not([data-theme="modern-simple"]) {
+    & #main .dash-kpi { color:var(--navy); }
+    & #main :is(.record-list-table,.contacts-table,.dash-data-table,.pricing-table,.forms-table) thead th {
+      background:var(--modern-accent-surface); color:var(--modern-accent-ink);
+    }
+    & #view-settings #application-language-toggle:not(:hover,:focus-visible) {
+      background:var(--modern-accent-surface); border-color:var(--modern-accent-border); color:var(--accent-dark);
+    }
+    & #view-settings input[type=checkbox] { accent-color:var(--accent); }
+  }
+  html:root[data-theme-layout="sidebar"] {
+    color-scheme:light; --radius:10px;
+    font-family:Inter,"Segoe UI Variable","Segoe UI",Arial,sans-serif;
+
+    & :is(button,input,select,textarea) { font-family:inherit; }
+    & .click-smoke-layer, & :is(.workspace-header-art,.project-evidence-art,.home-laser-art) { display:none; }
+    & #main .workspace-title-accent::after { content:none; }
+    & #main :is(.page-heading,.dash-top,.takeoff-workspace-heading,.calculator-workspace-heading) :is(h1,h2):first-child {
+      color:var(--ink); font-size:clamp(1.55rem,2.2vw,2rem); font-weight:650;
+      letter-spacing:-.035em; line-height:1.18; text-transform:none;
+    }
+    & #main :is(.card,.home-card,.summary-card,.library-result,.project-tools,.calculator-workspace), & dialog {
+      border:1px solid var(--line); border-radius:var(--radius); box-shadow:none;
+    }
+    & dialog[open] { box-shadow:0 12px 48px #0002; }
+    & dialog::backdrop { background:rgb(0 0 0 / 36%); }
+    & .card > :is(h2,h3), & .section-heading > :is(h2,h3) {
+      font-weight:650; text-transform:none; letter-spacing:-.015em;
+    }
+    & :is(.card,.summary-card) .helper { color:var(--muted); }
+    & :is(.button,.pricing-reset-button,.pricing-discard-button),
+    & .takeoff-physical-register :is(.takeoff-physical-icon-action,.takeoff-physical-discard,.takeoff-physical-delete-selected,.takeoff-undo-button) {
+      border-radius:6px; font-weight:600; text-transform:none; letter-spacing:normal; box-shadow:none;
+    }
+    & :is(.field,.settings-control) :is(input,textarea,select):not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]) {
+      border-radius:6px; border-width:1px; box-shadow:none;
+    }
+    & :is(button,a,summary,select,input,textarea):focus-visible {
+      outline:2px solid var(--theme-focus); outline-offset:2px;
+    }
+    & #main :is(.calculator-pages,.main-section-tabs,.workspace-section-tabs,.form-builder-tabs,#penetration-input-groups,#penetration-schedule-view-tabs) {
+      background:transparent; border-radius:0; border:0; box-shadow:inset 0 -1px var(--line);
+      gap:4px;
+      & > button {
+        background:transparent; color:var(--muted); border:0; border-radius:0; box-shadow:none;
+        font-family:inherit; font-weight:600; letter-spacing:normal; text-transform:none;
+      }
+      & > button:enabled:is(:hover,:focus-visible) { color:var(--ink); background:var(--theme-soft); }
+      & > .main-section-tab:focus-visible { outline-color:var(--theme-focus); outline-offset:-4px; }
+      & > button:is([aria-pressed=true],[aria-selected=true],[aria-current=page],.workspace-section-tab[aria-expanded=true]) {
+        color:var(--ink); background:transparent; box-shadow:inset 0 -2px currentColor;
+      }
+    }
+    & #main :is(.record-list-table,.table-scroll,.dash-table-wrap,.library-results) {
+      font-variant-numeric:tabular-nums;
+    }
+    & :is(.record-list-table,.contacts-table,.dash-data-table,.pricing-table,.forms-table) thead th {
+      background:var(--theme-soft); color:var(--ink); border-color:var(--line); font-weight:600;
+    }
+    & .project-kanban-column { background:var(--theme-soft); border-color:var(--line); border-radius:8px; }
+    & .project-kanban-card { background:var(--paper); border-radius:6px; }
+    & #view-settings {
+      --settings-label-width:clamp(145px,18vw,230px);
+      & > .card { padding:clamp(16px,2vw,28px); margin-block-end:18px; }
+      & > .card > h2 { font-size:1.12rem; line-height:1.4; margin:0 0 14px; }
+      & .settings-preferences-grid { column-gap:0; }
+      & .settings-preferences-grid > section {
+        display:flex; align-items:center; justify-content:space-between; gap:12px;
+      }
+      & .settings-preferences-grid h3 { font-size:.9rem; font-weight:600; }
+      & .settings-preferences-grid .settings-control { width:auto; }
+      & .field > span:first-child { color:var(--muted); font-size:.82rem; font-weight:550; }
+      & :is(#theme-toggle,#application-language-toggle) { border-radius:7px; }
+    }
+  }
+  @media (min-width:1024px) {
+    html:root[data-theme-layout="sidebar"] #view-settings .settings-preferences-grid {
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      & > section { padding-inline:clamp(12px,2vw,28px); }
+      & > section + section { border-inline-start:1px solid var(--line); }
+      & > section:first-child { padding-inline-start:0; }
+      & > section:last-child { padding-inline-end:0; }
+    }
+  }
+  @media (max-width:1023px) {
+    html:root[data-theme-layout="sidebar"] #view-settings .settings-preferences-grid {
+      grid-template-columns:minmax(0,1fr); gap:0;
+      & > section { padding-block:10px; }
+      & > section + section { border-block-start:1px solid var(--line); }
+    }
+  }
 }

@@ -17,7 +17,7 @@ import sys
 
 from .catalog import ROOT
 from .excel_engine import FormulaError, column_name, column_number
-from .monokote_hollow import MonokoteHollowEngine
+from .steel_spray_engine import SteelSprayEngine as PerlifocEngine, ThicknessResult
 
 
 DATASET_FILENAME = 'perlifoc-fc21278-01-1.json'
@@ -129,14 +129,7 @@ def load_assessment():
 
 
 @dataclass(frozen=True)
-class PerlifocResult:
-    status: str
-    note: str
-    thickness: object = ''
-    actual_factor: object = ''
-    table_factor: object = ''
-    source: str = ''
-    exact: bool = False
+class PerlifocResult(ThicknessResult):
     page: object = ''
     table: object = ''
 
@@ -188,40 +181,33 @@ _FLAG_COLUMNS = dict(zip(('BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BK'), PERIO
 _INTERCEPT_COLUMNS = frozenset(column_number(c) for c in (*_OUTPUT_COLUMNS, *_PERIOD_COLUMNS, *_FLAG_COLUMNS))
 
 
-class PerlifocEngine(MonokoteHollowEngine):
-    """Replace Perlifoc thickness/provenance while retaining quantity formulas."""
+class PerlifocProjection:
+    """Perlifoc steel protection assessment and workbook outputs."""
+    output_columns = _INTERCEPT_COLUMNS
 
-    def __init__(self, model, inputs=None, formula_overrides=None, *, assessment, perlifoc_assessment):
-        super().__init__(model, inputs, formula_overrides, assessment=assessment)
-        self.perlifoc_assessment = perlifoc_assessment
-        self._perlifoc_cases = {}
+    def __init__(self, workbook, assessment):
+        self.workbook = workbook
+        self.perlifoc_assessment = assessment
         self._perlifoc_bases = {}
         self._perlifoc_results = {}
-        self._perlifoc_shared = None
         self._perlifoc_product = None
 
     def _perlifoc_original(self, row, column):
-        return super().cell('ENGINE', row, column_number(column))
+        return self.workbook.source_cell('ENGINE', row, column_number(column))
 
-    def perlifoc_scope_active(self, row):
-        if row not in self._perlifoc_cases:
-            self._perlifoc_cases[row] = str(self._perlifoc_original(row, 'A')).casefold() == 'perlifoc hp eco+'
-        return self._perlifoc_cases[row]
+    def matches(self, product, row):
+        return str(product).casefold() == 'perlifoc hp eco+'
 
-    def _factor_records(self):
-        if self._perlifoc_shared is None:
-            shared, product = {}, {}
-            cells = self.sheets['SECTIONS']['cells']
-            for row in range(986, 1934):
-                key = cells.get(f'A{row}', {}).get('value')
-                if isinstance(key, str):
-                    shared.setdefault(key.casefold(), []).append(row)
+    def _product_factor_rows(self):
+        if self._perlifoc_product is None:
+            rows = {}
+            cells = self.workbook.sheets['SECTIONS']['cells']
             for row in range(986, 4770):
                 key = cells.get(f'M{row}', {}).get('value')
                 if isinstance(key, str) and key.casefold().startswith('perlifoc hp eco+|'):
-                    product.setdefault(key.casefold(), []).append(row)
-            self._perlifoc_shared, self._perlifoc_product = shared, product
-        return self._perlifoc_shared, self._perlifoc_product
+                    rows.setdefault(key.casefold(), []).append(row)
+            self._perlifoc_product = rows
+        return self._perlifoc_product
 
     def _perlifoc_basis(self, row):
         if row in self._perlifoc_bases:
@@ -239,7 +225,7 @@ class PerlifocEngine(MonokoteHollowEngine):
             elif str(self._perlifoc_original(row, 'BZ')).startswith('EXCLUDED'):
                 issue = ('EXCLUDED - SECTION IDENTITY', 'The retained section identity is excluded from use.')
             else:
-                family = super().cell('SECTIONS', int(index) + 5, column_number('B'))
+                family = self.workbook.source_cell('SECTIONS', int(index) + 5, column_number('B'))
                 hollow = family in ('SHS', 'RHS', 'CHS')
                 if ((case == 'H3' and family not in ('SHS', 'RHS'))
                         or (case == 'H4' and not hollow)
@@ -248,24 +234,23 @@ class PerlifocEngine(MonokoteHollowEngine):
                 elif case not in CASES:
                     issue = ('UNSUPPORTED CASE / TEMP', 'The selected exposure is not covered by FC21278-01-1.')
                 else:
-                    shared, products = self._factor_records()
-                    matches = products.get(f'perlifoc hp eco+|{case}|{section}'.casefold(), [])
+                    matches = self._product_factor_rows().get(f'perlifoc hp eco+|{case}|{section}'.casefold(), [])
                     use_shared = not matches
                     if use_shared:
-                        matches = shared.get(f'{case}|{section}'.casefold(), [])
+                        matches = self.workbook.shared_factor_rows.get(f'{case}|{section}'.casefold(), [])
                     if len(matches) > 1:
                         issue = ('HOLD - AMBIGUOUS MEMBER', 'More than one retained section factor matches this member.')
                     elif not matches:
                         issue = ('NO SHARED SECTION FACTOR', 'No retained factor is available for this exact section and exposure.')
                     else:
                         record = matches[0]
-                        factor = super().cell('SECTIONS', record, column_number('E' if use_shared else 'R'))
-                        source = super().cell('SECTIONS', record, column_number('F' if use_shared else 'S'))
+                        factor = self.workbook.source_cell('SECTIONS', record, column_number('E' if use_shared else 'R'))
+                        source = self.workbook.source_cell('SECTIONS', record, column_number('F' if use_shared else 'S'))
                         note = f'Retained shared section factor {factor} m-1; source: {source}. This is an estimate; verify the actual member and exposed faces.'
         elif method_key in ('hp/a', 'esa/m'):
             factor = self._perlifoc_original(row, 'F')
             if method_key == 'esa/m' and _number(factor):
-                density = super().cell('SETTINGS', 13, column_number('D'))
+                density = self.workbook.source_cell('SETTINGS', 13, column_number('D'))
                 factor = factor * density / 1000 if _number(density) and density > 0 else ''
             note = f'User-entered {method} factor; verify the assessed steel family and exposure.'
         else:
@@ -295,8 +280,7 @@ class PerlifocEngine(MonokoteHollowEngine):
         return self._perlifoc_results[key]
 
     def cell(self, sheet, row, column):
-        canonical = self.sheet_names.get(sheet.casefold(), sheet)
-        if canonical == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS and self.perlifoc_scope_active(row):
+        if sheet == 'ENGINE' and 2 <= row <= 1002 and column in _INTERCEPT_COLUMNS:
             name = column_name(column)
             if name in _PERIOD_COLUMNS or name in _FLAG_COLUMNS:
                 result = self._perlifoc_result(row, (_PERIOD_COLUMNS | _FLAG_COLUMNS)[name])
@@ -320,9 +304,8 @@ class PerlifocEngine(MonokoteHollowEngine):
                 return result.note if _number(result.thickness) else result.status + '. ' + result.note
             if name == 'AS':
                 return result.page
-        if (canonical == 'CALCULATOR' and ((row in (29, 30) and 2 <= column <= 10)
-                                          or (row == 23 and column == 8))
-                and self.perlifoc_scope_active(2)):
+        if (sheet == 'CALCULATOR' and ((row in (29, 30) and 2 <= column <= 10)
+                                          or (row == 23 and column == 8))):
             if row in (29, 30) and 2 <= column <= 10:
                 result = self._perlifoc_result(2, PERIODS[column - 2])
                 if row == 29:
@@ -331,4 +314,4 @@ class PerlifocEngine(MonokoteHollowEngine):
             if row == 23 and column == 8:
                 result = self._perlifoc_result(2)
                 return result.note if _number(result.thickness) else result.status + '. ' + result.note
-        return super().cell(sheet, row, column)
+        return NotImplemented

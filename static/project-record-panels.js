@@ -8,7 +8,7 @@
   document.getElementById("project-pricing-notice").before(resourcesHost);
   document.getElementById("project-workspace-side").append(documentsHost);
   let selected = null, generation = 0, resources = null, controller = null, retry = null;
-  const kinds = [["quote","Linked Quotes"],["work_order","Linked Work Orders"],["purchase_order","Linked Purchase Orders"]];
+  const kinds = [["quote","Linked Quotes"],["work_order","Linked Work Orders"],["purchase_order","Linked Purchase Orders"],["invoice","Linked Invoices"]];
   const panels = new Map();
   function ui(tag, source) {
     const node = document.createElement(tag); node.textContent = source;
@@ -19,8 +19,8 @@
     const panel = document.createElement("details"); panel.className = "card commercial-side-panel";
     panel.dataset.documentKind = kind; panels.set(kind,{panel,label}); documentsHost.append(panel);
   }
-  const refresh = ui("button","Refresh linked records"); refresh.type = "button"; refresh.className = "button secondary";
-  refresh.hidden = true; refresh.onclick = () => void loadDocuments(0);
+  const refresh = window.ClassifireFormControls.iconButton("Refresh linked records", "refresh", () => void loadDocuments(0));
+  refresh.hidden = true;
   documentsHost.append(status,refresh);
   const selector = file => file?.id || (file?.save_token ? "native:" + file.save_token : null);
   const canEdit = () => !window.ClassifireAccess || window.ClassifireAccess.can("edit");

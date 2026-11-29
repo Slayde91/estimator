@@ -17,6 +17,10 @@ const {chromium, expect} = require('@playwright/test');
     for (const file of ['form-controls.js','form-rich-text.js','forms-layout.js','forms-builder.js'])
       await page.addScriptTag({path:path.resolve(__dirname,'../../static',file)});
     await page.evaluate(() => {
+      window.ClassifireAccess = {accountTypes: [
+        ['admin','Administrator'], ['estimator','Estimator'], ['coordinator','Coordinator'],
+        ['technician','Technician'], ['technician_plus','Technician+']
+      ]};
       window.editor = window.ClassifireFormsBuilder.mount(document.querySelector('main'), null, {
         staff:[{id:'s1',name:'Inspector One',active:true},{id:'s2',name:'Inspector Two',active:true}],
         onOutline:async () => window.outlineFields,
@@ -203,7 +207,9 @@ const {chromium, expect} = require('@playwright/test');
     await prefilled.locator('tbody tr').first().getByRole('button',{name:'Remove',exact:true}).click();
     assert.equal((await snap()).settings.summary_cells[0].row,0);
     await btn('Settings').click();
-    await page.getByLabel('Viewer').check();
+    const access = page.getByRole('group',{name:'Access',exact:true});
+    assert.deepEqual(await access.locator('label').allTextContents(),['Administrator','Estimator','Coordinator','Technician','Technician+']);
+    await access.getByLabel('Technician',{exact:true}).uncheck();
     await page.getByLabel('Template ID').fill('QC-01');
     for (const label of ['Header elements', 'Footer elements']) {
       const group = page.getByRole('group',{name:label,exact:true});
@@ -264,7 +270,7 @@ const {chromium, expect} = require('@playwright/test');
     const saved = await page.evaluate(()=>window.saved);
     assert.equal(saved.status,'published');
     assert.equal(saved.id,applied.id);
-    assert.ok(saved.roles.includes('viewer'));
+    assert.deepEqual(saved.account_types,['admin','estimator','coordinator','technician_plus']);
     assert.equal(saved.settings.display_id,'QC-01');
     assert.equal(saved.settings.photos_per_page,6);
     assert.deepEqual(saved.settings.summary_cells,[{field_id:duplicate.id,row:0,column_id:derived[3].id}]);

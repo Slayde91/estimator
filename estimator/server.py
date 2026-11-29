@@ -3,12 +3,15 @@
 import argparse
 import base64
 import binascii
+from datetime import datetime, timezone
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .document_theme import document_theme
+from .currency import DEFAULT_CURRENCY, current_currency, use_currency
 from .calculation_work import CalculationBusy
 import json
 import logging
+import math
 import re
 import sqlite3
 from pathlib import Path
@@ -17,16 +20,22 @@ from urllib.parse import parse_qs, urlsplit
 
 from .calculator import fields, labour_breakdown
 from .estimate_composition import calculate
-from .catalog import ROOT, configuration_catalog, effective_catalog, validate_configuration, ValidationError
+from .catalog import ROOT, configuration_catalog, effective_catalog, pricing_labels, validate_configuration, ValidationError
 from .active_pricing import active_configuration
 from .quote_details import compile_work_summary
-from .storage import Store, WORKFLOWS
+from .storage import PricingConflict, Store, WORKFLOWS
 from .edition import excluded_route, features, render_index, require_project_edition, validate_edition
 from .travel import TravelService, TravelError
-from .follow_up import project_response
+from .address_search import COUNTRY_BY_CURRENCY, AddressSearch, matching_addresses, search_input
+from .download_filenames import download_filename, download_header, document_filename
 from .revision_filenames import revision_filename
+from .follow_up import project_response
+from .project_file import MAX_PROJECT_FILE, PROJECT_FILE_LIMIT_LABEL
 
 MAX_BODY = 24 * 1_048_576
+# Allow the project filename, request envelope and save token in addition to the file.
+PROJECT_REQUEST_OVERHEAD = 64 * 1024
+PROJECT_WRITE_ROUTES = frozenset(('/api/project/export', '/api/project/save', '/api/project/save-as', '/api/project/estimate/prepare'))
 MAX_PRICING_FILE = 5 * 1_048_576
 LOGGER = logging.getLogger(__name__)
 DEFAULT_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
@@ -44,6 +53,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     from .scheduler_http import SchedulerHTTP
     from .contacts_http import ContactsHTTP
     travel = TravelService()
+    address_search = AddressSearch(linz_index=store.path.with_name('linz-addresses.sqlite3'))
     takeoffs = takeoff_http = None
     if capabilities['takeoffs']:
         from .takeoff_documents import TakeoffDocuments
@@ -51,7 +61,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
         from .takeoff_http import TakeoffHTTP
         takeoffs = TakeoffService(store, TakeoffDocuments(store.path.parent / 'takeoffs'))
         takeoff_http = TakeoffHTTP(takeoffs, ROOT, content_security_policy)
-    from .project_library import ProjectLibrary, ProjectDetailsConflict
+    from .project_library import ProjectLibrary, ProjectDetailsConflict, ProjectNumberSourceError
     from .project_details import ProjectDetails
     from .document_numbers import DocumentNumbers, numbering_profile
     document_numbers = DocumentNumbers(store.path.with_name(store.path.stem + '-document-numbers.sqlite3'))
@@ -62,8 +72,11 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     access = CRMAccess(store.path.with_name(store.path.stem + '-access.sqlite3'), scheduler_http.store)
     from .forms import Forms
     from .forms_http import FormsHTTP
+    from .dashboard_data import DashboardData
+    from .dashboard_layouts import DashboardLayouts
+    from .dashboards_http import DashboardsHTTP
     access_http = AccessHTTP(access)
-    contacts_http = ContactsHTTP(store.path.with_name(store.path.stem + "-contacts.sqlite3"), projects, staff_provider=access.staff)
+    contacts_http = ContactsHTTP(store.path.with_name(store.path.stem + "-contacts.sqlite3"), projects, staff_provider=access.staff, company_registration=store.company_registration)
     from .crm_participants import CRMParticipants, ParticipantsHTTP
     participants = CRMParticipants(store.path.with_name(store.path.stem + '-crm-participants.sqlite3'), projects, contacts_http.store)
     from functools import partial
@@ -73,6 +86,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     from .record_resources import RecordResources, RecordResourcesHTTP
     resources_http = RecordResourcesHTTP(RecordResources(
         store.path.parent / (store.path.stem + '-record-resources'), projects, contacts_http.store))
+    projects.record_resources = resources_http.store
     contacts_http.participants = participants
     from .download_progress import DownloadProgress
     download_progress = DownloadProgress()
@@ -87,6 +101,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     certifications = CertificationService(store, numbering=document_numbers, creation_guard=require_project_for_legacy_creation)
     forms_http = FormsHTTP(Forms(store.path.with_name(store.path.stem + '-forms.sqlite3'),
                                 lambda: access.staff(include_roles=True), store.company_settings, certifications.get_defaults))
+    dashboards_http = DashboardsHTTP(DashboardLayouts(store), DashboardData(contacts_http.store, projects, forms_http.store, scheduler_http.store))
     certification_projects = CertificationProjects(certifications)
     projects.certifications = certification_projects
     from .documentation_catalog import (CALCULATOR_INSPECTIONS, CALCULATOR_INSPECTION_ROUTES,
@@ -97,11 +112,15 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     document_types = document_catalog(edition)
     documentation = ProjectDocumentation(certification_projects, kinds={row['id']:row['label'] for row in document_catalog('full')})
     projects.documentation = documentation
+    from .statement_history import StatementHistory
+    statement_history = StatementHistory(documentation)
     from .commercial_documents import CommercialDocuments
     from .commercial_http import CommercialHTTP
     from .commercial_rate_defaults import CommercialRateDefaults
     from .commercial_estimates import derive_estimates
-    commercial = CommercialDocuments(certification_projects, validate_purchase_parties=contacts_http.store.validate_purchase_parties)
+    from .invoices import issue_day
+    commercial = CommercialDocuments(certification_projects, validate_purchase_parties=contacts_http.store.validate_purchase_parties,
+                                     invoice_bank=store.invoice_bank_settings, invoice_today=lambda: issue_day(scheduler_http.store))
     commercial_rate_defaults = CommercialRateDefaults(store)
     projects.commercial = commercial
     from .saved_commercial import SavedCommercial
@@ -165,6 +184,9 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "CeasefireEstimator"
+        # StreamRequestHandler applies this as soon as it accepts the socket,
+        # including while reading the request line and headers.
+        timeout = 15
 
         def company_details(self):
             # A long-running export must use the same company and cover even
@@ -179,13 +201,13 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
             # The Settings table is metadata-only; bulk blobs are never loaded.
             company = self.company_details()
             if kind not in self._pdf_cover_settings_snapshot:
-                self._pdf_cover_settings_snapshot[kind] = pdf_covers.get(kind)
+                self._pdf_cover_settings_snapshot[kind] = None if kind == 'statements' else pdf_covers.get(kind)
             return company
 
         def send_payload(self, status, payload, content_type="application/json; charset=utf-8", headers=None, *, content_security_policy_override=None):
             if status >= 400:
                 download_progress.update(getattr(self, '_download_progress_token', None), 0, 'failed')
-            body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8") if content_type.startswith("application/json") else payload
+            body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8") if content_type.startswith("application/json") and not isinstance(payload, bytes) else payload
             try:
                 access.finish_request(self, status, payload)
             except (OSError, sqlite3.Error):
@@ -198,7 +220,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     for cookie in value:
                         self.send_header(name, cookie)
                 else:
-                    self.send_header(name, value)
+                    self.send_header(name, download_header(value) if name.lower() == 'content-disposition' else value)
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
@@ -209,12 +231,15 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
 
         def send_download(self, payload, content_type, filename, destination=None, *, frozen_pdf=False, pdf_kind=None):
             identity = self._documentation_identity or export_identity(urlsplit(self.path).path, {})
-            filename = revision_filename(identity[0] if identity else None, filename)
+            kind = identity[0] if identity else None
+            filename = revision_filename(kind, document_filename(kind, filename))
             if content_type.split(';', 1)[0].strip() == 'application/pdf' and not frozen_pdf:
                 from .pdf_cover import prepend_cover_pdf
                 company = self.pdf_company_details(pdf_kind)
                 payload = prepend_cover_pdf(payload, company, self._pdf_cover_settings_snapshot[pdf_kind])
             retained = self._documentation_receipt
+            if retained is not None:
+                filename = retained['item']['filename']
             if self._documentation_context is not None and retained is None:
                 workspace, request_id = self._documentation_context
                 kind, logical_key = self._documentation_identity
@@ -223,11 +248,19 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 retained = documentation.record(workspace, kind, logical_key, filename, content_type,
                                                 payload, request_id, self._documentation_fingerprint)
                 self._documentation_receipt = retained
+                filename = retained['item']['filename']
                 if retained['replayed']:
                     existing = documentation.read(workspace, retained['item']['id'])
-                    payload, content_type = existing['payload'], existing['item']['media_type']
-            if retained is not None:
-                filename = retained['item']['filename']
+                    payload, content_type, filename = existing['payload'], existing['item']['media_type'], download_filename(existing['item']['filename'])
+            if pdf_kind == 'statements':
+                # Older clients may still send project revision headers. Their
+                # immutable revision ID also identifies this shared copy.
+                identity = retained['item']['id'] if retained else self._statement_operation
+                shared_name, payload = statement_history.record(filename, payload, identity=identity,
+                    fingerprint=self._documentation_fingerprint or self._statement_fingerprint or '',
+                    created_at=retained['item']['created_at'] if retained else None)
+                if not retained:
+                    filename = shared_name
             token = getattr(self, '_download_progress_token', None)
             download_progress.update(token, 90, 'saving')
             if destination is not None:
@@ -242,7 +275,10 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
 
         def capture_download(self, request):
             route = urlsplit(self.path).path
-            if self._documentation_context and (route == '/api/project/passive-fire-registers.pdf'
+            if route == '/api/documentation/statements.pdf' and request == {'project_token': None}:
+                from .download_files import DownloadDestination, standard_downloads_directory
+                return DownloadDestination(standard_downloads_directory(), 'downloads')
+            if self._documentation_context and (route in ('/api/project/passive-fire-registers.pdf', '/api/documentation/statements.pdf')
                                                 or route in CALCULATOR_INSPECTION_ROUTES
                                                 or route in CALCULATOR_REGISTER_ROUTES
                                                 or route in INSPECTION_REGISTER_XLSX_ROUTES):
@@ -264,6 +300,10 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
 
         def download_progress(self, completed, total):
             download_progress.pages(getattr(self, '_download_progress_token', None), completed, total)
+
+        def embedded_image_request(self):
+            return (self.headers.get('Sec-Fetch-Dest') == 'image'
+                    and self.headers.get('Sec-Fetch-Site') == 'same-origin')
 
         def send_reference_asset(self, asset_id, pdf=True):
             payload, content_type, filename = libraries.asset(asset_id, pdf)
@@ -293,10 +333,14 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
 
         def send_quote(self, status, quote):
             # Dropdown metadata belongs to the quote's own pricing snapshot.
+            configuration = quote["configuration"]
+            if "catalog" not in configuration:
+                configuration = {**configuration, "catalog": configuration_catalog(configuration)}
             result = quote["result"]
             if "labour" not in result:
                 result = {**result, "labour": labour_breakdown(result)}
             self.send_payload(status, {**quote,
+                                       "configuration": configuration,
                                        "result": result,
                                        "work_summary": quote.get("work_summary", compile_work_summary(quote.get("workflow", WORKFLOWS[0]), quote["result"])),
                                        "fields": fields(effective_catalog(quote["configuration"]))})
@@ -310,13 +354,33 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 size = int(self.headers.get("Content-Length", "0"))
             except ValueError as exc:
                 raise ValidationError("Invalid request size.") from exc
-            if not 0 < size <= MAX_BODY:
+            route = urlsplit(self.path).path
+            maximum = MAX_BODY
+            if self.command == 'POST' and route == '/api/project/import':
+                maximum = ((MAX_PROJECT_FILE + 2) // 3) * 4 + PROJECT_REQUEST_OVERHEAD
+            elif self.command == 'POST' and route in PROJECT_WRITE_ROUTES:
+                maximum = MAX_PROJECT_FILE + PROJECT_REQUEST_OVERHEAD
+            if size <= 0:
+                raise ValidationError("Invalid request size.")
+            if size > maximum:
+                if maximum != MAX_BODY:
+                    raise ValidationError(f'The project request exceeds the limit for a {PROJECT_FILE_LIMIT_LABEL} project file.')
                 raise ValidationError("Request must contain JSON of at most 24 MB.")
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValidationError("The request body is incomplete.")
             def reject_constant(value):
                 raise ValidationError(f"Invalid JSON number: {value}.")
+            def finite_float(value):
+                number = float(value)
+                if not math.isfinite(number):
+                    raise ValidationError("The JSON number is outside the supported range.")
+                return number
             try:
-                value = json.loads(self.rfile.read(size), parse_constant=reject_constant)
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                value = json.loads(raw, parse_constant=reject_constant, parse_float=finite_float)
+            except ValidationError:
+                raise
+            except (ValueError, RecursionError) as exc:
                 raise ValidationError("Request body must contain valid JSON.") from exc
             if not isinstance(value, dict):
                 raise ValidationError("Request body must be a JSON object.")
@@ -331,6 +395,8 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 theme = self.headers.get('X-Estimator-Document-Theme', 'ceasefire')
                 if theme != 'ceasefire':
                     generation['theme'] = theme
+                if self.headers.get('X-Estimator-PDF-Palette') == 'selected':
+                    generation['custom_pdf_palette'] = True
                 self._documentation_fingerprint = sha256(json.dumps(generation, ensure_ascii=True,
                     sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
                 workspace, request_id = self._documentation_context
@@ -354,6 +420,12 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 self.send_payload(403, {"error": "Cross-origin requests are not allowed."})
                 return
             route = urlsplit(self.path).path
+            if route == '/healthz':
+                if self.command == 'GET':
+                    self.send_payload(200, {'status': 'ok'})
+                else:
+                    self.send_payload(405, {'error': 'Use GET for the health check.'}, headers={'Allow': 'GET'})
+                return
             if access_http.dispatch(self, route):
                 return
             try:
@@ -361,10 +433,16 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
             except AccessError as error:
                 self.send_payload(error.status, {'error': str(error)})
                 return
-            with numbering_profile(self.crm_user['id'] if self.crm_user else None):
+            uses_currency = route.startswith('/api/') or route in ('/', '/index.html')
+            currency = store.currency_settings()['currency'] if uses_currency else DEFAULT_CURRENCY
+            with numbering_profile(self.crm_user['id'] if self.crm_user else None), use_currency(currency):
                 self.dispatch_authorized(route)
 
         def dispatch_authorized(self, route):
+            if self.command == 'GET' and re.fullmatch(r'/locale-packs/(zh-Hans|hi|es|ar|th|ko|tl|vi|fr|bn|ur)\.json', route):
+                pack = ROOT / 'static' / route[1:]
+                self.send_payload(200, pack.read_bytes())
+                return
             progress_token = self.headers.get('X-Estimator-Download-Progress')
             if progress_token is not None:
                 if self.command != 'POST' or not download_route(route):
@@ -374,10 +452,11 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
             if self.command == 'GET' and route in {'/', '/index.html'} and (
                     not self.crm_user or self.crm_user['role'] == 'none'):
                 page = 'scheduler-only.html' if self.crm_user else 'access-login.html'
-                self.send_payload(200, (ROOT / 'static' / page).read_bytes(), 'text/html; charset=utf-8')
+                html = (ROOT / 'static' / page).read_bytes().replace(b'data-currency="AUD"', f'data-currency="{current_currency()}"'.encode())
+                self.send_payload(200, html, 'text/html; charset=utf-8')
                 return
-            if self.command == 'GET' and route in {'/record-resources.js', '/record-resources.css', '/project-record-panels.js', '/crm-access.js', '/crm-access.css', '/crm-identity.js', '/project-participants.js', '/scheduler-only.js',
-                    '/dates.js','/date-controls.js','/date-controls.css',
+            if self.command == 'GET' and route in {'/address-search.js', '/address-search.css', '/business-number-search.js', '/feature-assets.js', '/record-resources.js', '/record-resources.css', '/project-record-panels.js', '/crm-access.js', '/crm-access.css', '/crm-identity.js', '/project-participants.js', '/scheduler-only.js',
+          '/dates.js','/date-controls.js','/date-controls.css','/currency.js','/invoice-bank.js','/dashboard-record-history.js','/dashboard-record-navigation.js','/dashboard-resume.js','/dashboard-list-tools.js','/home-dashboards.js','/home-dashboards.css',
                     '/forms.js','/forms.css','/forms-builder.js','/forms-builder.css','/form-controls.js','/form-rich-text.js','/form-fields.js','/form-fields.css','/forms-layout.js'}:
                 path = ROOT / 'static' / route[1:]
                 if not path.is_file():
@@ -423,6 +502,8 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 return
             if forms_http.dispatch(self, route):
                 return
+            if dashboards_http.dispatch(self, route):
+                return
             if contacts_http.dispatch(self, route):
                 return
             if participants_http.dispatch(self, route):
@@ -431,8 +512,8 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 return
             commercial_http = CommercialHTTP(commercial,
                 derive=lambda body, include_pdfs=False: derive_estimates(store, body, edition=edition,
-                    company=self.company_details(), library=libraries, include_pdfs=include_pdfs),
-                company=self.company_details, saved=saved_commercial, pricing=store.configuration,
+                    company=self.company_details(), library=libraries, include_pdfs=include_pdfs, flow_quote_opening=include_pdfs),
+                company=self.company_details, saved=saved_commercial, pricing=store.shared_configuration,
                 rate_defaults=commercial_rate_defaults,billing=billing_contacts,staff=access.staff,scheduler=scheduler_http.store)
             if commercial_http.dispatch(self, route):
                 return
@@ -447,6 +528,10 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_payload(200, travel.status())
                 elif route == '/api/company-settings':
                     self.send_payload(200, self.company_details())
+                elif route == '/api/invoice-bank-settings':
+                    self.send_payload(200, store.invoice_bank_settings())
+                elif route == '/api/currency-settings':
+                    self.send_payload(200, {'currency': current_currency()})
                 elif route == '/api/project-details':
                     self.send_payload(200, project_details_settings.settings())
                 elif route == '/api/document-numbering':
@@ -459,6 +544,13 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_payload(200, pdf_covers.list())
                 elif route == '/api/documentation/catalog':
                     self.send_payload(200, {'documents':document_types})
+                elif route == '/api/documentation/statements/revisions':
+                    self.send_payload(200, {'items': statement_history.list()})
+                elif re.fullmatch(r'/api/documentation/statements/revisions/[0-9a-f-]{36}', route):
+                    from .project_file import project_download_header
+                    filename, payload = statement_history.read(route.rsplit('/', 1)[1])
+                    self.send_payload(200, payload, PDF, {'Content-Disposition':
+                        project_download_header(filename).replace('attachment;', 'inline;', 1)})
                 elif route == '/api/documentation':
                     self.send_payload(200, documentation.view(documentation_workspace(self.path)))
                 elif re.fullmatch(r'/api/documentation/[a-z0-9-]{36}', route):
@@ -485,7 +577,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     payload = service.revision_pdf(certificate_id, revision)
                     # Immutable revisions already contain their original cover.
                     self.send_payload(200, payload, 'application/pdf',
-                                      {'Content-Disposition': f'inline; filename="Installation-Certificate-Revision-{revision}.pdf"'})
+                                      {'Content-Disposition': f'inline; filename="{document_filename("certification", "", revision)}"'})
                 elif re.fullmatch(r'/api/certifications/[a-z0-9-]{1,64}', route):
                     service, token = certificate_context(self.path)
                     self.send_payload(200, certificate_response(token, service.get(route.rsplit('/', 1)[1])))
@@ -494,10 +586,8 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     if self.crm_user['account_type'] in ('technician', 'technician_plus', 'coordinator'):
                         overview = {**overview, 'libraries': [item for item in overview['libraries'] if item['id'] == 'technical']}
                     self.send_payload(200, overview)
-                elif route == '/api/libraries/technical/new':
-                    self.send_payload(200, libraries.technical_edit())
-                elif re.fullmatch(r'/api/libraries/technical/[a-z0-9][a-z0-9_-]{0,119}/edit', route):
-                    self.send_payload(200, libraries.technical_edit(route.split('/')[-2]))
+                elif route == '/api/libraries/technical/new' or re.fullmatch(r'/api/libraries/technical/[a-z0-9][a-z0-9_-]{0,119}/edit', route):
+                    self.send_payload(403, {'error': 'Technical Library records are read-only.'})
                 elif route in {'/api/libraries/penetration', '/api/libraries/technical'}:
                     query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                     if any(len(values) != 1 for values in query.values()):
@@ -505,7 +595,8 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_payload(200, libraries.listing(route.rsplit('/', 1)[1], **{key: values[0] for key, values in query.items()}))
                 elif re.fullmatch(r'/api/libraries/penetration/[a-z0-9][a-z0-9_-]{0,119}/(image|thumbnail)', route):
                     key, variant = route.split('/')[-2:]
-                    payload, content_type, filename = libraries.diagram_asset(key, variant == 'thumbnail')
+                    payload, content_type, filename = libraries.diagram_asset(
+                        key, variant == 'thumbnail', allow_technical=self.embedded_image_request())
                     self.send_payload(200, payload, content_type,
                                       {'Content-Disposition': f'inline; filename="{filename}"'})
                 elif re.fullmatch(r'/api/libraries/penetration/[a-z0-9][a-z0-9_-]{0,119}/edit', route):
@@ -515,21 +606,33 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 elif re.fullmatch(r'/api/libraries/(penetration|technical)/[a-z0-9][a-z0-9_-]{0,119}', route):
                     _, _, _, kind, key = route.split('/')
                     detail = libraries.detail(kind, key)
-                    # Presentation only: never included in technical identities,
-                    # calculator inputs, saved records or source evidence hashes.
-                    replicas = libraries.image_replicas()
-                    if replicas:
-                        images = [*detail.get('images', []), *(image for field in detail.get('fields', []) for image in field.get('images', []))]
-                        detail['image_replicas'] = {image['id']: f"/api/libraries/replicas/{image['id']}" for image in images if image['id'] in replicas}
+                    if kind == 'penetration':
+                        image_ids = [image['id'] for part in (detail, *detail.get('fields', []))
+                                     for image in part.get('images', [])]
+                        replicas = libraries.image_replicas(image_ids) if image_ids else {}
+                        detail['image_replicas'] = {key: f'/api/libraries/replicas/{key}' for key in replicas}
                     self.send_payload(200, detail)
                 elif re.fullmatch(r'/api/libraries/documents/[a-z0-9][a-z0-9_-]{0,119}\.pdf', route):
                     self.send_reference_asset(route.rsplit('/', 1)[1][:-4])
-                elif re.fullmatch(r'/api/libraries/images/[a-z0-9][a-z0-9_-]{0,119}/thumbnail', route):
-                    self.send_payload(200, libraries.image_thumbnail(route.split('/')[-2]), 'image/jpeg')
+                elif re.fullmatch(r'/api/libraries/(images|penetration)/[a-z0-9][a-z0-9_-]{0,119}/(preview|thumbnail)', route):
+                    if not self.embedded_image_request():
+                        self.send_payload(403, {'error': 'View this illustration in the library.'})
+                    else:
+                        collection, image_id, rendition = route.split('/')[-3:]
+                        if collection == 'penetration':
+                            render = libraries.diagram_preview
+                        else:
+                            render = libraries.image_thumbnail if rendition == 'thumbnail' else libraries.technical_image_preview
+                        self.send_payload(200, render(image_id), 'image/jpeg',
+                                          {'Cross-Origin-Resource-Policy': 'same-origin'})
                 elif re.fullmatch(r'/api/libraries/images/[a-z0-9][a-z0-9_-]{0,119}', route):
-                    self.send_reference_asset(route.rsplit('/', 1)[1], False)
+                    image_id = route.rsplit('/', 1)[1]
+                    libraries.require_firestopping_image(image_id, embedded=self.embedded_image_request())
+                    self.send_reference_asset(image_id, False)
                 elif re.fullmatch(r'/api/libraries/replicas/[a-z0-9][a-z0-9_-]{0,119}', route):
-                    payload, content_type, filename = libraries.replica_asset(route.rsplit('/', 1)[1])
+                    image_id = route.rsplit('/', 1)[1]
+                    libraries.require_firestopping_image(image_id, embedded=self.embedded_image_request())
+                    payload, content_type, filename = libraries.replica_asset(image_id)
                     self.send_payload(200, payload, content_type,
                                       {'Content-Disposition': f'inline; filename="{filename}"'})
                 elif route == '/api/penetration':
@@ -545,17 +648,19 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_payload(200, calculator_definition(calculator_id, state['inputs'], state['schedule_rows']))
                 elif route == "/api/bootstrap":
                     from .penetration_calculator import pricing_usage_metadata
-                    config = store.shared_configuration()
+                    config, pricing_revision = store.shared_pricing_snapshot()
                     catalog = effective_catalog(config)
-                    self.send_payload(200, {"fields": fields(catalog), "baseline": active_configuration({})["catalog"], "configuration": config,
+                    labels = pricing_labels(catalog)
+                    self.send_payload(200, {"fields": fields(catalog, labels), "pricing_labels": labels, "baseline": active_configuration({})["catalog"], "configuration": config,
                                             "catalog": configuration_catalog(config), "workflows": WORKFLOWS,
-                                            "pricing_usage": pricing_usage_metadata(),
-                                            "edition": edition, "features": capabilities})
+                                            "pricing_usage": pricing_usage_metadata(), "pricing_revision": pricing_revision,
+                                            "edition": edition, "features": capabilities, "max_project_file_bytes": MAX_PROJECT_FILE, "currency": current_currency()})
                 elif route == "/api/configuration":
-                    self.send_payload(200, store.shared_configuration())
+                    config, revision = store.shared_pricing_snapshot()
+                    self.send_payload(200, config, headers={"X-Pricing-Revision": revision})
                 elif route == "/api/projects":
                     query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-                    if set(query) - {'search', 'sort', 'offset', 'limit', 'refresh'} or any(len(values) != 1 for values in query.values()):
+                    if set(query) - {'search', 'sort', 'offset', 'limit', 'refresh', 'compact'} or any(len(values) != 1 for values in query.values()):
                         raise ValidationError('Use one supported value per project search or page option.')
                     self.send_payload(200, projects.listing(**{key: values[0] for key, values in query.items()}))
                 elif route == "/api/quotes":
@@ -564,18 +669,18 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_report(store.quote(route[len("/api/quotes/"):-len("/report.pdf")]), "Saved quote")
                 elif route.startswith("/api/quotes/"):
                     self.send_quote(200, store.quote(route.removeprefix("/api/quotes/")))
-                elif route in {'/register-plans.js', '/passive-register-library.js', '/passive-fire-register.js', '/passive-fire-register.css',
-                               '/calculator-inspections.js', '/calculator-inspections.css',
-                               '/settings-layout.css', '/contacts.js', '/follow-up-actions.js', '/crm-activity.js', '/contacts.css', '/personal-signature.js', '/personal-details.js', '/document-workflow-board.js', '/swms.js', '/swms.css', '/scheduler.js', '/scheduler-reports.js', '/scheduler.css', '/work-order-costs.js', '/commercial-panels.js', '/commercial-documents.js', '/commercial-documents.css', '/commercial-pricing-picker.js', '/commercial-pricing-picker.css', '/certification.js', '/certification.css', '/cover-sheets.js', '/documentation.js', '/documentation.css', '/notifications.js', '/notifications.css'}:
+                elif route in {'/cyberpunk.css', '/register-plans.js', '/passive-register-library.js', '/passive-fire-register.js', '/passive-fire-register.css',
+                               '/calculator-inspections.js', '/calculator-inspections.css', '/commercial-invoices.js', '/statements.js',
+                               '/list-pagination.js', '/settings-layout.css', '/contacts.js', '/follow-up-actions.js', '/crm-activity.js', '/contacts.css', '/personal-signature.js', '/personal-details.js', '/document-workflow-board.js', '/swms.js', '/swms.css', '/scheduler.js', '/scheduler-reports.js', '/scheduler.css', '/work-order-costs.js', '/commercial-panels.js', '/commercial-documents.js', '/commercial-documents.css', '/commercial-pricing-picker.js', '/commercial-pricing-picker.css', '/certification.js', '/certification.css', '/cover-sheets.js', '/documentation.js', '/documentation.css', '/notifications.js', '/notifications.css'}:
                     kind = 'text/javascript; charset=utf-8' if route.endswith('.js') else 'text/css; charset=utf-8'
                     self.send_payload(200, (ROOT / 'static' / route[1:]).read_bytes(), kind)
-                elif route in {'/sounds/zoom.mp3', '/sounds/electric.mp3', '/sounds/classifire.mp3', '/sounds/glitch.mp3', '/sounds/page.mp3', '/sounds/shutter.mp3', '/sounds/radiobleep.mp3', '/project-popup.css', '/project-pane.js', '/project-details.js', '/games/play.js', '/games/play.css', '/games/fireline-art.js', '/games/fireline.js', '/penetration-references.js', '/sounds/type.mp3', '/sounds/gameover.mp3', '/sounds/money.mp3', '/sounds/flame-whoosh.wav', '/takeoff-visual-search-icon.png', '/takeoff-ocr-icon.png', '/header-steel-intumescent.png', '/sounds/checkpoint.ogg', '/sounds/loading.mp3', '/sounds/new-explosion.mp3', '/sounds/hover.mp3', '/sounds/select.mp3', '/sounds/select-2.mp3', '/sounds/mixkit-vintage-dot-printing-1371.wav', '/takeoff-visual-search.js', '/takeoff-visual-search.css', '/takeoff-ocr-layer.js', '/takeoff-ocr-layer.css', '/header-menu-sounds.js', '/audio-settings.js', '/sounds/mgs1-menu-move.mp3', '/sounds/mgs-confirm2.mp3', '/brand-boot.js', '/brand-boot.css', '/classifire-app.ico', '/register-references.js', '/travel.js', '/travel.css', '/maps-setup.html', '/pdf-cursors.css', '/cursors/pointer.png', '/cursors/precision.png', '/cursors/move.png', '/cursors/text.png', '/cursors/handwriting.png', '/cursors/link.png', '/cursors/resize-nwse.png', '/cursors/resize-nesw.png', '/cursors/resize-horizontal.png', '/cursors/resize-vertical.png', '/cursors/unavailable.png', '/cursors/busy.png', "/", "/index.html", "/company-settings.js", "/classifire-logo.png", "/main-layout.js", "/downloads.css", "/activity.js", "/calculation-queue.js", "/searchable-choice.js", "/pricing-groups.js", "/pricing-groups.css", "/penetration-presentation.js", "/icons/navigation-takeoffs.svg", "/icons/navigation-takeoffs.jpg", "/icons/navigation-help.jpg", "/theme.js", "/language.js", "/language-catalog.js", "/language.css", "/theme.css", "/laser.css", "/laser-steel.svg", "/home-steel-frame.png", "/header-layout.css", "/workspace-art.css", "/pointer-effects.css", "/pointer-effects.js", "/laser-reticle.svg", "/takeoff-header-steel.png", "/takeoff-header-ductwork.png", "/takeoff-header-physical.png", "/takeoff-header-service-plans.png", "/header-steel-spray.png", "/header-steel-board.png", "/header-ductwork.png", "/header-firestopping.png", "/header-estimate.png", "/header-projects.png", "/projects-evidence-banner.png", "/header-firestopping-library.png", "/header-technical-library.png", "/app.js", "/downloads.js", "/styles.css", "/calculators.js", "/calculators.css", "/penetration-breakdown.js", "/penetration.js", "/penetration.css", "/libraries.js", "/library-detail-text.js", "/libraries.css", "/library-editor.js", "/library-editor.css", "/icons/navigation-home.png", "/icons/document.png", "/icons/schedule-add.png", "/icons/navigation-help.png", "/icons/navigation-takeoffs.png", "/icons/takeoff-visibility.jpg", "/icons/takeoff-colour-wheel.png", "/icons/takeoff-legend.png", "/ceasefire-logo.png", "/ceasefire-app.ico", "/fonts/Montserrat-Variable.ttf", "/fonts/Vera.ttf", "/fonts/VeraBd.ttf", "/fonts/Montserrat-Regular.ttf", "/fonts/Montserrat-Bold.ttf", "/fonts/Montserrat-Italic.ttf", "/fonts/Montserrat-BoldItalic.ttf", "/fonts/Montserrat-Italic-Variable.ttf", "/takeoffs.js", "/takeoffs.css", "/takeoff-geometry.js", "/takeoff-physical.js", "/takeoff-annotations.js", "/takeoff-signatures.js", "/takeoff-graphics.js", "/takeoff-graphics-ui.js", "/takeoff-pane-resize.js", "/takeoff-initial-pages.js", "/takeoff-pdf-tools.js", "/takeoff-pdf-tools.css", "/icons/default-memory.svg", "/icons/takeoff-set-default.png", "/icons/signature.svg", "/icons/trash.svg", "/icons/clear.svg", "/icons/sketch.svg", "/help-glossary.js", "/help-glossary.css", "/takeoff-search.js", "/takeoff-shortcuts.js", "/icons/takeoff-callout.png", "/takeoff-pdf-worker.mjs", "/takeoff-library-links.js", "/icons/takeoff-visibility.png", "/icons/takeoff-bullet-list.png", "/icons/takeoff-numbered-list.png", "/icons/takeoff-add-service.png", "/icons/takeoff-add-barrier.png", "/icons/takeoff-transfer.png", "/icons/takeoff-measure.png", "/header-tagline-media.js", "/header-tagline-character.gif", "/header-tagline-character-still.png"}:
+                elif route in {'/sounds/zoom.mp3', '/sounds/electric.mp3', '/sounds/classifire.mp3', '/sounds/glitch.mp3', '/sounds/can.mp3', '/sounds/swipe.mp3', '/sounds/card.mp3', '/sounds/page.mp3', '/sounds/shutter.mp3', '/sounds/radiobleep.mp3', '/project-popup.css', '/project-pane.js', '/project-details.js', '/games/play.js', '/games/play.css', '/games/fireline-art.js', '/games/fireline.js', '/penetration-references.js', '/sounds/type.mp3', '/sounds/gameover.mp3', '/sounds/money.mp3', '/sounds/flame-whoosh.wav', '/takeoff-visual-search-icon.png', '/takeoff-ocr-icon.png', '/header-steel-intumescent.png', '/sounds/checkpoint.ogg', '/sounds/loading.mp3', '/sounds/new-explosion.mp3', '/sounds/hover.mp3', '/sounds/select.mp3', '/sounds/select-2.mp3', '/sounds/mixkit-vintage-dot-printing-1371.wav', '/takeoff-visual-search.js', '/takeoff-visual-search.css', '/takeoff-ocr-layer.js', '/takeoff-ocr-layer.css', '/header-menu-sounds.js', '/audio-settings.js', '/sounds/mgs1-menu-move.mp3', '/sounds/mgs-confirm2.mp3', '/brand-boot.js', '/brand-boot.css', '/classifire-app.ico', '/register-references.js', '/travel.js', '/travel.css', '/maps-setup.html', '/pdf-cursors.css', '/cursors/pointer.png', '/cursors/precision.png', '/cursors/move.png', '/cursors/text.png', '/cursors/handwriting.png', '/cursors/link.png', '/cursors/resize-nwse.png', '/cursors/resize-nesw.png', '/cursors/resize-horizontal.png', '/cursors/resize-vertical.png', '/cursors/unavailable.png', '/cursors/busy.png', "/", "/index.html", "/company-settings.js", "/classifire-logo.png", "/main-layout.js", "/downloads.css", "/activity.js", "/calculation-queue.js", "/searchable-choice.js", "/pricing-groups.js", "/pricing-groups.css", "/penetration-presentation.js", "/icons/navigation-takeoffs.svg", "/icons/navigation-takeoffs.jpg", "/icons/navigation-help.jpg", "/theme.js", "/language.js", "/language-catalog.js", "/language.css", "/theme.css", "/laser.css", "/laser-steel.svg", "/home-steel-frame.png", "/header-layout.css", "/workspace-art.css", "/pointer-effects.css", "/pointer-effects.js", "/laser-reticle.svg", "/takeoff-header-steel.png", "/takeoff-header-ductwork.png", "/takeoff-header-physical.png", "/takeoff-header-service-plans.png", "/header-steel-spray.png", "/header-steel-board.png", "/header-ductwork.png", "/header-firestopping.png", "/header-estimate.png", "/header-projects.png", "/projects-evidence-banner.png", "/header-firestopping-library.png", "/header-technical-library.png", "/app.js", "/downloads.js", "/styles.css", "/calculators.js", "/calculators.css", "/penetration-breakdown.js", "/penetration.js", "/penetration.css", "/libraries.js", "/library-detail-text.js", "/libraries.css", "/library-editor.js", "/library-editor.css", "/icons/navigation-home.png", "/icons/document.png", "/icons/schedule-add.png", "/icons/scheduler-location.png", "/icons/navigation-help.png", "/icons/navigation-takeoffs.png", "/icons/takeoff-visibility.jpg", "/icons/takeoff-colour-wheel.png", "/icons/takeoff-legend.png", "/ceasefire-logo.png", "/ceasefire-app.ico", "/fonts/Montserrat-Variable.ttf", "/fonts/Vera.ttf", "/fonts/VeraBd.ttf", "/fonts/Montserrat-Regular.ttf", "/fonts/Montserrat-Bold.ttf", "/fonts/Montserrat-Italic.ttf", "/fonts/Montserrat-BoldItalic.ttf", "/fonts/Montserrat-Italic-Variable.ttf", "/takeoffs.js", "/takeoffs.css", "/takeoff-geometry.js", "/takeoff-physical.js", "/takeoff-annotations.js", "/takeoff-signatures.js", "/takeoff-graphics.js", "/takeoff-graphics-ui.js", "/takeoff-pane-resize.js", "/takeoff-initial-pages.js", "/takeoff-pdf-tools.js", "/takeoff-pdf-tools.css", "/icons/default-memory.svg", "/icons/takeoff-set-default.png", "/icons/signature.svg", "/icons/trash.svg", "/icons/clear.svg", "/icons/cyberpunk-controls.svg", "/icons/sketch.svg", "/help-glossary.js", "/help-glossary.css", "/takeoff-search.js", "/takeoff-shortcuts.js", "/icons/takeoff-callout.png", "/takeoff-pdf-worker.mjs", "/takeoff-library-links.js", "/icons/takeoff-visibility.png", "/icons/takeoff-bullet-list.png", "/icons/takeoff-numbered-list.png", "/icons/takeoff-add-service.png", "/icons/takeoff-add-barrier.png", "/icons/takeoff-transfer.png", "/icons/takeoff-measure.png", "/header-tagline-media.js", "/header-tagline-character.gif", "/header-tagline-character-still.png"}:
                     name = "index.html" if route == "/" else route[1:]
                     path = ROOT / "static" / name
                     kind = {".ogg": "audio/ogg", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".gif": "image/gif", ".avif": "image/avif", ".ico": "image/x-icon", ".ttf": "font/ttf"}[path.suffix]
                     payload = path.read_bytes()
                     if name == 'index.html':
-                        payload = render_index(payload, edition)
+                        payload = render_index(payload, edition).replace(b'data-currency="AUD"', f'data-currency="{current_currency()}"'.encode())
                     self.send_payload(200, payload, kind)
                 else:
                     self.send_payload(404, {"error": "Not found."})
@@ -586,6 +691,24 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     if body:
                         raise ValidationError('Document progress does not accept extra options.')
                     self.send_payload(200, download_progress.begin())
+                elif route in ('/api/documentation/statements/query', '/api/documentation/statements.pdf') and self.command == 'POST':
+                    from .statements import statement_request
+                    statement_request(self, body, projects, contacts_http.store, store, scheduler_http.store,
+                                      statement_history, export=route.endswith('.pdf'))
+                elif re.fullmatch(r'/api/documentation/[a-z0-9-]{36}', route) and self.command == 'POST':
+                    if not isinstance(body, dict) or set(body) != {'download'}:
+                        raise ValidationError('Include the current saved project destination only.')
+                    destination = self.capture_download(body['download'])
+                    result = documentation.read(documentation_workspace(self.path), route.rsplit('/', 1)[1])
+                    self.send_download(result['payload'], result['item']['media_type'], result['item']['filename'], destination, frozen_pdf=True)
+                elif re.fullmatch(r'/api/certifications/[a-z0-9-]{1,64}/revisions/[1-9][0-9]{0,9}\.pdf', route) and self.command == 'POST':
+                    if not isinstance(body, dict) or set(body) != {'download'}:
+                        raise ValidationError('Include the current saved project destination only.')
+                    destination = self.capture_download(body['download'])
+                    certificate_id, revision = route.split('/')[3], int(route.rsplit('/', 1)[1][:-4])
+                    service, _ = certificate_context(self.path)
+                    self.send_download(service.revision_pdf(certificate_id, revision), 'application/pdf',
+                                       document_filename('certification', '', revision), destination, frozen_pdf=True)
                 elif route in INSPECTION_REGISTER_XLSX_ROUTES and self.command == 'POST':
                     from .inspection_register_xlsx import render_calculator_register_xlsx, render_passive_register_xlsx
                     from .project_file import project_details
@@ -657,9 +780,30 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     report = build_project_report(body.get('calculators', {}), body.get('penetration'),
                         validate_configuration(body['configuration'] if 'configuration' in body else store.shared_configuration()), project_details(body.get('project_details')),
                         materials=materials, library=libraries, company=self.pdf_company_details('full_product_summary' if materials else 'full_schedule'),
-                        saved_calculators={key: store.calculator_state(key)['inputs'] for key in CALCULATOR_IDS})
+                        saved_calculators={key: store.calculator_state(key)['inputs'] for key in CALCULATOR_IDS},
+                        report_origin=f'http://127.0.0.1:{self.server.server_port}')
                     self.send_download(report, 'application/pdf', 'CEASEFIRE-Full-Product-Summary.pdf' if materials else 'CEASEFIRE-Full-Schedule.pdf', destination,
                                        pdf_kind='full_product_summary' if materials else 'full_schedule')
+                elif route == '/api/addresses/search' and self.command == 'POST':
+                    query, source = search_input(body)
+                    if source == 'online':
+                        self.send_payload(200, address_search.online(query, current_currency()))
+                    elif source == 'national':
+                        self.send_payload(200, address_search.national(query, current_currency()))
+                    else:
+                        country = COUNTRY_BY_CURRENCY.get(current_currency())
+                        addresses = []
+                        pending = False
+                        if len(query) >= 2 and self.crm_user['role'] != 'none':
+                            addresses = contacts_http.store.address_suggestions(query, country)
+                            project_addresses, pending = projects.saved_addresses()
+                            addresses.extend(project_addresses)
+                            if self.crm_user['role'] == 'admin' or not self.crm_user['account_type']:
+                                addresses.extend(store.company_addresses())
+                        result = {'addresses': matching_addresses(query, addresses, country)}
+                        if pending:
+                            result['scan_pending'] = True
+                        self.send_payload(200, result)
                 elif route == '/api/travel/route':
                     if self.command != 'POST':
                         self.send_payload(405, {'error': 'Method not allowed.'})
@@ -670,6 +814,10 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                         self.send_payload(error.status, {'error': str(error)})
                 elif route == '/api/company-settings':
                     self.send_payload(200, store.save_company_settings(body))
+                elif route == '/api/invoice-bank-settings':
+                    self.send_payload(200, store.save_invoice_bank_settings(body))
+                elif route == '/api/currency-settings':
+                    self.send_payload(200, store.save_currency_settings(body))
                 elif route == '/api/project-details':
                     self.send_payload(200, project_details_settings.save_settings(body))
                 elif route == '/api/document-numbering':
@@ -747,18 +895,13 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                         self.send_payload(405, {'error': 'Method not allowed.'})
                         return
                     self.send_payload(200, libraries.create(body))
-                elif route == '/api/libraries/technical':
+                elif route == '/api/libraries/technical' or re.fullmatch(r'/api/libraries/technical/[a-z0-9][a-z0-9_-]{0,119}/(save|delete)', route):
+                    self.send_payload(403, {'error': 'Technical Library records are read-only.'})
+                elif re.fullmatch(r'/api/libraries/technical/[a-z0-9][a-z0-9_-]{0,119}/links', route):
                     if self.command != 'POST':
                         self.send_payload(405, {'error': 'Method not allowed.'})
                         return
-                    self.send_payload(200, libraries.technical_save(None, body))
-                elif re.fullmatch(r'/api/libraries/technical/[a-z0-9][a-z0-9_-]{0,119}/(save|delete|links)', route):
-                    if self.command != 'POST':
-                        self.send_payload(405, {'error': 'Method not allowed.'})
-                        return
-                    key, action = route.split('/')[-2:]
-                    method = {'save': libraries.technical_save, 'delete': libraries.technical_delete, 'links': libraries.technical_link}[action]
-                    self.send_payload(200, method(key, body))
+                    self.send_payload(200, libraries.technical_link(route.split('/')[-2], body))
                 elif re.fullmatch(r'/api/libraries/penetration/[a-z0-9][a-z0-9_-]{0,119}/links/remove', route):
                     if self.command != 'POST':
                         self.send_payload(405, {'error': 'Method not allowed.'})
@@ -839,24 +982,24 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                         raise ValidationError('Include the Firestopping Estimator draft and pricing configuration only.')
                     config = validate_configuration(body['configuration'] if 'configuration' in body else store.shared_configuration())
                     if action == 'definition':
-                        # The calculator uses the reviewed, fixed Services vocabulary.
-                        # Opening an estimate must not load the entire Technical Library.
+                        # Project preparation needs workbook defaults. The Firestopping
+                        # composer loads published classification choices when opened.
                         self.send_payload(200, definition(config))
                     elif action == 'validate-item':
                         from .penetration_entry import validate_item_for_add
                         validate_item_for_add(body['draft'])
                         self.send_payload(200, {'valid': True})
                     elif action == 'calculate':
-                        result = calculate_penetration(body['draft'], config)
+                        result = calculate_penetration(body['draft'], config, library_choices=libraries.calculator_classifications)
                         self.send_payload(200, result)
                     else:
                         from .penetration_report import render_penetration_pdf, build_penetration_register
                         from .project_file import project_details
                         destination = self.capture_download(body['download']) if 'download' in body else None
                         details = project_details(body.get('project_details'))
-                        result = calculate_penetration(body['draft'], config)
+                        result = calculate_penetration(body['draft'], config, library_choices=libraries.calculator_classifications)
                         if action == 'report.pdf':
-                            report = render_penetration_pdf(result, result['definition'], details, library=libraries, company=self.pdf_company_details('firestopping_schedule'))
+                            report = render_penetration_pdf(result, result['definition'], details, library=libraries, company=self.pdf_company_details('firestopping_schedule'), report_origin=f'http://127.0.0.1:{self.server.server_port}')
                             self.send_download(report, 'application/pdf', 'CEASEFIRE-Firestopping-Estimate.pdf', destination, pdf_kind='firestopping_schedule')
                         else:
                             report = build_penetration_register(result, result['definition'], details, library=libraries)
@@ -1002,8 +1145,11 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     self.send_download(workbook, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 'ceasefire-pricing.xlsx', destination)
                 elif route == "/api/pricing/import" and self.command == "POST":
                     from .pricing_workbook import import_pricing_workbook
-                    if set(body) - {"filename", "content_base64", "configuration"}:
+                    if set(body) - {"filename", "content_base64", "configuration", "scope"}:
                         raise ValidationError("Unknown pricing import fields.")
+                    scope = body.get("scope", "library")
+                    if scope not in ("project", "library"):
+                        raise ValidationError("Choose the project or main Pricing Library.")
                     filename, content = body.get("filename"), body.get("content_base64")
                     if not isinstance(filename, str) or not filename.lower().endswith(".xlsx") or len(filename) > 255:
                         raise ValidationError("Choose an Excel .xlsx pricing workbook.")
@@ -1015,8 +1161,12 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                         raise ValidationError("The Excel file upload is invalid.") from exc
                     if not payload or len(payload) > MAX_PRICING_FILE:
                         raise ValidationError("Choose a nonempty Excel file of at most 5 MB.")
-                    proposed = import_pricing_workbook(payload, filename, body['configuration'] if 'configuration' in body else store.shared_configuration(), active_library=True)
+                    previous = body['configuration'] if 'configuration' in body else store.shared_configuration()
+                    proposed = import_pricing_workbook(payload, filename, previous, active_library=True)
                     config = proposed["configuration"]
+                    if scope == "project":
+                        from .catalog import retain_project_import_labels
+                        retain_project_import_labels(config, previous, store.shared_configuration())
                     self.send_payload(200, {**proposed, "catalog": configuration_catalog(config),
                                             "fields": fields(effective_catalog(config))})
                 elif route == "/api/quote-report" and self.command == "POST":
@@ -1039,9 +1189,9 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                     result = calculate(body.get("inputs", {}), configuration, body.get('penetration'), body.get('work_items'))
                     self.send_payload(200, {**result, "work_summary": compile_work_summary(workflow, result)})
                 elif route == "/api/configuration" and self.command == "PUT":
-                    configuration = store.save_configuration(body)
+                    configuration, revision = store.save_pricing_snapshot(body, self.headers.get("X-Pricing-Revision"))
                     libraries.queue_main_price_refresh()
-                    self.send_payload(200, configuration)
+                    self.send_payload(200, configuration, headers={"X-Pricing-Revision": revision})
                 elif route == "/api/quotes" and self.command == "POST":
                     self.send_quote(201, store.save_quote(body))
                 elif route.startswith("/api/quotes/") and self.command == "PUT":
@@ -1056,12 +1206,14 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
             self._company_settings_snapshot = None
             self._pdf_cover_settings_snapshot = {}
             self._documentation_context = None
+            self._statement_operation = None
+            self._statement_fingerprint = None
             self._documentation_identity = None
             self._documentation_fingerprint = None
             self._documentation_receipt = None
-            self.connection.settimeout(15)
             try:
-                with document_theme(self.headers.get('X-Estimator-Document-Theme', 'ceasefire')):
+                with document_theme(self.headers.get('X-Estimator-Document-Theme', 'ceasefire'),
+                                    custom_pdf_palette=self.headers.get('X-Estimator-PDF-Palette') == 'selected'):
                     self.dispatch()
             except DocumentationReplay as replay:
                 try:
@@ -1077,9 +1229,11 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                 self.send_payload(409, {'error':str(exc)})
             except DocumentationNotFound as exc:
                 self.send_payload(404, {'error':str(exc)})
+            except ProjectNumberSourceError as exc:
+                self.send_payload(400, {'error': str(exc), 'message_key': exc.message_key, 'message_args': [exc.name]})
             except ProjectDetailsConflict as exc:
                 self.send_payload(409, {"error": str(exc)})
-            except LibraryConflict as exc:
+            except (LibraryConflict, PricingConflict) as exc:
                 self.send_payload(409, {"error": str(exc)})
             except CertificationConflict as exc:
                 self.send_payload(409, {"error": str(exc)})
@@ -1110,7 +1264,13 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
             do_HEAD = handle_request
 
         def log_request(self, code='-', size='-'):
-            LOGGER.info('%s %s %s', self.command, audit_route(urlsplit(self.path).path), code)
+            method = self.command if self.command in ('GET', 'HEAD', 'POST', 'PUT', 'OPTIONS') else 'OTHER'
+            path = getattr(self, 'path', '').partition('?')[0].partition('#')[0]
+            LOGGER.info(json.dumps({
+                'event': 'http_request', 'at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                'method': method, 'route': '/healthz' if path == '/healthz' else audit_route(path),
+                'status': code,
+            }, separators=(',', ':')))
 
         def log_message(self, format_string, *args):
             # BaseHTTPRequestHandler error messages can contain raw request

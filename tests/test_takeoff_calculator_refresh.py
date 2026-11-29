@@ -161,6 +161,18 @@ class CalculatorRefreshTests(unittest.TestCase):
             self.assertEqual(item[key], before[key])
         self.assertEqual(result['item_results'][-1]['total_length_m'], 20)
 
+    def test_pyrocrete_refresh_checks_the_recorded_member_role(self):
+        identity = self.case.create(fields={'section': '100X100X4SHS', 'product': 'PYROCRETE 60',
+            'member_type': 'Beam', 'exposure': 'Hollow - 4 sides', 'critical_temperature': 500, 'fire_period_min': 120})
+        self.case.confirm(identity)
+        transfer = self.case.preview(identity, 'steel_vermiculite')
+        self.case.apply(transfer)
+        draft = deepcopy(transfer['inputs'])
+        draft['SCHEDULE']['F10'] = '101.6X4CHS'
+        with self.assertRaisesRegex(ValidationError, 'CHS columns only'):
+            self.preview(calculator_id='steel_vermiculite', inputs=draft,
+                         schedule_rows=transfer['schedule_rows'], item_ids=[identity])
+
     def test_foreign_session_cannot_apply_preview(self):
         self.inputs['CALCULATOR']['F11'] = 2; preview = self.preview(); foreign = self.case.service.open()
         with self.assertRaisesRegex(ValidationError, 'preview expired'):

@@ -5,6 +5,7 @@ the caller; parsing never writes configuration or saved quotes.
 """
 
 from copy import deepcopy
+from functools import lru_cache
 import csv
 import hashlib
 import json
@@ -24,7 +25,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.views import Selection
 
 from .document_theme import accent_hex
-from .catalog import (FIRESTOPPING_GROUPS, ValidationError, canonical_firestopping_group, effective_catalog,
+from .currency import current_currency
+from .catalog import (FIRESTOPPING_GROUPS, ValidationError, canonical_firestopping_group, currency_sell_price, effective_catalog,
                       validate_catalog, validate_configuration, yield_unit,
                       product_service_name)
 from .penetration_calculator import firestopping_group_keys
@@ -34,6 +36,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_EXPANDED_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_PARTS = 200
+HEADER_COLOUR = '8D1726'
 XML_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _TEXT_ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 PROPERTY_HEADERS = {
@@ -90,6 +93,10 @@ PRICING_METADATA_SHEET = "CLASSIFIRE Metadata"
 PRICING_METADATA_HEADERS = ("Row key", "Saved values")
 ROW_NOTE_PREFIX = "CLASSIFIRE row reference\n"
 _ROW_KEY = re.compile(r"[0-9a-f]{64}\Z")
+# Fingerprint of the former 392-row template's metadata keys, including its
+# single unused note. Sorting makes identification independent of sheet order.
+_PRE_CLEANUP_TEMPLATE = "da3358e226f088ff0a60c956526475b43dae0001237d5968d74fb91b4cedbe03"
+_PRE_CLEANUP_ORPHAN = "6d0017c3979d4ed7efc355e2723b0cae1bde73ca7411f4864663869cf72d8b8c"
 LEGACY_USE_VECTOR_HEADERS = ("Group", "Selection name", "Price source", "Sell rate", "Yield type", "Yield", "Rate ID", "Use order")
 USE_VECTOR_HEADERS = (*LEGACY_USE_VECTOR_HEADERS, "Yield unit")
 # All layouts feed the same existing pricing parser. Product values have one
@@ -236,7 +243,7 @@ def _format_sheet(sheet, headers, widths, numeric_columns=(), percent_columns=()
     sheet.row_dimensions[1].height = 36
     # Styles are immutable once assigned. Reuse them across cells instead of
     # constructing tens of thousands of identical validated style objects.
-    header_fill = PatternFill("solid", fgColor=accent_hex('8D1726'))
+    header_fill = PatternFill("solid", fgColor=accent_hex(HEADER_COLOUR))
     header_font = Font(name="Calibri", bold=True, color="FFFFFF")
     body_font = Font(name="Calibri", size=11, color="174D8D")
     centred = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -471,9 +478,39 @@ def _shared_yield(records):
     return "Empty text" if values[0] == "" else values[0]
 
 
+def _format_nzd_prices(sheet, headers):
+    price_columns = [headers.index(header) for header in ("Supplier price", "Sell price")]
+    for row in sheet.iter_rows(min_row=2):
+        for column in price_columns:
+            row[column].number_format = '"NZ$"#,##0.00'
+
+
+def _format_template_preferences(workbook, headers):
+    if current_currency() == "NZD":
+        _format_nzd_prices(workbook[COMBINED_SHEET], headers)
+    accent = accent_hex(HEADER_COLOUR)
+    if accent != HEADER_COLOUR:
+        header_fill = PatternFill("solid", fgColor="FF" + accent)
+        for sheet in (workbook[COMBINED_SHEET], workbook["Instructions"]):
+            for cell in sheet[1]:
+                colour = cell.fill.fgColor
+                if colour.type == "rgb" and colour.rgb[-6:] == HEADER_COLOUR:
+                    cell.fill = header_fill
+
+
 def export_pricing_workbook(configuration):
     """Expose editable calculation inputs while preserving saved catalogue metadata."""
-    return _product_service_export(configuration, PRODUCT_SERVICE_VISIBLE_HEADERS, PRODUCT_SERVICE_HEADERS)
+    from .active_pricing import DEFAULT_PRICING_WORKBOOK, default_pricing_configuration
+    configuration = validate_configuration(configuration)
+    if (configuration.get("catalog") and not configuration["inventory"] and not configuration["rates"]
+            and configuration["catalog"] == default_pricing_configuration()["catalog"]):
+        if current_currency() != "NZD" and accent_hex(HEADER_COLOUR) == HEADER_COLOUR:
+            return DEFAULT_PRICING_WORKBOOK.read_bytes()
+        workbook = load_workbook(DEFAULT_PRICING_WORKBOOK, keep_links=False)
+        _format_template_preferences(workbook, PRODUCT_SERVICE_HEADERS)
+        return _serialize_exact(workbook)
+    return _product_service_export(configuration, PRODUCT_SERVICE_VISIBLE_HEADERS, PRODUCT_SERVICE_HEADERS,
+                                   template=DEFAULT_PRICING_WORKBOOK)
 
 
 def _public_use_values(product, rates):
@@ -525,7 +562,8 @@ def _consolidated_overrides(records, product):
 
 def _pricing_basis(supplier, markup, sell):
     """Display a historical sale through the current pricing inputs."""
-    if supplier is not None and math.isclose(supplier * (1 + markup), sell, rel_tol=1e-13, abs_tol=1e-12):
+    if supplier is not None and (math.isclose(supplier * (1 + markup), sell, rel_tol=1e-13, abs_tol=1e-12)
+                                 or (supplier == round(supplier, 2) and currency_sell_price(supplier, markup) == sell)):
         return supplier, markup
     if supplier:
         implied_markup = sell / supplier - 1
@@ -534,18 +572,21 @@ def _pricing_basis(supplier, markup, sell):
     return sell, 0
 
 
-def _edited_product_prices(row, previous, saved_sell, label):
+def _edited_product_prices(row, previous, saved_sell, label, template_prices=None):
     supplier = _number(row["Supplier price"], f"{label} Supplier price", optional=True)
     markup = _number(row["Markup"], f"{label} Markup", optional=True, minimum=-1)
     sell = _number(row["Sell price"], f"{label} Sell price", optional=True)
     old_markup = None
     if previous is not None:
         old_supplier, old_markup = _pricing_basis(previous.get("supplier_price"), previous.get("markup", 0), saved_sell)
+        historical_prices = (old_supplier, old_markup, saved_sell)
+        if template_prices is not None:
+            old_supplier, old_markup, saved_sell = template_prices
         supplier = _excel_precision(supplier, old_supplier)
         markup = _excel_precision(markup, old_markup)
         sell = _excel_precision(sell, saved_sell)
         if (supplier, markup, sell) == (old_supplier, old_markup, saved_sell):
-            return None
+            return None if historical_prices == (supplier, markup, sell) else template_prices
     if previous is None and supplier is None and sell is None:
         raise ValidationError(f"{label}: Enter Supplier price or Sell price.")
     markup_changed = markup is not None and markup != old_markup
@@ -567,17 +608,30 @@ def _saved_row_key(saved):
     return hashlib.sha256(saved.encode("utf-8")).hexdigest()
 
 
-def _product_service_export(configuration, visible, headers):
+def _product_service_export(configuration, visible, headers, *, template=None):
     data = effective_catalog(configuration)
     workbook = _legacy_pricing_workbook(configuration)
     old_sheet = workbook[COMBINED_SHEET]
     legacy_rows = list(old_sheet.values)[1:]
-    workbook.remove(old_sheet)
-    sheet = workbook.create_sheet(COMBINED_SHEET, 0)
-    sheet.append(headers)
+    if template is not None:
+        workbook = load_workbook(template, keep_links=False)
+        sheet = workbook[COMBINED_SHEET]
+        row_styles = [tuple(cell._style for cell in sheet[number]) for number in (2, 3)]
+        widths = {column: dimension.width for dimension in sheet.column_dimensions.values()
+                  for column in range(dimension.min, dimension.max + 1)}
+        metadata = workbook[PRICING_METADATA_SHEET]
+        for page in (sheet, metadata):
+            page.delete_rows(2, page.max_row - 1)
+            for number in list(page.row_dimensions):
+                if number > 1:
+                    del page.row_dimensions[number]
+    else:
+        workbook.remove(old_sheet)
+        sheet = workbook.create_sheet(COMBINED_SHEET, 0)
+        sheet.append(headers)
+        metadata = None
     current_layout = headers in (PRODUCT_SERVICE_HEADERS, COLUMN_M_PRODUCT_SERVICE_HEADERS)
-    metadata = None
-    if headers == PRODUCT_SERVICE_HEADERS:
+    if headers == PRODUCT_SERVICE_HEADERS and metadata is None:
         metadata = workbook.create_sheet(PRICING_METADATA_SHEET)
         metadata.sheet_state = "veryHidden"
         metadata.protection.sheet = True
@@ -589,7 +643,7 @@ def _product_service_export(configuration, visible, headers):
             rate = deepcopy(source)
             rate["price_mode"] = _rate_mode(rate, configuration)
             uses[rate["id"]] = (group, order, rate)
-    for row in legacy_rows:
+    for number, row in enumerate(legacy_rows, 2):
         values = dict(zip(COMPACT_HEADERS, row))
         product = products.get(values["Inventory ID"])
         records = [uses[identity] for identity in _unpack_uses(values["Rate ID"], "Rate ID") if identity]
@@ -620,7 +674,22 @@ def _product_service_export(configuration, visible, headers):
         if metadata is not None:
             key = _saved_row_key(saved)
             metadata.append((key, saved))
-            sheet.cell(sheet.max_row, 1).comment = Comment(ROW_NOTE_PREFIX + key, "CLASSIFIRE", width=280, height=70)
+            sheet.cell(number, 1).comment = Comment(ROW_NOTE_PREFIX + key, "CLASSIFIRE", width=280, height=70)
+        if template is not None:
+            cells = [sheet.cell(number, column) for column in range(1, len(headers) + 1)]
+            for cell, style in zip(cells, row_styles[number % 2]):
+                cell._style = style
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+            # Wrap the current product's text using the template's column widths.
+            lines = max(sum(max(1, math.ceil(len(line) / max(1, widths[cell.column] - 3)))
+                            for line in str(cell.value or "").splitlines() or [""]) for cell in cells)
+            sheet.row_dimensions[number].height = min(409, max(31, 16 * lines + 8))
+    if template is not None:
+        _format_template_preferences(workbook, headers)
+        sheet.auto_filter.ref = sheet.dimensions
+        sheet.print_area = sheet.dimensions
+        return _serialize_exact(workbook, escape_text=True)
     widths_by_header = {"Product/Service": 64, "Manufacturer": 27, "Group": 29, "Firestopping groups": 34,
                         "Yield": 25, "Rate overrides": 27}
     widths = {get_column_letter(index): widths_by_header.get(header, 19) for index, header in enumerate(headers, 1)}
@@ -683,8 +752,8 @@ def _product_service_export(configuration, visible, headers):
         ["Prices", pricing_instructions],
         ["Yield", yield_instructions],
         ["Yield unit", "The estimator derives this reference from the group. Area coverage uses m² / unit and mastic uses m / unit. Groups without a yield remain blank."],
-        ["Group", "Separate Main Estimator group keys with semicolons. Every linked use takes the product's Sell price. Existing uses retain their names, order and yields. A new use takes the Product/Service name and inherits a shared yield when its unit matches. Names must be unique within each group."],
-        ["Firestopping groups", "Firestopping Estimator group keys are separated by semicolons. These assignments control which product dropdowns contain the item. Leave blank to remove the product from all Firestopping dropdowns."],
+        ["Group", "Separate Estimates group keys with semicolons. Every linked use takes the product's Sell price. Existing uses retain their names, order and yields. A new use takes the Product/Service name and inherits a shared yield when its unit matches. Names must be unique within each group."],
+        ["Firestopping groups", "Firestopping Calculator group keys are separated by semicolons. These assignments control which product dropdowns contain the item. Leave blank to remove the product from all Firestopping dropdowns."],
         ["Width, Length and Area", "Firestopping uses these product dimensions and area directly. Values are millimetres and square metres."],
         ["Add or remove", "Add a new product with Product/Service and its pricing and groups. To remove an entry, clear its visible editable cells."],
         ["Saved values", saved_values_instructions],
@@ -915,6 +984,24 @@ def _rows(sheet, headers, *, max_rows=MAX_ROWS, text_cells=None):
         yield row_number, dict(zip(headers, values))
 
 
+@lru_cache(maxsize=1)
+def _bundled_pricing_rows():
+    """Identify the distributed workbook's visible prices and unused row notes."""
+    from .active_pricing import DEFAULT_PRICING_WORKBOOK
+
+    workbook = load_workbook(DEFAULT_PRICING_WORKBOOK, keep_links=False)
+    try:
+        prices = {
+            label.comment.text.removeprefix(ROW_NOTE_PREFIX): (supplier.value, markup.value, sell.value)
+            for label, supplier, markup, sell in workbook[COMBINED_SHEET].iter_rows(min_row=2, max_col=4)
+            if label.comment is not None
+        }
+        keys = {key for (key,) in workbook[PRICING_METADATA_SHEET].iter_rows(min_row=2, max_col=1, values_only=True)}
+        return prices, keys - prices.keys()
+    finally:
+        workbook.close()
+
+
 def _pricing_saved_rows(sheet, text_cells, row_keys):
     snapshots = {}
     for position, row in _rows(sheet, PRICING_METADATA_HEADERS, max_rows=2 * MAX_ROWS, text_cells=text_cells):
@@ -931,7 +1018,30 @@ def _pricing_saved_rows(sheet, text_cells, row_keys):
             raise ValidationError(f"{COMBINED_SHEET} row {number}: Unknown or duplicate CLASSIFIRE row note.")
         saved_rows[number] = snapshots[key]
         used_keys.add(key)
-    return saved_rows, len(used_keys) != len(snapshots)
+    unused_keys = snapshots.keys() - used_keys
+    template_prices = {}
+    prices, bundled_unused = _bundled_pricing_rows()
+    # Use the distributed template's original visible prices to detect edits.
+    if snapshots.keys() == prices.keys() | bundled_unused and bundled_unused <= unused_keys:
+        template_prices = {number: prices[key] for number, key in row_keys.items() if key in prices}
+        unused_keys -= bundled_unused
+    elif _PRE_CLEANUP_ORPHAN in unused_keys and hashlib.sha256(
+        "".join(sorted(snapshots)).encode("ascii")
+    ).hexdigest() == _PRE_CLEANUP_TEMPLATE:
+        from .active_pricing import retired_pricing_template_prices
+
+        retired_prices = retired_pricing_template_prices()
+        for number, key in row_keys.items():
+            if key in prices:
+                template_prices[number] = prices[key]
+            else:
+                # The user may have assigned a formerly unused product to a
+                # group or edited its price before importing the earlier file.
+                product_id = json.loads(snapshots[key][1])["product"]["id"]
+                if product_id in retired_prices:
+                    template_prices[number] = tuple(retired_prices[product_id])
+        unused_keys.discard(_PRE_CLEANUP_ORPHAN)
+    return saved_rows, bool(unused_keys), template_prices
 
 
 def _pricing_rows(workbook, text_cells, row_keys):
@@ -949,10 +1059,10 @@ def _pricing_rows(workbook, text_cells, row_keys):
     if headers == PRODUCT_SERVICE_HEADERS:
         if PRICING_METADATA_SHEET not in names:
             raise ValidationError("This pricing workbook is missing the CLASSIFIRE Metadata sheet. Re-export the workbook and keep all sheets.")
-        saved_rows, missing_row_notes = _pricing_saved_rows(workbook[PRICING_METADATA_SHEET],
-                                                            text_cells.get(PRICING_METADATA_SHEET), row_keys)
+        saved_rows, missing_row_notes, template_prices = _pricing_saved_rows(
+            workbook[PRICING_METADATA_SHEET], text_cells.get(PRICING_METADATA_SHEET), row_keys)
         return _product_service_rows(sheet, sheet_text, headers, saved_rows=saved_rows,
-                                     missing_row_notes=missing_row_notes)
+                                     missing_row_notes=missing_row_notes, template_prices=template_prices)
     if PRICING_METADATA_SHEET in names:
         raise ValidationError("Inventory & Rates headers must match the exported CLASSIFIRE template.")
     if headers in (COLUMN_M_PRODUCT_SERVICE_HEADERS, CONSOLIDATED_PRODUCT_SERVICE_HEADERS,
@@ -1173,7 +1283,7 @@ def _consolidated_use_edits(row, product, uses, groups, rules, label, *, hide_em
     return keys, override_edits, None, scalar, changed
 
 
-def _product_service_rows(sheet, text_cells, headers, *, saved_rows=None, missing_row_notes=False):
+def _product_service_rows(sheet, text_cells, headers, *, saved_rows=None, missing_row_notes=False, template_prices=None):
     """Expand the simple view using hidden per-use data as its lossless base."""
     prepared, metadata = [], {}
     reference = effective_catalog({})
@@ -1246,9 +1356,14 @@ def _product_service_rows(sheet, text_cells, headers, *, saved_rows=None, missin
         product_label = _text(row["Product/Service"] or product_service_name(source_product,
                     [use["rate"] for use in existing_uses]) or row.get("Product name"), f"{label} Product/Service")
         standalone = bool(existing_uses) and source_product is None
+        unchanged_template_prices = None
         if current_layout:
             previous = existing_uses[0]["rate"] if standalone else source_product
-            prices = _edited_product_prices(row, previous, saved["sell_price"], label)
+            original_prices = template_prices.get(number) if template_prices else None
+            prices = _edited_product_prices(row, previous, saved["sell_price"], label,
+                                           original_prices)
+            if original_prices and (prices is None or prices == original_prices):
+                unchanged_template_prices = original_prices
             if prices is None:
                 legacy["Supplier price"] = previous.get("supplier_price")
                 legacy["Markup"] = previous.get("markup", 0)
@@ -1390,6 +1505,7 @@ def _product_service_rows(sheet, text_cells, headers, *, saved_rows=None, missin
         metadata[number] = {"saved": saved, "product_label": product_label,
                             "rename": product_label != saved["label"], "standalone": standalone,
                             "yield_changed": changed_yield, "yield": scalar, "sell_price": row["Sell price"],
+                            "unchanged_template_prices": unchanged_template_prices,
                             "standalone_prices": prices if standalone else None,
                             "firestopping_groups": firestopping_groups, "manufacturer": manufacturer,
                             "manufacturer_column": "Manufacturer" in row}
@@ -1402,6 +1518,7 @@ def _product_service_rows(sheet, text_cells, headers, *, saved_rows=None, missin
         meta = metadata[number]
         source = meta["saved"]["product"]
         item["_original"] = source if source and source.get("id") == item["Inventory ID"] else None
+        item["_unchanged_template_prices"] = meta["unchanged_template_prices"]
         if modern:
             item["_property_headers"] = CALCULATOR_PROPERTY_HEADERS
         item["_product_service"] = (meta["product_label"] if meta["rename"] else
@@ -1557,6 +1674,15 @@ def import_pricing_workbook(payload, filename, current_configuration, *, active_
                 item["calculated_sell_price"] = item["sales_price"] if not unchanged else old.get("calculated_sell_price", item["sales_price"])
             else:
                 item["sales_price"] = entered_sell
+            prices = row.get("_unchanged_template_prices")
+            if active_library and prices:
+                # Preserve the exact original cell even if Excel rounded on save
+                # or computing supplier × (1 + markup) differs by a floating-point bit.
+                supplier, markup, sell = prices
+                if None not in prices and math.isclose(supplier * (1 + markup), sell, rel_tol=1e-13, abs_tol=1e-12):
+                    if mode == "supplier_markup" and item["sales_price"] != sell:
+                        item["calculated_sell_price"] = sell
+                    item.update(supplier_price=supplier, markup=markup, sales_price=sell)
             proposed["inventory"].append(item)
 
         inventory = {item["id"]: item for item in proposed["inventory"]}
@@ -1643,7 +1769,9 @@ def import_pricing_workbook(payload, filename, current_configuration, *, active_
         configuration = validate_configuration({"catalog": proposed, "inventory": {}, "rates": {}})
         if active_library:
             configuration = active_configuration(configuration)
-            proposed = configuration["catalog"]
+            # Compare the same view on both sides. Linked uses inherit the owner's
+            # manufacturer, even when their historical snapshot stores another value.
+            proposed = effective_catalog(configuration)
             inventory = {item["id"]: item for item in proposed["inventory"]}
         summary = {
             "inventory": _changes({key: _inventory_comparison(item) for key, item in previous_inventory.items()},

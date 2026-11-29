@@ -93,13 +93,13 @@ class TechnicalServiceReviewTests(unittest.TestCase):
             with self.subTest(services=services), self.assertRaises(ValueError):
                 self.validated(plan)
 
-    def test_six_category_na_policy_takes_priority_over_reviewed_service(self):
+    def test_reviewed_penetrant_is_available_alongside_a_structural_or_opening_category(self):
         for category in MOVED_SERVICE_CATEGORIES:
             discovery = deepcopy(self.discovery)
             discovery['synthetic-service-1']['category'].append(category)
             result = project(self.public, discovery, self.validated())
             with self.subTest(category=category):
-                self.assertEqual(result['synthetic-service-1']['services'], ['N/A'])
+                self.assertEqual(result['synthetic-service-1']['services'], ['Copper Pipes'])
                 self.assertEqual(result['synthetic-service-1']['category'], discovery['synthetic-service-1']['category'])
 
     def test_duplicate_items_or_unknown_plan_keys_are_rejected(self):

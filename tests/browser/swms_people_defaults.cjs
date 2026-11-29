@@ -3,8 +3,7 @@ const expect=baseExpect.configure({timeout:30000});
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {openProjectSection,clickProjectControl,prepareProjectForSave}=require('./project_actions.cjs');
 
-// Isolated fixture: existing signed documents stay literal; new statements use
-// saved Personal Details only when the user explicitly inserts a signature.
+// Isolated fixture for signature defaults and the wording reused by new statements.
 module.exports=async function peopleDefaults(root,output){
   const directory=path.join(output,'people-signatures');
   const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'swms_fixture.py'),'--directory',directory,'--edition','full'],{cwd:root,windowsHide:true});
@@ -143,8 +142,48 @@ module.exports=async function peopleDefaults(root,output){
     await expect(host.locator('.swms-message')).toBeHidden();
     await newStatement();await expect(host.getByLabel('Project Name',{exact:true})).toBeVisible();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(window.CeasefireSWMS.projectFingerprint()).editor.fields.reviewers),[]);
+    const sampleFields = [
+      ['Communication and responsibilities', 'toolbox'],
+      ['Qualifications, duties and training', 'duties'],
+      ['Activity and work requirements', 'requirements'],
+      ['Employee acknowledgement', 'acknowledgement'],
+      ['Emergency Response', 'emergency_notify'],
+    ];
+    const byKey = key => host.locator('[data-swms-required-path="' + key + '"]');
+    async function saveWording() {
+      const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/swms/save');
+      await host.getByRole('button', {name:'Save', exact:true}).first().click();
+      assert.equal((await saved).status(), 200);
+      await expect(host).toHaveAttribute('aria-busy', 'false');
+    }
+    for (const [title, key] of sampleFields) {
+      const section = group(title), reset = section.getByRole('button', {name:'Reset', exact:true});
+      await section.locator(':scope > summary').click();
+      await expect(reset).toBeVisible();
+      await expect(reset).toHaveAttribute('title', 'Reset');
+      await expect(reset).toHaveText('');
+      await expect(reset.locator('svg[aria-hidden="true"]')).toBeVisible();
+      const [card, action] = await Promise.all([section.boundingBox(), reset.boundingBox()]);
+      assert.deepEqual([action.width, action.height], [42, 42], title + ' reset size');
+      assert.ok(card.x + card.width - action.x - action.width < 32, title + ' reset aligns right');
+      await byKey(key).fill(key === 'duties' ? '' : 'Saved ' + key);
+    }
+    await saveWording();
+    await newStatement();
+    for (const [title, key] of sampleFields) {
+      await group(title).locator(':scope > summary').click();
+      await expect(byKey(key)).toHaveValue(key === 'duties' ? '' : 'Saved ' + key);
+    }
+    await group('Communication and responsibilities').getByRole('button', {name:'Reset', exact:true}).click();
+    await expect(byKey('toolbox')).toHaveValue(defaults.factory_text.toolbox);
+    await expect(byKey('emergency_notify')).toHaveValue('Saved emergency_notify');
+    await saveWording();
+    const nextDefaults = await post('defaults', {details:{}});
+    assert.equal(nextDefaults.fields.toolbox, defaults.factory_text.toolbox);
+    assert.equal(nextDefaults.fields.duties, '');
+    assert.equal(nextDefaults.fields.emergency_notify, 'Saved emergency_notify');
     assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
-    return 'SWMS defaults: no automatic people, no selected works or tables, final work choice can be removed and empty choices survive Save/reopen; people are added explicitly, cancel leaves blank, successful signatures read latest saved Personal Details into empty applicable fields only, manual values preserved across delayed profile reads, Clear resets associated name/position, manager and site signoff fill, no shared profile/people writes, and old signed statement snapshots unchanged';
+    return 'SWMS defaults verified for explicit signatures, saved people and work selections, all five reusable text sections, empty wording, and section-specific resets.';
   }catch(error){fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(path.join(directory,'server.log'),logs);throw error;}
   finally{await browser?.close();server.kill();}
 };

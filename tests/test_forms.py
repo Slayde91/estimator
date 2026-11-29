@@ -74,6 +74,35 @@ class FormsTests(unittest.TestCase):
         self.staff = [self.admin,self.editor,self.other,self.viewer]
         self.store = Forms(self.path,lambda: self.staff,lambda: {'name':'Example Co','phone':'123'})
 
+    def test_account_type_access_for_new_templates_and_old_editors(self):
+        people = {}
+        for account in ('estimator', 'coordinator', 'technician', 'technician_plus'):
+            role = 'none' if account.startswith('technician') else 'editor'
+            people[account] = {'id': account, 'name': account, 'role': role, 'account_type': account}
+        self.staff.extend(people.values())
+        body = template(account_types=['estimator', 'technician_plus'])
+        saved = self.store.save_template(self.admin, body)
+        self.assertEqual(saved['account_types'], body['account_types'])
+        self.assertFalse(saved['can_fill'])
+        self.assertTrue(self.store.template(people['estimator'], saved['id'])['can_fill'])
+        self.assertFalse(self.store.template(people['coordinator'], saved['id'])['can_fill'])
+        with self.assertRaises(FormError):
+            self.store.save_entry(people['coordinator'], entry(saved, {'site':'Site'}))
+        assignees = self.store.assignees(self.admin, saved['id'], saved['version'])['staff']
+        self.assertEqual({item['id'] for item in assignees}, {'estimator','technician_plus'})
+        self.assertEqual(self.store.templates(people['technician_plus']), {'templates': []})
+        request = {'id':identifier(), 'template_id':saved['id'], 'template_version':1, 'member_id':'technician_plus'}
+        self.store.assign_entry(self.admin, request)
+        self.assertEqual(self.store.entry(people['technician_plus'],request['id'])['id'], request['id'])
+        with self.assertRaises(FormError):
+            self.store.entry(people['technician'],request['id'])
+        legacy_edit = {k:v for k,v in body.items() if k != 'account_types'}
+        revised = self.store.save_template(self.admin, {**legacy_edit, 'version':1, 'description':'Updated'})
+        self.assertEqual(revised['account_types'], body['account_types'])
+        for invalid in ([], ['editor'], ['technician', 'technician']):
+            with self.assertRaises(ValidationError):
+                self.store.save_template(self.admin, template(account_types=invalid))
+
     def test_named_technicians_see_and_complete_only_their_own_requested_forms(self):
         technician = {'id':'field','name':'Field','role':'none','account_type':'technician'}
         technician_plus = {'id':'field-plus','name':'Plus','role':'none','account_type':'technician_plus'}

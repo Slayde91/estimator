@@ -1,4 +1,5 @@
 const {fillProjectDetails}=require('./project_actions.cjs');
+const {themeColors, modernThemes}=require('./theme_navigation.cjs');
 // Project navigation, native file picking and real attachment writes use only
 // a disposable production server and its synthetic project folder.
 const { chromium, expect } = require('@playwright/test');
@@ -22,7 +23,23 @@ const ready = new Promise((resolve,reject) => {
   server.once('exit',code => { clearTimeout(timer); reject(new Error(`Fixture exited ${code}: ${logs}`)); });
 });
 const errors = [], requests = [], evidence = {};
-async function idle() { await page.waitForFunction(() => { const state = window.CeasefireDesktop?.status(); return state?.ready && !state.busy; }); }
+async function idle() {
+  try {
+    await page.waitForFunction(() => { const state = window.CeasefireDesktop?.status(); return state?.ready && !state.busy; });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      view:document.querySelector('.view:not([hidden])')?.id,
+      desktop:window.CeasefireDesktop?.status(),
+      busyElements:[...document.querySelectorAll('[aria-busy=true],dialog[open]')].map(el=>el.id||el.className),
+      pending:Object.keys(window).filter(name => {
+        if (!/^(?:Ceasefire|Classifire)/.test(name)) return false;
+        const api = window[name];
+        return api?.hasPendingOperation?.() || api?.isBusy?.() || (typeof api?.busy === 'function' && api.busy());
+      })
+    }));
+    throw new Error('Estimator did not become idle: '+JSON.stringify(diagnostic),{cause:error});
+  }
+}
 async function enter(name) {
   await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name,exact:true}).click();
   await expect(page.locator(`.nav-button[data-view="${name === 'Projects' ? 'projects' : {Home:'home',Estimates:'estimate',Calculators:'calculators',Takeoffs:'takeoffs',Libraries:'pricing',Help:'help'}[name]}"]`)).toHaveAttribute('aria-current','page');
@@ -80,22 +97,26 @@ function contrast(a,b) {
   const beforeThemes = await snapshot(), save = page.locator('#save-current-project');
   await page.getByRole('button',{name:'Settings',exact:true}).click(); await idle();
   evidence.appearance = [];
-  for (const theme of ['ceasefire','midnight','ocean','forest','slate']) {
+  for (const theme of ['ceasefire','midnight','ocean']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    const palette = theme === 'ceasefire' ? {
+      'theme-raised':'rgb(255, 255, 255)', accent:'rgb(17, 24, 39)', 'theme-button':'rgb(208, 0, 27)',
+      'theme-button-hover':'rgb(243, 244, 246)', dragBorder:'rgb(107, 114, 128)'
+    } : await themeColors(page, ['theme-raised','accent','theme-button','theme-button-hover']);
     for (const width of [1600,764,390,320]) {
       await page.setViewportSize({width,height:1000}); await page.mouse.move(1,1);
-      await expect(button).toHaveCSS('background-color','rgb(255, 255, 255)');
-      await expect(button).toHaveCSS('color','rgb(17, 24, 39)');
+      await expect(button).toHaveCSS('background-color',palette['theme-raised']);
+      await expect(button).toHaveCSS('color',palette.accent);
+      await expect(save).toHaveCSS('background-color',palette['theme-button']);
+      await expect(save).toHaveCSS('color','rgb(255, 255, 255)');
       const normal = await appearance(button), saveStyle = await appearance(save);
-      assert.ok(contrast(normal.color,normal.background)>=4.5,'The white button keeps readable icon contrast');
+      assert.ok(contrast(normal.color,normal.background)>=4.5,'Project files keeps readable icon contrast');
       assert.equal(normal.width,width<=720?44:48); assert.equal(normal.height,normal.width);
-      assert.equal(saveStyle.background,'rgb(208, 0, 27)','Save uses its red background');
-      assert.equal(saveStyle.color,'rgb(255, 255, 255)');
-      await button.hover(); await expect(button).toHaveCSS('background-color','rgb(243, 244, 246)');
+      await button.hover(); await expect(button).toHaveCSS('background-color',palette['theme-button-hover']);
       const hover = await appearance(button); assert.ok(contrast(hover.color,hover.background)>=4.5);
       await page.mouse.move(1,1); await drop('appearance.txt','Not uploaded','dragenter');
-      await expect(button).toHaveClass(/is-dragover/); await expect(button).toHaveCSS('background-color','rgb(243, 244, 246)');
-      await expect(button).toHaveCSS('border-color','rgb(107, 114, 128)'); const drag = await appearance(button);
+      await expect(button).toHaveClass(/is-dragover/); await expect(button).toHaveCSS('background-color',palette['theme-button-hover']);
+      await expect(button).toHaveCSS('border-color',palette.dragBorder || palette['theme-button-hover']); const drag = await appearance(button);
       await drop('appearance.txt','Not uploaded','dragleave'); await expect(button).not.toHaveClass(/is-dragover/);
       await save.focus(); await page.keyboard.press('Tab'); await expect(button).toBeFocused();
       const focus = await appearance(button); assert.equal(focus.outline,'solid'); assert.equal(focus.outlineWidth,'3px');
@@ -107,6 +128,17 @@ function contrast(a,b) {
       await page.locator('#header-project-actions').screenshot({path:screenshot});
       evidence.appearance.push({theme,width,normal,hover,drag,focus,save:saveStyle,screenshot});
     }
+    await page.locator('#theme-toggle').click();
+  }
+  for (const theme of modernThemes) {
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    const modern = await themeColors(page,['theme-button']);
+    await expect(save).toHaveCSS('background-color',modern['theme-button']);
+    await expect(button).toHaveCSS('height','42px');
+    await page.locator('#theme-toggle').click();
+  }
+  for (const current of ['cyberpunk','cyberpunk-classifire']) {
+    await expect(page.locator('html')).toHaveAttribute('data-theme',current);
     await page.locator('#theme-toggle').click();
   }
   await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');

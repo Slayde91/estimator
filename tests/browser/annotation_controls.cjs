@@ -48,9 +48,9 @@ async function point(x,y){const overlay=page.locator(".takeoff-overlay");await o
   await field("P").selectOption("Plasterboard wall");await expect(field("M")).toHaveValue("Vertical");await field("P").selectOption("Plasterboard ceiling");await expect(field("M")).toHaveValue("Horizontal");
   evidence.form=await page.locator("#penetration-row-fields").evaluate(el=>[...el.querySelectorAll(".penetration-field-pair")].map(pair=>[...pair.querySelectorAll("[data-penetration-field]")].map(field=>field.dataset.penetrationField)));
   await page.screenshot({path:path.join(output,"firestopping-details.png")});
-  await page.getByRole("tab",{name:"OTHER",exact:true}).click();
+  await page.getByRole("tab",{name:"Other",exact:true}).click();
   assert.equal(await field("AE").evaluate(el=>el.closest(".penetration-field-pair").contains(document.querySelector('[data-penetration-field="AF"]'))),true);
-  await page.getByRole("tab",{name:"DETAILS",exact:true}).click();
+  await page.getByRole("tab",{name:"Details",exact:true}).click();
   await field("J").selectOption({label:"Bulkheads"});
   await page.getByRole("tab",{name:"Bulkhead",exact:true}).click();await field("BB").fill("300");await field("BB").press("Tab");
   await page.getByRole("tab",{name:"Products and labour",exact:true}).click();await expect(page.locator("#notice-dialog")).not.toBeVisible();await expect(field("W")).toBeVisible();
@@ -60,7 +60,7 @@ async function point(x,y){const overlay=page.locator(".takeoff-overlay");await o
   let release,seen=false;const held=new Promise(resolve=>release=resolve);
   await page.route("**/api/penetration/calculate",async route=>{seen=true;await held;await route.continue();});
   await field("W").selectOption({index:1});await expect.poll(()=>seen).toBe(true);
-  await expect(page.locator("html")).toHaveAttribute("aria-busy","true");assert.match(await page.locator("body").evaluate(el=>getComputedStyle(el).cursor),/cursors\/busy\.png/);release();await idle();await page.unroute("**/api/penetration/calculate");evidence.loading=true;
+  await expect(page.locator("html")).toHaveAttribute("aria-busy","true");assert.match(await page.locator("body").evaluate(el=>getComputedStyle(el).cursor),/^progress$/);release();await idle();await page.unroute("**/api/penetration/calculate");evidence.loading=true;
   stage="Steel searchable sections";
   for(const name of ["Steel (spray)","Steel (board)"]){await chooseCalculator(page,name);await idle();await page.locator("#calculator-pages button").filter({hasText:/^SCHEDULE$/}).click();await idle();const input=page.locator(".searchable-choice input").first();await expect(input).toBeVisible();await input.locator("..").getByRole("button").click();await expect(page.getByRole("listbox")).toBeVisible();await input.fill("100UC");await input.press("ArrowDown");await input.press("Enter");await expect(input).toHaveValue(/100UC/);await idle();evidence[name]=await input.inputValue();}
   stage="Duct column and document order";await chooseCalculator(page,"Ductwork (spray/wrap)");await idle();await page.locator("#calculator-pages button").filter({hasText:/^SCHEDULE$/}).click();await idle();const headers=await page.locator("#calculator-grid thead th").allTextContents();const orientation=headers.findIndex(text=>text.trim()==="Orientation");assert.ok(orientation>=0);assert.match(headers[orientation+1],/Product/);evidence.ductHeaders=headers;

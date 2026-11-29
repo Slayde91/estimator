@@ -11,7 +11,7 @@ from .catalog import ValidationError
 from .form_fields import approval_row_ids, is_person_group, validate_template, validate_values
 from .form_rich_text import plain_form_text
 
-FORM_PDF_THEMES = ('ceasefire', 'midnight', 'ocean', 'forest', 'slate')
+FORM_PDF_THEMES = ('ceasefire', 'midnight', 'ocean', 'forest', 'slate', 'cyberpunk')
 
 
 class FormError(ValidationError):
@@ -72,6 +72,9 @@ def _can_manage_forms(user):
 
 
 def _matches_template_role(data, user, *, requested=False):
+    if 'account_types' in data:
+        account = 'admin' if user['role'] == 'admin' else user.get('account_type')
+        return account in data['account_types'] and (requested or not _requested_forms_only(user))
     if _requested_forms_only(user):
         return requested and _form_role(user) in data['roles']
     return user.get('account_type') in (COORDINATOR, ESTIMATOR) or user['role'] in data['roles']
@@ -217,7 +220,7 @@ class Forms:
     def save_template(self, user, body):
         self._manager(user)
         key, expected = _identity(body.get('id')), _version(body.get('version'))
-        definition = validate_template(body,{person['id'] for person in self.staff()})
+        staff_ids = {person['id'] for person in self.staff()}
         request_key = _request_key('template', user, body)
         with self.connect(True) as db:
             row = db.execute('SELECT * FROM form_templates WHERE id=?', (key,)).fetchone()
@@ -230,6 +233,12 @@ class Forms:
                     return self._template(db, user, key)
             if expected != (row['version'] if row else 0):
                 raise FormError('This template changed. Reopen it before saving.', 409)
+            # Older editors omit the new field. Retain the saved access policy on those updates.
+            if row and 'account_types' not in body:
+                previous = self._template(db, user, key, internal=True)
+                if 'account_types' in previous:
+                    body = {**body, 'account_types': previous['account_types']}
+            definition = validate_template(body, staff_ids)
             version = expected + 1
             if row:
                 db.execute('UPDATE form_templates SET version=?,request_key=? WHERE id=?', (version, request_key, key))

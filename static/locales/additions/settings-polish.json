@@ -14,9 +14,19 @@
     "Iskedyul ng Bakal | Board",
     "Bảng thép | Tấm"
   ],
-  "Duct Schedule": [
-    "덕트 일람표",
-    "Iskedyul ng Duct",
-    "Bảng ống gió"
+  "Currency": [
+    "통화",
+    "Salapi",
+    "Tiền tệ"
+  ],
+  "AUD — Australian dollar (10% GST)": [
+    "AUD — 호주 달러 (GST 10%)",
+    "AUD — Dolyar ng Australia (10% GST)",
+    "AUD — Đô la Úc (GST 10%)"
+  ],
+  "NZD — New Zealand dollar (15% GST)": [
+    "NZD — 뉴질랜드 달러 (GST 15%)",
+    "NZD — Dolyar ng New Zealand (15% GST)",
+    "NZD — Đô la New Zealand (GST 15%)"
   ]
 }

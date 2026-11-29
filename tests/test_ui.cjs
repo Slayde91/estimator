@@ -25,12 +25,13 @@ function element(tag='div') {
 }
 function byId(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}
 const context = {
-  document:{addEventListener(){},getElementById:id=>['workflow','work-summary'].includes(id)?null:byId(id),querySelector:selector=>byId(`selector:${selector}`),querySelectorAll:()=>[],createElement:element,createTextNode:text=>text,body:element()},
+  document:{addEventListener(){},getElementById:id=>['workflow','work-summary','currency-form'].includes(id)?null:byId(id),querySelector:selector=>byId(`selector:${selector}`),querySelectorAll:()=>[],createElement:element,createTextNode:text=>text,documentElement:element('html'),body:element()},
   window:{addEventListener(){},scrollTo(options){scrollCalls.push(options);},CeasefireCalculators:{projectFingerprint:()=>'',hasUnsavedChanges:()=>false,prepareDefaults:async()=>({}),applyProject(){}}}, Intl, Number, JSON, Object, Set, Array, String, Promise, Error,
   setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:callback=>callback(),AbortController, console,
   FileReader:class { readAsDataURL(){this.result='data:application/octet-stream;base64,AAAA';queueMicrotask(()=>this.onload());} },
 };
 context.window.CeasefireI18n = require('./english_i18n_fixture.cjs')();
+context.window.ClassifireHomeDashboards = {open:async()=>{},leave:async()=>true,isDirty:()=>false,hasReturn:()=>false};
 context.window.CeasefirePricingGroups = {
   close() {},
   create({label, selected, disabled, onChange}) {
@@ -43,9 +44,12 @@ context.window.CeasefirePricingGroups = {
   }
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync('static/currency.js','utf8'),context);
 vm.runInContext(fs.readFileSync('static/calculation-queue.js','utf8'),context);
 vm.runInContext(fs.readFileSync('static/downloads.js','utf8'),context);
 vm.runInContext(fs.readFileSync('static/document-workflow-board.js','utf8'),context);
+vm.runInContext(fs.readFileSync('static/list-pagination.js','utf8'),context);
+vm.runInContext(fs.readFileSync('static/dashboard-record-navigation.js','utf8'),context);
 let source=fs.readFileSync('static/app.js','utf8');
 source=source.replace(/  bootstrap\(\);\s*\}\)\(\);\s*$/, `
   globalThis.audit={state,savePricing,requestSavePricing,saveQuote,openQuote,newQuote,confirmReplace,confirmLeavePricingLibrary,requestViewNavigation,requestLibraryNavigation,requestPricingScopeSwitch,importPricing,exportPricing,makeControl,pricingPriceCells,
@@ -65,6 +69,7 @@ const newFields=[{cell:'D15',label:'Spray material',type:'select',default:'New s
 const oldConfig={inventory:{},rates:{},version:'old'};
 const newConfig={inventory:{},rates:{},version:'new'};
 function setup(){
+  if(audit.state.projectFile?.path)context.window.CeasefireDownloads.projectSaved(context.window.CeasefireProject.downloadTarget());
   Object.assign(audit.state,{configuration:copy(oldConfig),draft:copy(newConfig),fields:copy(oldFields),currentFields:copy(oldFields),baseline:{inventory:[],rate_groups:{}},quote:null,quoteConfiguration:null,inputs:{D15:'Old spray'},workItems:[],workItemErrors:new Map(),workItemDrafts:new Map(),nextWorkItem:1,dirty:false,quoteLoadRevision:0,legacyTitle:'',workflow:'workflow',defaultWorkflow:'Intumescent spray to ductwork',inputErrors:new Map(),inputDrafts:new Map(),inputRevision:0,projectPricingDraft:null,libraryDraft:null,pricingScope:'library',pricingRevision:0,projectFile:null,projectBusy:false,initialized:false});
   for(const id of ['project-no','client','site-address','measurements'])byId(id).value='';
 }
@@ -131,6 +136,27 @@ let passed=0;
   assert.equal(audit.state.configuration.version,'old');
   assert.equal(audit.state.fields[0].options[0],'Old spray');
   assert.match(byId('app-message').textContent,/Pricing was saved/); passed++;
+
+  // Keep later local changes based on the acknowledged PUT when the metadata
+  // refresh already sees a different tab's write.
+  setup();
+  audit.state.libraryBaseRevision = 'initial';
+  const refreshed = deferred();
+  audit.setRequest(async (path, options, onSuccess) => {
+    if (path !== '/api/configuration') return refreshed.promise;
+    assert.equal(options.headers['X-Pricing-Revision'], 'initial');
+    onSuccess({get: () => 'own-write'});
+    return copy(newConfig);
+  });
+  const savingWithNewerEdits = audit.savePricing();
+  await flush();
+  audit.state.draft.rates.later = {price:27};
+  refreshed.resolve({configuration:{...copy(newConfig),version:'external'},fields:copy(newFields),pricing_revision:'external'});
+  await savingWithNewerEdits;
+  assert.equal(audit.state.libraryBaseRevision, 'own-write');
+  assert.equal(audit.state.draft.rates.later.price, 27);
+  assert.match(byId('app-message').textContent, /another session/);
+  audit.state.libraryBaseRevision = audit.state.configurationRevision = null; passed++;
 
   // Shared dialog responses are isolated even when asynchronous work finishes.
   const first=audit.confirmReplace('First action','First detail','First confirm','Cancel');
@@ -201,7 +227,7 @@ let passed=0;
   assert.equal(audit.state.currentFields[0].options[0],'Old spray');passed++;
 
   // Export downloads the captured draft, preserving concurrent edits locally.
-  setup();const exported=deferred();let exportBody;
+  setup();audit.state.projectFile={save_token:'original-target',path:'C:/Projects/Original/current.cf.json'};const exported=deferred();let exportBody;
   context.URL={createObjectURL:()=> 'blob:audit',revokeObjectURL(){}};
   audit.setFetch((path,options)=>{exportBody=JSON.parse(options.body);return exported.promise;});
   const exportRun=audit.exportPricing();
@@ -215,16 +241,18 @@ let passed=0;
   // Capture browser identity for safe completion while the capability selects the destination.
   setup();const projectContext=audit.state.quoteContext;
   assert.deepEqual(copy(context.window.CeasefireProject.downloadTarget()),{project_token:null,project_context:projectContext,project_path:null});
+  await assert.rejects(context.window.CeasefireDownloads.save('/api/quote-report'),/Save the current project/);
   audit.state.projectFile={path:'C:/Projects/One.json',save_token:'original-target'};
-  const originalTarget=context.window.CeasefireProject.downloadTarget();audit.state.projectFile={save_token:'new-target'};
+  const originalTarget=context.window.CeasefireProject.downloadTarget();audit.state.projectFile={save_token:'new-target',path:'C:/Projects/One.json'};
   assert.deepEqual(copy(originalTarget),{project_token:'original-target',project_context:projectContext,project_path:'C:/Projects/One.json'});
   assert.equal(context.window.CeasefireProject.downloadTarget().project_token,'new-target');
-  audit.state.projectFile={name:'browser-import.json'};assert.equal(context.window.CeasefireProject.downloadTarget().project_token,null);passed++;
+  audit.state.projectFile={name:'browser-import.json'};assert.equal(context.window.CeasefireProject.downloadTarget().project_token,null);
+  await assert.rejects(context.window.CeasefireDownloads.save('/api/quote-report'),/Save the current project/);passed++;
 
   // Both draft and saved downloads retain snapshots and later edits with the common filename.
   for(const saved of [false,true]) {
     setup();audit.state.quote=saved?{id:'saved-report'}:null;audit.state.quoteConfiguration=saved?copy(oldConfig):null;
-    audit.state.projectFile={save_token:'original-target'};
+    audit.state.projectFile={save_token:'original-target',path:'C:/Projects/Original/current.cf.json'};
     audit.state.inputs.B12='Preserved workbook note';byId('measurements').value='Captured general note';
     const beforeInputs=copy(audit.state.inputs),beforeConfig=copy(audit.state.quoteConfiguration||audit.state.configuration);
     const pending=deferred();let reportPath,reportOptions;
@@ -233,7 +261,7 @@ let passed=0;
     assert.equal(byId('download-quote-pdf').disabled,true);assert.equal(byId('download-quote-pdf').getAttribute('aria-busy'),'true');
     assert.equal(byId('download-quote-pdf').getAttribute('aria-label'),'Preparing document…');
     audit.state.inputs.B12='Later workbook note';byId('measurements').value='Later general note';audit.state.dirty=true;
-    audit.state.projectFile={save_token:'new-target'};
+    audit.state.projectFile={save_token:'new-target',path:'C:/Projects/Original/current.cf.json'};
     pending.resolve(savedResponse());
     await download;
     assert.equal(reportPath,saved?'/api/quotes/saved-report/report.pdf':'/api/quote-report');
@@ -255,7 +283,7 @@ let passed=0;
 
   // Failed writes never claim success or mutate the current draft, and release
   // the download control so users can retry after resolving folder access.
-  setup();const failedInputs=copy(audit.state.inputs);
+  setup();audit.state.projectFile={save_token:'original-target',path:'C:/Projects/Original/current.cf.json'};const failedInputs=copy(audit.state.inputs);
   audit.setFetch(async()=>({ok:false,status:400,headers:{get:()=> 'application/json'},json:async()=>({error:'Folder is not writable.'})}));
   await audit.downloadQuotePdf();assert.match(byId('app-message').textContent,/not downloaded.*Folder is not writable/);
   assert.deepEqual(copy(audit.state.inputs),failedInputs);assert.equal(byId('download-quote-pdf').disabled,false);assert.equal(byId('download-quote-pdf').getAttribute('aria-busy'),undefined);passed++;
@@ -391,13 +419,13 @@ let passed=0;
       labour_rates:[{id:'team',inventory_id:null,name:'Site team',price:1000,yield:null,uses_yield:false,price_mode:'override'}],
       sprays:[{id:'duplicate-name',inventory_id:null,name:'Coating <literal>',price:55,yield:null,uses_yield:false,price_mode:'override'}]},
     rate_group_rules:{primers:{yield_column:'AR'},topcoats:{yield_column:'AV'},labour_rates:{yield_column:null},sprays:{yield_column:null}}};
-  const pricingNodes=()=>{const walk=node=>[node,...(node.children||[]).flatMap(walk)];return walk(byId('pricing-body'));};
+  const pricingNodes=(id='pricing-body')=>{const walk=node=>[node,...(node.children||[]).flatMap(walk)];return walk(byId(id));};
   const productRows=()=>byId('pricing-body').children.filter(row=>row.dataset.priceId);
   const productInput=(id,field)=>productRows().find(row=>row.dataset.priceId===id).querySelectorAll('[data-price-field]').find(node=>node.dataset.priceField===field);
   const editList=async(id,field,value)=>{const input=productInput(id,field);input.value=value;await input.emit('input');await input.emit('change');return input;};
-  const selectGroups=(id,field,...groups)=>productInput(id,`${field} Estimator groups`).applySelection(groups);
+  const selectGroups=(id,field,...groups)=>productInput(id,field).applySelection(groups);
   setup();audit.state.baseline=copy(pricingFixture);audit.state.configuration={inventory:{},rates:{}};audit.state.draft={inventory:{},rates:{}};
-  audit.state.pricingUsage={firestopping:{label:'Firestopping Estimator',source_field:'sales_description',keywords:['collar'],groups:[
+  audit.state.pricingUsage={firestopping:{label:'Firestopping Calculator',source_field:'sales_description',keywords:['collar'],groups:[
     {key:'collars',label:'Collar Type',list_column:'B',keywords:['collar']},
     {key:'wraps',label:'Wrap Type',list_column:'E',keywords:['wrap']},
     {key:'materials',label:'Materials',list_column:'AR',keywords:['material']}]}};
@@ -405,20 +433,20 @@ let passed=0;
   audit.state.currentView='estimate';audit.renderPricing();assert.equal(productRows().length,0);
   audit.state.currentView='pricing';audit.state.libraryKind='pricing';audit.renderPricing();
   assert.deepEqual(byId('rate-group').children.map(option=>[option.value,option.textContent]),[
-    ['','All estimator availability'],['main-estimator','Main Estimator'],['primers','Main Estimator — primers'],['topcoats','Main Estimator — topcoats'],['labour_rates','Main Estimator — labour_rates'],['sprays','Main Estimator — sprays'],
-    ['firestopping','Firestopping Estimator'],['firestopping:collars','Firestopping Estimator — collars'],['firestopping:wraps','Firestopping Estimator — wraps'],['firestopping:materials','Firestopping Estimator — materials'],['not-used','Not used in either estimator']]);
+    ['','All estimator availability'],['main-estimator','Estimates'],['primers','Estimates — Primers'],['topcoats','Estimates — Topcoats'],['labour_rates','Estimates — Labour'],['sprays','Estimates — Sprays'],
+    ['firestopping','Firestopping Calculator'],['firestopping:collars','Firestopping Calculator — Collar Type'],['firestopping:wraps','Firestopping Calculator — Wrap Type'],['firestopping:materials','Firestopping Calculator — Materials'],['not-used','Not used in either estimator']]);
   const originalPricing=JSON.stringify(pricingFixture);
   const initialMixedYield='primers = 10.123456; topcoats = 8';
   assert.deepEqual(productRows().map(row=>row.dataset.priceId),['coat','unused','manual','team','duplicate-name']);
   assert.equal(byId('pricing-body').children.length,5);assert.equal(pricingNodes().filter(node=>node.tagName==='details').length,0);
   assert.deepEqual(byId('pricing-head').children[0].children.map(cell=>cell.textContent),[
-    'Product/Service','Manufacturer','Supplier price','Markup %','Sell price','Main Estimator groups',
-    'Firestopping Estimator groups','Yield','Width (mm)','Length (mm)','Area (m²)','Actions']);
+    'Product/Service','Manufacturer','Supplier price ($)','Markup %','Sell price ($)','Estimates Groups',
+    'Firestopping Calculator Groups','Yield','Width (mm)','Length (mm)','Area (m²)','Actions']);
   assert.equal(productInput('coat','Product/Service').value,'Coating <literal>');assert.equal(productInput('coat','Selection name'),undefined);
-  assert.deepEqual(productInput('coat','Main Estimator groups').selected,['primers','topcoats']);
-  assert.deepEqual(productInput('unused','Firestopping Estimator groups').selected,['collars']);
-  assert.deepEqual(productInput('coat','Firestopping Estimator groups').selected,[]);
-  assert.equal(productInput('team','Firestopping Estimator groups').disabled,true);
+  assert.deepEqual(productInput('coat','Estimates Groups').selected,['primers','topcoats']);
+  assert.deepEqual(productInput('unused','Firestopping Calculator Groups').selected,['collars']);
+  assert.deepEqual(productInput('coat','Firestopping Calculator Groups').selected,[]);
+  assert.equal(productInput('team','Firestopping Calculator Groups').disabled,true);
   assert.equal(productInput('coat','Yield').value,initialMixedYield);assert.equal(productInput('coat','Yield unit'),undefined);assert.equal(productInput('coat','Yield').title,'m² / unit');
   assert.ok(pricingNodes().every(node=>node.dataset.priceField!=='Rate overrides'));
   assert.equal(productInput('team','Yield').value,'');
@@ -455,7 +483,7 @@ let passed=0;
 
   // Pricing items can be added and removed in the UI without leaving linked estimator rates behind.
   await byId('add-pricing-item').emit('click');const created=audit.state.catalog.inventory.find(item=>item.id==='inv-user-000001');assert.ok(created);assert.equal(created.product_service,'New pricing item');
-  selectGroups(created.id,'Main','primers');const createdRate=audit.state.catalog.rate_groups.primers.find(rate=>rate.inventory_id===created.id);assert.ok(createdRate);
+  selectGroups(created.id,'Estimates Groups','primers');const createdRate=audit.state.catalog.rate_groups.primers.find(rate=>rate.inventory_id===created.id);assert.ok(createdRate);
   assert.equal(byId('app-message').textContent,"Estimator groups changed in the shared library draft. Click Save pricing to update dropdowns for new estimates. Existing projects keep their saved groups.");
   const removeCreated=pricingNodes().find(node=>node.dataset.pricingRemove===created.id);assert.equal(removeCreated.getAttribute('aria-label'),'Remove New pricing item');
   const removing=removeCreated.emit('click');await flush();assert.equal(byId('discard-dialog').open,true);await byId('discard-dialog').close('confirm');await removing;
@@ -516,21 +544,21 @@ let passed=0;
 
   // Filters find every use, standalone rate and unused inventory item without changing membership.
   byId('rate-group').value='primers';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['coat']);
-  assert.deepEqual(productInput('coat','Main Estimator groups').selected,['primers','topcoats']);
+  assert.deepEqual(productInput('coat','Estimates Groups').selected,['primers','topcoats']);
   byId('rate-group').value='main-estimator';await byId('rate-group').emit('change');assert.ok(productRows().some(row=>row.dataset.priceId==='coat'));assert.ok(!productRows().some(row=>row.dataset.priceId==='unused'));
   byId('rate-group').value='firestopping';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['unused']);
   byId('rate-group').value='firestopping:collars';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['unused']);
   byId('rate-group').value='not-used';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['manual']);
   byId('rate-group').value='';await byId('rate-group').emit('change');
-  selectGroups('unused','Firestopping','wraps','materials');
+  selectGroups('unused','Firestopping Calculator Groups','wraps','materials');
   assert.deepEqual(audit.state.catalog.inventory.find(item=>item.id==='unused').firestopping_groups,['wraps','materials']);
   byId('rate-group').value='firestopping:wraps';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['unused']);
-  selectGroups('unused','Firestopping');
+  selectGroups('unused','Firestopping Calculator Groups');
   assert.deepEqual(audit.state.catalog.inventory.find(item=>item.id==='unused').firestopping_groups,[]);
   byId('rate-group').value='not-used';await byId('rate-group').emit('change');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['unused','manual']);
   byId('rate-group').value='';await byId('rate-group').emit('change');
   await productRows().find(row=>row.dataset.priceId==='unused').children.at(-1).children[0].emit('click');
-  assert.deepEqual(productInput('unused','Firestopping Estimator groups').selected,['collars']);
+  assert.deepEqual(productInput('unused','Firestopping Calculator Groups').selected,['collars']);
   byId('rate-group').value='';byId('pricing-search').value='Topcoat choice';await byId('pricing-search').emit('input');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['coat']);
   byId('pricing-search').value='P-2';await byId('pricing-search').emit('input');assert.deepEqual(productRows().map(row=>row.dataset.priceId),['unused']);
   byId('pricing-search').value='no match';await byId('pricing-search').emit('input');assert.equal(productRows().length,0);
@@ -571,14 +599,14 @@ let passed=0;
   await editList('coat','Yield','142');assert.equal(audit.state.draft.rates.topcoat.yield,142);passed++;
 
   // Group edits retain matched identities and their values, and can add or remove uses on the same row.
-  selectGroups('coat','Main','topcoats','primers','labour_rates');
+  selectGroups('coat','Estimates Groups','topcoats','primers','labour_rates');
   const added=audit.state.catalog.rate_groups.labour_rates.find(rate=>rate.inventory_id==='coat');assert.ok(added);
   assert.equal(audit.state.catalog.rate_groups.primers[0].id,'primer');assert.equal(audit.state.catalog.rate_groups.topcoats[0].price,180.123456);
-  selectGroups('coat','Main','topcoats');assert.equal(audit.state.catalog.rate_groups.primers.length,0);
+  selectGroups('coat','Estimates Groups','topcoats');assert.equal(audit.state.catalog.rate_groups.primers.length,0);
   assert.equal(audit.state.catalog.rate_groups.topcoats[0].id,'topcoat');assert.equal(audit.state.draft.rates.topcoat.yield,142);assert.equal(audit.state.draft.rates.primer,undefined);
   assert.ok(!audit.state.catalog.rate_groups.labour_rates.some(rate=>rate.inventory_id==='coat'));
-  selectGroups('unused','Main','primers');assert.equal(audit.state.catalog.rate_groups.primers[0].inventory_id,'unused');passed++;
-  await editList('unused','Yield','44');selectGroups('unused','Main','primers','topcoats');
+  selectGroups('unused','Estimates Groups','primers');assert.equal(audit.state.catalog.rate_groups.primers[0].inventory_id,'unused');passed++;
+  await editList('unused','Yield','44');selectGroups('unused','Estimates Groups','primers','topcoats');
   assert.equal(audit.state.catalog.rate_groups.topcoats.find(rate=>rate.inventory_id==='unused').yield,44);assert.equal(productInput('unused','Yield').value,'44');passed++;
 
   // Product/Service accepts literal semicolons and preserves existing lookup keys.
@@ -602,14 +630,14 @@ let passed=0;
   byId('pricing-search').value='';audit.renderPricing();
   const unaffected=JSON.stringify(audit.state.draft.inventory.manual);
   await productRows().find(row=>row.dataset.priceId==='coat').children.at(-1).children[0].emit('click');
-  assert.equal(audit.state.catalog.inventory[0].item_code,'P-1');assert.deepEqual(productInput('coat','Main Estimator groups').selected,['primers','topcoats']);
+  assert.equal(audit.state.catalog.inventory[0].item_code,'P-1');assert.deepEqual(productInput('coat','Estimates Groups').selected,['primers','topcoats']);
   assert.equal(productInput('coat','Yield').value,initialMixedYield);
   assert.equal(productInput('coat','Yield').title,'m² / unit');assert.equal(audit.state.draft.rates.topcoat,undefined);
   assert.equal(audit.state.draft.inventory.coat,undefined);assert.equal(JSON.stringify(audit.state.draft.inventory.manual),unaffected);
   assert.equal(audit.state.draft.rates.team.supplier_price,1050);passed++;
 
   // A new use without a yield does not receive a yield override.
-  selectGroups('coat','Main','primers','topcoats','labour_rates');
+  selectGroups('coat','Estimates Groups','primers','topcoats','labour_rates');
   const noYieldRate=audit.state.catalog.rate_groups.labour_rates.find(rate=>rate.inventory_id==='coat');
   await editList('coat','Yield','10.123456789');
   assert.equal(audit.state.draft.rates.primer.yield,10.123456789);assert.equal(audit.state.draft.rates.topcoat.yield,10.123456789);
@@ -646,6 +674,19 @@ let passed=0;
   assert.deepEqual(copy(audit.state.draft),{catalog:pricingFixture,inventory:{},rates:{}});
   assert.deepEqual(copy(audit.state.configuration),{inventory:{},rates:{}});
   assert.match(byId('app-message').textContent,/ready as a draft/);audit.state.quoteConfiguration=null;passed++;
+
+  // A newly added product must be visible and editable even when standalone rates follow the inventory.
+  const extraProducts=Array.from({length:51},(_,i)=>({...copy(pricingFixture.inventory[1]),id:'paging-'+i}));
+  audit.state.draft.catalog.inventory.push(...extraProducts);
+  audit.refreshPricingCatalog();audit.renderPricing();
+  const pricingPageControl=label=>pricingNodes('pricing-pagination').find(node=>node.tagName==='select'&&node.parent.children[0].textContent===label);
+  assert.equal(productRows().length,50);
+  assert.equal(pricingPageControl('Items per page').value,'50');
+  await byId('add-pricing-item').emit('click');
+  assert.ok(productRows().some(row=>row.dataset.priceId.startsWith('inv-user-')));
+  assert.equal(pricingPageControl('Page').value,'2');
+  byId('pricing-search').value='New pricing item';await byId('pricing-search').emit('input');
+  assert.equal(productRows().length,1);assert.ok(productRows()[0].dataset.priceId.startsWith('inv-user-'));passed++;
   audit.setRenderPricing(()=>{audit.state.pricingDirty=JSON.stringify(audit.state.draft)!==JSON.stringify(audit.state.configuration);});byId('pricing-search').value='';byId('rate-group').value='';
 
   // Saved workflow labels and summary data remain available without either removed UI control.
@@ -712,13 +753,13 @@ let passed=0;
   assert.match(html,/<div class="penetration-input-tabs">[\s\S]*?id="penetration-add-to-schedule"/,'Schedule is next to the input tabs');
   for(const id of ['penetration-new-item','penetration-recalculate'])assert.match(html,new RegExp(`id="${id}"[^>]*hidden`));
   assert.ok(html.indexOf('id="input-sections"')<html.indexOf('id="materials-heading"'));assert.ok(html.indexOf('id="materials-heading"')<html.indexOf('id="post-material-input-sections"'));
-  const appHeader=html.slice(html.indexOf('<header class="app-header">'),html.indexOf('</header>'));
+  const appHeader=html.match(/<header\b[^>]*class="[^"]*\bapp-header\b[^"]*"[^>]*>([\s\S]*?)<\/header>/)[1];
   const brandMarkup=appHeader.match(/<div class="brand-stack">([\s\S]*?)<\/div>/)[1];
   assert.match(brandMarkup, /class="brand-logo"/);
   assert.doesNotMatch(brandMarkup, /id="header-tagline-character"/);
   assert.doesNotMatch(brandMarkup,/id="(?:project-save-state|header-tagline)"/);
   assert.match(appHeader, /class="header-status-row">\s*<p id="header-tagline"/);
-  const rightHeader=appHeader.slice(appHeader.indexOf('<div class="header-navigation-stack">'));
+  const rightHeader=appHeader.slice(appHeader.indexOf('id="header-navigation-stack"'));
   assert.ok(rightHeader.indexOf('<nav aria-label="Main navigation">')>=0);
   assert.ok(rightHeader.indexOf('</nav>')<rightHeader.indexOf('<div class="header-project-identity">'));
   assert.ok(rightHeader.indexOf('id="header-project-name"')<rightHeader.indexOf('id="project-save-state"'),'The existing project name and status sit beneath navigation');
@@ -729,7 +770,7 @@ let passed=0;
   assert.match(html,/id="link-project-folder"[^>]*link-action-button/);assert.match(html,/id="penetration-pdf"[\s\S]*?<span class="download-arrow">⇩<\/span>/);
   assert.doesNotMatch(html,/id="calculator-page-status"/);
   const penetrationCss=fs.readFileSync('static/penetration.css','utf8'),libraryCss=fs.readFileSync('static/libraries.css','utf8'),stylesCss=fs.readFileSync('static/styles.css','utf8');
-  assert.match(penetrationCss,/\.penetration-add-action,.penetration-new-item-action\{[^}]*border-radius:10px/);assert.match(libraryCss,/\.library-summary-table\{[^}]*border:0/);
+  assert.match(penetrationCss,/\.penetration-add-action,.penetration-new-item-action\{[^}]*border-radius:10px/);
   assert.match(stylesCss,/\.button\.recalculate-button\{[^}]*background:#fff[^}]*box-shadow:none/);assert.doesNotMatch(stylesCss,/\.button\.recalculate-button\{[^}]*#257a45/);assert.match(stylesCss,/\.button\.link-action-button\{[^}]*background:#fff[^}]*box-shadow:none/);
   assert.match(stylesCss,/\.button\.library-edit-button,\.button\.library-delete-button\{[^}]*background:#fff[^}]*box-shadow:none/);
   assert.match(stylesCss,/\.button\.refresh-button\{[^}]*background:#fff[^}]*box-shadow:none/);
@@ -737,7 +778,8 @@ let passed=0;
   assert.match(libraryCss,/\[data-library-edit\],\[data-library-delete\],\[data-library-link\],\[data-library-add\]\)\{height:var\(--library-control-height\)/);
   assert.ok(html.indexOf('id="penetration-item-quantity"')<html.indexOf('id="penetration-add-to-schedule"'));
   assert.match(html,/data-view="home"[^>]*aria-current="page"[^>]*aria-label="Home"/);assert.match(html,/data-view="projects"[^>]*aria-label="Projects"/);assert.match(html,/data-view="help"[^>]*aria-label="Help"/);
-  assert.match(html,/data-home-view="estimate"/);assert.match(html,/data-home-view="pricing"/);assert.match(html,/data-home-view="calculators"/);assert.match(html,/data-home-view="projects"/);
+  assert.match(html, /id="home-dashboards-root"/);
+  assert.doesNotMatch(html, /data-home-view=|id="home-pages"|id="home-overview"/);
   assert.match(html,/id="penetration-add"[^>]*penetration-new-item-action[^>]*title="Add new item"/);
   assert.ok(html.indexOf('id="penetration-schedule-heading"')<html.indexOf('id="penetration-schedule-recalculate"'));assert.ok(html.indexOf('id="penetration-schedule-recalculate"')<html.indexOf('<div class="table-scroll"><table><thead><tr><th scope="col">Item</th>'));
   assert.equal((html.match(/<th scope="col">Total<\/th><th scope="col">Diagram<\/th><th scope="col">Report<\/th><th scope="col">System<\/th><th scope="col">Actions<\/th>/g)||[]).length,2,'Both Firestopping schedules expose matching Report and System columns');
@@ -923,7 +965,7 @@ let passed=0;
   // Section navigation must reveal headings/actions instead of retaining the
   // previous estimate's vertical or horizontal scroll beneath the sticky bar.
   setup();audit.setRequest(async()=>({quotes:[]}));scrollCalls.length=0;
-  for(const section of ['pricing','quotes','estimate'])audit.showView(section);
+  for(const section of ['pricing','quotes','estimate'])await audit.showView(section);
   assert.deepEqual(copy(scrollCalls),Array.from({length:3},()=>({top:0,left:0,behavior:'instant'})));passed++;
 
   // A library editing session uses the Firestopping view without opening or
@@ -948,7 +990,7 @@ let passed=0;
   await context.window.CeasefirePenetrationNavigation.showSchedule();assert.equal(audit.state.estimatorKind,'penetration');assert.equal(audit.state.currentView,'calculators');assert.equal(byId('estimator-main').hidden,true);
   context.window.CeasefirePenetrationNavigation.show();assert.equal(audit.state.estimatorKind,'penetration');
   assert.deepEqual(workspaceOpens,['item','schedule','item']);passed++;
-  audit.showView('home');const priorCertification=context.window.CeasefireCertification;
+  await audit.showView('home');const priorCertification=context.window.CeasefireCertification;
   context.window.CeasefireCertification={hasPendingOperation:()=>true};
   await context.window.CeasefirePenetrationNavigation.showSchedule();
   assert.equal(audit.state.currentView,'home');assert.deepEqual(workspaceOpens,['item','schedule','item']);
@@ -956,7 +998,8 @@ let passed=0;
   for(const replacement of ['view','project']){
     const ready=deferred();context.window.CeasefirePenetrations={open:()=>ready.promise,openSchedule:()=>workspaceOpens.push('unexpected schedule')};
     const opening=context.window.CeasefirePenetrationNavigation.showSchedule();
-    if(replacement==='view')audit.showView('home');else audit.state.quoteContext++;
+    await flush();
+    if(replacement==='view')await audit.showView('home');else audit.state.quoteContext++;
     ready.resolve();await opening;assert.deepEqual(workspaceOpens,['item','schedule','item']);passed++;
   }
   context.window.CeasefirePenetrations=priorPenetrations;
@@ -970,7 +1013,7 @@ let passed=0;
   assert.match(markup,/id="download-quote-pdf"[\s\S]*?<span class="download-arrow">Σ<\/span>/);
   assert.ok(actionCss.includes('.button.save-button{color:#fff;background:#d0001b;'));
   assert.ok(actionCss.includes('.button.pdf-button{color:#fff;background:#c5221f;'));
-  assert.ok(actionCss.includes('.button[aria-busy=true]::after'));
+  assert.match(actionCss,/\.button\[aria-busy=true\]:not\(:where\(#penetration-add-to-schedule,\s*\[data-lead-convert\]\)\)::after\s*\{[^}]*animation:\s*button-spin\s+\.7s\s+linear\s+infinite/);
   // Responsive geometry and reachable dropdowns are verified by the native header fixture.
   for(const state of [':hover:not(:disabled)',':focus-visible',':disabled'])assert.ok(actionCss.includes(`.button:is(.excel-button,.save-button,.pdf-button)${state}`));
   assert.doesNotMatch(markup,/id="print-quote"/);assert.doesNotMatch(source,/function printQuote|window\.print/);
@@ -992,15 +1035,19 @@ let passed=0;
   assert.ok(markup.indexOf('id="pricing-document-actions"')<markup.indexOf('id="add-pricing-item"'));
   assert.ok(markup.indexOf('id="add-pricing-item"')<markup.indexOf('id="pricing-import-file"'));
   assert.match(markup,/id="penetration-undo"[^>]*class="button secondary icon-only"[^>]*aria-label="Undo remove"[^>]*title="Undo remove"/);
-  for(const [id,format,label] of [['penetration-excel','excel','Download Firestopping Schedule'],['penetration-pdf','pdf','Download Firestopping Schedule'],['penetration-item-excel','excel','Item Details'],['penetration-item-pdf','pdf','Item Details']])assert.match(markup,new RegExp(`id="${id}"[^>]*class="button ${format}-button calculator-document-action"[^>]*aria-label="${label}"[^>]*title="${label}"[\\s\\S]*?<span class="download-arrow">⇩<\\/span>`));
+  for(const [id,format,label] of [['penetration-excel','excel','Firestopping Schedule'],['penetration-pdf','pdf','Firestopping Schedule'],['penetration-item-excel','excel','Item Details'],['penetration-item-pdf','pdf','Item Details']])assert.match(markup,new RegExp(`id="${id}"[^>]*class="button ${format}-button calculator-document-action"[^>]*aria-label="${label}"[^>]*title="${label}"[\\s\\S]*?<span class="download-arrow">⇩<\\/span>`));
   const estimateControls=markup.match(/<div class="project-estimate-controls">[\s\S]*?<div class="estimate-layout">/)?.[0];
   assert.ok(estimateControls,'Estimate selector row retains the PDF Document control');
   assert.match(estimateControls,/id="project-estimate-select"[\s\S]*id="project-input-fields"[\s\S]*aria-controls="firestopping-document-actions"[\s\S]*id="firestopping-document-actions"[\s\S]*id="download-quote-pdf"/);
   assert.doesNotMatch(estimateControls,/id="project-estimate-(?:create|quote|swms)"/);
   assert.doesNotMatch(estimateControls,/id="penetration-(excel|pdf)"/);
-  const calculatorHeading=markup.match(/<section id="penetration-current-item-card"[^\n]*id="firestopping-item-document-actions"[^\n]*<\/section>/)?.[0];
-  assert.ok(calculatorHeading,'Calculator heading contains the Firestopping document control');
-  assert.match(calculatorHeading,/id="firestopping-item-document-actions"[\s\S]*id="penetration-item-excel"[\s\S]*id="penetration-item-pdf"[\s\S]*id="penetration-excel"[\s\S]*id="penetration-pdf"/);
+  const calculatorHeading=markup.match(/<section id="penetration-current-item-card"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  assert.ok(calculatorHeading?.includes('id="firestopping-item-document-actions"'),'Calculator heading contains the Firestopping document control');
+  const itemMenu=calculatorHeading.match(/id="firestopping-item-document-actions"[\s\S]*?<\/div>/)?.[0];
+  assert.match(itemMenu,/id="penetration-item-excel"[\s\S]*id="penetration-item-pdf"/);
+  assert.doesNotMatch(itemMenu,/id="penetration-(excel|pdf)"/);
+  assert.equal((itemMenu.match(/<button\b/g)||[]).length,2);
+  assert.match(calculatorHeading,/<div\b(?=[^>]*\bhidden)(?=[^>]*id="penetration-schedule-export-sources")[^>]*>[\s\S]*id="penetration-excel"[\s\S]*id="penetration-pdf"/);
   assert.doesNotMatch(markup,/penetration-item-schedule-pdf/);
   const recalculateRows=markup.match(/<div class="penetration-row-tools penetration-schedule-recalculate-tools">[^\n]*<\/div>/g)||[];
   assert.equal(recalculateRows.length,2);

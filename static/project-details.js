@@ -27,7 +27,8 @@
   }
   function message(value, error = false) {
     text(status, value); status.className = error ? 'message error' : 'status-label calculator-status';
-    window.CeasefireNotifications?.show(status);
+    status.hidden = !value;
+    if (value) window.CeasefireNotifications?.show(status);
   }
   function render(value) {
     current = value; prefix.value = value.prefix; start.value = value.start_number;
@@ -57,9 +58,8 @@
   client.addEventListener('focus', () => { void clients().catch(() => {}); });
   window.CeasefireProjectDetails = Object.freeze({
     async prepareSave(context) {
-      const result = await clients();
-      if (result.scan_pending) throw new Error('The project folder is still being read. Wait for the previous clients to finish loading and save again.');
-      if (result.error_count) throw new Error('Resolve unreadable project files in the linked folder before assigning a new project number.');
+      // The server verifies the latest file numbers and owns the reservation.
+      // A warning in the optional client suggestions does not decide whether saving is safe.
       if (!requests.has(context)) requests.set(context, crypto.randomUUID());
       return requests.get(context);
     },
@@ -73,7 +73,7 @@
     },
   });
   const numberForm = form;
-  const labels = {quote:'Quotes', work_order:'Work Orders', purchase_order:'Purchase Orders', swms:'SWMS', certification:'Certification'};
+  const labels = {quote:'Quotes', work_order:'Work Orders', purchase_order:'Purchase Orders', invoice:'Invoices', swms:'SWMS', certification:'Certification'};
   const fields = new Map();
   let numberDirty = false, numberGeneration = 0;
   function controlsDisabled(value) { for (const control of form.elements) control.disabled = value; }
@@ -83,11 +83,16 @@
     fields.clear();
     for (const [kind, label] of Object.entries(labels)) {
       const row = numberForm.querySelector('tbody').insertRow(); row.dataset.documentKind = kind;
-      row.insertCell().textContent = label;
+      text(row.insertCell(), label);
       const p = document.createElement('input'), s = document.createElement('input');
       p.maxLength = 12; p.pattern = '[A-Za-z]{1,12}'; p.required = true; p.value = settings[kind].prefix;
       s.type = 'number'; s.min = 1; s.max = 9999999999; s.step = 1; s.required = true; s.value = settings[kind].start_number;
       p.setAttribute('aria-label', label + ' prefix'); s.setAttribute('aria-label', label + ' starting number');
+      const i18n = window.CeasefireI18n;
+      if (i18n) {
+        i18n.attr(p, 'aria-label', '{0} prefix', [i18n.term(label)]);
+        i18n.attr(s, 'aria-label', '{0} starting number', [i18n.term(label)]);
+      }
       row.insertCell().append(p); row.insertCell().append(s);
       const reference = row.insertCell();
       if (settings[kind].exhausted) text(reference, 'Sequence exhausted. Choose another prefix.');
@@ -110,7 +115,7 @@
     controlsDisabled(true); const finish = window.CeasefireActivity?.begin();
     try {
       const saved = await request('/api/numbering-settings', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      if (generation === numberGeneration) { renderCombined(saved); numberDirty = false; message('Saved'); }
+      if (generation === numberGeneration) { renderCombined(saved); numberDirty = false; message(''); }
       else message('Numbering saved. Later edits remain unsaved.');
     } catch (error) { message(error.message, true); }
     finally { saving = false; controlsDisabled(!current); finish?.(); }
@@ -122,7 +127,7 @@
     if (!current) controlsDisabled(true);
     try {
       const value = await request('/api/numbering-settings');
-      if (generation === numberGeneration && !numberDirty && !saving) { renderCombined(value); message('Saved'); }
+      if (generation === numberGeneration && !numberDirty && !saving) { renderCombined(value); message(''); }
     } catch (error) { if (generation === numberGeneration) message(error.message, true); }
     finally { controlsDisabled(saving || !current); }
   }

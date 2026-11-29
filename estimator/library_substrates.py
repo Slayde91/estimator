@@ -189,7 +189,7 @@ def _types(value):
             for match in _DIRECTION.finditer(value)}
 
 
-def _classified_text(value, fallback=(), *, force_types=False):
+def _classified_text(value, fallback=(), *, force_types=False, materials=_MATERIALS):
     """Read only a construction clause supplied by a trusted evidence caller."""
     value = _text(value)
     # The aperture infill is not a second penetrated substrate. Promat retains
@@ -203,7 +203,7 @@ def _classified_text(value, fallback=(), *, force_types=False):
     result = set()
     for clause in re.split(r'\bSource option\s+\d+\s*:|\bOr\s+(?=Min(?:imum)?\b)|(?<=\.)\s+(?=Separating Element)', value, flags=re.I):
         directions = [(match.start(), match.end(), next(iter(_types(match[0])))) for match in _DIRECTION.finditer(clause)]
-        found = [(family, match) for family, pattern in _MATERIALS for match in re.finditer(pattern, clause, re.I)]
+        found = [(family, match) for family, pattern in materials for match in re.finditer(pattern, clause, re.I)]
         families = {family for family, _ in found}
         for family, match in found:
             before = clause[:match.start()].lower()
@@ -270,6 +270,11 @@ def _selector_evidence(source, selector_capture):
             if name.endswith(('fire-barrier', 'fire-barrier-spec')):
                 evidence.append((f'selector query {key}', label, kinds))
     return evidence
+
+
+def selector_construction_labels(source, selector_capture):
+    """Exact names of the constructions selected by this record's captured queries."""
+    return tuple(dict.fromkeys(label for _, label, _ in _selector_evidence(source, selector_capture)))
 
 
 def _table_evidence(source, fields, fallback=(), source_documents=None):
@@ -405,7 +410,30 @@ def canonical_substrate(value):
     return value
 
 
+def browse_substrate_name(value):
+    if value.casefold() in {'walsc inter-tenancy wall', 'walsc wall'}:
+        return 'WALSC Wall'
+    return value
+
+
+def browse_substrates(item, values):
+    """Group the selected construction for browsing after source reviews have been applied."""
+    labels = [browse_substrate_name(value) for value in values]
+    construction = next((field['value'].strip().casefold() for field in item.get('fields', ())
+                         if field['label'] == 'Barrier Construction'), '')
+    if labels == ['Not specified'] and construction == 'fireflybatt aperture seal in a vertical barrier':
+        return ['FIREFLYBatt wall']
+    if (('Hebel wall' in labels or 'AAC block wall' in labels) and 'walsc' in construction
+            and 'WALSC wall' in _classified_text(construction, ('wall',), materials=(('WALSC', r'\bwalsc(?:aac)?\b'),))):
+        labels.append('WALSC Wall')
+    if 'Hebel wall' in labels or 'WALSC Wall' in labels:
+        labels.append('AAC block wall')
+    return list(dict.fromkeys(labels))
+
+
 def substrate_group(value):
+    if value.casefold() == 'concrete beam':
+        return 'Floors'
     for expression, group in ((r'\bwalls?\b', 'Walls'), (r'\bfloors?\b', 'Floors'),
                               (r'\bceilings?\b', 'Ceilings')):
         if re.search(expression, value, re.I):
@@ -422,4 +450,5 @@ def substrate_options(values):
 
 def classification_substrate_options():
     """Existing canonical taxonomy, available before a record bundle is installed."""
-    return substrate_options(canonical_substrate(value) for value in _LABELS)
+    return substrate_options([*(canonical_substrate(value) for value in _LABELS),
+                              'AAC block wall', 'WALSC Wall', 'FIREFLYBatt wall'])

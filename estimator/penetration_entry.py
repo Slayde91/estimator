@@ -16,6 +16,11 @@ def required_item_fields():
     return [{'column': column, 'label': label} for column, label in REQUIRED_ITEM_FIELDS]
 
 
+def validate_material_quantity(inputs):
+    if inputs.get('AE') and (inputs.get('AF') or 0) <= 0:
+        raise ValidationError('Enter a Material QTY greater than zero for the selected material.')
+
+
 def validate_item_for_add(draft):
     from .penetration_calculator import normalize_composer
     normalized = normalize_composer(draft)
@@ -30,4 +35,5 @@ def validate_item_for_add(draft):
         raise ValidationError('Enter a Mastic Qty greater than zero for the selected Mastic Type.')
     if mastic_qty not in (None, '', 0) and not mastic_type:
         raise ValidationError('Choose a Mastic Type for the entered Mastic Qty.')
+    validate_material_quantity(inputs)
     return normalized

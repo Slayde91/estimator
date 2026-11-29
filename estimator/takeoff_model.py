@@ -17,7 +17,7 @@ from .takeoff_area import AREA_MODES, measured_area, validate_polygon
 
 MAX_ITEMS = 10000
 MAX_POINTS = 10000
-SCALE_DENOMINATORS = (2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300)
+SCALE_DENOMINATORS = (2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 500, 1000)
 MAX_LENGTH_ADDITIONS = 100
 MODES = ('steel', 'duct', *AREA_MODES)
 FIELDS = frozenset(('mark', 'level', 'zone', 'group', 'member_type', 'section',

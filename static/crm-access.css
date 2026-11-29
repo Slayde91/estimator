@@ -8,7 +8,11 @@
 .staff-access-card .staff-access-table select{min-width:140px}
 .staff-access-card .actions{flex-wrap:wrap}
 #settings-team-members .scheduler-team{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+#settings-team-members>.section-heading{align-items:center;margin-bottom:8px}
 #settings-team-members .scheduler-team>.card{min-width:0;overflow-wrap:anywhere}
+#settings-team-members>.scheduler-team+details,
+#settings-team-members>.actions{margin-block-start:18px}
+#settings-team-members>details[open]>.table-scroll{margin-block-start:12px}
 #view-settings #settings-team-members .team-member-account-type{
   grid-template-columns:minmax(0,1fr);
   row-gap:8px;

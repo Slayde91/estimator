@@ -127,7 +127,17 @@ async function save(){const response=page.waitForResponse(r=>/\/api\/project\/sa
   await expect(page.locator('#snapshot-message')).toBeHidden();
   await openCurrentProjectDetails(page);await expect(page.locator('#project-details-pane')).toBeVisible();
   await expect(page.locator('#snapshot-message')).toBeVisible();
-  assert.equal(await page.locator('#project-pricing-context').textContent(),await page.locator('#header-project-name').textContent());
+  const pricingSwitch=page.getByRole('switch',{name:'Use current pricing',exact:true});
+  await expect(page.locator('#project-pricing-context span')).toHaveText(['Toggle ON = Current pricing','Toggle OFF = Project pricing']);
+  const currentPrices=await page.evaluate(()=>window.CeasefireProject.configuration());
+  await expect(pricingSwitch).toBeChecked();
+  await expect(pricingSwitch).toHaveText('ON');
+  await pricingSwitch.focus();await pricingSwitch.press('Space');await expect(pricingSwitch).not.toBeChecked();
+  await expect(pricingSwitch).toHaveText('OFF');
+  assert.deepEqual(await page.evaluate(()=>window.CeasefireProject.configuration()),JSON.parse(savedBytes).estimate.configuration);
+  await pricingSwitch.click();await expect(pricingSwitch).toBeChecked();
+  assert.deepEqual(await page.evaluate(()=>window.CeasefireProject.configuration()),currentPrices);
+  await expect(pricingSwitch).toHaveText('ON');
   await expect(page.locator('#view-estimate #snapshot-message')).toHaveCount(0);
   await expect(page.locator('#project-list-card')).toBeHidden();
   await page.locator('#project-details-close').click();await expect(page.locator('#project-list-card')).toBeVisible();

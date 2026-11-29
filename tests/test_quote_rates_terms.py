@@ -58,6 +58,30 @@ class QuoteRatesTermsTests(unittest.TestCase):
             with self.subTest(amount=amount), self.assertRaises(ValidationError):
                 validate_fields(fields)
 
+    def test_existing_quote_and_template_upgrade_only_the_old_standard_fee(self):
+        old_fee = 'Site establishment and relocation fees are charged at $1,200 per occasion.'
+        new_fee = 'Site establishment and relocation fees are charged per occasion, in accordance with the Schedule of Rates.'
+        with tempfile.TemporaryDirectory() as temporary:
+            projects = Projects(temporary)
+            workspace = projects.add()
+            service = CommercialDocuments(projects)
+            fields = default_fields('quote')
+            self.assertIn(new_fee, fields['terms'])
+            fields['terms'] = fields['terms'].replace(new_fee, old_fee) + '<p>Custom fee: $500.</p>'
+            self.assertEqual(validate_fields(fields, kind='quote', issued=True)['terms'], fields['terms'])
+            doc = service.save(workspace, {'id': str(uuid.uuid4()), 'version': 0,
+                'kind': 'quote', 'status': 'Draft', 'fields': fields})
+            expected = fields['terms'].replace(old_fee, new_fee)
+            self.assertEqual(service.view(workspace)['documents'][0]['fields']['terms'], expected)
+            with service._connect() as db:
+                service.remember_quote_wording(db, fields, ['terms'])
+            template = default_fields('quote')
+            service.apply_quote_wording(template)
+            self.assertEqual(template['terms'], expected)
+            fields['terms'] = fields['terms'].replace('$1,200', '$975')
+            service.save(workspace, {**{key: doc[key] for key in ('id', 'version', 'kind', 'status')}, 'fields': fields})
+            self.assertEqual(service.view(workspace)['documents'][0]['fields']['terms'], fields['terms'])
+
     def test_terms_use_reference_columns_and_typeface_without_losing_words(self):
         fields = default_fields('quote')
         payload = render_commercial_pdf({'kind': 'quote', 'fields': fields}, 'Q-000002', company=DEFAULTS)
@@ -73,6 +97,10 @@ class QuoteRatesTermsTests(unittest.TestCase):
                       for page in terms_pages]
             self.assertTrue(all(bodies))
             body = [char for page_chars in bodies for char in page_chars]
+            heading = bodies[0][:len('-TERMS OF TRADE-')]
+            self.assertEqual(''.join(char['text'] for char in heading), '-TERMS OF TRADE-')
+            self.assertTrue(all(all(abs(actual - expected) < .00001 for actual, expected in
+                                    zip(char['non_stroking_color'], (189 / 255, 0, 24 / 255))) for char in heading))
             self.assertTrue(all('Montserrat' in char['fontname'] for char in body))
             self.assertTrue(all(abs(char['size'] - 8) < .01 for char in body))
             self.assertTrue(any(char['x0'] < 100 for char in bodies[0]))

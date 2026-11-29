@@ -9,6 +9,7 @@ import re
 from .technical_rating_summary import summarize_ratings
 from .technical_table_navigation import field_tables, validate_table_navigation
 from .technical_record_corrections import reviewed_boss_construction, reviewed_promat_table
+from .technical_configuration_text import BARRIER, SERVICE_SIZE
 
 
 _HIDDEN_COLUMNS = {'id', 'configuration', 'source configuration'}
@@ -33,6 +34,22 @@ def boss_product_names(value):
     """Retain product names, hiding only the importer's two code labels."""
     return '\n'.join(line for line in value.splitlines() if not re.match(
         r'^\s*(?:Product code|Collar / wrap component code)\s*:', line, re.I)).strip()
+
+
+def order_boss_configuration_fields(fields):
+    """Place appended configuration fields back in the BOSS selector's field order."""
+    following = {'FRL', 'Blank Seal FRL', 'Maximum Opening Size', 'Annular Gap', 'Service Wrap',
+                 'Seal Depth / Fillet Size', 'Collar', 'Installation Details', 'Report Number'}
+    ordered = list(fields)
+    # Repair size first, then position construction ahead of the service description.
+    for label, anchors in ((SERVICE_SIZE, following), (BARRIER, following | {'Service', SERVICE_SIZE})):
+        index = next((i for i, f in enumerate(ordered) if f['label'] == label), None)
+        if index is None:
+            continue
+        destination = next((i for i in range(index) if ordered[i]['label'] in anchors), index)
+        if destination < index:
+            ordered.insert(destination, ordered.pop(index))
+    return ordered
 
 
 def _service_size(value):

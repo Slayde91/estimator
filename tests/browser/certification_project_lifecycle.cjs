@@ -19,6 +19,32 @@ async function idle(){await page.waitForFunction(()=>{const status=window.Ceasef
 async function certification(){await openProjectSection(page,'certification');await openCertificateEditor(page);}
 async function projects(){await openProjectSection(page,'quotes');}
 async function continueDiscard(){await page.locator('#discard-dialog [value="confirm"]').click();}
+async function verifyCertificateLabels(currency) {
+  const expected = currency === 'NZD' ? {
+    australian_standards: 'The relevant Standards listed in the NZBC as follows:',
+    ncc_clauses: 'The relevant clauses of the NZBC as follows:',
+    additional_standards: 'The following additional Standards (if applicable)',
+    other_references: 'Other practices, standards, or reports (such as Fire Safety or Disabled Access reports) relied upon or that modify the NZBC or Standards for this certification',
+  } : {
+    australian_standards: 'The relevant Australian Standards listed in the NCC as follows:',
+    ncc_clauses: 'The relevant clauses of the NCC, as follows:',
+    additional_standards: 'The following additional Australian Standards (if applicable)',
+    other_references: 'Other practices, standards, or reports (such as Fire Safety or Disabled Access reports) relied upon or that modify the BCA or Australian standards for this certification',
+  };
+  for (const [key, label] of Object.entries(expected)) {
+    const id = 'certification-' + key;
+    await expect(page.locator('#' + id + '-label')).toHaveText(label);
+    await expect(page.locator('#' + id)).toHaveAttribute('aria-labelledby', id + '-label');
+  }
+}
+async function setCurrency(currency) {
+  await page.getByRole('button', {name:'Settings', exact:true}).click();
+  const form = page.locator('#currency-form');
+  await form.getByRole('combobox').selectOption(currency);
+  await form.getByRole('button', {name:'Save', exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-currency', currency);
+  await certification();
+}
 (async()=>{
   const info=await ready;assert.notEqual(info.port,8765);const base=`http://127.0.0.1:${info.port}`;
   const names=['client','project','address','location_area','statement_of_compliance','australian_standards','ncc_clauses','approved_design','additional_standards','other_references','exclusions','materials_manufacturers','fire_resistance_level','name','position','qualification','accreditation'];
@@ -54,6 +80,15 @@ async function continueDiscard(){await page.locator('#discard-dialog [value="con
   const signatureHash=digest(await page.locator('#certification-signature-preview').getAttribute('src'));
   const unsavedStamp=await page.evaluate(()=>window.CeasefireCertification.projectFingerprint());
   const upperToolbar=page.getByRole('group',{name:'Certification',exact:true}),revisionsToolbar=page.getByRole('group',{name:'Certificate revisions',exact:true});
+  const nativeDownloads=[];
+  await page.route(url=>/^\/api\/certifications\/[^/]+\/revisions\/\d+\.pdf$/.test(url.pathname),async route=>{
+    const request=route.request();
+    if(request.method()==='POST'){
+      const progress=page.locator('.certification-editor-toolbar .document-download-progress:not([data-state="saved"])');
+      nativeDownloads.push({request,buttons:await progress.evaluateAll(items=>items.map(item=>item.parentElement.querySelector('.certification-download').id))});
+    }
+    await route.continue();
+  });
   for(const toolbar of [upperToolbar,revisionsToolbar]){
     for(const name of ['Documents','Save draft','New','Generate Certificate'])await expect(toolbar.getByRole('button',{name,exact:true})).toBeEnabled();
     await expect(toolbar.getByRole('combobox')).toHaveCount(0);
@@ -64,18 +99,35 @@ async function continueDiscard(){await page.locator('#discard-dialog [value="con
   await expect(page.locator('#certification-signature-preview')).toBeVisible();
   await revisionsToolbar.getByRole('button',{name:'Save draft',exact:true}).click();
   await expect(page.locator('#certification-status')).toContainText('Certification details saved.');
+  await verifyCertificateLabels('AUD');
   await expect(page.locator('#certification-save')).toHaveCount(0);await generateCertificate(page,1);
   const documentId=await page.locator('#certification-document').inputValue();assert.ok(documentId&&documentId!==original.id);
   await page.locator('#certification-location_area').fill('Updated before second generation');
+  await page.locator('#certification-other_references').fill('Reviewed project reference');
+  await setCurrency('NZD');
+  await verifyCertificateLabels('NZD');
+  await expect(page.locator('#certification-other_references')).toHaveValue('Reviewed project reference');
   await generateCertificate(page,2,revisionsToolbar.getByRole('button',{name:'Generate Certificate',exact:true}));
+  await setCurrency('AUD');
+  await verifyCertificateLabels('AUD');
+  await expect(page.locator('#certification-other_references')).toHaveValue('Reviewed project reference');
+  checks.push('All four certification labels follow saved AUD and NZD settings across revisions and retain entered text.');
+  assert.deepEqual(nativeDownloads.map(download=>download.buttons),[['certification-generate'],['certification-revisions-generate']]);
+  for(const {request} of nativeDownloads){
+    const response=await request.response(),receipt=await response.json();
+    assert.equal(response.ok(),true);assert.equal(receipt.saved,true);
+    const relative=path.relative(info.directory,receipt.path);
+    assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative));
+    assert.equal(fs.readFileSync(receipt.path).subarray(0,5).toString(),'%PDF-');
+  }
   const revisionsCard=page.locator('section[aria-labelledby="certification-revisions-heading"]');
   await revisionsCard.scrollIntoViewIfNeeded();
   const toolbarBox=await revisionsToolbar.boundingBox(),cardBox=await revisionsCard.boundingBox();
   assert.ok(toolbarBox.y+toolbarBox.height<=cardBox.y && cardBox.y-toolbarBox.y-toolbarBox.height<40);
   await page.screenshot({path:path.join(output,'certificate-revision-toolbar.png')});
-  const localized=await page.evaluate(()=>{
+  const localized=await page.evaluate(async()=>{
     const i18n=window.CeasefireI18n;
-    i18n.setLanguage('ar',false);
+    await i18n.setLanguage('ar',false);
     return Object.fromEntries(['Documents','Save draft','New','Generate Certificate'].map(key=>[key,i18n.translate(key)]));
   });
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');

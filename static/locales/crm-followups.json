@@ -6,6 +6,7 @@
   "Canceled": ["已取消","रद्द","Cancelado","ملغى","ยกเลิกแล้ว"],
   "Follow-up completed": ["跟进已完成","फ़ॉलो-अप पूरा हुआ","Seguimiento completado","اكتملت المتابعة","ติดตามเสร็จแล้ว"],
   "Follow-up canceled": ["跟进已取消","फ़ॉलो-अप रद्द हुआ","Seguimiento cancelado","أُلغيت المتابعة","ยกเลิกการติดตามแล้ว"],
+  "Follow up due": ["跟进已到期", "फ़ॉलो-अप का समय आ गया है", "Seguimiento pendiente", "حان موعد المتابعة", "ถึงกำหนดติดตามแล้ว"],
   "Follow-up due": ["跟进已到期", "फ़ॉलो-अप का समय आ गया है", "Seguimiento pendiente", "حان موعد المتابعة", "ถึงกำหนดติดตามแล้ว"],
   "Next action": [
     "下一步行动",

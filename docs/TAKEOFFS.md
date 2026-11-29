@@ -133,7 +133,7 @@ explicit paper sizes remain manual. This detects printed text, not distortion
 within a drawing. Review the Scale control or calibrate a known dimension when
 needed. Without a detected scale the dropdown shows **No Scale Selected**. It includes
 1:2, 1:5, 1:10, 1:15, 1:20, 1:25, 1:30,
-1:40, 1:50, 1:75, 1:100, 1:125, 1:150, 1:200, 1:250 and 1:300. A printed
+1:40, 1:50, 1:75, 1:100, 1:125, 1:150, 1:200, 1:250, 1:300, 1:500 and 1:1000. A printed
 ratio uses the original PDF's physical dimensions: metres per source coordinate
 unit = UserUnit × 0.0254 / 72 × scale denominator. It cannot detect a drawing
 that was resized before being placed in the PDF. Check its stated dimension;
@@ -834,7 +834,7 @@ page. These failures leave the original and the Takeoffs project unchanged.
   workspace. Rendering, search results and register pages are
   bounded and loaded on demand.
 
-Project JSON is limited to 16 MiB. Retained audit history is limited to 10,000
+Project JSON is limited to 256 MiB. Retained audit history is limited to 10,000
 events, 32 MiB per segment and 256 MiB in total. These bounds can stop further
 edits or saves before the PDF limits are reached; history is never automatically
 discarded to make room.

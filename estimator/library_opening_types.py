@@ -242,8 +242,23 @@ def opening_type(item):
 
 def project_opening_types(item, values):
     """Resolve legacy saved types after supplier and source reviews have loaded."""
+    # Supplemental BOSS fixture records were published without an opening Type.
+    if not values and 'boss' in manufacturer_names(item):
+        if any(field['label'] == 'Service' and field.get('value', '').strip().casefold() in
+               {'gpo', 'water valves & tap sets', 'water valves and tap sets'}
+               for field in item.get('fields', [])):
+            return [OPENING_TYPES[0]]
     if 'Cast-in' in values:
-        return list(dict.fromkeys(OPENING_TYPES[0] if value == 'Cast-in' else value for value in values))
+        return [OPENING_TYPES[0]]
+    if len(values) > 1:
+        from .firestopping_taxonomy import canonical_opening_type
+        choices = {canonical_opening_type(value) for value in values} & set(OPENING_TYPES)
+        if len(choices) == 2:
+            # Older edits could save both choices. Reuse the source classifier
+            # so field order cannot determine which filter shows the record.
+            return [opening_type(item)]
+        if choices:
+            values = list(choices)
     if (values == [OPENING_TYPES[1]] and manufacturer_names(item) & _PATCH_MANUFACTURERS
             and any(_local_plasterboard_patch(clause)
                     for field in item.get('fields', []) if field.get('label') in _COMPONENT_FIELDS | _BARRIER_FIELDS

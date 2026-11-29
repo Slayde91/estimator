@@ -21,6 +21,15 @@ def sheet(model, name):
 
 
 class WorkbookRuntimeTests(unittest.TestCase):
+    def test_copied_schedule_formulas_match_excel_translation(self):
+        from openpyxl.formula.translate import Translator
+        from estimator.workbook_runtime import _ScheduleFormulaTemplate, _TranslatedRowNumbers
+        formula = '''=IF(A4="%(4)s",SUM('Cost %'!$A4:B$7,4:6,C:D,named_range,$B$3)*12%,0)'''
+        template = _ScheduleFormulaTemplate(formula, 'G4').render_template()
+        for offset in (1, 20, 900):
+            expected = Translator(formula, 'G4').translate_formula(row_delta=offset)[1:]
+            self.assertEqual(template % _TranslatedRowNumbers(offset), expected)
+
     def test_duct_override_rows_match_independent_master_translation(self):
         from openpyxl.formula.translate import Translator
         model = source_model('ductwork')

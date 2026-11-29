@@ -1,3 +1,4 @@
+const {previewTheme, themeColors, modernThemes}=require('./theme_navigation.cjs');
 // Real UI coverage for project selection, custom pay rules and automatic breaks.
 const {chromium,expect} = require('@playwright/test');
 const {spawn} = require('node:child_process');
@@ -36,16 +37,19 @@ async function submit(name) {await page.locator('dialog[open]').getByRole('butto
   await page.waitForFunction(() => window.CeasefireDesktop?.status()?.ready);
   await page.locator('#scheduler-navigation').click();
   await expect(page.locator('.scheduler-grid')).toBeVisible();
-  for(const theme of ['ceasefire','midnight','ocean','forest','slate']){
-    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
+  for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
+    await page.evaluate(previewTheme,theme);
     const tabs = page.locator('.scheduler-tabs');
     const inactiveTab = tabs.locator('[aria-pressed="false"]').first();
-    await expect(tabs).toHaveCSS('background-color', 'rgb(9, 11, 14)');
+    const modern = modernThemes.includes(theme);
+    const palette = theme === 'ceasefire' ? {} : await themeColors(page, modern ? ['muted'] : ['theme-navigation','theme-on-nav']);
+    const background = modern ? 'rgba(0, 0, 0, 0)' : palette['theme-navigation'] || 'rgb(9, 11, 14)';
+    await expect(tabs).toHaveCSS('background-color', background);
     await expect(inactiveTab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(inactiveTab).toHaveCSS('color', 'rgb(227, 231, 238)');
+    await expect(inactiveTab).toHaveCSS('color', palette.muted || palette['theme-on-nav'] || 'rgb(227, 231, 238)');
   }
-  await page.screenshot({path:path.join(output,'scheduler-slate-navigation.png')});
-  await page.evaluate(()=>{document.documentElement.dataset.theme='ceasefire';});
+  await page.screenshot({path:path.join(output,'scheduler-modern-plum-navigation.png')});
+  await page.evaluate(previewTheme,'ceasefire');
   await expect(page.locator('.scheduler-projects-info')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Refresh Work Order choices',exact:true})).toHaveCount(0);
   const projects = (await api('projects')).body.files;
@@ -374,7 +378,7 @@ async function submit(name) {await page.locator('dialog[open]').getByRole('butto
   for(const key of ['start','end','project_id','location'])assert.equal(savedShift[key],createdShift[key]);
   await page.screenshot({path:path.join(output,'automatic-breaks-pay.png'),fullPage:true});
   assert.deepEqual(errors,[]);
-  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks:['An unissued Work Order can be assigned from a Draft Project','exact chosen identity and revision despite identical labels','search bound80 and no-match validation','toggle, keyboard, assistive click and mouse selection','touch scrolling does not commit an assignment','saved assignment retained when source is absent from the listing','clear and Cancel preserve saved assignment','responsive search and dialog overflow','scoped readable dark navigation across five themes','site address default and custom location','explicit fixed-week dates and persisted shift receipt identity','custom overtime editor','single rule selectors preserve unsaved values','native validation reveals and focuses first invalid rule','inactive conditional fields do not block valid saves','refresh during delete confirmation preserves confirmed action','trash icons with Cancel and Delete confirmation','rounding fields alongside each other','exact global Settings gear','automatic recurring break editor','minimum and auto-end settings','responsive rules','effective breaks and pay-item breakdown']},null,2));
+  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,checks:['An unissued Work Order can be assigned from a Draft Project','exact chosen identity and revision despite identical labels','search bound80 and no-match validation','toggle, keyboard, assistive click and mouse selection','touch scrolling does not commit an assignment','saved assignment retained when source is absent from the listing','clear and Cancel preserve saved assignment','responsive search and dialog overflow','scoped readable dark navigation across the tested themes','site address default and custom location','explicit fixed-week dates and persisted shift receipt identity','custom overtime editor','single rule selectors preserve unsaved values','native validation reveals and focuses first invalid rule','inactive conditional fields do not block valid saves','refresh during delete confirmation preserves confirmed action','trash icons with Cancel and Delete confirmation','rounding fields alongside each other','exact global Settings gear','automatic recurring break editor','minimum and auto-end settings','responsive rules','effective breaks and pay-item breakdown']},null,2));
   console.log(`PASS Scheduler custom rules and project choices. ${output}`);
 })().catch(async error => {console.error(error); if(page) await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(() => {}); fs.writeFileSync(path.join(output,'failure.txt'),`${error.stack}\n${logs}`); process.exitCode = 1;})
   .finally(async () => {if(browser) await browser.close(); server.kill();});

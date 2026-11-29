@@ -1,7 +1,7 @@
 (() => {
   'use strict';
+  const uiAttribute=(node,name,key)=>window.CeasefireI18n ? window.CeasefireI18n.attr(node,name,key) : node.setAttribute(name,key);
   const tags = new Set(['p', 'div', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li']);
-  const translate = label => window.CeasefireI18n?.translate(label) || label;
 
   // Legacy strings are literal text. Only explicitly tagged values contain formatting.
   function content(value) {
@@ -31,7 +31,7 @@
     const toolbar = document.createElement('div');
     toolbar.className = 'form-rich-toolbar';
     toolbar.setAttribute('role', 'group');
-    toolbar.setAttribute('aria-label', translate('Text formatting'));
+    uiAttribute(toolbar, 'aria-label', 'Text formatting');
     const area = content(value);
     area.contentEditable = 'true';
     area.setAttribute('role', 'textbox');
@@ -49,8 +49,8 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'button secondary';
-      button.title = translate(name);
-      button.setAttribute('aria-label', button.title);
+      uiAttribute(button, 'title', name);
+      uiAttribute(button, 'aria-label', name);
       button.textContent = icon;
       button.dataset.command = command;
       button.addEventListener('mousedown', event => event.preventDefault());

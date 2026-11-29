@@ -2,11 +2,10 @@
 
 from typing import NamedTuple
 
+from .trafalgar_maxilite_common import BOARD_REPORT as _MAXILITE, BOARD_REPORT_URL as _MAXILITE_URL
 
 _SUPERSTOPPER = 'FC10266-01-5'
 _SUPERSTOPPER_URL = 'https://tfire.com.au/documents/Superstopper-orange-box-Range-Test-Report'
-_MAXILITE = 'FCO 2586 Revision I'
-_MAXILITE_URL = 'https://tfire.com.au/documents/FyreBOARD-Maxilite-Bulkheads-Penetrations-Test-Report'
 _MANUAL = 'Trafalgar FyreBOARD Maxilite Penetration Systems Technical Manual'
 _SELECTOR_OPENING = 'Size of aperture to be maximum 1.8m long and have a maximum area of 1.62m²'
 

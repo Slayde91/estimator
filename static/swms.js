@@ -1,6 +1,12 @@
 (() => {
   "use strict";
   const state = { workspace: null, model: null, editor: null, options: null, busy: false, dirty: false, changed: false, revision: 0 };
+  let factoryText = {}, originalText = {};
+  const resetText = new Set();
+  function captureOriginalText(fields) {
+    originalText = Object.fromEntries(Object.keys(factoryText).map(key => [key, fields[key]]));
+    resetText.clear();
+  }
   const copy = value => JSON.parse(JSON.stringify(value));
   const root = () => document.getElementById("swms-root");
   const workspace = () => window.CeasefireCertification?.sessionId?.();
@@ -62,7 +68,7 @@
     const result = button("", action, kind === "add");
     result.classList.add("icon-only"); result.title = label; result.setAttribute("aria-label", label);
     window.CeasefireI18n?.attr(result, "title", label); window.CeasefireI18n?.attr(result, "aria-label", label);
-    if (kind !== "add") result.classList.add("swms-icon-action");
+    result.classList.add(kind === "add" ? "add-icon-action" : "swms-icon-action");
     if (kind === "signature") {
       result.classList.add("takeoff-icon-button", "takeoff-signature-button", "personal-signature-button");
       const symbol = element("span", "takeoff-action-icon takeoff-signature-icon"); symbol.setAttribute("aria-hidden", "true"); result.append(symbol);
@@ -144,7 +150,7 @@
     if (!current()) return false;
     state.model = result; return true;
   }
-  async function activate() {
+  async function activate(createNew = false) {
     if (!root()) return false;
     if (state.busy) return false;
     if (state.workspace === workspace() && state.editor && state.dirty) { renderEditor(); return true; }
@@ -155,7 +161,9 @@
       if (revision !== state.revision || capturedContext !== context() || identity !== workspace()) return false;
       state.workspace = identity;
       if (!await load()) return false;
-      await showStatement();return revision === state.revision && capturedContext === context();
+      if (createNew) await openNew();
+      else await showStatement();
+      return revision === state.revision && capturedContext === context();
     } catch (error) { if (revision === state.revision) notice(error.message, true); return false; }
   }
   let leavingEditor = false;
@@ -221,6 +229,7 @@
     try {
       const result = await defaults(); if (!current()) return;
       state.options = result.options; state.editor = { id: crypto.randomUUID(), version: 0, fields: result.fields };
+      factoryText = result.factory_text || {}; captureOriginalText(result.fields);
       state.dirty = markChanged; renderEditor(); if(markChanged)window.CeasefireProject?.changed?.();
     } finally { if (current()) lock(false); }
   }
@@ -229,7 +238,8 @@
     const current = guard(); lock(true);
     try {
       const result = await defaults(); if (!current()) return; state.options = result.options;
-      state.editor = copy(row); state.dirty = false; renderEditor();
+      state.editor = copy(row); factoryText = result.factory_text || {}; captureOriginalText(row.fields);
+      state.dirty = false; renderEditor();
     } finally { if (current()) lock(false); }
   }
   async function remove(row) {
@@ -251,9 +261,15 @@
     try {
       if (!current() || editor !== state.editor) return false;
       if (!state.dirty && editor.version) return true;
-      const saved = await request("save", { workspace_id: state.workspace, id: editor.id, version: editor.version, fields: editor.fields });
+      const changes = {};
+      for (const key of Object.keys(originalText)) {
+        if (resetText.has(key)) changes[key] = "reset";
+        else if (editor.fields[key] !== originalText[key]) changes[key] = "set";
+      }
+      const saved = await request("save", { workspace_id: state.workspace, id: editor.id, version: editor.version, fields: editor.fields,
+        ...(Object.keys(changes).length ? {text_default_changes:changes} : {}) });
       if (!current() || editor !== state.editor) return false;
-      state.editor = saved; state.dirty = false; changed();
+      state.editor = saved; captureOriginalText(saved.fields); state.dirty = false; changed();
       if (!(await load())) return false;
       renderEditor(); notice("Saved. Save the project to include this SWMS in its project file."); return true;
     } finally { if (current()) lock(false); }
@@ -336,7 +352,30 @@
   }
   const detailLabels = { job_reference: "Job Reference", contact_person: "Contact Person", position: "Position", phone: "Phone", principal_contractor: "Principal Contractor (PC)", project_name: "Project Name", date: "Date", project_address: "Project Address", project_manager: "Project Manager (PM)", manager_contact: "Contact" };
   const labels = { communication: "Communication before work commences", toolbox: "Toolbox talks", compliance: "Person/s responsible for ensuring compliance with SWMS", qualifications: "Qualifications / Competency Required to complete tasks", duties: "Personnel / Duties and Responsibilities", training: "Additional training required to complete task", requirements: "Requirements", legislation: "OHS / Environmental Legislation", codes: "Codes of Practice", resources: "Resources / Trades Involved", equipment: "Equipment / Plant / Materials Used", maintenance: "Maintenance Checks Required", acknowledgement: "Employee acknowledgement", emergency_requirements: "Emergency Response — Call 000 Immediately", emergency_access: "Emergency access and site requirements", emergency_notify: "Notify", emergency_contacts: "Contacts", emergency_supervisor: "Notify site supervisor", emergency_call: "Call emergency services", emergency_stop: "Stop work", emergency_follow: "Follow instructions" };
-  function textFields(host, fields, keys) { keys.forEach(key => host.append(field(labels[key], required(key, control(fields[key], value => { fields[key] = value; }, "textarea"))))); }
+  function textSection(title, fields, keys) {
+    const host = section(title), inputs = new Map();
+    if (keys.every(key => Object.hasOwn(factoryText, key))) {
+      const reset = iconAction("Reset", () => {
+        for (const [key, input] of inputs) {
+          resetText.add(key);
+          fields[key] = factoryText[key];
+          input.value = fields[key];
+        }
+        dirty();
+      }, "clear");
+      reset.classList.add("swms-reset-section");
+      host.append(reset);
+    }
+    for (const key of keys) {
+      const update = value => { fields[key] = value; resetText.delete(key); };
+      const input = key === "activity"
+        ? select([...new Set([...(state.options?.activities || []), fields.activity])], fields.activity, update)
+        : control(fields[key], update, "textarea");
+      inputs.set(key, input);
+      host.append(field(key === "activity" ? "Activity" : labels[key], required(key, input)));
+    }
+    return host;
+  }
   function people(host, key, heading) {
     const fields = state.editor.fields, box = required(key, section(heading)), list = element("div", "swms-people");
     function render() {
@@ -365,10 +404,11 @@
         list.append(row);
       });
     }
-    box.append(list, iconAction("Add person", () => {
+    const addPerson = iconAction("Add person", () => {
       if (fields[key].length >= 100) throw new Error("This section supports up to 100 people.");
       fields[key].push(key === "signoffs" ? { name: "", company: "", signature: null, date: "", time: "", latitude: "", longitude: "" } : key === "site_signoffs" ? { name: "", signature: null } : { name: "", position: "", signature: null }); dirty(); render();
-    }, "add"));
+    }, "add");
+    box.append(list, addPerson);
     if (key === "signoffs") box.append(element("p", "muted", "Record sign-offs here using the signature pad. A location map opens only when you select View map."));
     render(); host.append(box);
   }
@@ -469,7 +509,7 @@
     window.CeasefireI18n?.attr(downloadButton, "aria-label", "Download PDF");
     downloadButton.append(document.querySelector("#estimate-open-quote .download-format-icon").cloneNode(true));
     const back = button("", () => document.querySelector('#document-pages [data-document-section="documentation"]')?.click());
-    back.classList.add("icon-only", "swms-back-action"); back.title = "Back to Documents"; back.setAttribute("aria-label", "Back to Documents");
+    back.classList.add("icon-only", "app-back-button", "swms-back-action"); back.title = "Back to Documents"; back.setAttribute("aria-label", "Back to Documents");
     window.CeasefireI18n?.attr(back, "title", "Back to Documents"); window.CeasefireI18n?.attr(back, "aria-label", "Back to Documents");
     const backIcon = element("span", "button-symbol", "←"); backIcon.setAttribute("aria-hidden", "true"); back.append(backIcon);
     actions.append(back, button("Save", () => save(), true), downloadButton);
@@ -534,6 +574,10 @@
     for (const [key, label] of Object.entries(detailLabels)) {
       const input=required('details.' + key, control(fields.details[key], value => { fields.details[key] = value; }, key === "date" ? "date" : "text"));
       if(key === 'job_reference')input.readOnly=true;
+      if (key === 'project_address') {
+        input.dataset.addressSearch = '';
+        input.autocomplete = 'street-address';
+      }
       detailInputs[key]=input;
       const item=field(label,input);
       if(key === 'contact_person') {
@@ -554,10 +598,10 @@
     details.append(grid, element("h3", "", "Project Manager Signature"), signature(fields.manager_signature, value => { fields.manager_signature = value; }, "Project manager", null, saved=>{
       if(!fields.details.project_manager.trim()){fields.details.project_manager=saved.name;detailInputs.project_manager.value=saved.name;}
     },{clear:()=>{fields.details.project_manager='';detailInputs.project_manager.value='';}})); host.append(details);
-    const communication = section("Communication and responsibilities"); textFields(communication, fields, ["communication", "toolbox", "compliance"]); host.append(communication);
+    host.append(textSection("Communication and responsibilities", fields, ["communication", "toolbox", "compliance"]));
     people(host, "reviewers", "Person/s responsible for reviewing SWMS"); people(host, "consultation", "This SWMS has been developed in consultation with");
-    const qualifications = section("Qualifications, duties and training"); textFields(qualifications, fields, ["qualifications", "duties", "training"]); host.append(qualifications);
-    const requirements = section("Activity and work requirements"); requirements.append(field("Activity", required('activity', select([...new Set([...(state.options?.activities || []), fields.activity])], fields.activity, value => { fields.activity = value; })))); textFields(requirements, fields, ["requirements", "legislation", "codes", "resources", "equipment", "maintenance"]); host.append(requirements);
+    host.append(textSection("Qualifications, duties and training", fields, ["qualifications", "duties", "training"]));
+    host.append(textSection("Activity and work requirements", fields, ["activity", "requirements", "legislation", "codes", "resources", "equipment", "maintenance"]));
     const risks = required('high_risk_work', section("Risk Matrix and High Risk Work")), matrix = element("table", "swms-risk-matrix");
     const riskRows = [["Consequence / Probability", "Likely", "Moderate", "Unlikely"], ["High — death / permanent disability", "1", "1", "2"], ["Medium — temporary disability / minor structural failure", "1", "2", "3"], ["Low — first aid / minor environmental harm", "2", "3", "3"]];
     riskRows.forEach((row, index) => { const tr = element("tr"); row.forEach(value => { const cell = element(index ? "td" : "th", /^[123]$/.test(value) ? `swms-risk-${value}` : "", value); tr.append(cell); }); matrix.append(tr); });
@@ -582,9 +626,11 @@
     const additional = section("Additional Job Steps"), extra = element("div");
     function renderExtra() { extra.replaceChildren(); if (fields.additional_steps) steps(extra, "Additional Job Steps", fields.additional_rows, 0); }
     additional.append(field("Are there additional job steps to consider?", select(["No", "Yes"], fields.additional_steps ? "Yes" : "No", value => { fields.additional_steps = value === "Yes"; renderExtra(); })), extra); renderExtra(); host.append(additional);
-    const acknowledgment = section("Employee acknowledgement"); textFields(acknowledgment, fields, ["acknowledgement"]); host.append(acknowledgment);
+    host.append(textSection("Employee acknowledgement", fields, ["acknowledgement"]));
     const reviews = section("Reviews"), reviewGrid = element("div", "swms-review-grid"); fields.reviews.forEach((value, index) => reviewGrid.append(field(`Review ${index + 1} initials`, control(value, text => { fields.reviews[index] = text; })))); reviews.append(reviewGrid); host.append(reviews);
-    people(host, "site_signoffs", "Site Sign-Off"); const emergency = section("Emergency Response"); textFields(emergency, fields, ["emergency_requirements", "emergency_access", "emergency_notify", "emergency_contacts", "emergency_supervisor", "emergency_call", "emergency_stop", "emergency_follow"]); host.append(emergency); attachments(host, fields);
+    people(host, "site_signoffs", "Site Sign-Off");
+    host.append(textSection("Emergency Response", fields, ["emergency_requirements", "emergency_access", "emergency_notify", "emergency_contacts", "emergency_supervisor", "emergency_call", "emergency_stop", "emergency_follow"]));
+    attachments(host, fields);
     host.append(editorActions());
     renderRevisionHistory(host);
     updateRequiredFields();

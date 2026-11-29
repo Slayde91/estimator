@@ -124,6 +124,18 @@ class FirestoppingLibraryTests(unittest.TestCase):
         self.assertEqual((self.root / 'library/library.json').read_bytes(), self.source_bytes)
         self.assertEqual((self.root / 'library/images/diagram-a.png').read_bytes(), self.source_image_bytes)
 
+    def test_saving_selected_material_requires_quantity_before_writing(self):
+        edit = self.library.edit('pkb-001')
+        body = self.body(edit)
+        material = next(field for field in edit['definition']['row_fields'] if field['column'] == 'AE')['options'][0]
+        body['draft']['rows'][0]['inputs']['AE'] = material
+        with self.assertRaisesRegex(ValidationError, 'Material QTY greater than zero'):
+            self.library.action('pkb-001', 'save', body)
+        self.assertEqual(self.library.edit('pkb-001')['revision'], edit['revision'])
+        body['draft']['rows'][0]['inputs']['AF'] = .75
+        saved = self.library.action('pkb-001', 'save', body)
+        self.assertEqual(saved['draft']['rows'][0]['inputs']['AF'], .75)
+
     def test_unreadable_optional_library_does_not_disable_estimator_service_types(self):
         with patch('estimator.reference_library.Path.stat', side_effect=PermissionError('denied')):
             self.assertEqual(self.library.service_types(), [])

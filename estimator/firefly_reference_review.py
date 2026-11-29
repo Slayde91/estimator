@@ -29,9 +29,13 @@ REVIEW_LABELS = {'Reference review', 'Reference qualification', 'References not 
 _SHA = re.compile(r'[0-9a-f]{64}\Z')
 
 
+def canonical_json_bytes(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False,
+                      separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
 def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
-                                    separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+    return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
 
 
 def firefly_item(item):

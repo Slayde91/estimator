@@ -1,4 +1,4 @@
-const { waitForTakeoffDownload } = require('./native_download_helpers.cjs');
+const { waitForTakeoffDownload, ensureSavedProject } = require('./native_download_helpers.cjs');
 const { chooseTakeoff } = require('./section_navigation.cjs');
 const { checkSteelDialog } = require('./steel_dialog_layout.cjs');
 const { chooseCalculator } = require('./calculator_actions.cjs');
@@ -288,7 +288,7 @@ async function boardJourney(info) {
   page.on('requestfinished', request => pendingTakeoffRequests.delete(request));
   page.on('requestfailed', request => pendingTakeoffRequests.delete(request));
   await page.addInitScript(() => { window.qaCsp = []; document.addEventListener('securitypolicyviolation', e => window.qaCsp.push({ directive: e.effectiveDirective, blocked: e.blockedURI })); });
-  const response = await page.goto(`http://127.0.0.1:${info.port}/`); await prepareProjectForSave(page);
+  const response = await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);
   assert.ok(!response.headers()['content-security-policy'].includes('unsafe-inline'));
   await page.waitForFunction(() => window.CeasefireDesktop?.status().ready);
   await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
@@ -306,8 +306,25 @@ async function boardJourney(info) {
   await page.getByRole('button', { name: 'Trace length', exact: true }).click();
   await draw([[100 / 842, 1 - 400 / 595], [500 / 842, 1 - 400 / 595]]);
   await page.locator('.takeoff-viewport').press('Enter');
+  const entry = page.getByRole('dialog'), factor = entry.getByLabel('Hp/A (m⁻¹)', { exact: true });
+  await expect(factor).toBeHidden();
+  await entry.getByLabel('Product', { exact: true }).selectOption('PYROCRETE 60');
+  await expect(entry.getByLabel('Exposure', { exact: true }).locator('option')).toHaveText([
+    'Choose…', 'Re-entrant - 3 sides', 'Re-entrant - 4 sides', 'Hollow - 3 sides', 'Hollow - 4 sides',
+  ]);
+  const basis = entry.getByLabel('Section factor basis', { exact: true });
+  await expect(basis).toHaveValue('Section');
+  await expect(factor).toBeHidden();
+  await basis.selectOption('ESA/M');
+  await expect(entry.getByLabel('ESA/M (m²/t)', { exact: true })).toBeVisible();
+  await basis.selectOption('Hp/A');
+  await expect(factor).toBeVisible();
+  await factor.fill('75');
+  await entry.getByLabel('Product', { exact: true }).selectOption('CAFCO 300');
+  await expect(factor).toBeHidden();
   let state = await command(() => dialog('Add steel object', { 'Member mark': 'B17', 'Count/QTY': 2 }, 'Add item'), 'create_item');
   const steelId = state.snapshot.items[0].id;
+  assert.ok(!('factor' in state.snapshot.items[0].fields) && !('input_method' in state.snapshot.items[0].fields));
   assert.ok(Math.abs(state.item_results[0].length_m - 10) < 0.02);
   state = await fillInspector({ 'Level': 'L02', 'Member type': 'Beam', 'Steel section': '100UC15', 'Product': 'CAFCO 300', 'Fire period (min)': 120, 'Crit. Temp (\u00b0C)': 550, 'Exposure': 'Re-entrant - 3 sides' });
   // Bulk editing is one atomic operation, and undo restores the same identities.
@@ -399,7 +416,7 @@ async function boardJourney(info) {
   await chooseTakeoff(page, 'duct');
   await viewRegisterItem(page, ductId);
   // Project Save As commits the companion bundle before the complete JSON.
-  const savedResponse = page.waitForResponse(r => r.url().endsWith('/api/project/save-as'));
+  const savedResponse = page.waitForResponse(r => r.url().endsWith('/api/project/save'));
   await clickProjectControl(page, 'Save');
   const saved = await savedResponse; assert.equal(saved.status(), 200, await saved.text());
   await expect(page.locator('#project-save-state')).toHaveText('Saved project');

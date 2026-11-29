@@ -9,6 +9,7 @@ from copy import deepcopy
 from functools import lru_cache
 import re
 
+from openpyxl.formula.tokenizer import Token
 from openpyxl.formula.translate import Translator
 
 from .workbook_catalog import load_workbook_catalog, list_workbook_catalogs, range_addresses, column_number
@@ -62,6 +63,34 @@ def _extend_metadata(node, rewrite):
         _extend_metadata(child, rewrite)
 
 
+class _ScheduleFormulaTemplate(Translator):
+    """Compile fixed-column copies using openpyxl's range and sheet rules."""
+
+    @staticmethod
+    def translate_row(row_str, rdelta):
+        return row_str if row_str.startswith('$') else f'%({row_str})s'
+
+    def render_template(self):
+        parts = []
+        for token in self.get_tokens():
+            # Preserve literal percentages in both sheet names and formula text.
+            value = token.value.replace('%', '%%')
+            if token.type == Token.OPERAND and token.subtype == Token.RANGE:
+                value = self.translate_range(value, 0, 0)
+            parts.append(value)
+        return ''.join(parts)
+
+
+class _TranslatedRowNumbers(dict):
+    def __init__(self, offset):
+        super().__init__()
+        self.offset = offset
+
+    def __missing__(self, source_row):
+        self[source_row] = value = str(int(source_row) + self.offset)
+        return value
+
+
 def _expand_schedule(model, new_last):
     schedule = model['schedule']
     name, first, old_last = schedule['sheet'], schedule['first_row'], schedule['last_row']
@@ -102,17 +131,18 @@ def _expand_schedule(model, new_last):
 
     template = [(address.rstrip('0123456789'), cell) for address, cell in source_sheet['cells'].items()
                 if int(re.search(r'\d+$', address)[0]) == old_last]
-    translators = {column: Translator('=' + cell['formula'], origin=f'{column}{old_last}')
-                   for column, cell in template if 'formula' in cell}
+    formulas = {column: _ScheduleFormulaTemplate('=' + cell['formula'], f'{column}{old_last}').render_template()
+                for column, cell in template if 'formula' in cell}
     editable_columns = {field['column'] for field in schedule['columns'] if field['editable']}
     for row in range(old_last + 1, new_last + 1):
+        row_numbers = _TranslatedRowNumbers(row - old_last)
         source_sheet['rows'][str(row)] = {**source_sheet['rows'].get(str(old_last), {}), 'r': str(row)}
         for column, original in template:
             cell = deepcopy(original)
             cell.pop('cached_value', None)
             cell.pop('source_value', None)
-            if column in translators:
-                cell['formula'] = translators[column].translate_formula(f'{column}{row}').lstrip('=')
+            if column in formulas:
+                cell['formula'] = formulas[column] % row_numbers
             elif column in editable_columns:
                 cell.pop('value', None)
             elif column == schedule.get('line_id_column'):
@@ -389,6 +419,53 @@ def _add_monokote_application_basis(model):
     cells['D239'].pop('cached_value', None)
 
 
+def _add_pyrocrete60_settings(model):
+    from . import pyrocrete60 as product
+
+    settings = next(sheet for sheet in model['sheets'] if sheet['name'] == 'SETTINGS')
+    cells = settings['cells']
+    # Use Perlifoc's material layout, including number formats and input limits.
+    layouts = (173, 177, 178, 179, 180, 181, 182, 183)
+    source_merges = tuple(settings['merges'])
+    for row, layout in enumerate(layouts, 571):
+        settings['rows'][str(row)] = {**settings['rows'][str(layout)], 'r': str(row)}
+        for column in 'ADG':
+            source, target = f'{column}{layout}', f'{column}{row}'
+            cell = deepcopy(cells[source])
+            cell.pop('cached_value', None)
+            if 'formula' in cell:
+                cell['formula'] = Translator('=' + cell['formula'], origin=source).translate_formula(target)[1:]
+            cells[target] = cell
+        for merged in source_merges:
+            match = re.fullmatch(rf'([A-Z]+){layout}:([A-Z]+){layout}', merged)
+            if match:
+                settings['merges'].append(f'{match[1]}{row}:{match[2]}{row}')
+
+    cells['A571']['value'] = product.PRODUCT
+    cells['D573']['value'] = product.BAG_KG
+    cells['D574'].pop('formula')
+    cells['D574']['value'] = product.THEORETICAL_YIELD_M3
+    cells['D575']['value'] = product.ESTIMATING_DENSITY_KG_M3
+    cells['G573']['value'] = 'Dry material per bag (kg).'
+    cells['G574']['value'] = 'Volume per bag (m³). The product manual gives 3.2 kg/m² at 10 mm.'
+    cells['G575']['value'] = 'Dry material consumption (kg/m³). Used when direct yield is blank.'
+    cells['G576']['value'] = 'Waste added to the net bags before rounding.'
+    cells['G577']['value'] = 'Direct yield, or bag mass divided by estimating density (m³/bag).'
+    cells['G578']['value'] = 'Bag quantities need a positive yield.'
+    cells['D578']['formula'] = 'IF(ISNUMBER(D577),"ESTIMATING YIELD SET","ENTER VERIFIED YIELD")'
+
+    fields = {field['cell']: field for field in model['fields']['SETTINGS']}
+    for row, layout in zip(range(573, 577), layouts[2:6]):
+        field = deepcopy(fields[f'D{layout}'])
+        address = f'D{row}'
+        field.update(cell=address, notes=cells[f'G{row}']['value'])
+        field['validation']['sqref'] = address
+        model['fields']['SETTINGS'].append(field)
+        settings['validations'].append(field['validation'])
+    model['setting_ranges']['SETTINGS'].append('D573:D576')
+    settings['dimension'] = settings['page_range'] = 'A1:BM578'
+
+
 def _add_perlifoc_assessment(model):
     """Expose the reviewed policy without rewriting imported workbook evidence."""
     sheets = {sheet['name']: sheet for sheet in model['sheets']}
@@ -477,6 +554,9 @@ def _application_catalog(calculator_id):
         _add_perlifoc_assessment(model)
         from .promat_spray_assessment import apply_model_metadata
         apply_model_metadata(model)
+        from .pyrocrete60_engine import apply_model_metadata as add_pyrocrete60
+        add_pyrocrete60(model)
+        _add_pyrocrete60_settings(model)
     elif calculator_id == 'steel_board':
         schedule['line_numbers'] = True
         schedule['location_column'] = 'B'

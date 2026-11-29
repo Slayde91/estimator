@@ -72,6 +72,8 @@ class SchedulerHTTPTests(unittest.TestCase):
                              {'classifire_access=','classifire_scheduler='})
         finally:
             conn.close()
+        for expired in (global_cookie, native):
+            self.assertIsNone(self.request('bootstrap', cookie=expired)[2]['user'])
 
     def test_cookie_authentication_logout_and_cross_origin_protection(self):
         self.assertTrue(self.request('bootstrap')[2]['setup_required'])

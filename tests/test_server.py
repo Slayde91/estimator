@@ -1,7 +1,12 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler
 from io import BytesIO
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
@@ -49,7 +54,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         bootstrap = json.loads(payload)
         self.assertEqual(len(bootstrap["fields"]), 64)
-        self.assertEqual(bootstrap["pricing_usage"]["firestopping"]["label"], "Firestopping Estimator")
+        self.assertEqual(bootstrap["pricing_usage"]["firestopping"]["label"], "Firestopping Calculator")
         self.assertEqual(bootstrap["pricing_usage"]["firestopping"]["source_field"], "sales_description")
         self.assertIn("collar", bootstrap["pricing_usage"]["firestopping"]["keywords"])
         collar_group = next(group for group in bootstrap["pricing_usage"]["firestopping"]["groups"] if group["key"] == "collars")
@@ -64,6 +69,45 @@ class ServerTests(unittest.TestCase):
         status, _, payload = self.request("GET", "/api/quotes/" + quote["id"])
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(payload)["result"]["summary"]["total"], total)
+
+    def test_loopback_liveness_is_public_and_independent_of_staff_data(self):
+        def unsigned(method, path, headers=None):
+            with closing(HTTPConnection(*self.server.server_address, timeout=5)) as client:
+                client.request(method, path, headers=headers or {})
+                response = client.getresponse()
+                return response.status, json.loads(response.read()), response.headers
+
+        with patch.object(Store, 'currency_settings', side_effect=AssertionError('Health read settings')):
+            status, result, headers = unsigned('GET', '/healthz')
+        self.assertEqual((status, result), (200, {'status': 'ok'}))
+        self.assertEqual(headers['Cache-Control'], 'no-store')
+        self.assertEqual(unsigned('GET', '/api/configuration')[0], 401)
+        for headers in ({'Host': 'example.invalid'}, {'Origin': 'https://example.invalid'}):
+            with self.subTest(headers=headers):
+                self.assertEqual(unsigned('GET', '/healthz', headers)[0], 403)
+        status, _, headers = unsigned('POST', '/healthz')
+        self.assertEqual((status, headers['Allow']), (405, 'GET'))
+
+    def test_access_log_redacts_identifiers_and_query_and_times_out_before_parsing(self):
+        timeouts = []
+        parse = BaseHTTPRequestHandler.parse_request
+
+        def observe(handler):
+            timeouts.append(handler.connection.gettimeout())
+            return parse(handler)
+
+        with patch.object(BaseHTTPRequestHandler, 'parse_request', observe):
+            with self.assertLogs('estimator.server', level='INFO') as messages:
+                with closing(HTTPConnection(*self.server.server_address, timeout=5)) as client:
+                    client.request('GET', '/api/quotes/example-invoice?search=example-company')
+                    self.assertEqual(client.getresponse().status, 401)
+        self.assertEqual(timeouts, [15])
+        self.assertEqual(len(messages.records), 1)
+        event = json.loads(messages.records[0].getMessage())
+        self.assertEqual((event['event'], event['method'], event['route'], event['status']),
+                         ('http_request', 'GET', '/api/{parameter}/{parameter}', 401))
+        self.assertNotIn('example-invoice', messages.records[0].getMessage())
+        self.assertNotIn('example-company', messages.records[0].getMessage())
 
     def test_cross_site_and_dns_rebinding_requests_are_rejected(self):
         for headers in ({"Host": "attacker.example"}, {"Origin": "https://attacker.example"}, {"Origin": "null"}):
@@ -101,6 +145,21 @@ class ServerTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 create_server(self.server.server_port, Path(directory) / "second.sqlite3")
 
+    def test_old_quote_without_catalog_returns_its_historical_pricing(self):
+        store = Store(Path(self.temp.name) / "test.sqlite3")
+        sparse = {"inventory": {"112": {"markup": 0.25}}, "rates": {}}
+        original = store.save_quote({"title": "Legacy pricing", "configuration": sparse})
+        original["configuration"] = sparse
+        with store.connect() as db:
+            db.execute("UPDATE quotes SET data=? WHERE id=?", (json.dumps(original), original["id"]))
+
+        status, _, body = self.request("GET", f'/api/quotes/{original["id"]}')
+        self.assertEqual(status, 200)
+        response = json.loads(body)
+        self.assertEqual(response["configuration"], {**sparse, "catalog": baseline()})
+        self.assertEqual(response["result"], original["result"])
+        self.assertEqual(store.quote(original["id"]), original)
+
     def test_legacy_labour_response_projects_saved_cells_without_rewriting_quote(self):
         store = Store(Path(self.temp.name) / "test.sqlite3")
         original = store.save_quote({"title": "Legacy labour days", "inputs": {"B15": 27.125, "B27": .15, "F26": 1.5, "F27": 2}})
@@ -121,6 +180,26 @@ class ServerTests(unittest.TestCase):
     def test_bad_json_and_unknown_cells_are_rejected(self):
         for body in ("[1]", '{"inputs":{"B15":NaN}}', "{", {"inputs": {"F7": 0}}, {"inputs": {"B15": 10**400}}):
             self.assertEqual(self.request("POST", "/api/calculate", body)[0], 400)
+
+    def test_json_decoder_limits_are_reported_to_the_client(self):
+        for value in ('1e400', '-1e400', '1' * 5000, '[' * 2000 + '0' + ']' * 2000):
+            with self.subTest(value=value[:10]):
+                status, _, payload = self.request('POST', '/api/calculate', '{"inputs":{"B15":' + value + '}}')
+                self.assertEqual(status, 400)
+                self.assertTrue(json.loads(payload)['error'])
+
+    def test_interrupted_quote_submission_does_not_create_a_quote(self):
+        store = Store(Path(self.temp.name) / 'test.sqlite3')
+        before = store.list_quotes()
+        with closing(StaffConnection(self.server, timeout=10)) as connection:
+            data = b'{"title":"Interrupted","inputs":{}}'
+            connection.request('POST', '/api/quotes', data,
+                               {'Content-Type': 'application/json', 'Content-Length': str(len(data) + 1)})
+            connection.sock.shutdown(socket.SHUT_WR)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 400)
+            self.assertIn('incomplete', json.loads(response.read())['error'])
+        self.assertEqual(store.list_quotes(), before)
 
     def test_only_allowlisted_static_files_are_served(self):
         for path in ("/.runtime/estimator.sqlite3", "/../README.md", "/data/baseline.json", "/%2e%2e/README.md"):
@@ -182,6 +261,9 @@ class ServerTests(unittest.TestCase):
         expected = {
             'mgs1-menu-move.mp3': (8313, 'ac2d686c78fa5dabc2415a0f3b39f4ced124f5fc1613ba3918e06daa7b47f8d0'),
             'mgs-confirm2.mp3': (32391, 'e9e7e156e24a4fde706f922ee135e88df51dc5ba94eed6344e66bbd6298e3e86'),
+            'can.mp3': (12960, '995f7d846dc49b999171bff9abbc9c51fc941617e07e5511eeac5e841f7d9c55'),
+            'swipe.mp3': (4608, '9f0cd4d1dedc8d4de9c33bf5587ae3137d5949de5652f43fdaa6bfd55e97f399'),
+            'card.mp3': (19968, '8f7ee00b651b1e2aea89d191d8a01d03697b283bb667b440a939e877d6ebaef6'),
             # The retained logo URL serves the supplied flame_whoosh.mp3 bytes.
             'new-explosion.mp3': (161332, '42de6e27397a942bda71b98b9b564c6a4543ebe88473fac35c10e1335099a1b4'),
             'money.mp3': (71424, '6264bcc7b20d6282775c28bc8bc36cea7110c99b10d4c8602a69ff571b46a95b'),
@@ -234,7 +316,7 @@ class ServerTests(unittest.TestCase):
         status, headers, payload = self.request("POST", "/api/quote-report", {"title": 'Duct "/..\\\r\nreport', "inputs": {"B15": 12.25}})
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/pdf")
-        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="CEASEFIRE-Estimate.pdf"')
+        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="BREAKDOWN.pdf"')
         self.assertEqual(int(headers["Content-Length"]), len(payload))
         self.assertEqual(headers["Cache-Control"], "no-store")
         text = pdf_text(payload)
@@ -251,7 +333,7 @@ class ServerTests(unittest.TestCase):
         with patch("estimator.catalog.baseline", side_effect=AssertionError("Saved report read today's catalogue")), patch("estimator.storage.calculate", side_effect=AssertionError("Saved report recalculated")):
             status, headers, payload = self.request("GET", f'/api/quotes/{quote["id"]}/report.pdf')
         self.assertEqual(status, 200)
-        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="CEASEFIRE-Estimate.pdf"')
+        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="BREAKDOWN.pdf"')
         self.assertEqual(headers["Content-Type"], "application/pdf")
         self.assertEqual(int(headers["Content-Length"]), len(payload))
         self.assertEqual(headers["Cache-Control"], "no-store")
@@ -278,7 +360,7 @@ class ServerTests(unittest.TestCase):
                     with self.subTest(method=method), patch("estimator.report.render_quote_pdf", return_value=b"%PDF-test") as renderer:
                         status, headers, payload = self.request(method, path, body)
                     self.assertEqual(status, 200)
-                    self.assertEqual(headers["Content-Disposition"], 'attachment; filename="CEASEFIRE-Estimate.pdf"')
+                    self.assertEqual(headers["Content-Disposition"], 'attachment; filename="BREAKDOWN.pdf"')
                     self.assertNotIn("X-Injected", headers)
                     self.assertEqual(renderer.call_args.args[0]["title"], title)
                     self.assertEqual(payload, b"%PDF-test")
@@ -294,10 +376,44 @@ class ServerTests(unittest.TestCase):
         with patch("estimator.catalog.baseline", return_value=changed), patch("estimator.report.render_quote_pdf", wraps=render_quote_pdf) as renderer:
             status, headers, payload = self.request("POST", "/api/quote-report", {"source_quote_id": quote["id"], "title": "Unsaved changes", "inputs": {"B15": 12}, "configuration": quote["configuration"]})
         self.assertEqual(status, 200)
-        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="CEASEFIRE-Estimate.pdf"')
+        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="BREAKDOWN.pdf"')
         self.assertEqual(renderer.call_args.args[0]["source_hashes"], quote["source_hashes"])
         self.assertNotIn("later-source-hash", pdf_text(payload))
         self.assertEqual(self.request("GET", f'/api/quotes/{quote["id"]}')[2], body)
+
+    def test_concurrent_pricing_saves_keep_the_first_change_and_accept_its_retry(self):
+        _, headers, payload = self.request("GET", "/api/configuration")
+        version = {"X-Pricing-Revision": headers["X-Pricing-Revision"]}
+        bootstrap = json.loads(self.request("GET", "/api/bootstrap")[2])
+        self.assertEqual(bootstrap["pricing_revision"], headers["X-Pricing-Revision"])
+        original = json.loads(payload)
+        contenders = []
+        for label in ("Pricing editor A", "Pricing editor B"):
+            draft = json.loads(payload)
+            draft["inventory"].setdefault("204", {})["manufacturer"] = label
+            contenders.append(draft)
+        start = threading.Barrier(2)
+
+        def save(draft):
+            start.wait(timeout=10)
+            return self.request("PUT", "/api/configuration", draft, version)
+
+        try:
+            with ThreadPoolExecutor(max_workers=2) as editors:
+                responses = list(editors.map(save, contenders))
+            self.assertCountEqual([response[0] for response in responses], [200, 409])
+            winner = next(i for i, response in enumerate(responses) if response[0] == 200)
+            status, latest_headers, latest = self.request("GET", "/api/configuration")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(latest)["inventory"]["204"], contenders[winner]["inventory"]["204"])
+            revision = responses[winner][1]["X-Pricing-Revision"]
+            self.assertNotEqual(revision, headers["X-Pricing-Revision"])
+            self.assertEqual(latest_headers["X-Pricing-Revision"], revision)
+            status, retry_headers, _ = self.request("PUT", "/api/configuration", contenders[winner], version)
+            self.assertEqual(status, 200)
+            self.assertEqual(retry_headers["X-Pricing-Revision"], revision)
+        finally:
+            self.assertEqual(self.request("PUT", "/api/configuration", original)[0], 200)
 
     def test_excel_import_is_a_draft_until_save_and_replaces_choices(self):
         previous = json.loads(self.request("GET", "/api/configuration")[2])
@@ -313,14 +429,14 @@ class ServerTests(unittest.TestCase):
             columns = {cell.value: cell.column for cell in sheet[1]}
             records = list(sheet.iter_rows(min_row=2, values_only=True))
             self.assertNotIn("Row type", columns)
-            self.assertEqual(len(records), 393)
+            self.assertEqual(len(records), 264)
             snapshots = [(number, json.loads(cell.value)) for number, cell in product_service_saved_cells(sheet, columns)]
             self.assertEqual(len(snapshots), len(records))
-            self.assertEqual(len({record["product"]["id"] for _, record in snapshots}), 393)
+            self.assertEqual(len({record["product"]["id"] for _, record in snapshots}), 264)
             self.assertNotIn("Item code", columns)
             self.assertNotIn("Inventory ID", columns)
             self.assertNotIn("Rate ID", columns)
-            self.assertEqual(sum(len(record["uses"]) for _, record in snapshots), 154)
+            self.assertEqual(sum(len(record["uses"]) for _, record in snapshots), 155)
             # Remove an estimator choice through the visible group list.
             removed_choice = None
             for number, record in snapshots:

@@ -443,8 +443,9 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
   .takeoff-drawing-layout:is(.with-settings,.with-viewports,.with-physical-details) > .takeoff-drawing-pane { grid-column:2/-2; }
   .takeoff-drawing-layout > :is(.takeoff-markup-settings,.takeoff-viewports,.takeoff-physical-details) {
     position:absolute; left:66px; top:calc(var(--takeoff-top-controls-height,150px) + 20px);
-    /* Wrapped toolbars can make the drawing taller than its nominal minimum height. */
-    width:min(var(--takeoff-pane-width,300px),calc(100% - 132px)); max-height:calc(100% - var(--takeoff-top-controls-height,150px) - 20px);
+    width:min(var(--takeoff-pane-width,300px),calc(100% - 132px));
+    /* Follow the drawing as its controls wrap, excluding status messages below it. */
+    max-height:calc(var(--takeoff-rendered-viewer-height,var(--takeoff-viewer-height)) - var(--takeoff-top-controls-height,150px) - 20px);
     grid-column:1/-1; grid-row:1; z-index:13; box-shadow:3px 3px 12px #0003;
   }
 }

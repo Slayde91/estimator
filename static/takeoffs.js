@@ -759,8 +759,12 @@
       });
     };
     if (typeof ResizeObserver === "function") {
-      ui.topControlsObserver = new ResizeObserver(() => layout.style.setProperty("--takeoff-top-controls-height", `${viewerTop.offsetHeight}px`));
+      ui.topControlsObserver = new ResizeObserver(() => {
+        layout.style.setProperty("--takeoff-top-controls-height", `${viewerTop.offsetHeight}px`);
+        layout.style.setProperty("--takeoff-rendered-viewer-height", `${viewer.offsetHeight}px`);
+      });
       ui.topControlsObserver.observe(viewerTop);
+      ui.topControlsObserver.observe(viewer);
       ui.headingInsetObserver = new ResizeObserver(alignHeading);
       for (const element of [workspace, layout, ui.viewport]) ui.headingInsetObserver.observe(element);
     }

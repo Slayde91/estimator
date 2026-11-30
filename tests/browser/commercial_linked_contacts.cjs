@@ -69,11 +69,9 @@ const checks=[],errors=[];
  checks.push('Exact-ID primary-first contacts include explicit participant roles once each, without adding unrelated company employees.');
  await expect(left.locator('summary').nth(0)).toHaveText('Linked Companies (3)');
  await expect(left.locator('summary').nth(1)).toHaveText('Linked Contacts (2)');
- const translatedCounts=await page.evaluate(()=>{
-   const lang=window.CeasefireI18n;lang.setLanguage('fr',false);
-   return [['Linked Companies',3],['Linked Contacts',2]].map(([label,count])=>lang.translate('{0} ({1})',[lang.term(label),count]));
- });
- await expect(left.locator('summary').nth(0)).toHaveText(translatedCounts[0]);await expect(left.locator('summary').nth(1)).toHaveText(translatedCounts[1]);
+ assert.equal(await page.evaluate(()=>window.CeasefireI18n.setLanguage('fr',false)),true);
+ await expect(left.locator('summary').nth(0)).toHaveText('Entreprises liées (3)');
+ await expect(left.locator('summary').nth(1)).toHaveText('Contacts liés (2)');
  await page.evaluate(()=>window.CeasefireI18n.setLanguage('en',false));
  const companyCards=left.locator('.commercial-linked-company');await expect(companyCards).toHaveCount(3);await expect(companyCards.first()).toHaveAttribute('data-account-id',builder.id);
  await expect(left.locator(`.commercial-linked-company[data-account-id="${supplier.id}"]`)).toContainText('Contact company');

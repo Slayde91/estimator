@@ -108,7 +108,18 @@ async function restore(id,kind){await select(id);await page.getByRole('button',{
  const discard=inspector().getByRole('button',{name:'Discard unfinished physical edits',exact:true}),deletion=page.getByRole('button',{name:'Delete selected records',exact:true}),deleteRecord=inspector().getByRole('button',{name:'Delete draft record',exact:true});
  checks.inspectorActionPaint=await Promise.all([discard,deleteRecord].map(button=>button.evaluate(el=>{const css=getComputedStyle(el);return{label:el.getAttribute('aria-label'),color:css.color,background:css.backgroundColor,backgroundImage:css.backgroundImage,stroke:getComputedStyle(el.querySelector('svg')).stroke};})));
  fs.writeFileSync(path.join(output,'inspector-action-paint.json'),JSON.stringify(checks.inspectorActionPaint,null,2));
- const actionPaint=checks.inspectorActionPaint[0];
+ const actionPaint=await page.evaluate(()=>{
+   const reference=document.createElement('button');
+   reference.className='button secondary';
+   document.body.append(reference);
+   try {
+     const css=getComputedStyle(reference);
+     return {color:css.color,background:css.backgroundColor,backgroundImage:css.backgroundImage};
+   } finally {reference.remove();}
+ });
+ for(const {label,color,background,backgroundImage} of checks.inspectorActionPaint) {
+   assert.deepEqual({color,background,backgroundImage},actionPaint,label+' uses the theme’s secondary action colours');
+ }
  await expect(page.getByRole('button',{name:'Discard unfinished physical edits',exact:true})).toHaveCount(1);await expect(page.locator('.takeoff-physical-add-row button')).toHaveCount(1);
  checks.inspectorActionContrast=[];
  for(const button of [discard,deleteRecord]){await expect(button.locator('svg')).toHaveCount(1);const box=await button.boundingBox();assert.equal(box.width,38);assert.equal(box.height,38);assert.equal((await button.innerText()).trim(),'');assert.deepEqual(await button.locator('svg').evaluate(el=>({fill:getComputedStyle(el).fill,stroke:getComputedStyle(el).stroke,width:getComputedStyle(el).strokeWidth})),{fill:'none',stroke:actionPaint.color,width:'2px'});checks.inspectorActionContrast.push(await assertReadableControl(button));}await expect(deletion).toHaveText('Delete');await expect(deletion.locator('svg')).toHaveCount(0);

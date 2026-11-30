@@ -161,19 +161,23 @@ async function makeTextbox() {
     await Promise.allSettled(el.getAnimations({subtree:true}).filter(a => a instanceof CSSTransition).map(a => a.finished));
     const css = getComputedStyle(el), context = document.createElement("canvas").getContext("2d");
     const rgba = value => {
+      if (!CSS.supports("color", value)) throw new Error(`Expected a single CSS colour, received ${value}`);
       context.clearRect(0,0,1,1);
       context.fillStyle=value;
       context.fillRect(0,0,1,1);
       return Array.from(context.getImageData(0,0,1,1).data);
     };
-    return {background:rgba(css.backgroundColor), color:rgba(getComputedStyle(el.querySelector("svg")).stroke), border:rgba(css.borderColor), shadow:css.boxShadow};
+    const borders = Object.fromEntries(["top","right","bottom","left"].map(side =>
+      [side, rgba(css.getPropertyValue(`border-${side}-color`))]));
+    return {background:rgba(css.backgroundColor), color:rgba(getComputedStyle(el.querySelector("svg")).stroke), borders, shadow:css.boxShadow};
   };
   const idleBackground = (await textboxTool.evaluate(appearance)).background;
   await textboxTool.click(); await expect(textboxTool).toHaveClass(/\btakeoff-tool-active\b/); await page.mouse.move(1, 1);
   const selectedTool = await textboxTool.evaluate(appearance);
   assert.notDeepEqual(selectedTool.background, idleBackground, "Selected right-rail tool has a distinct filled surface");
   assert.ok(contrast(selectedTool.color, selectedTool.background) >= 4.5, "Selected right-rail glyph remains readable");
-  assert.ok(contrast(selectedTool.border, selectedTool.background) >= 3, "Selected right-rail boundary remains visible");
+  for (const [side, colour] of Object.entries(selectedTool.borders))
+    assert.ok(contrast(colour, selectedTool.background) >= 3, `Selected right-rail ${side} boundary remains visible`);
   assert.notEqual(selectedTool.shadow, "none", "Selected right-rail tool retains its inset indicator");
   evidence.selectedRightRailTool = selectedTool; await textboxTool.screenshot({ path: path.join(output, "selected-textbox-tool.png") });
   const overlay = page.locator(".takeoff-overlay"); await overlay.scrollIntoViewIfNeeded();

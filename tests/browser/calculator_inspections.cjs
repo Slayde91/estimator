@@ -240,7 +240,7 @@ async function run(){
   const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=20;return canvas.toDataURL('image/png').split(',')[1];});
   const photo={name:'inspection.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
   let duct=await openInspection('duct');await duct.getByLabel('Calculator register row').selectOption('1');
-  await expect(duct.getByLabel('Inspection date',{exact:true})).toHaveValue(todayInSydney());
+  await expect(duct.locator('input[name=inspection_date]')).toHaveValue(todayInSydney());
   for(const value of ['Ground','250x250','FyreWrap','2 x 38mm','FC17299-01-1'])await expect(duct.locator('tbody')).toContainText(value);
   await duct.getByLabel('Reading 1 (mm)',{exact:true}).fill('61.91');
   const addReading=duct.getByRole('button',{name:'Add reading',exact:true});
@@ -258,7 +258,7 @@ async function run(){
   await page.screenshot({path:path.join(output,'duct-desktop.png')});
   const steel=await openInspection('steel');await steel.getByRole('checkbox',{name:'Steel (board)',exact:true}).check();await idle();
   await steel.getByLabel('Calculator register row').selectOption('1');
-  await expect(steel.getByLabel('Inspection date',{exact:true})).toHaveValue(todayInSydney());
+  await expect(steel.locator('input[name=inspection_date]')).toHaveValue(todayInSydney());
   for(const value of ['Level 1','200UC46','PROMATECT-XS','FAS230021 RIR1.4'])await expect(steel.locator('tbody')).toContainText(value);
   await steel.getByLabel('Reading 1 (mm)',{exact:true}).fill('25');await steel.getByRole('button',{name:'Add reading',exact:true}).click();
   await steel.getByLabel('Reading 2 (mm)',{exact:true}).fill('35');
@@ -305,7 +305,7 @@ async function run(){
   await page.locator('#discard-dialog').getByRole('button',{name:'Load Project',exact:true}).click();await idle();
   duct=await openInspection('duct');await expect(duct.getByLabel('Reading 2 (mm)',{exact:true})).toHaveValue('64.02');
   await expect(duct.locator('tbody [data-inspection-average]')).toHaveText('62.97');
-  await expect(duct.getByLabel('Inspection date',{exact:true})).toHaveValue('2025-12-31');
+  await expect(duct.locator('input[name=inspection_date]')).toHaveValue('2025-12-31');
   await openInspection('steel');await expect(steel.locator('tbody [data-inspection-average]')).toHaveText('30');await expect(steel.locator('figure img')).toHaveCount(7);
   await expect(steel.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Inspection signer');
   assert.deepEqual(errors,[]);

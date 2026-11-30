@@ -3,6 +3,7 @@ const {chromium, expect: baseExpect} = require('@playwright/test');
 const {spawn, execFileSync} = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {createNewProject, openProjectSection, clickProjectControl} = require('./project_actions.cjs');
+const {themeColors} = require('./theme_navigation.cjs');
 const expect = baseExpect.configure({timeout:30000}), root = path.resolve(__dirname, '../..');
 const output = path.join(root, '.runtime/browser-qa', `work-order-tracking-${Date.now()}`);
 fs.mkdirSync(output, {recursive:true});
@@ -174,7 +175,7 @@ async function download(host) {
   workTitle = savedWork.reference + ': ' + savedWork.fields.details.client;
   const claimSection = work.locator('.commercial-order-fields').filter({has:page.getByRole('heading', {name:'Work Order Claim',exact:true})});
   const claimInvoice = claimSection.getByRole('button', {name:'Create Invoice',exact:true});
-  await expect(claimInvoice).toHaveCSS('background-color','rgb(201, 0, 25)');
+  await expect(claimInvoice).toHaveCSS('background-color', (await themeColors(page, ['theme-button']))['theme-button']);
   assert.ok(await claimInvoice.evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement.querySelector('.commercial-signer-row').getBoundingClientRect().top));
   await claimInvoice.click();
   const invoice = page.locator('#commercial-invoice-root');

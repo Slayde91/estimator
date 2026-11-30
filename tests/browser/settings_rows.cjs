@@ -1,5 +1,6 @@
 // Settings layout and save notifications against an isolated disposable server.
 const {chromium, expect} = require('@playwright/test');
+const {selectTheme} = require('./theme_navigation.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const {spawn} = require('node:child_process');
@@ -52,6 +53,13 @@ const errors = [], checks = [];
   assert.equal(await page.locator('#organization-timezone-form').evaluate(form => form.closest('section.card').querySelector('h2').textContent), 'Company Details');
   await expect(page.locator('#organization-timezone-status')).toBeHidden();
   await expect(page.locator('#view-settings').getByText('All team members use this time zone. Changing it recalculates overtime and penalties for recorded shifts.',{exact:true})).toHaveCount(0);
+  const preferences = page.locator('#view-settings .settings-preferences-grid');
+  const tiles = await preferences.locator(':scope > section').evaluateAll(sections =>
+    sections.slice(0, 3).map(section => section.getBoundingClientRect().toJSON()));
+  assert.ok(tiles.length === 3 && tiles[0].top === tiles[1].top && tiles[1].top === tiles[2].top &&
+    tiles[0].right <= tiles[1].left && tiles[1].right <= tiles[2].left, 'CLASSIFIRE places the desktop preference tiles side by side');
+  // Rouge et Noir uses the shared label-and-control rows tested below.
+  await selectTheme(page, 'ceasefire');
   const geometry = [];
   for (const width of [1915,1254,390]) {
     await page.setViewportSize({width,height:884});

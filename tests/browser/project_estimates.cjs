@@ -24,6 +24,8 @@ async function save(){const response=page.waitForResponse(r=>/\/api\/project\/sa
   const info=await ready;assert.notEqual(info.port,8765);
   browser=await chromium.launch({headless:true,...(process.env.CEASEFIRE_BROWSER_PATH?{executablePath:process.env.CEASEFIRE_BROWSER_PATH}:{})});
   page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(60000);page.on('pageerror',error=>errors.push(error.message));
+  // The transparent, borderless add control below is the Rouge et Noir variant.
+  await page.addInitScript(()=>localStorage.setItem('ceasefire.ui.theme.v1','ceasefire'));
   await page.goto(`http://127.0.0.1:${info.port}/`);await idle();await prepareProjectForSave(page);await estimate();
   await expect(page.locator('#project-no')).toHaveAttribute('readonly','');await showEstimateNotes(page);await page.locator('#measurements').fill('First estimate notes');await page.locator('#measurements').blur();await idle();
   await chooseTakeoff(page,'Steel');await renderDrawing(page,()=>page.locator('#takeoff-upload').setInputFiles(info.fixture),1);await idle();

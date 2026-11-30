@@ -7,8 +7,7 @@ through `estimator/pdf_fonts.py`. Registration is shared, idempotent and locked;
 paragraph bullets, canvas labels, report headers and drawing overlays use the
 same family without replacing ReportLab's global defaults. Imported drawings,
 cover sheets, manufacturer reports and previously issued PDFs retain their
-original content and fonts. The desktop resource allowlist includes all four
-faces so exports work offline in the frozen application.
+original content and fonts. The source distribution includes all four faces for offline PDF generation.
 
 The New estimate control is 42 by 42 CSS pixels at every breakpoint, scoped to
 that control. Quote acceptance fields remain in saved data and the PDF but are

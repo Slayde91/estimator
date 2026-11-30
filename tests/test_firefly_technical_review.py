@@ -279,41 +279,6 @@ class FireflyTechnicalReviewTests(unittest.TestCase):
             report = next(field for field in library.detail('technical', plan['items'][0]['id'])['fields'] if field['label'] == 'Report Number')
             self.assertEqual(report['value'], 'FAS190234\nFAS190235')
 
-    def test_factory_seed_copies_both_private_plans_and_original_index_exactly(self):
-        from estimator.desktop_seed import initialize_data, verified_manifest
-        from estimator.firefly_reference_review import PLAN_NAME as REFERENCE_PLAN_NAME
-        from scripts.prepare_desktop_seed import prepare
-        pdf = b'%PDF-1.4\nSynthetic Firefly factory content only.\n%%EOF'
-        reports = {key: (revision, hashlib.sha256(pdf).hexdigest())
-                   for key, (revision, _) in REPORTS.items()}
-        with tempfile.TemporaryDirectory() as temporary, patch.dict(REPORTS, reports):
-            root = Path(temporary); directory = root / 'source-library'
-            _, _, plan = fixture(directory)
-            for report in REPORTS:
-                (directory / 'documents' / (report + '.pdf')).write_bytes(pdf)
-            review_path = write_plan(directory, plan)
-            reference = {key: deepcopy(value) for key, value in plan.items()
-                         if key in {'schema_version', 'review_id', 'index_sha256', 'reports'}}
-            reference['items'] = []
-            (directory / 'reviews' / REFERENCE_PLAN_NAME).write_text(json.dumps(reference), encoding='utf-8')
-            original_index = (directory / 'library.json').read_bytes()
-            original_plan = review_path.read_bytes()
-            database = root / 'source.sqlite3'; store = Store(database)
-            FirestoppingLibrary(directory, store)
-            seed = root / 'seed'; prepare(seed, directory, database)
-            expected = 'reference-library/reviews/' + PLAN_NAME
-            self.assertIn(expected, [row['path'] for row in verified_manifest(seed)['files']])
-            self.assertEqual((seed / 'reference-library' / 'library.json').read_bytes(), original_index)
-            self.assertEqual((seed / expected).read_bytes(), original_plan)
-            destination = root / 'installed'
-            self.assertTrue(initialize_data(seed, destination)['initialized'])
-            installed = destination / 'reference-library'
-            self.assertEqual((installed / 'library.json').read_bytes(), original_index)
-            self.assertEqual((installed / 'reviews' / PLAN_NAME).read_bytes(), original_plan)
-            detail = ReferenceLibrary(installed).detail('technical', plan['items'][0]['id'])
-            self.assertEqual(len(detail['related_technical_records']), 1)
-            self.assertEqual((directory / 'library.json').read_bytes(), original_index)
-
     def test_imported_runtime_capability_and_stale_sidecar_reject_library_reload(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary) / 'library'; data, _, plan = fixture(directory)

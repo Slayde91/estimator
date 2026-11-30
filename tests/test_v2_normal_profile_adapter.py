@@ -459,10 +459,11 @@ class StandardReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'ROOT_EXPLICIT_KNOWN_STANDARD_RELEASE|EXACT_KNOWN_STANDARD_READER'):
             adapter.validate_standard_release(f.q,f.io,f.original,f.release)
     def test_unmerged_or_failed_CI_release_rejected(self):
-        for change in ('merged','ci'):
+        for change in ('merged','ci','incomplete_jobs'):
             f=StandardReleaseFixture();body=copy.deepcopy(f.m.docs['standard-merge'])
             if change=='merged':body['actual_merge_result']['merged']=False
-            else:body['actual_jobs'][0]['conclusion']='failure'
+            elif change=='ci':body['actual_jobs'][0]['conclusion']='failure'
+            else:body['actual_jobs']=[job for job in body['actual_jobs'] if job['name']!='windows-desktop']
             f.release['merge']=f.m.doc('standard-merge',body)
             approval=copy.deepcopy(f.m.docs['standard-approval']);approval['merge']=f.release['merge']
             f.release['approval']=f.m.doc('standard-approval',approval)

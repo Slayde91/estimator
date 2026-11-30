@@ -4,16 +4,11 @@
 (() => {
   let state = "pending", finishing = false;
   const host = () => document.getElementById("classifire-boot");
-  function notifyNative(value) {
-    try { window.chrome?.webview?.postMessage({ type: "classifire.boot", state: value }); }
-    catch (_) { /* A disposed optional native host cannot block the web page. */ }
-  }
   function finish(value) {
     if (state !== "pending") return;
     state = value;
     document.documentElement.removeAttribute("data-brand-boot");
     if (host()) host().hidden = true;
-    notifyNative(value);
   }
   function failed() {
     if (state !== "pending") return;

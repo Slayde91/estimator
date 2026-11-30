@@ -1,6 +1,5 @@
 """Manufacturer metadata is portable and cannot alter pricing or quantities."""
 from copy import deepcopy
-import ast
 from io import BytesIO
 import json
 from pathlib import Path
@@ -12,7 +11,7 @@ from openpyxl import load_workbook
 
 from estimator.calculator import calculate, fields
 from estimator.catalog import (baseline, catalog_signature, effective_catalog,
-    validate_catalog, validate_configuration, ValidationError)
+    validate_configuration, ValidationError)
 from estimator.pricing_manufacturers import with_manufacturer_defaults, load_manufacturer_seed
 from estimator.pricing_workbook import (export_pricing_workbook, import_pricing_workbook,
     COMBINED_SHEET, PRE_MANUFACTURER_PRODUCT_SERVICE_HEADERS, _serialize_exact)
@@ -207,23 +206,12 @@ class PricingManufacturerTests(unittest.TestCase):
             book.close()
         self.assertEqual(calculate({}, configuration), calculate({}, unchanged['configuration']))
 
-    def test_desktop_resource_manifest_keeps_reviewed_seed_and_missing_resource_fails_clearly(self):
-        source = Path(__file__).resolve().parents[1] / 'scripts' / 'build_windows.py'
-        tree = ast.parse(source.read_text(encoding='utf-8'))
-        data_files = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
-                          and any(isinstance(target, ast.Name) and target.id == 'DATA_FILES' for target in node.targets))
-        self.assertEqual(data_files.count('pricing_manufacturers.json'), 1)
-        # Full and standard builds use the same explicit DATA_FILES list; the
-        # frozen resource loader must read the packaged bytes, not an optional
-        # external manufacturer's directory or a silent empty fallback.
-        frozen = self.root / '_internal' / 'data'
-        frozen.mkdir(parents=True)
-        (frozen / 'pricing_manufacturers.json').write_bytes(self.seed.read_bytes())
-        reviewed, digest = load_manufacturer_seed(frozen / 'pricing_manufacturers.json')
+    def test_reviewed_manufacturer_seed_and_missing_resource_error(self):
+        reviewed, digest = load_manufacturer_seed(self.seed)
         self.assertEqual(reviewed['assignments'][0]['id'], '204')
         self.assertEqual(len(digest), 64)
         with self.assertRaisesRegex(ValidationError, 'manufacturer defaults could not be read'):
-            load_manufacturer_seed(frozen / 'missing.json')
+            load_manufacturer_seed(self.root / 'missing.json')
 
     def test_truly_older_templates_preserve_newer_manual_manufacturer_but_new_blank_column_clears(self):
         # The historical hidden snapshot has no manufacturer field at all.

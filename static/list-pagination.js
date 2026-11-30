@@ -39,8 +39,7 @@
   }
 
   function create(listKey) {
-    // The desktop app uses a new loopback port on launch. A host-only cookie
-    // follows its browser profile across those ports.
+    // Remember the page size for this host, including when the server port changes.
     const cookiePrefix = `classifire.page-size.${listKey}=`;
     let page = 1;
     let pageSize = 50;

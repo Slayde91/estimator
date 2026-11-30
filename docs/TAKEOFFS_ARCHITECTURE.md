@@ -238,8 +238,7 @@ Tests must demonstrate preserved formula/source bytes, native editing, legacy
 project compatibility, explicit quantity/identity contracts, protected private
 evidence and exact-head CI. Synthetic browser fixtures use isolated random ports,
 never the live port 8765. HTTP asset checks establish served identity; rendered
-live-browser acceptance establishes activation separately. Standard desktop CI
-does not certify Takeoffs availability in that product edition. Source/publication
+live-browser acceptance establishes activation separately. Source/publication
 claims require current Git/PR/CI/process and dated protected-state receipts.
 
 ## Browser feedback and explicit library links
@@ -374,8 +373,7 @@ Tesseract.js and core 7.0.0, the full English best-int model, upstream licenses 
 official package integrity are pinned in `static/vendor/ocr/manifest.json`. Assets
 are served only from an integrity-checked local allowlist. No drawing, recognition
 text or model is sent to a remote service. Only the dedicated worker response
-permits WebAssembly compilation; main-page CSP remains unchanged. Standard edition
-excludes these assets together with Takeoffs.
+permits WebAssembly compilation. The main page retains its existing CSP.
 
 Recognition uses sequential overlapping tiles and four quarter-turn passes. Each
 page is bounded to 18 million pixels, 6,000 pixels per edge and 60 seconds. A search

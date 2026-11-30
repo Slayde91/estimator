@@ -196,7 +196,7 @@
     workflow: "", defaultWorkflow: "Intumescent spray to ductwork", inputErrors: new Map(), inputDrafts: new Map(), inputRevision: 0, projectBusy: false,
     pricingScope: "library", libraryDraft: null, projectPricingDraft: null, pricingRevision: 0,
     libraryBaseRevision: null, configurationRevision: null, pricingLabels: {},
-    projectFile: null, projectEstimates: [{id:"estimate-1", name:"Estimate 1"}], activeEstimateId: "estimate-1", estimatesDirty: false, projectStatus: "New", projectCards: [], projectsRevision: 0, initialized: false, currentView: null, lastProjectSection: null, lastDocumentSection: null, projectsTimer: null, desktopRequests: 0,
+    projectFile: null, projectEstimates: [{id:"estimate-1", name:"Estimate 1"}], activeEstimateId: "estimate-1", estimatesDirty: false, projectStatus: "New", projectCards: [], projectsRevision: 0, initialized: false, currentView: null, lastProjectSection: null, lastDocumentSection: null, projectsTimer: null, pendingRequests: 0,
     projectBrowserProject: null, projectBrowserPath: "", projectBrowserRevision: 0,
     maxProjectFileBytes: null,
     pricingRender: null, estimatorKind: "estimate", calculatorKind: "penetration", libraryKind: "pricing",
@@ -409,7 +409,7 @@
   async function request(path, options = {}, onSuccess) {
     const endActivity = window.CeasefireActivity?.begin();
     try {
-    state.desktopRequests++;
+    state.pendingRequests++;
     try {
     const response = await fetch(path, {
       ...options,
@@ -427,7 +427,7 @@
     }
     onSuccess?.(response.headers);
     return data;
-    } finally { state.desktopRequests--; }
+    } finally { state.pendingRequests--; }
     } finally { endActivity?.(); }
   }
 
@@ -3805,37 +3805,9 @@
       event.preventDefault(); event.returnValue = pricingChanged ? pricingUnsavedPrompt : "";
     }
   });
-  // The desktop shell asks this page to review a close request; it never reads
-  // calculator internals or assumes that the browser's unload dialog will run.
-  let desktopInputRevision = 0, desktopClosePending = false;
-  window.addEventListener("input", () => { desktopInputRevision++; }, true);
-  window.addEventListener("change", () => { desktopInputRevision++; }, true);
-  function desktopCloseStamp() { return JSON.stringify({ project: projectStamp(), input: desktopInputRevision, pricing: sharedPricingDraft(), pricingRevision: state.pricingRevision, libraryDirty: !!window.CeasefireLibraryEditor?.hasUnsavedChanges(), certification: window.CeasefireCertification?.fingerprint?.(), coverSheets:window.CeasefireCoverSheets?.fingerprint?.(), personalDetails:window.CeasefirePersonalDetails?.fingerprint?.(), projectPane:window.CeasefireProjectPane?.fingerprint?.(), dashboards:window.ClassifireHomeDashboards?.revision?.(), forms:window.ClassifireForms?.revision(), contacts:window.ClassifireContacts?.fingerprint?.() }); }
-function desktopBusy() { return window.ClassifireHomeDashboards?.isBusy() || window.ClassifireForms?.isBusy() || window.ClassifirePassiveRegister?.busy() || window.ClassifireCalculatorInspections?.busy() || state.projectBusy || state.desktopRequests > 0 || !!window.CeasefireSWMS?.hasPendingOperation?.() || !!window.CeasefireCommercial?.hasPendingOperation?.() || !!window.CeasefireDownloads?.hasPendingOperation?.() || !!document.querySelector('dialog[open]:not(.dash-drill), dialog[open] .dash-save-list:not([hidden]), [aria-busy="true"]') || !state.initialized || !!window.CeasefireCalculators?.hasPendingOperation?.() || !!window.CeasefirePenetrations?.hasPendingOperation?.() || !!window.CeasefireTakeoffs?.hasPendingOperation?.() || !!window.CeasefireLibraryEditor?.hasPendingOperation?.() || !!window.CeasefireCertification?.hasPendingOperation?.() || !!window.CeasefireCoverSheets?.hasPendingOperation?.() || !!window.CeasefireDocumentation?.hasPendingOperation?.() || !!window.CeasefirePersonalDetails?.hasPendingOperation?.() || !!window.CeasefireProjectPane?.hasPendingOperation?.() || !!window.ClassifireContacts?.hasPendingOperation?.(); }
-  async function reviewDesktopClose() {
-    if (desktopBusy()) { message(uiCopy("Finish the current operation or dialog before closing ESTIMATOR."), true); return false; }
-    finishEstimateName();
-    const captured = desktopCloseStamp();
-    if (window.ClassifireHomeDashboards?.isDirty() || window.ClassifireForms?.hasUnsavedChanges() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()) {
-      if (!await confirmReplace(uiCopy("Close ESTIMATOR?"), uiCopy(window.ClassifireHomeDashboards?.isDirty() || window.ClassifireForms?.hasUnsavedChanges() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.() ? "There are unsaved changes. Close without saving discards them. Keep editing to save them first." : "There are unsaved project, calculator, library, certification or cover-sheet edits. Close without saving discards these edits. Keep editing to save them first."), uiCopy("Close without saving"))) return false;
-    }
-    await window.ClassifireHomeDashboards?.flushResume?.();
-    if (desktopBusy() || captured !== desktopCloseStamp()) { message(uiCopy("Your draft changed during the close review. Close again when ready to keep your latest edits safe."), true); return false; }
-    return true;
-  }
+  function applicationBusy() { return window.ClassifireHomeDashboards?.isBusy() || window.ClassifireForms?.isBusy() || window.ClassifirePassiveRegister?.busy() || window.ClassifireCalculatorInspections?.busy() || state.projectBusy || state.pendingRequests > 0 || !!window.CeasefireSWMS?.hasPendingOperation?.() || !!window.CeasefireCommercial?.hasPendingOperation?.() || !!window.CeasefireDownloads?.hasPendingOperation?.() || !!document.querySelector('dialog[open]:not(.dash-drill), dialog[open] .dash-save-list:not([hidden]), [aria-busy="true"]') || !state.initialized || !!window.CeasefireCalculators?.hasPendingOperation?.() || !!window.CeasefirePenetrations?.hasPendingOperation?.() || !!window.CeasefireTakeoffs?.hasPendingOperation?.() || !!window.CeasefireLibraryEditor?.hasPendingOperation?.() || !!window.CeasefireCertification?.hasPendingOperation?.() || !!window.CeasefireCoverSheets?.hasPendingOperation?.() || !!window.CeasefireDocumentation?.hasPendingOperation?.() || !!window.CeasefirePersonalDetails?.hasPendingOperation?.() || !!window.CeasefireProjectPane?.hasPendingOperation?.() || !!window.ClassifireContacts?.hasPendingOperation?.(); }
   window.CeasefireDesktop = {
-    showHome() { showView("home"); },
-    status() { return { ready: state.initialized, takeoffs: state.takeoffsEnabled, dirty: !!(window.ClassifireHomeDashboards?.isDirty() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()), busy: desktopBusy() }; },
-    async requestClose(nonce) {
-      const host = window.chrome?.webview;
-      if (!host || !/^[a-f0-9]{64}$/.test(nonce || "")) return;
-      const reply = (action, allowed = false) => host.postMessage({ type: "ceasefire.close", action, nonce, allowed });
-      if (desktopClosePending) { reply("resolve", false); return; }
-      desktopClosePending = true; let allowed = false;
-      try { reply("ack"); allowed = await reviewDesktopClose(); }
-      catch (error) { message(uiCopy("ESTIMATOR was not closed. {0}", [error.message]), true); }
-      finally { desktopClosePending = false; reply("resolve", allowed); }
-    },
+    status() { return { ready: state.initialized, takeoffs: state.takeoffsEnabled, dirty: !!(window.ClassifireHomeDashboards?.isDirty() || projectHasChanges() || sharedPricingChanged() || window.CeasefireLibraryEditor?.hasUnsavedChanges() || window.CeasefireCertification?.hasUnsavedChanges?.() || window.CeasefireCoverSheets?.hasUnsavedChanges?.() || window.CeasefirePersonalDetails?.hasUnsavedChanges?.() || window.CeasefireProjectPane?.hasUnsavedChanges?.() || window.ClassifireContacts?.hasUnsavedChanges?.()), busy: applicationBusy() }; },
   };
   function scheduleChanged() {
     const stamp = window.CeasefirePenetrations?.quoteFingerprint?.();

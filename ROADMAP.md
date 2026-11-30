@@ -23,7 +23,7 @@ activation of later increments are established by their dated release receipts.
 | Manual physical drafts | Defect Reports uses Defect → Barrier → Service; Service Plans uses a separate Barrier → Service graph. Persistent display IDs, explicit service quantities, source-position markers, generated call-outs and reviewed image extraction are retained. These are unapproved physical drafts. |
 | Drawing/register exports | XLSX registers, static marked drawing PDFs, visible call-outs, calibrated measurements and current linked thickness where provenance allows it; separate draft Passive Fire Matrix PDF (PR #151). |
 | Explicit calculator transfers | Confirmed supported Steel/Duct items can be previewed and applied to an explicit destination. Local provenance, source identity, row conflicts, stale links, updates and detach remain explicit. Standalone counts/lengths and physical drafts cannot become priced quantities through those paths. |
-| Navigation and desktop | Home/Estimates/Calculators/Takeoffs/Libraries/Projects/Help, accessible disclosure menus, compact icon controls, local launcher and Standard Windows desktop packaging. Standard packaging excludes Takeoffs. Passing build checks is not a new published installer. |
+| Navigation and startup | Home, Estimates, Calculators, Takeoffs, Libraries, Projects and Help use the local browser application. The Windows launcher opens it in the default browser. |
 
 Recent merged increments include original-coordinate editing/export (PRs #121–125),
 count/scale tools (#127), smooth viewer interaction (#138, #148), column filters
@@ -108,9 +108,7 @@ opening. No automated technical approval or matching is introduced.
   candidates by applicability before ranking; require explicit reviewed multi-member
   assignments when one installation covers several barriers/services. Shared
   barriers alone do not establish a shared opening. No automatic priced transfer.
-- Wider deployment, multi-user authentication and a refreshed publicly distributed
-  installer require their own reviewed work and evidence. The current HTTP server
-  remains a local application.
+- Wider network deployment and authentication for shared hosting require separate review. The supported server listens on the local workstation.
 
 The superseded PR #29-era roadmap is retained as
 [historical evidence](docs/history/ROADMAP_PRE_OCTOBER_2026.md). Old statements of

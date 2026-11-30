@@ -4,7 +4,7 @@ Open **Settings → Language** and use the globe button. Choose English, Mandari
 
 The globe menu works with a mouse, touch or keyboard. Enter or Space opens it; Arrow Up/Down moves through the options, Home/End moves to the first/last option, and Enter/Space selects. Escape dismisses the menu and returns focus to the globe. The selected language is announced as checked. A native select remains available if menu setup cannot run.
 
-The preference belongs to the current browser profile and application address. It is retained when reopening that address. Another browser or the installed desktop edition has its own preference. English is the default. If browser storage is unavailable, the selection still works for the current session.
+The language is saved for the current browser profile and application address. Reopening that address restores the selection. A new browser profile starts in English. If browser storage is unavailable, the selection lasts for the current session.
 
 Navigation, settings, application forms, document menus, Help, drawing tools, register controls and application messages use bundled translations. Arabic and Urdu use right-to-left interface layout. Drawings, PDF pages, source diagrams and worksheet grids retain their original orientation. Fonts fall back to the operating system's fonts for the selected script, including Bengali and Urdu; translation does not require an internet service or API key.
 

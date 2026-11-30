@@ -1,6 +1,5 @@
 """SWMS content, persistence, project isolation and actual export regressions."""
 import base64
-import ast
 from copy import deepcopy
 from io import BytesIO
 import json
@@ -362,12 +361,8 @@ class SwmsTests(unittest.TestCase):
         self.assertEqual(self.service.capture(self.workspace, current), current)
         self.assertNotIn('high_risk_steps', next(row for row in current['documents'] if row['id'] == legacy['id'])['fields'])
 
-    def test_high_risk_source_is_in_the_offline_package(self):
+    def test_high_risk_template_source(self):
         root = Path(__file__).resolve().parents[1]
-        tree = ast.parse((root / 'scripts/build_windows.py').read_text(encoding='utf-8'))
-        assignment = next(node for node in tree.body if isinstance(node, ast.Assign)
-                          and any(isinstance(target, ast.Name) and target.id == 'DATA_FILES' for target in node.targets))
-        self.assertIn('swms-high-risk.json', ast.literal_eval(assignment.value))
         source = json.loads((root / 'data/swms-high-risk.json').read_text(encoding='utf-8'))['source']
         self.assertEqual(source['template_version'], '96')
         self.assertTrue(source['url'].endswith('/663dbe003928e300193cc4f5'))

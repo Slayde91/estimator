@@ -5,13 +5,11 @@ import json
 import unittest
 
 from estimator.catalog import ValidationError
-from estimator.desktop_seed import initialize_data, verified_manifest
 from estimator.reference_library import ReferenceLibrary
 from estimator.technical_variants import (PLAN_NAME, REVIEW_KEY, assets_fingerprint,
     discovery_fingerprint, projection_fingerprint, source_fingerprint, variant_id)
 from tests import test_reference_library as fixtures
 from scripts.install_reference_library import install
-from scripts.prepare_desktop_seed import prepare as prepare_seed
 
 
 class TechnicalVariantIntegrationTests(unittest.TestCase):
@@ -275,26 +273,16 @@ class TechnicalVariantIntegrationTests(unittest.TestCase):
         self.assertIn('V285', system_text(row))
         self.assertNotIn(key, system_text(row))
 
-    def test_install_and_first_run_seed_carry_exact_source_and_variant_review_bytes(self):
+    def test_install_preserves_exact_source_and_variant_review_bytes(self):
         source, _, plan = self.prepare(); self.save_plan(plan)
         index_bytes = (self.root / 'library.json').read_bytes()
         review_bytes = (self.root / 'reviews' / PLAN_NAME).read_bytes()
         destination = self.root.parent / (self.root.name + '-installed-variants')
-        seed = self.root.parent / (self.root.name + '-variant-seed')
-        user = self.root.parent / (self.root.name + '-variant-user')
         install(self.root, destination)
         self.assertEqual((destination / 'library.json').read_bytes(), index_bytes)
         self.assertEqual((destination / 'reviews' / PLAN_NAME).read_bytes(), review_bytes)
-        self.assertEqual(ReferenceLibrary(destination).listing('technical')['total'], 2)
-        prepare_seed(seed, self.root)
-        path = 'reference-library/reviews/' + PLAN_NAME
-        self.assertIn(path, {row['path'] for row in verified_manifest(seed)['files']})
-        self.assertTrue(initialize_data(seed, user)['initialized'])
-        installed = user / 'reference-library'
-        self.assertEqual((installed / 'reviews' / PLAN_NAME).read_bytes(), review_bytes)
-        self.assertEqual((installed / 'library.json').read_bytes(), index_bytes)
-        library = ReferenceLibrary(installed)
         child = variant_id(source['id'], 'row-1')
+        library = ReferenceLibrary(destination)
         self.assertEqual(library.listing('technical')['total'], 2)
         self.assertEqual(library.detail('technical', child)['id'], child)
         self.assertEqual((self.root / 'library.json').read_bytes(), index_bytes)

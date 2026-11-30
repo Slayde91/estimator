@@ -23,7 +23,7 @@ EXTRAS = (
     'scripts/import_promat_spray_assessments.py', 'requirements-import.txt',
     'scripts/build_language_catalog.py', 'scripts/build_postal_streets.py',
     '.env.example', 'docs/PRODUCTION_ENVIRONMENT.md', 'docs/PRODUCTION_READINESS.md',
-    'docs/CRM.md', 'docs/WINDOWS_INSTALLER.md',
+    'docs/CRM.md',
 )
 PRIVATE_SUFFIXES = ('.cf.json', '.sqlite', '.sqlite3', '.db', '-wal', '-shm', '-journal',
                     '.env', '.pem', '.key', '.pfx', '.p12', '.jks', '.kdbx', '.log', '.bak',

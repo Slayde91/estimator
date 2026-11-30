@@ -412,6 +412,7 @@ def validate_standard_release(q,io,original,release):
          merge['verified_changed_paths']==['estimator/image_receipt_lineage.py','tests/test_image_receipt_lineage.py'],
          'ACTUAL_MERGED_KNOWN_READER_RELEASE')
     runs=merge['actual_workflow_runs_for_exact_head']['workflow_runs']
+    # These job names belong to the archived PR 285 run named by this receipt.
     need(runs and all(r['head_sha']==merge['implementation_head'] and r['status']=='completed' and r['conclusion']=='success' for r in runs) and
          {j['name'] for j in merge['actual_jobs']}=={'verify','windows-desktop','takeoff-browser'} and
          all(j['status']=='completed' and j['conclusion']=='success' for j in merge['actual_jobs']), 'ALL_EXACT_RELEASE_CI_PASSED')

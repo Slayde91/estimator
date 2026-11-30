@@ -24,6 +24,35 @@ async function showPanel() { if(!await panel().isVisible())await page.getByRole(
 async function selectExample(){await panel().getByRole('button',{name:'Select example',exact:true}).click();const layer=page.locator('.takeoff-visual-selection');await expect(layer).toBeVisible();await layer.scrollIntoViewIfNeeded();await page.locator('.takeoff-viewport').evaluate(el=>{const header=document.querySelector('header').getBoundingClientRect();window.scrollBy(0,el.getBoundingClientRect().top-header.bottom-12);});const box=await layer.boundingBox(),start=[box.x+74/600*box.width,box.y+(500-330)/500*box.height],end=[box.x+114/600*box.width,box.y+(500-294)/500*box.height];await page.mouse.move(...start);await page.mouse.down();await page.mouse.move(...end,{steps:12});await page.mouse.up();await expect(layer).toHaveCount(0);await expect(panel()).toBeVisible();}
 function sha(file){return createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
 function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+async function editWhileSourceOpens(serviceId) {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const isRender = req => req.url().endsWith('/commands') && req.postDataJSON()?.op === 'record_render';
+  const holdRender = async route => {
+    if (!isRender(route.request())) return route.continue();
+    const result = await route.fetch();
+    await held;
+    return route.fulfill({response: result});
+  };
+  await page.route('**/commands', holdRender);
+  try {
+    await Promise.all([page.waitForRequest(isRender), page.locator(`tr[data-physical-id="${serviceId}"] .takeoff-row-link`).click()]);
+    const details = page.getByRole('complementary', {name:'Item Details', exact:true});
+    await expect(details.getByLabel('Service ID in Item Details', {exact:true})).toHaveValue(serviceId);
+    const size = details.getByLabel('Service Size (mm)', {exact:true});
+    await size.click();
+    release();
+    await page.waitForFunction(() => window.CeasefireActivity.active === false);
+    await expect(size).toBeFocused();
+    await response(async () => {
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('28');
+      await page.keyboard.press('Tab');
+    }, '/physical/apply');
+    await settingsSettled(page);
+    assert.equal((await snapshot()).service_plans.services.find(item => item.id === serviceId).fields.size, '28');
+  } finally { release(); await page.unroute('**/commands', holdRender); }
+}
 (async()=>{
   const info=await ready;assert.notEqual(info.port,8765);evidence.fixturePort=info.port;
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1500,height:1050}});page.setDefaultTimeout(30000);
@@ -74,7 +103,7 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   await response(()=>page.getByRole('dialog').getByRole('button',{name:'Add selected callouts',exact:true}).click(),'/physical/apply');await settingsSettled(page);
   let after=await snapshot();const service=after.service_plans.services[0];assert.equal(after.service_plans.barriers.length,2);assert.equal(after.service_plans.services.length,1);assert.equal(service.barrier_id,barriers[0].id);assert.equal(service.quantity,2);assert.ok(service.annotation&&service.evidence[0].region);assert.equal(service.uncertainty.state,'not_assessed');evidence.service={id:service.id,parent:service.barrier_id,quantity:service.quantity,annotation:service.annotation};
   await panel().getByRole('button',{name:'Close Visual Search',exact:true}).click();await expect(page.locator(`.takeoff-physical-callout[data-physical-id="${service.id}"]`)).toBeVisible();
-  await page.locator(`tr[data-physical-id="${service.id}"] .takeoff-row-link`).click();await page.getByRole('button',{name:'Close Item Details',exact:true}).click();await settingsSettled(page);
+  await editWhileSourceOpens(service.id);await page.getByRole('button',{name:'Close Item Details',exact:true}).click();await settingsSettled(page);
   const barriersBeforeDrag=(await snapshot()).service_plans.barriers;
   const marker=page.locator(`.takeoff-physical-marker-hit[data-physical-id="${service.id}"]`);await marker.scrollIntoViewIfNeeded();const markerBox=await marker.boundingBox();
   await response(async()=>{await page.mouse.move(markerBox.x+markerBox.width/2,markerBox.y+markerBox.height/2);await page.mouse.down();await page.mouse.move(markerBox.x+markerBox.width/2+24,markerBox.y+markerBox.height/2+18,{steps:16});await page.mouse.up();},'/physical/apply');await settingsSettled(page);

@@ -1,13 +1,13 @@
 """Explicit, transient Google driving-route lookups; never quote inputs or prices."""
-from http.client import HTTPException
 import json
 import math
 import os
 import re
 import threading
 import time
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .catalog import ValidationError
 
@@ -37,13 +37,17 @@ def waypoint(value):
         raise ValidationError('Choose your current location or enter its address.')
     if set(value) == {'address'}:
         return {'address': address(value['address'])}
-    if set(value) != {'latitude', 'longitude'}:
-        raise ValidationError('Include an address or latitude and longitude only.')
+    return {'location': {'latLng': coordinates(value)}}
+
+
+def coordinates(value):
+    if not isinstance(value, dict) or set(value) != {'latitude', 'longitude'}:
+        raise ValidationError('Include the current latitude and longitude only.')
     for field, limit in [('latitude', 90), ('longitude', 180)]:
         number = value[field]
         if isinstance(number, bool) or not isinstance(number, (float, int)) or not -limit <= number <= limit:
             raise ValidationError('The current location has invalid coordinates.')
-    return {'location': {'latLng': dict(value)}}
+    return dict(value)
 
 
 class TravelService:

@@ -4,7 +4,9 @@
 .takeoff-pdf-tools-workspace > .button { justify-self: start; }
 .takeoff-pdf-tools-order { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .takeoff-pdf-tools-order > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border, #d6ccd1); border-radius: 8px; padding: 8px 12px; }
-.takeoff-pdf-tools-order label { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.takeoff-pdf-tools-order > li:has(> label) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; direction:ltr; }
+.takeoff-pdf-tools-order label { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:center; gap:10px; min-width:0; overflow-wrap:anywhere; }
+.takeoff-pdf-tools-order label > input[type="checkbox"] { width:18px; min-width:18px; height:18px; min-height:18px; margin:0; padding:0; }
 .takeoff-pdf-tools-row-actions, .takeoff-pdf-tools-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .takeoff-pdf-tools-row-actions { flex-shrink: 0; }
 .takeoff-pdf-tools-row-actions .button { min-width: 36px; min-height: 36px; padding: 4px 8px; }

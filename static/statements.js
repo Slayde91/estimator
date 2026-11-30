@@ -185,12 +185,8 @@
           {...options,request_id:screen.attempt.id}, {button:print});
         screen.attempt=null;
         if (view!==screen || !saved?.saved) return;
-        message(result,"Statements PDF saved.");
-        if (saved?.download_url) {
-          const link=node("a","","Open PDF");
-          link.href=saved.download_url; link.target="_blank"; link.rel="noopener";
-          result.append(" ",link);
-        }
+        message(result,saved.filename);
+        window.CeasefireNotifications?.show(result);
         await refreshHistory();
       } catch(error) { if (view===screen) message(result,error.message,true); }
       finally { if (view===screen) { screen.printing=false; controls(); } }

@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 if __package__:
     from . import takeoff_pdf_worker as limits
     from . import pdf_fonts
-    from .monochrome_pdf import MonochromeCanvas
+    from .monochrome_pdf import CompanyLogoReader, MonochromeCanvas
 else:
     import importlib.util
 
@@ -27,7 +27,9 @@ else:
 
     limits = _bundled_module('takeoff_pdf_worker')
     pdf_fonts = _bundled_module('pdf_fonts')
-    MonochromeCanvas = _bundled_module('monochrome_pdf').MonochromeCanvas
+    monochrome_pdf = _bundled_module('monochrome_pdf')
+    CompanyLogoReader = monochrome_pdf.CompanyLogoReader
+    MonochromeCanvas = monochrome_pdf.MonochromeCanvas
 
 FONT_REGULAR = pdf_fonts.FONT_REGULAR
 FONT_BOLD = pdf_fonts.FONT_BOLD
@@ -155,7 +157,6 @@ def _filename_heading(spec, width):
 
 def _paint_legend(pdf, rows, width, height, spec, page_number, *, continuation=False):
     from reportlab.lib.colors import HexColor
-    from reportlab.lib.utils import ImageReader
     logo = spec.get('_logo_image')
     if logo is None:
         from PIL import Image
@@ -168,7 +169,7 @@ def _paint_legend(pdf, rows, width, height, spec, page_number, *, continuation=F
         with Image.open(source) as original_logo:
             rendered_logo = original_logo.convert('RGBA')
         rendered_logo.thumbnail((500, 167), Image.Resampling.LANCZOS)
-        logo = spec['_logo_image'] = ImageReader(rendered_logo)
+        logo = spec['_logo_image'] = CompanyLogoReader(rendered_logo)
     lw, lh = logo.getSize(); ratio = min(120/lw, 28/lh)
     pdf.setFillColor(HexColor('#FFFFFF')); pdf.rect(0, 0, width, height, stroke=0, fill=1)
     pdf.drawImage(logo, 18, height-40, width=lw*ratio, height=lh*ratio, mask='auto')

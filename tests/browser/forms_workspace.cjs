@@ -168,6 +168,7 @@ async function checkRegisterPagination(admin, open, member) {
   await checkRegisterPagination(admin,open,me);
   await page.addInitScript(()=>{
     const play=HTMLMediaElement.prototype.play;
+    localStorage.setItem('ceasefire.audio.enabled','true');
     const sounds=window.qaFormsCard={attempts:0,played:0};
     HTMLMediaElement.prototype.play=function(...args){
       const result=Reflect.apply(play,this,args);
@@ -309,6 +310,11 @@ async function checkRegisterPagination(admin, open, member) {
     await expect(b(name)).toHaveAttribute('title',name);
     await expect(b(name)).toHaveClass(/icon-only/);
   }
+  const templateDownload=page.waitForEvent('download');
+  await b('Export template').click();
+  const exportedTemplateName=(await templateDownload).suggestedFilename();
+  await expect(forms.locator('.forms-feedback')).toHaveText(exportedTemplateName);
+  await expect(forms.locator('.forms-feedback a')).toHaveText(exportedTemplateName);
   await b('Version history').click();
   const versions=page.getByRole('dialog',{name:'Version history'});await expect(versions.locator('tbody tr')).toHaveCount(2);
   await expect(versions.getByRole('button',{name:'Close',exact:true})).toHaveClass(/icon-only/);
@@ -581,6 +587,8 @@ async function checkRegisterPagination(admin, open, member) {
   await b('Download PDF').click();
   const historicalPdf = await historicalDownload;
   assert.match(historicalPdf.suggestedFilename(), /^Site QA inspection.*\.pdf$/);
+  await expect(forms.locator('.forms-feedback')).toHaveText(historicalPdf.suggestedFilename());
+  await expect(forms.locator('.forms-feedback a')).toHaveText(historicalPdf.suggestedFilename());
   assert.equal(await historicalPdf.failure(), null);
   assert.deepEqual(issues,[]);console.log('Forms browser checks passed. '+output);
 })().catch(error=>{console.error(error,stderr);process.exitCode=1;}).finally(async()=>{await browser?.close();server.kill();});

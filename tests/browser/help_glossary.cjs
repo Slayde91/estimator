@@ -52,7 +52,7 @@ async function theme(id) { for (let index = 0; index < themeIds.length && await 
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   const helpTitle = page.locator('#view-help > .page-heading');
   await expect(helpTitle.getByRole('heading', {name: 'Help', exact: true, level: 1})).toHaveCSS('color', 'rgb(255, 216, 0)');
-  await expect(helpTitle).toHaveText('Help');
+  await expect(helpTitle.getByRole('button', {name: 'Quick Start', exact: true})).toBeVisible();
   const guide = page.locator('#view-help .help-grid');
   const glossary = page.locator('#view-help .help-glossary');
   const headings = ['Home','Contacts','Projects','Documents','Estimates','Calculators',

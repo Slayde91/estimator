@@ -388,7 +388,8 @@
         if(state.workspaceId===action.workspaceId)window.dispatchEvent(new CustomEvent('ceasefire:certification-revision-saved',
           {detail:{workspace_id:action.workspaceId,project_id:state.projectId}}));
         const file=await window.CeasefireDownloads.save(saved.revision.pdf_url,{}, {button});
-        text($('certification-status'),'Revision {0} saved to {1}.',[saved.revision.revision,file.path]);
+        text($('certification-status'),'{0}',[file.filename]);
+        window.CeasefireNotifications?.show($('certification-status'));
       }
     }catch(error){
       if(error.status&&!error.uncertain)state.pending=null;

@@ -1,4 +1,5 @@
 const {expandPanels}=require('./record_disclosures.cjs');
+const {expectPdfNotice}=require('./pdf_notice.cjs');
 const {showEstimateNotes}=require('./estimate_notes.cjs');
 const {observeQuoteSound,exerciseQuoteSound}=require('./quote_acceptance_audio.cjs');
 const {checkTrashAlignment}=require('./trash_alignment.cjs');
@@ -58,8 +59,14 @@ async function download(host) {
   assert.equal(value.filename,revision.filename);
   assert.equal(fs.readFileSync(value.path).subarray(0,5).toString(),'%PDF-');
   files.push(value.path);
-  await expect(host.locator('.commercial-message')).toContainText('PDF saved');
-  await expect(host.locator('.commercial-message .notification-file-link')).toHaveText(revision.filename);
+  await expectPdfNotice(host.locator('.commercial-message'), value);
+  const panel=host.locator('.commercial-revisions'), heading=panel.locator('summary');
+  await expect(panel).toHaveJSProperty('open',false);
+  await expect(heading).toHaveText('Revisions ('+revision.revision+')');
+  await heading.click();
+  await expect(panel.getByRole('link')).toHaveCount(revision.revision);
+  await expect(panel.getByRole('link').first()).toHaveText(revision.filename);
+  await heading.click();
   await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
   await idle();
   assert.equal(await page.evaluate(()=>typeof window.ClassifireCommercialPricing?.attach),'function','Pricing helper is served and loaded in the integrated commercial page');
@@ -540,8 +547,8 @@ print(json.dumps({'ids':[entry['id'] for entry in entries],'prices':[store.prepa
   await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Download PDF'}).click();
   const issueResponse = await issue;
   assert.equal(issueResponse.status(),200,await issueResponse.text());
-  await expect(quote.locator('.commercial-message')).toContainText('PDF saved');
   const otherReceipt = (await issueResponse.json()).result;
+  await expectPdfNotice(quote.locator('.commercial-message'), otherReceipt);
   const otherPdf = otherReceipt.path;
   const archive = JSON.parse(fs.readFileSync(otherPath,'utf8')).documentation;
   const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(otherPath),archive.companion_folder,archive.manifest_sha256+'.json'),'utf8'));

@@ -1,4 +1,9 @@
 {
+  "{0} (1 page)": [
+    "{0} (1페이지)",
+    "{0} (1 pahina)",
+    "{0} (1 trang)"
+  ],
   "Resize register": ["등록부 너비 조절", "Baguhin ang lapad ng rehistro", "Điều chỉnh độ rộng của bảng kê"],
   "Your drawing workspace": [
     "도면 작업공간",

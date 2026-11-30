@@ -952,6 +952,7 @@ class TakeoffService:
                      'delete_signature': {'signature_id'},
                      'create_graphic': {'graphic'}, 'create_textbox': {'textbox'}, 'create_stamp': {'stamp'}, 'update_graphic': {'graphic_id', 'changes'},
                      'delete_graphic': {'graphic_id'},
+                     'delete_stamps': {'graphic_ids'},
                      'initial_pages': {'initials'},
                      'draft_library_assignment': {'assignment'},
                      'delete_annotation': {'annotation_id'}}
@@ -989,7 +990,7 @@ class TakeoffService:
             elif op in ('create_signature', 'update_signature', 'delete_signature'):
                 from .takeoff_signatures import apply_signature
                 created_signature_id = apply_signature(after, request, load_event=getattr(self.documents, 'initial_pages_origin', self.documents.get_blob))
-            elif op in ('create_graphic', 'update_graphic', 'delete_graphic'):
+            elif op in ('create_graphic', 'update_graphic', 'delete_graphic', 'delete_stamps'):
                 from .takeoff_graphics import apply_graphic
                 created_graphic_id = apply_graphic(after, request, load_event=getattr(self.documents, 'initial_pages_origin', self.documents.get_blob))
             elif op == 'create_textbox':
@@ -1508,7 +1509,7 @@ class TakeoffService:
                 undo_signatures(before, after)
                 from .takeoff_graphics import undo_graphics
                 undo_graphics(before, after)
-                if before['version'] == 2 and event['op'] not in ('create_annotation', 'update_annotation', 'delete_annotation', 'create_signature', 'update_signature', 'delete_signature', 'create_graphic', 'create_textbox', 'create_stamp', 'update_graphic', 'delete_graphic', 'initial_pages'):
+                if before['version'] == 2 and event['op'] not in ('create_annotation', 'update_annotation', 'delete_annotation', 'create_signature', 'update_signature', 'delete_signature', 'create_graphic', 'create_textbox', 'create_stamp', 'update_graphic', 'delete_graphic', 'delete_stamps', 'initial_pages'):
                     self._physical_gate(session_id, before)
                     after = self._undo_physical(session_id, before, after)
                 originals = {i['id']: i for i in before['items']}

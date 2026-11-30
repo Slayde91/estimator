@@ -44,6 +44,7 @@ async function ready(value) {
     await value.route('**/api/bootstrap', async route => { entered.resolve(); await release.promise; await route.continue(); });
     await value.goto(origin, {waitUntil:'domcontentloaded'}); await entered.promise;
     await expect(value).toHaveTitle('CLASSIFIRE | Passive Fire Intelligence');
+    await expect(value.locator('html')).toHaveAttribute('data-theme','cyberpunk-classifire');
     await expect(value.locator('#classifire-boot img')).toBeVisible();
     await expect(value.locator('.app-header')).toBeHidden();
     assert.equal(await value.evaluate(() => window.CeasefireDesktop.status().ready), false);
@@ -91,13 +92,17 @@ async function ready(value) {
   }
   {
     const value = await page(), entered = deferred(), release = deferred();
+    // Rouge uses the bundled Montserrat face. CLASSIFIRE uses a system font stack.
+    await value.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1','ceasefire'));
     await value.route('**/fonts/Montserrat-Variable.ttf', async route => { entered.resolve(); await release.promise; await route.continue(); });
     await value.goto(origin,{waitUntil:'domcontentloaded'}); await entered.promise;
-    await value.waitForFunction(() => window.CeasefireDesktop?.status().ready === true);
-    assert.equal(await value.evaluate(() => window.ClassifireBoot.state),'pending');
-    await expect(value.locator('#classifire-boot img')).toBeVisible();
-    assert.deepEqual(await value.evaluate(() => window.bootNativeMessages), []);
-    release.resolve(); await ready(value); await value.close();
+    try {
+      await value.waitForFunction(() => window.CeasefireDesktop?.status().ready === true);
+      assert.equal(await value.evaluate(() => window.ClassifireBoot.state),'pending');
+      await expect(value.locator('#classifire-boot img')).toBeVisible();
+      assert.deepEqual(await value.evaluate(() => window.bootNativeMessages), []);
+    } finally { release.resolve(); }
+    await ready(value); await value.close();
     evidence.fontGate = {bootstrapReadyBeforeFonts:true,logoKeptUntilFontsReady:true};
   }
   {

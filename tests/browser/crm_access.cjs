@@ -174,6 +174,7 @@ async function checkSharedAccountSwitch(browser, base) {
  await page.locator('nav [data-view=settings]').click();
  await page.evaluate(()=>{
    const original=HTMLMediaElement.prototype.play;
+   window.CeasefireAudioSettings.setEnabled(true);
    window.roleErrorBleeps=0;
    HTMLMediaElement.prototype.play=function(){
      if(this.src.endsWith('/sounds/radiobleep.mp3')){window.roleErrorBleeps++;return Promise.resolve();}

@@ -32,8 +32,18 @@
   }
   function report(error) {
     const area = root.querySelector('.forms-feedback');
-    if (area) { area.textContent = error.message; area.hidden = false; area.focus(); }
+    if (area) {
+      area.classList.add('error'); area.setAttribute('role','alert');
+      window.CeasefireI18n.text(area,error.message); area.hidden = false; area.focus();
+    }
     else window.CeasefireDialogs?.message(error.message, true);
+  }
+  function downloadFile(blob, filename) {
+    const file = window.CeasefireNotifications.downloadBlob(blob, filename);
+    const area = root.querySelector('.forms-feedback');
+    area.classList.remove('error'); area.setAttribute('role','status');
+    window.CeasefireI18n.text(area,'{0}',[file.filename]);
+    window.CeasefireNotifications.show(area);
   }
   async function api(route, body) {
     const response = await fetch('/api/forms/' + route, {cache:'no-store', headers:{'Content-Type':'application/json'},
@@ -449,9 +459,8 @@
       actions.push(button('Export template',()=>{
         const {name,description,fields,settings,mode,roles,account_types} = t;
         const data=new Blob([JSON.stringify({name,description,fields,settings,mode,roles,account_types},null,2)],{type:'application/json'});
-        const url=URL.createObjectURL(data),a=el('a');a.href=url;
-        a.download=(name.replace(/[^A-Za-z0-9_. -]/g,'_').slice(0,100)||'form')+'.json';
-        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        const filename=(name.replace(/[^A-Za-z0-9_. -]/g,'_').slice(0,100)||'form')+'.json';
+        downloadFile(data,filename);
       }));
       actions.push(button('Version history',()=>history(t)),
         iconAction('Duplicate','copy',()=>edit({...structuredClone(t),id:uid(),version:0,status:'draft',name:window.CeasefireI18n.translate('{0} (copy)',[t.name])})));
@@ -721,11 +730,7 @@
       if (!response.ok) throw new Error((await response.json()).error || window.CeasefireI18n.translate('The form PDF could not be downloaded.'));
       const blob = await response.blob();
       const filename = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-      const url = URL.createObjectURL(blob);
-      const link = el('a');
-      link.href = url; link.download = filename ? decodeURIComponent(filename) : 'CLASSIFIRE-Form.pdf';
-      document.body.append(link); link.click(); link.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),60000);
+      downloadFile(blob, filename ? decodeURIComponent(filename) : 'CLASSIFIRE-Form.pdf');
     } finally { pending = false; }
   }
   window.ClassifireForms = {activate:refresh,leave,hasUnsavedChanges:changed,isBusy:busy,revision:()=>changeCount,

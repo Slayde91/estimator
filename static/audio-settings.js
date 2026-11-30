@@ -4,9 +4,9 @@
 (function (root) {
   const storageKey = "ceasefire.audio.enabled";
   function create(host) {
-    let enabled = true, closed = false;
+    let enabled = false, closed = false;
     const listeners = new Set();
-    try { enabled = host.localStorage?.getItem(storageKey) !== "false"; } catch { /* Keep the existing enabled behavior when storage is unavailable. */ }
+    try { enabled = host.localStorage?.getItem(storageKey) === "true"; } catch { /* Audio stays off until explicitly enabled. */ }
     function publish(value) {
       if (closed || enabled === value) return;
       enabled = value;
@@ -21,7 +21,7 @@
       if (event.key !== storageKey && event.key !== null) return;
       // Storage events from a different storage area must not affect audio.
       try { if (event.storageArea && event.storageArea !== host.localStorage) return; } catch { return; }
-      publish(event.newValue !== "false");
+      publish(event.newValue === "true");
     }
     host.addEventListener?.("storage", storage);
     function subscribe(listener) {

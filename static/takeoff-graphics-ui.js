@@ -8,6 +8,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
   function uiButton(label, ...args) { const control = button(label, ...args); window.CeasefireI18n.attr(control, "aria-label", label); window.CeasefireI18n.attr(control, "title", label); const caption = control.querySelector?.(".sr-only"); if (caption) window.CeasefireI18n.text(caption, label); else if (!control.children.length) window.CeasefireI18n.text(control, label); return control; }
   const records = () => snapshot()?.graphics?.records || [];
   const selected = () => records().find(value => value.id === state.graphicSelected && signatureInWorkspace(value) && value.document_id === state.document && value.page === state.page);
+  const visibleStamps = () => state.markupsHidden ? [] : records().filter(value => value.kind === "stamp" && signatureInWorkspace(value) && value.document_id === state.document && value.page === state.page && !state.graphicHidden?.has(value.id));
   const key = () => JSON.stringify([pageDisplayKey(), signatureMode(), selected()?.id]);
   const isTool = () => state.tool.startsWith("graphic-");
   const measureResult = value => host.pdfMeasureResult?.(value.id) || state.session?.pdf_measure_results?.find(result => result.id === value.id);
@@ -31,7 +32,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     exclusionTarget = null;
     if (forgetTemplate) state.stampTemplate = null;
   }
-  const activationKey = () => JSON.stringify([pageDisplayKey(), signatureMode(), state.session?.revision, currentDocument()?.sha256, state.active, state.tool, state.graphicSelected, state.annotationSelected, state.signatureSelected, state.legendSelected, [...state.selected], [...state.countSelection], [...state.physicalSelected], state.physicalDetailsOpen, state.settingsOpen, state.viewportsOpen, state.calibrationTarget, state.retraceId, state.exclusionItemId, state.pendingViewport, state.signatureDraft]);
+  const activationKey = () => JSON.stringify([pageDisplayKey(), signatureMode(), state.session?.revision, currentDocument()?.sha256, state.active, state.tool, state.graphicIds, state.annotationSelected, state.signatureSelected, state.legendSelected, [...state.selected], [...state.countSelection], [...state.physicalSelected], state.physicalDetailsOpen, state.settingsOpen, state.viewportsOpen, state.calibrationTarget, state.retraceId, state.exclusionItemId, state.pendingViewport, state.signatureDraft]);
   async function activate(kind) {
     const generation = ++activationGeneration;
     if (!X.tools.includes(kind)) throw new Error("Choose a supported PDF markup tool.");
@@ -155,23 +156,45 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     if(kind === "stamp") { if(generation!==stampGeneration || context!==pageDisplayKey() || mode!==signatureMode() || tool!==state.tool) return;const stored=records().find(value=>value.id===reply.created_graphic_id);if(!stored)throw new Error("The created Stamp is unavailable. Select Stamp again.");state.stampTemplate={key:stampKey(),geometry:clone(stored.geometry),text:stored.text,appearance:clone(stored.appearance),...(stored.stamp_image?{stamp_image:clone(stored.stamp_image)}:{})};state.points=[];state.traceCursor=null;state.graphicSelected=null;renderSelection();message("Stamp placed. Click for another copy; right-click or select Stamp again to stop.");return; }
     cancelTrace(); await select(reply.created_graphic_id, true); message(`${X.labels[graphic.kind]} placed. Drag to move, resize its handles, or edit it in Settings.`);
   }
-  async function select(id, openSettings = true, markerIndex = null) {
+  async function select(target, openSettings = true, markerIndex = null) {
     if (state.tool !== "select" || state.busy || state.modal || state.gesture) return;
+    const context = stampKey(), group = Array.isArray(target);
     await flushSettings(); requireFinishedEdits();
-    if (!records().some(v=>v.id===id && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page)) throw new Error("Select a PDF markup on this page.");
+    if (state.tool !== "select" || context !== stampKey()) return;
+    if (group) {
+      const visible = new Set(visibleStamps().map(value => value.id));
+      if (!target.every(id => visible.has(id))) throw new Error("Select a PDF markup on this page.");
+    } else if (!records().some(v=>v.id===target && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page)) throw new Error("Select a PDF markup on this page.");
     state.selected.clear(); state.countSelection.clear(); state.annotationSelected = null; state.signatureSelected = null; state.legendSelected = null; state.controlPoint = null; state.markupMenu = null;
     if (state.physicalSelected.size) await state.physicalUI?.clearSelection?.();
     state.physicalDetailsOpen = false; state.viewportsOpen = false;
-    countMarker = markerIndex === null ? null : {id, index:markerIndex};
-    measureControl = null; state.graphicSelected = id;
+    countMarker = markerIndex === null ? null : {id:target, index:markerIndex};
+    measureControl = null;
+    if (group) {
+      state.graphicIds = target;
+      state.settingsOpen = false;
+    } else state.graphicSelected = target;
     if (markerIndex !== null && openSettings !== null) state.settingsOpen = openSettings;
     else if (openSettings) state.settingsOpen = true;
     state.settingsEditor = null; renderPhysicalDetails(); renderViewportPanel(); renderSelection();
     if (!openSettings) state.ui.viewport.focus({preventScroll:true});
   }
   async function remove() {
-    await flushSettings(); requireFinishedEdits(); const value = selected(); if (!value) return;
-    await command("delete_graphic", {graphic_id:value.id}); state.graphicSelected=null; state.settingsEditor=null; renderSelection(); message("PDF markup deleted. Undo last edit restores it.");
+    const context = stampKey(), ids = [...state.graphicIds];
+    if (!ids.length) return;
+    const current = () => context === stampKey() && state.tool === "select" && ids.length === state.graphicIds.length && ids.every((id, index) => id === state.graphicIds[index]);
+    await flushSettings(); requireFinishedEdits();
+    if (!current()) return;
+    if (ids.length === 1) {
+      if (!selected()) return;
+    } else {
+      const visible = new Set(visibleStamps().map(stamp => stamp.id));
+      if (!ids.every(id => visible.has(id))) return;
+    }
+    const revision = state.session.revision, guard = () => current() && state.session?.revision === revision;
+    const reply = ids.length === 1 ? await command("delete_graphic", {graphic_id:ids[0]}, guard) : await command("delete_stamps", {graphic_ids:ids}, guard);
+    if (!reply || !current()) return;
+    state.graphicSelected=null; state.settingsOpen=false; state.settingsEditor=null; renderSelection(); message("PDF markup deleted. Undo last edit restores it.");
   }
   function settings(panel) {
     const value = selected(); if (!value) return;
@@ -336,15 +359,16 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
   }
   function paint(overlay) {
     hasStampTemplate();
+    const selectedIds = new Set(state.graphicIds);
     const transform=p=>G.transform(p,state.viewport.transform), scale=Math.hypot(state.viewport.transform[0],state.viewport.transform[1])/(pageMetadata()?.user_unit || 1);
     for(const value of records().filter(v=>signatureInWorkspace(v)&&v.document_id===state.document&&v.page===state.page&&!state.graphicHidden?.has(v.id))) {
-      const gesture=state.gesture?.kind==="graphic"&&state.gesture.id===value.id ? state.gesture : null, graphic=gesture?{...value,geometry:gesture.geometry}:value, points=X.coordinates(graphic).map(transform), active=state.graphicSelected===value.id;
+      const gesture=state.gesture?.kind==="graphic"&&state.gesture.id===value.id ? state.gesture : null, graphic=gesture?{...value,geometry:gesture.geometry}:value, points=X.coordinates(graphic).map(transform), active=selectedIds.has(value.id);
       const group=svg("g",{class:`takeoff-graphic${active?" selected":""}`,"data-graphic-id":value.id,role:"button",tabindex:0,"aria-label":X.labels[value.kind],"aria-pressed":String(active)});
       group.append(X.paint(graphic,transform,scale,svg,measure,gesture ? null : measureResult(value),host.formatLength));
       const closed=graphic.geometry.quad_pdf || ["polygon","area"].includes(value.kind);
       if(value.kind === "count") points.forEach(([cx,cy],index)=>group.append(svg("circle",{cx,cy,r:Math.max(8,7*scale),fill:"transparent","pointer-events":"all","data-graphic-part":"move","data-count-marker-index":index})));
       else group.append(svg(closed ? "polygon" : "polyline",{points:points.map(p=>p.join(",")).join(" "),fill:closed ? "transparent":"none",stroke:"transparent","stroke-width":Math.max(12,graphic.appearance.stroke_width*scale),"pointer-events":"all","data-graphic-part":"move"}));
-      if(active) { const bounds=G.bounds(points);group.append(svg("rect",{x:bounds[0]-3,y:bounds[1]-3,width:bounds[2]-bounds[0]+6,height:bounds[3]-bounds[1]+6,fill:"none",stroke:"#1264c4","stroke-width":1.5,"pointer-events":"none"})); if(state.tool==="select") { const handles=graphic.geometry.quad_pdf ? [[2,points[2],null]] : [...points.map((p,index)=>[index,p,null]),...(graphic.geometry.exclusions || []).flatMap(hole=>hole.points.map((p,index)=>[index,transform(p),hole.id]))]; for(const[index,p,exclusionId]of handles) {
+      if(active) { const bounds=G.bounds(points);group.append(svg("rect",{x:bounds[0]-3,y:bounds[1]-3,width:bounds[2]-bounds[0]+6,height:bounds[3]-bounds[1]+6,fill:"none",stroke:"#1264c4","stroke-width":1.5,"pointer-events":"none"})); if(state.tool==="select" && selectedIds.size===1) { const handles=graphic.geometry.quad_pdf ? [[2,points[2],null]] : [...points.map((p,index)=>[index,p,null]),...(graphic.geometry.exclusions || []).flatMap(hole=>hole.points.map((p,index)=>[index,transform(p),hole.id]))]; for(const[index,p,exclusionId]of handles) {
         const measured=["measure","area"].includes(value.kind), label=`${exclusionId ? "Area exclusion" : X.labels[value.kind]} control point ${index+1}`;
         const cursorRole=X.handleCursorRole(value);
         const handle=svg("rect",{x:p[0]-5,y:p[1]-5,width:10,height:10,fill:"white",stroke:"#1264c4","data-graphic-part":exclusionId ? `hole:${exclusionId}:${index}` : String(index),"data-cursor-role":cursorRole,"aria-label":measured || cursorRole === "move" ? label : "Resize markup"});
@@ -358,7 +382,13 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
         group.append(handle);
       } } }
       group.addEventListener("click",event=>{event.stopPropagation();if(state.tool==="select"&&Date.now()>=(state.suppressSelectionClickUntil||0))void safely(()=>selectHit(value,event,event.target));});
-      group.addEventListener("keydown",event=>{if(["Enter"," "].includes(event.key)){event.preventDefault();event.stopPropagation();void safely(()=>select(value.id));}});
+      group.addEventListener("keydown",event=>{
+        if (value.kind === "stamp" && state.tool === "select" && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) {
+          event.preventDefault();event.stopPropagation();void safely(()=>host.openStampMenu(value.id,X.coordinates(value)[0]));
+        } else if (["Enter"," "].includes(event.key)) {
+          event.preventDefault();event.stopPropagation();void safely(()=>stampModifier(value,event) ? toggleStamp(value.id) : select(value.id));
+        }
+      });
       if(value.kind==="stamp") group.addEventListener("contextmenu",event=>{if(state.tool!=="select"||state.busy||state.modal)return;event.preventDefault();event.stopPropagation();void safely(()=>host.openStampMenu(value.id,drawingPoint(event)));});
       group.addEventListener("pointerdown",event=>void safely(()=>drag(event,value))); overlay.append(group);
     }
@@ -377,14 +407,22 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
       for(const point of state.points.map(transform))overlay.append(svg("circle",{cx:point[0],cy:point[1],r:3,fill:"#1264c4","pointer-events":"none"}));
     }
   }
+  const stampModifier = (value, event) => value.kind === "stamp" && (event.ctrlKey || event.metaKey || event.shiftKey);
+  function toggleStamp(id) {
+    const ids = visibleStamps().filter(stamp => state.graphicIds.includes(stamp.id)).map(stamp => stamp.id);
+    return select(ids.includes(id) ? ids.filter(selectedId => selectedId !== id) : [...ids, id], false);
+  }
   function selectHit(value, event, target) {
+    if (stampModifier(value,event)) return toggleStamp(value.id);
     const index = target.dataset.countMarkerIndex;
     if (index === undefined) return select(value.id, drawingClickOpensSettings(event, `graphic:${value.id}`));
     return select(value.id, host.countMarkerSettingsIntent(event, countMarkerKey(value.id,index)), Number(index));
   }
   function drag(event,value) {
     if(state.tool!=="select"||event.button!==0||state.busy||state.modal||state.gesture)return;
-    event.stopPropagation();if(state.graphicSelected!==value.id)return; requireFinishedEdits();
+    event.stopPropagation();
+    if (value.kind === "stamp") state.suppressSelectionClickUntil = 0;
+    if(state.graphicSelected!==value.id || stampModifier(value,event))return; requireFinishedEdits();
     const element=state.ui.viewport,initial=drawingPoint(event),selectionKey=key(),revision=state.session.revision,transform=JSON.stringify(state.viewport.transform),original=clone(value.geometry),part=event.target.dataset.graphicPart;
     const holeParts=typeof part==="string" && part.startsWith("hole:") ? part.split(":") : null, exclusionId=holeParts?.[1] || null, pointIndex=Number(holeParts ? holeParts[2] : part);
     if(part!=="move" && part!==undefined && (!Number.isInteger(pointIndex) || !(exclusionId ? original.exclusions?.find(hole=>hole.id===exclusionId)?.points : original.quad_pdf || original.points)?.[pointIndex]))return;
@@ -400,7 +438,7 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     element.addEventListener("pointermove",move);element.addEventListener("pointerup",finish);element.addEventListener("pointercancel",cancel);element.addEventListener("lostpointercapture",cancel);element.setPointerCapture?.(event.pointerId);event.preventDefault();
   }
   async function continueStamp(id) {
-    const intent=()=>JSON.stringify([stampKey(),state.tool,state.graphicSelected,state.signatureSelected,state.annotationSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]), before=intent();
+    const intent=()=>JSON.stringify([stampKey(),state.tool,state.graphicSelected,state.graphicIds,state.signatureSelected,state.annotationSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]), before=intent();
     await flushSettings();requireFinishedEdits();
     if(before!==intent()) throw new Error("The drawing or selection changed. Select the Stamp again.");
     const value=records().find(v=>v.id===id && v.kind==="stamp" && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page);
@@ -412,5 +450,5 @@ window.CeasefireTakeoffGraphicsUI = function (host) {
     state.stampTemplate={key:context,geometry:clone(current.geometry),text:current.text,appearance:clone(current.appearance),...(current.stamp_image?{stamp_image:clone(current.stamp_image)}:{})};
     renderSelection();message("Continue Stamp: click to place copies using its latest settings. Right-click stops.");
   }
-  return Object.freeze({records,selected,isTool,activate,activateExclusion,point,finish,select,remove,settings,apply,paint,beginStampBox,hasStampTemplate,cancel,continueStamp,handleKeydown,selectMeasurePoint,editMeasurePoint,editExclusion});
+  return Object.freeze({records,selected,visibleStamps,isTool,activate,activateExclusion,point,finish,select,remove,settings,apply,paint,beginStampBox,hasStampTemplate,cancel,continueStamp,handleKeydown,selectMeasurePoint,editMeasurePoint,editExclusion});
 };

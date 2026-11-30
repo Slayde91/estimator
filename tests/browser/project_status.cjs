@@ -63,7 +63,8 @@ async function idle() {
   await expect(first.locator('.project-details-toggle')).toHaveCount(0);
   const load=first.locator('.project-load-button'), actions=first.locator('summary');
   await expect(load).toHaveText('Load');
-  await expect(load).toHaveCSS('background-color','rgb(208, 0, 27)');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','cyberpunk-classifire');
+  await expect(load).toHaveCSS('background-color','rgb(205, 0, 25)');
   await expect(actions).toHaveText('▾');
   await expect(actions).toHaveAccessibleName('Actions for Project 1');
   const [loadBox,estimateBox,titleBox,actionsBox]=await Promise.all([load.boundingBox(),first.locator('.project-card-estimate select').boundingBox(),first.locator('.project-title-button').boundingBox(),actions.boundingBox()]);

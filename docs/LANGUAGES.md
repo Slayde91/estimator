@@ -10,7 +10,7 @@ Navigation, settings, application forms, document menus, Help, drawing tools, re
 
 Project names, client text, filenames, product names and source evidence retain their original wording. Fixed calculator table headings and interface labels can be translated on screen; the underlying workbook text, formulas and values remain canonical. Numeric inputs, units, currency, calculation precision and saved project formats retain their existing conventions. PDF and Excel exports retain their original English presentation. Native file dialogs follow the operating system's language. Unrecognized diagnostic details fall back to their original text.
 
-Access & Travel labels and application-owned route messages also switch languages. Addresses and Google-provided route summaries remain literal source text. A language change does not request another route or save locations with the project.
+Access & Travel labels and route messages switch languages. Distance and driving duration use the selected language’s unit formatting. Switching languages reuses the current route.
 
 ## Maintaining translations
 

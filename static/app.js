@@ -94,7 +94,7 @@
     try { intelligenceAudio?.pause(); if (intelligenceAudio) intelligenceAudio.currentTime = 0; } catch { /* Media can be unavailable. */ }
   }
   function playIntelligenceSound() {
-    if (!intelligenceAudio || closed || document.hidden || window.CeasefireAudioSettings?.isEnabled() === false) return;
+    if (!intelligenceAudio || closed || document.hidden || !window.CeasefireAudioSettings?.isEnabled()) return;
     const attempt = ++soundGeneration;
     try {
       // One attempt for this appearance. Never retry a blocked clip after a
@@ -260,6 +260,7 @@
   }
   function applyQuoteDetails(details = {}) {
     for (const [key, id] of Object.entries(projectDetailControls)) $(id).value = details[key] || "";
+    window.ClassifireEstimateTravel?.refresh();
   }
 
   function updateQuoteTitle() {
@@ -758,6 +759,7 @@
     for (const field of fields) fieldGrid.append(makeControl(field));
     section.append(heading, fieldGrid);
     if (helper) section.append(uiNode("p", "helper", helper));
+    if (key === "access-travel") window.ClassifireEstimateTravel?.attach(heading, section);
     return section;
   }
 
@@ -780,6 +782,7 @@
     if (userActivated && state[stateKey] !== key) window.CeasefireButtonSounds?.navigationOpened?.("cardTab");
     state[stateKey] = key;
     for (const panel of panels) panel.hidden = panel.dataset.mainSection !== key;
+    if (group === "input") window.ClassifireEstimateTravel?.refresh();
     for (const tab of $(group === "output" ? "main-output-tabs" : "main-section-tabs").children) {
       const active = tab.dataset.mainSectionTab === key;
       tab.setAttribute("aria-selected", String(active)); tab.tabIndex = active ? 0 : -1;
@@ -1163,6 +1166,7 @@
     state.estimatorKind = kind;
     state.estimateKind = "estimate";
     $("estimator-main").hidden = kind !== "estimate";
+    window.ClassifireEstimateTravel?.refresh();
     $("estimator-penetration").hidden = kind !== "penetration";
     for (const button of document.querySelectorAll("[data-estimator-kind]")) button.setAttribute("aria-pressed", String(button.dataset.estimatorKind === kind));
     if (kind === "penetration") $("calculator-workspace").hidden = true;
@@ -1242,6 +1246,7 @@
     clearTimeout(state.projectsTimer); ++state.projectsRevision;
     $("project-list").setAttribute("aria-busy", "false");
     for (const section of document.querySelectorAll(".view")) section.hidden = section.id !== `view-${view}`;
+    window.ClassifireEstimateTravel?.refresh();
     window.CeasefirePlay?.setVisible(view === "play");
     for (const button of document.querySelectorAll("[data-view]")) {
       const active = button.dataset.view === view || (view === "play" && button.dataset.view === "settings") || (projectSections.has(view) && button.dataset.view === "projects") || (["certification", "documentation", "forms", "swms", "passive-fire-register", "duct-inspections", "structural-steel-inspections"].includes(view) && button.dataset.view === "documents");
@@ -1254,7 +1259,7 @@
     if (view === "home" && previousView !== "home") estimatorReady = window.ClassifireHomeDashboards.open();
     if (view === "quotes") estimatorReady = loadProjects();
     if (view === "scheduler") estimatorReady = window.CeasefireScheduler?.activate(sectionSelection);
-    if (view === "contacts" && previousView !== "contacts") estimatorReady = window.ClassifireContacts?.activate();
+    if (view === "contacts" && (previousView !== "contacts" || sectionSelection)) estimatorReady = window.ClassifireContacts?.activate(sectionSelection);
     if (view === "forms" && previousView !== "forms") estimatorReady = window.ClassifireForms.activate();
     if (view === "passive-fire-register") estimatorReady = window.ClassifirePassiveRegister.open();
     if (view === "duct-inspections" || view === "structural-steel-inspections") estimatorReady = window.ClassifireCalculatorInspections.open(view === "duct-inspections" ? "duct" : "steel");
@@ -1489,6 +1494,8 @@
       closeNavigationMenus();
     };
     const applyPaneLayout = () => {
+      const toggleHost = header.querySelector(hasSidebar() ? ".brand-stack" : ".header-project-identity");
+      if (toggleHost && paneToggle.parentElement !== toggleHost) toggleHost.append(paneToggle);
       paneToggle.setAttribute("aria-controls", hasSidebar() ? "header-navigation-stack" : "header-destinations");
       setPaneExpanded(hasSidebar() ? !narrowPane?.matches && desktopExpanded : barExpanded);
     };
@@ -2432,7 +2439,8 @@
     button.disabled = true; button.setAttribute("aria-busy", "true"); window.CeasefireI18n.attr(button, "aria-label", "Exporting Excel…");
     try {
       const saved = await window.CeasefireDownloads.save("/api/pricing/export", { configuration: JSON.parse(draft) }, { button });
-      message(saved.destination === "browser" ? uiCopy(draft === JSON.stringify(state.draft) ? "Pricing Library download prepared: {0}. It includes all inventory and rate groups, including your unsaved pricing edits." : "Pricing Library download prepared: {0}. Later edits are not included.", [saved.filename]) : draft === JSON.stringify(state.draft) ? uiCopy("Excel saved to {0}. It includes all inventory and rate groups, including your unsaved pricing edits.", [saved.path]) : uiCopy("Excel saved to {0} using the pricing captured when you clicked Export Excel. Later edits are not included.", [saved.path]));
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message(uiCopy("{0}", [saved.filename]));
       return saved;
     } catch (error) { message(uiCopy("Pricing was not exported. {0}", [error.message]), true); }
     finally { button.disabled = false; button.removeAttribute("aria-busy"); window.CeasefireI18n.attr(button, "aria-label", "Export Excel"); }
@@ -3578,7 +3586,8 @@
       const payload = { calculators, penetration: window.CeasefirePenetrations.projectSnapshot().draft,
         configuration: clone(state.quoteConfiguration || state.configuration), project_details: quoteDetails(), ...(takeoffSession ? { takeoff_session_id: takeoffSession } : {}) };
       const saved = await window.CeasefireDownloads.save(`/api/project/${materials ? "full-product-summary" : "full-schedule"}.pdf`, payload, { button });
-      message(uiCopy("PDF saved to {0}. It includes the schedule inputs captured when the download was prepared.", [saved.path]));
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message(uiCopy("{0}", [saved.filename]));
       return saved;
     } catch (error) { message(error.message, true); }
     finally { endSound?.(); button.disabled = false; button.removeAttribute("aria-busy"); }
@@ -3588,9 +3597,6 @@
     if (inputProblem()) { message(inputProblem(), true); return; }
     if (button.disabled) return;
     const payload = reportPayload();
-    const quoteContext = state.quoteContext;
-    const capturedPayload = JSON.stringify(payload);
-    const penetrationStamp = window.CeasefirePenetrations?.quoteFingerprint?.();
     const savedReportId = state.quote && !state.dirty ? state.quote.id : null;
     const reportPath = savedReportId ? `/api/quotes/${encodeURIComponent(savedReportId)}/report.pdf` : "/api/quote-report";
     button.disabled = true;
@@ -3598,8 +3604,8 @@
     button.setAttribute("aria-busy", "true");
     try {
       const saved = await window.CeasefireDownloads.save(reportPath, savedReportId ? {} : payload, { button });
-      const estimateChanged = quoteContext !== state.quoteContext || capturedPayload !== JSON.stringify(reportPayload()) || window.CeasefirePenetrations?.quoteFingerprint?.() !== penetrationStamp;
-      message(estimateChanged ? uiCopy("PDF saved to {0} for “{1}” using {2}. Later edits are not included.", [saved.path, payload.title, window.CeasefireI18n.term(savedReportId ? "its saved result and pricing snapshot" : "the inputs and pricing captured when you clicked Breakdown")]) : uiCopy("PDF saved to {0} for “{1}”.", [saved.path, payload.title]));
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message(uiCopy("{0}", [saved.filename]));
       return saved;
     } catch (error) { message(uiCopy("PDF for “{0}” was not downloaded. {1}", [payload.title, error.message]), true); }
     finally {
@@ -3937,7 +3943,7 @@ function desktopBusy() { return window.ClassifireHomeDashboards?.isBusy() || win
     },
     saveAfterDownload: target => saveProject({ automatic: true, downloadTarget: target }),
     downloadSaveFailed(target, result, error) {
-      if (isCurrentDownloadTarget(target)) message(uiCopy("File saved to {0}, but the project was not saved. {1}", [result.path, error.message]), true);
+      if (isCurrentDownloadTarget(target)) message(uiCopy("File saved to {0}, but the project was not saved. {1}", [result.filename, error.message]), true);
     } };
   window.CeasefireDocumentationApp = { async run(adapter, spec, button) {
     if (adapter === "passive_fire_register" && spec.action === "register") {
@@ -3978,6 +3984,12 @@ function desktopBusy() { return window.ClassifireHomeDashboards?.isBusy() || win
     throw new Error("Choose a supported project document.");
   } };
   window.CeasefireLibraryNavigation = { open: requestLibraryNavigation };
+  window.ClassifireQuickStartNavigation = {
+    async open(view) {
+      if (view === "pricing") return await requestLibraryNavigation("pricing") && await requestPricingScopeSwitch("library");
+      return requestViewNavigation(view, view === "contacts" ? "leads" : undefined);
+    }
+  };
   window.CeasefireDialogs = { confirm: confirmReplace, notify, message };
   window.CeasefireTakeoffNavigation = { show() { return showView("takeoffs"); } };
   window.CeasefirePenetrationNavigation = {

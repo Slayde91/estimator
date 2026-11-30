@@ -1,4 +1,5 @@
 const {checkRecordTrim}=require('./record_sidebar_trim.cjs');
+const {expectPdfNotice}=require('./pdf_notice.cjs');
 'use strict';
 
 // Exercise portable document actions and the due-marker dialog in a disposable Project.
@@ -55,8 +56,12 @@ async function test() {
     await button(form,'Add follow-up').click();
     await fillRow(rows.last(),name+' next visit','2099-01-04');
     await button(pane.locator('.commercial-editor-actions').first(),kind==='quote'?'Download PDF':'Save').click();
-    await expect(pane.locator('.commercial-message')).toContainText(kind==='quote'?'PDF saved':'Document saved.');
-    if (kind === 'quote') await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
+    if (kind === 'quote') {
+      await expectPdfNotice(pane.locator('.commercial-message'));
+      await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
+    } else {
+      await expect(pane.locator('.commercial-message')).toContainText('Document saved.');
+    }
     await button(pane,'Back to '+name+'s').first().click();
     const card=pane.locator('article.commercial-card').first();
     await expect(card.locator('dl')).toContainText(name+' next visit'); await expect(card.locator('dl')).toContainText('04/01/2099');

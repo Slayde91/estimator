@@ -227,6 +227,12 @@ def self_test(data_directory, output_report):
                 assert probe.script('document.querySelector("#view-home").hidden') is False
                 report['checks'].append('Native standard UI rendered without TAKEOFFS')
                 probe.wait('window.ClassifireBoot?.state === "ready"', seconds=cold_remaining())
+                # The SVG measurement below targets the Rouge et Noir artwork.
+                # CLASSIFIRE's default header uses a separate masked icon set.
+                assert probe.script('document.documentElement.dataset.theme') == 'cyberpunk-classifire'
+                for theme in ('ocean', 'ceasefire'):
+                    probe.click('#theme-toggle')
+                    probe.wait(f'document.documentElement.dataset.theme === "{theme}"')
                 navigation_icons = probe.wait('''(() => {
                     const icons=[...document.querySelectorAll(".app-header nav .nav-icon svg, .app-header nav .nav-icon img")];
                     return icons.length === EXPECTED_ICON_COUNT && icons.map(icon=>{
@@ -274,8 +280,8 @@ def self_test(data_directory, output_report):
                 probe.wait('!document.querySelector("#view-settings").hidden && !document.querySelector("#company-settings-save").disabled && '
                            + notification_text('#company-settings-status') + ' === "Saved" && document.querySelector("#theme-toggle").dataset.themeReady === "true"')
                 assert probe.script('!!document.querySelector("#company-name").value')
-                for theme in ('midnight', 'ocean', 'modern-simple', 'modern-simple-crimson', 'modern-colour',
-                              'modern-plum', 'cyberpunk', 'cyberpunk-classifire', 'ceasefire'):
+                for theme in ('midnight', 'modern-simple', 'modern-simple-crimson',
+                              'modern-colour', 'modern-plum', 'cyberpunk', 'cyberpunk-classifire'):
                     probe.click('#theme-toggle')
                     probe.wait(f'document.documentElement.dataset.theme === "{theme}"')
                 report['checks'].append('Native company settings loaded and packaged themes switched correctly')
@@ -318,9 +324,11 @@ def self_test(data_directory, output_report):
                 assert probe.script('document.querySelector("#sum-total").textContent') == baseline
                 report['checks'].append('Reopen preserved saved details, prices and calculated quote output')
                 probe.click('#download-quote-pdf')
-                probe.wait('document.querySelector("#app-message").textContent.startsWith("PDF saved to ")')
+                pdf_link = '#app-message .notification-file-link[href^="/api/download-files/"]'
+                probe.wait(f'document.querySelector({json.dumps(pdf_link)})?.textContent.endsWith(".pdf")')
                 pdfs = list(directory.glob('*.pdf'))
                 assert pdfs and all(file.read_bytes().startswith(b'%PDF') for file in pdfs)
+                assert probe.script(f'document.querySelector({json.dumps(pdf_link)}).textContent') in {file.name for file in pdfs}
                 probe.wait('window.CeasefireDesktop.status().busy === false && document.querySelector("#project-save-state").textContent === "Saved project"')
                 assert json.loads(project.read_text(encoding='utf-8'))['documentation']['revision_count'] == 1
                 report['checks'].append('PDF download completed its automatic project save with the new revision history')
@@ -343,11 +351,14 @@ def self_test(data_directory, output_report):
                     # response. Require calculated, rendered content as well.
                     probe.wait('!document.querySelector("#calculator-workspace").hidden && !document.querySelector("#calculator-excel").disabled && document.querySelector("#calculator-grid").getAttribute("aria-busy") === "false" && !!document.querySelector("#calculator-grid table") && !document.querySelector("#calculator-grid").textContent.includes("Loading this worksheet")')
                     probe.script('document.querySelector("#calculator-message").textContent="";')
+                    workbook_link = '#calculator-message .notification-file-link[href^="/api/download-files/"]'
                     probe.click('#calculator-excel')
-                    probe.wait('document.querySelector("#calculator-message").textContent.includes("saved to")')
+                    probe.wait(f'document.querySelector({json.dumps(workbook_link)})?.textContent.endsWith(".xlsx")')
                     outputs = set(directory.glob('*.xlsx')) - before
                     assert len(outputs) == 1
-                    with zipfile.ZipFile(outputs.pop()) as archive:
+                    workbook = outputs.pop()
+                    assert probe.script(f'document.querySelector({json.dumps(workbook_link)}).textContent') == workbook.name
+                    with zipfile.ZipFile(workbook) as archive:
                         assert 'xl/workbook.xml' in archive.namelist()
                     report['checks'].append(label + ' native XLSX export wrote a verified workbook')
                     probe.wait('window.CeasefireDesktop.status().busy === false && document.querySelector("#project-save-state").textContent === "Saved project"')

@@ -154,12 +154,7 @@
               throw new Error('The server returned an unexpected file type.');
             const workbook = await response.blob();
             if (!workbook.size) throw new Error('The prepared file is empty.');
-            const workbookUrl = URL.createObjectURL(workbook);
-            const link = document.createElement('a');
-            link.href = workbookUrl; link.download = filename;
-            document.body.append(link); link.click(); link.remove();
-            setTimeout(() => URL.revokeObjectURL(workbookUrl), 60000);
-            return { filename, destination: 'browser' };
+            return window.CeasefireNotifications.downloadBlob(workbook, filename);
           }
         }
       }
@@ -245,7 +240,6 @@
     }
     finished = true; clearTimeout(poll);
     savedResult = result;
-    window.CeasefireNotifications?.rememberDownload?.(result);
     view.update(100, 'saved');
     // Show the confirmed completion briefly, then retire even in a hidden tab.
     setTimeout(() => view.remove(), 500);
@@ -258,7 +252,11 @@
         if (documentationHeaders) await window.CeasefireDocumentation?.downloadCompleted?.(documentationHeaders, savedResult);
       } finally {
         if (tracked) active--;
-        if (savedResult && !statement) queueProjectSave(download, savedResult);
+        if (savedResult) {
+          // Other exports may have completed while the document history refreshed.
+          window.CeasefireNotifications?.rememberDownload?.(savedResult);
+          if (!statement) queueProjectSave(download, savedResult);
+        }
       }
     }
   }

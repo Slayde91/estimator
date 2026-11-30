@@ -318,6 +318,7 @@ async function presentationNavigation(initial) {
     const expected='CLASSIFIRE: Passive Fire Intelligence';
     const context=await browser.newContext({viewport:{width:390,height:844}});await instrument(context,{random:.999});
     await context.addInitScript(()=>{
+      localStorage.setItem('ceasefire.audio.enabled','true');
       window.qaBrandSound=[];
       const play=HTMLMediaElement.prototype.play,pause=HTMLMediaElement.prototype.pause;
       HTMLMediaElement.prototype.play=function(){if(this.src.endsWith('/sounds/classifire.mp3')){window.qaBrandSound.push('play');return Promise.resolve();}return play.call(this);};

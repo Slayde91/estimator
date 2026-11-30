@@ -424,11 +424,11 @@ async function check(name,fn){const h=harness();h.projectApi.applyProject(await 
     assert.equal(captured.payload.draft,undefined);assert.equal(captured.payload.revision,undefined);assert.equal(captured.payload.pricing_token,undefined);
     assert.equal(h.byId(`library-editor-item-${kind==='pdf'?'pdf':'excel'}`).getAttribute('aria-busy'),'true');
     assert.equal(h.byId('library-editor-save').disabled,true);assert.equal(h.byId('library-editor-refresh-pricing').disabled,true);
-    pending.resolve({path:`C:/Fixture/editor.${kind}`});await downloading;
+    pending.resolve({filename:`editor.${kind}`,path:`C:/Fixture/editor.${kind}`,preview:kind==='pdf'});await downloading;
     assert.deepEqual(copy(h.audit.state.draft),before.draft);assert.deepEqual(copy(h.audit.state.record),before.record);
     assert.deepEqual(copy(h.audit.state.diagramChange),before.diagram);assert.equal(h.audit.state.baseline,before.baseline);
     assert.deepEqual(copy(h.projectApi.projectSnapshot()),before.project);assert.equal(h.calls.length,0);assert.equal(h.invalidations(),0);
-    if(kind==='xlsx')assert.match(h.byId('library-editor-message').textContent,/File saved to C:\/Fixture\/editor.xlsx/,'Native Excel notification names the saved file for its open link');
+    if(kind==='xlsx')assert.equal(h.byId('library-editor-message').textContent,'editor.xlsx','Native Excel notification names the saved file for its open link');
     assert.equal(h.api.hasUnsavedChanges(),true);assert.equal(h.audit.state.busy,false);assert.equal(h.byId('library-editor-item-pdf').disabled,false);
   });
   await check('Library exports bind retained shared images and portable project images independently',async h=>{
@@ -444,7 +444,7 @@ async function check(name,fn){const h=harness();h.projectApi.applyProject(await 
   await check('Library export receipts retain later edits and cannot alter a replacement editor',async h=>{
     h.api.present(fixture());const pending=deferred();let captured;h.context.window.CeasefireDownloads.save=async(path,payload)=>{captured=copy(payload);return pending.promise;};
     const downloading=h.audit.downloadItem('pdf');h.control('T').value='LATER UNSAVED';await h.control('T').emit('input');
-    pending.resolve({path:'C:/Fixture/captured.pdf'});await downloading;assert.equal(captured.item.inputs.T,undefined);
+    pending.resolve({filename:'captured.pdf',preview:true});await downloading;assert.equal(captured.item.inputs.T,undefined);
     assert.equal(h.audit.state.draft.rows[0].inputs.T,'LATER UNSAVED');assert.match(h.byId('library-editor-message').textContent,/later edits/);assert.ok(h.timers.size>0);
     const delayed=deferred();h.context.window.CeasefireDownloads.save=()=>delayed.promise;const old=h.audit.downloadItem('pdf');
     h.api.present(fixture(undefined,{id:'new-session'}));h.byId('library-editor-message').textContent='New editor notice';

@@ -1596,12 +1596,12 @@
       if (!state.schedule.draft || state.schedule.invalid.size) throw new Error("Correct the schedule input marked invalid before downloading.");
       if (scheduleProblem()) throw new Error(scheduleProblem());
       const snapshot = projectSnapshot();
-      const pricing = configuration(), details = clone(window.CeasefireProject?.details?.() || {}), captured = projectFingerprint(), pricingKey = JSON.stringify(pricing);
+      const pricing = configuration(), details = clone(window.CeasefireProject?.details?.() || {});
       state.downloading = true; state.downloadKind = kind; status();
       const takeoffSession = window.CeasefireTakeoffs?.sessionId?.();
       const saved = await window.CeasefireDownloads.save(`/api/penetration/${kind === "pdf" ? "report.pdf" : "register.xlsx"}`, { draft: snapshot.draft, configuration: pricing, project_details: details, ...(takeoffSession ? { takeoff_session_id: takeoffSession } : {}) }, { button });
-      const changed = captured !== projectFingerprint() || pricingKey !== configStamp() || JSON.stringify(details) !== JSON.stringify(window.CeasefireProject?.details?.() || {});
-      message("File saved to {0}.{1}", false, state.schedule, true, [saved.path, changed ? " It uses the inputs and prices captured when you clicked Download; later changes are not included." : ""]);
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message("{0}", false, state.schedule, true, [saved.filename]);
       return saved;
     } catch (error) { message("The schedule file was not saved. {0}", true, state.schedule, true, [() => window.CeasefireI18n?.translate(error.message) || error.message]); if (strict) throw error; }
     finally { state.downloading = false; state.downloadKind = null; status(); }
@@ -1624,8 +1624,12 @@
       const currentSession = window.CeasefireTakeoffs?.sessionId?.();
       const current = { item: selected(), globals: state.draft?.globals, configuration: configuration(), ...(currentSession ? { takeoff_session_id: currentSession } : {}),
         ...(state.diagramChange === undefined ? {} : { diagram: state.diagramChange }) };
-      message(saved.preview ? "Item Details {0} opened for viewing. Use the viewer's Save button to keep a copy.{1}" : "File saved to {0}.{1}", false, state, true,
-        [saved.preview ? kind.toUpperCase() : saved.path, captured !== stable(current) ? " It uses the item, image/diagram and prices captured when you clicked Download; later changes are not included." : ""]);
+      if (saved.preview) message("Item Details {0} opened for viewing. Use the viewer's Save button to keep a copy.{1}", false, state, true,
+        [kind.toUpperCase(), captured !== stable(current) ? " It uses the item, image/diagram and prices captured when you clicked Download; later changes are not included." : ""]);
+      else {
+        window.CeasefireNotifications?.rememberDownload?.(saved);
+        message("{0}", false, state, true, [saved.filename]);
+      }
       return saved;
     } catch (error) { message("The current item file was not saved. {0}", true, state, true, [() => window.CeasefireI18n?.translate(error.message) || error.message]); if (strict) throw error; }
     finally { state.downloading = false; state.downloadKind = null; status(); }

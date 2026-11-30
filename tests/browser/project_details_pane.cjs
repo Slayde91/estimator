@@ -20,6 +20,8 @@ const ready = new Promise((resolve,reject)=>{
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1915,height:884}});page.setDefaultTimeout(30000);
   await page.addInitScript(()=>{
+    localStorage.setItem('ceasefire.ui.theme.v1','ceasefire');
+    localStorage.setItem('ceasefire.audio.enabled','true');
     window.navigationAudio=[];
     const play=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){

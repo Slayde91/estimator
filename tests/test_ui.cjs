@@ -236,7 +236,7 @@ let passed=0;
   await exportRun;
   assert.equal(exportBody.configuration.rates.concurrent,undefined);
   assert.equal(audit.state.draft.rates.concurrent.price,45);
-  assert.match(byId('app-message').textContent,/Later edits are not included/);passed++;
+  assert.equal(byId('app-message').textContent,'CLASSIFIRE-Pricing.xlsx');passed++;
 
   // Capture browser identity for safe completion while the capability selects the destination.
   setup();const projectContext=audit.state.quoteContext;
@@ -273,10 +273,9 @@ let passed=0;
       assert.deepEqual(captured.inputs,beforeInputs);assert.deepEqual(captured.configuration,beforeConfig);
       assert.equal(captured.measurements,'Captured general note');
     }
-    assert.match(byId('app-message').textContent,/PDF saved to C:\/Projects\/Original\/CEASEFIRE-Estimate.pdf/);
+    assert.equal(byId('app-message').textContent,'CEASEFIRE-Estimate.pdf');
     assert.equal(audit.state.inputs.B12,'Later workbook note');assert.equal(byId('measurements').value,'Later general note');
     assert.deepEqual(copy(audit.state.quoteConfiguration||audit.state.configuration),beforeConfig);assert.equal(audit.state.dirty,true);
-    assert.match(byId('app-message').textContent,/Later edits are not included/);
     assert.equal(byId('download-quote-pdf').disabled,false);assert.equal(byId('download-quote-pdf').getAttribute('aria-busy'),undefined);
     assert.equal(byId('download-quote-pdf').getAttribute('aria-label'),'Breakdown');
   }passed++;
@@ -624,7 +623,7 @@ let passed=0;
   audit.setFetch(async(path,options)=>{unifiedExport=JSON.parse(options.body).configuration;return savedResponse('CLASSIFIRE-Pricing.xlsx');});await audit.exportPricing();
   assert.equal(unifiedExport.inventory.manual.supplier_price,450);assert.equal(unifiedExport.rates.team.supplier_price,1050);
   assert.equal(unifiedExport.catalog.rate_groups.topcoats[0].yield_unit,undefined);assert.equal(audit.state.configuration.inventory.manual,undefined);
-  assert.equal(JSON.stringify(pricingFixture),originalPricing);assert.match(byId('app-message').textContent,/all inventory and rate groups/);passed++;
+  assert.equal(JSON.stringify(pricingFixture),originalPricing);assert.equal(byId('app-message').textContent,'CLASSIFIRE-Pricing.xlsx');passed++;
 
   // Reset row restores all saved fields and uses for this item without losing another item's edits.
   byId('pricing-search').value='';audit.renderPricing();
@@ -823,6 +822,10 @@ let passed=0;
   // Main section tabs change visibility only; every original control keeps its identity.
   assert.match(html,/id="main-section-tabs"[^>]*role="tablist"[^>]*aria-label="Main estimate sections"/);
   const mainHtml=html.slice(html.indexOf('<div id="main-estimate-form"'),html.indexOf('<aside id="main-estimate-summary"'));
+  const routeInfo=mainHtml.match(/<div id="estimate-route-summary"[^>]*>[\s\S]*?<\/div>/);
+  assert.ok(routeInfo, 'The route figures and refresh button are grouped together');
+  assert.match(routeInfo[0], /<button id="estimate-route-refresh"/);
+  assert.doesNotMatch(routeInfo[0], /<input|<select|<textarea/);
   assert.doesNotMatch(mainHtml,/<details|<summary/);
   assert.ok(mainHtml.indexOf('id="project-heading"')<mainHtml.indexOf('id="main-section-tabs"'));
   assert.match(mainHtml,/id="main-panel-materials"[^>]*data-main-section="materials"/);

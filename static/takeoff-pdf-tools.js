@@ -106,7 +106,10 @@
       rows.replaceChildren();
       for (const [index, id] of mergeOrder.entries()) {
         const source = documents.find(value => value.id === id), row = node("li"), label = node("label"), check = node("input"); check.type = "checkbox"; check.checked = included.has(id);
-        label.append(check, doc.createTextNode(`${source.name} (${source.pages.length} pages)`));
+        const count = source.pages.length;
+        const filename = uiNode("span", "", count === 1 ? "{0} (1 page)" : "{0} ({1} pages)", [source.name, count]);
+        filename.dir = "auto";
+        label.append(check, filename);
         check.addEventListener("change", () => { check.checked ? included.add(id) : included.delete(id); invalidate(); describe(); });
         const up = make("↑", () => moveMerge(index, -1)), down = make("↓", () => moveMerge(index, 1)); window.CeasefireI18n.attr(up, "aria-label", "Move {0} up", [source.name]); window.CeasefireI18n.attr(down, "aria-label", "Move {0} down", [source.name]); up.disabled = index === 0; down.disabled = index === mergeOrder.length-1;
         const actions = node("div", "takeoff-pdf-tools-row-actions"); actions.append(up, down); row.append(label, actions); rows.append(row);

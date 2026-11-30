@@ -25,9 +25,12 @@ async function checkFollowUpBoard(browser, base, output) {
       if(name==='Converted')await post('/api/contacts/leads/convert',{version:lead.version,id:lead.id});
     }
     const original=await get(directory);
-    await page.goto(base);
-    await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready);
+    // Install before boot so the board's midnight timer and its date reads use
+    // the same clock, including the initial asynchronous organisation lookup.
     await page.clock.install({time:new Date('2027-03-15T03:58:00Z')});
+    await page.goto(base);
+    await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready &&
+      window.CeasefireScheduler.organizationToday()==='2027-03-14');
     await page.locator('button[data-view="contacts"]').click();
     const root=page.locator('#contacts-root'),card=name=>root.locator('.contacts-board article').filter({hasText:'Reminder '+name});
     const due=name=>card(name).getByRole('button',{name:'Follow-up due',exact:true});
@@ -51,7 +54,11 @@ async function checkFollowUpBoard(browser, base, output) {
     await expect(menuDialog.locator('input[type=date]')).toHaveValue('2027-03-13');
     await expect(followUpDate).toHaveValue(await followUpDate.evaluate(el=>el.type==='date') ? '2027-03-13' : '13/03/2027');
     await menuDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    // The native close event removes the dialog and restores keyboard focus.
+    // Clear the filter only after that handler finishes.
+    await expect(page.locator('dialog.follow-up-dialog')).toHaveCount(0);
     await root.getByRole('searchbox').fill('');
+    await expect(rows.filter({hasText:'Reminder Today'})).toHaveCount(1);
     await view.locator('summary').click(); await view.getByRole('button',{name:'Kanban',exact:true}).click();
     await page.clock.pauseAt(new Date('2027-03-15T03:59:58Z'));
     for(const name of ['Past','Today','Disqualified']){

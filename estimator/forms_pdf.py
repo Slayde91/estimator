@@ -20,6 +20,7 @@ from .date_display import display_date
 from .pdf_fonts import FONT_BOLD, PdfParagraphStyle, register_pdf_fonts
 from .forms_pdf_fonts import font_text
 from .forms_pdf_browser import render_shaped_pdf
+from .monochrome_pdf import CompanyLogoReader
 from .rich_paragraphs import RichParagraphs
 from .form_fields import is_person_group
 
@@ -38,7 +39,7 @@ def _joined(*parts):
     return ' · '.join(str(part) for part in parts if part is not None and part != '')
 
 
-def _image(encoded, width, height):
+def _image(encoded, width, height, *, company_logo=False):
     # Template and record evidence is embedded data. Never interpret it as an image URL.
     try:
         source = BytesIO(base64.b64decode(encoded.split(',')[-1],validate=True))
@@ -58,6 +59,9 @@ def _image(encoded, width, height):
             scale = min(width / picture.width,height / picture.height,1)
             data.seek(0)
             output = Image(data,width=picture.width*scale,height=picture.height*scale)
+            if company_logo:
+                # Platypus passes this reader to its canvas when the flowable is drawn.
+                output._img = CompanyLogoReader(output._img)
             output.hAlign = 'LEFT'
             output.form_image = data
             return output
@@ -296,7 +300,7 @@ def _render_form_pdf(entry, theme, company, staff, reference):
                 else:
                     encoded = next((file['data'] for file in attachments if file['name']==item.get('image') and file['type'] in IMAGES),None)
                 if encoded:
-                    image = _image(encoded,150,50)
+                    image = _image(encoded,150,50,company_logo=item['kind'] == 'logo')
                     image.hAlign = align.upper()
                     story.append(image)
             else:

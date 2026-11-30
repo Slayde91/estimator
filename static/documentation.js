@@ -277,8 +277,10 @@
       if(!current(scope,epoch))return;
       await refresh(scope);
       if(result?.selectionRequired)status("Complete the document options in the selected workspace, then generate the file.");
-      else if(result?.saved && row.format==='xlsx' && result.open_url)status("{0} saved.",false,[result.filename]);
-      else if(result?.saved)status("Document saved. Its revision is available in this project.");
+      else if(result?.saved) {
+        window.CeasefireNotifications?.rememberDownload(result);
+        status("{0}",false,[result.filename]);
+      }
       else status("");
     } catch(error) {if(current(scope,epoch))status(error.message,true);}
     finally {if(epoch===state.epoch){state.action=null;button.removeAttribute('aria-busy');render();}}
@@ -342,7 +344,7 @@
       ||/^\/api\/(?:technical\/item\.(?:pdf|xlsx)|penetration\/(?:item\.(?:pdf|xlsx)|report\.pdf|register\.xlsx))$/.test(path)
       ||/^\/api\/takeoffs\/sessions\/[a-z0-9-]+\/(?:physical\/export\/(?:pdf|xlsx|register-xlsx)|export\/(?:xlsx|register-xlsx|schedule-xlsx|markup-pdf|marked-pdf)|pdf-tools)$/.test(path);
   }
-  async function downloadHeaders(path) {
+  async function downloadHeaders(path, payload) {
     // Standalone tools can export without adding a revision to an unsaved
     // project. Documentation and its history require an actual saved owner.
     if(!supported(path))return {};
@@ -351,7 +353,8 @@
     if(!projectAvailable())return theme;
     const epoch=state.epoch,scope=await ensureWorkspace();
     if(!current(scope,epoch))throw new Error("The project changed while preparing the document.");
-    const id=crypto.randomUUID();state.pending.set(id,{scope,epoch});
+    const id=(path==='/api/commercial/issue' && payload?.request_id) || crypto.randomUUID();
+    state.pending.set(id,{scope,epoch});
     return {...theme,'X-Estimator-Documentation-Workspace':scope.workspace_id,'X-Estimator-Documentation-Request':id};
   }
   async function downloadCompleted(headers,result) {

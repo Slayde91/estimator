@@ -4,10 +4,10 @@ import binascii
 from io import BytesIO
 
 from PIL import Image
-from reportlab.lib.utils import ImageReader
 
 from .catalog import ROOT, ValidationError
 from .currency import business_number_label
+from .monochrome_pdf import CompanyLogoReader
 
 DEFAULTS = {'name': 'SUPA HOT FIRE', 'abn': '00 000 000 000',
             'phone': '000 000 000', 'email': 'sales@supahot.com.au',
@@ -65,12 +65,12 @@ def validate_company_settings(value):
 
 
 def classifire_logo():
-    return ImageReader(str(ROOT / 'static/classifire-logo.png'))
+    return CompanyLogoReader(str(ROOT / 'static/classifire-logo.png'))
 
 
 def company_logo(company=None):
     logo = (company or DEFAULTS).get('logo')
-    return ImageReader(BytesIO(base64.b64decode(logo.split(',', 1)[1]))) if logo else classifire_logo()
+    return CompanyLogoReader(BytesIO(base64.b64decode(logo.split(',', 1)[1]))) if logo else classifire_logo()
 
 
 def contact_lines(company=None):

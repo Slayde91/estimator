@@ -25,7 +25,7 @@ ADMIN_WRITES = frozenset((
     '/api/pricing/import', '/api/pricing/reset',
     '/api/configuration', '/api/projects/delete',
 ))
-READ_POSTS = frozenset(('/api/calculate', '/api/calculators/calculate', '/api/addresses/search', '/api/contacts/business-numbers',
+READ_POSTS = frozenset(('/api/calculate', '/api/calculators/calculate', '/api/addresses/search', '/api/travel/estimate', '/api/contacts/business-numbers',
     '/api/dashboards/query', '/api/documentation/statements/query', '/api/commercial/saved-open',
     '/api/penetration/calculate', '/api/penetration/definition', '/api/configuration/preview',
     '/api/projects/load', '/api/projects/details', '/api/projects/files',
@@ -353,6 +353,8 @@ class CRMAccess:
         expected=handler.headers.get('X-CRM-Member')
         identity=user['id'] if user else 'anonymous'
         read_operation=handler.command == 'POST' and route in READ_POSTS
+        if route == '/api/travel/estimate' and read_operation and expected is not None and expected != identity:
+            raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
         if route == '/api/commercial/saved-open' and read_operation and user and expected != identity:
             raise AccessError('The signed-in staff account changed. Reload this tab before continuing.',409)
         if (route == '/api/dashboards' or route.startswith('/api/dashboards/')) and expected is not None and expected != identity:

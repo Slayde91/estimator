@@ -1,4 +1,5 @@
 const {expandPanels,checkLinkedRecordAppearance}=require('./record_disclosures.cjs');
+const {expectPdfNotice}=require('./pdf_notice.cjs');
 const {chromium,expect:baseExpect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -118,7 +119,11 @@ async function state(){const id=await page.evaluate(()=>window.CeasefireCertific
   await exerciseQuoteSound(page,quote,{initialStatus:'Review',saveEndpoint:'/api/commercial/save'});
   checks.push('Confirmed board acceptance plays the supplied MP3 once per transition by menu or drag; mute, rejected writes, opening and ordinary saves stay silent');
   const issue=page.waitForResponse(response=>response.url().endsWith('/api/commercial/issue'));
-  await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Download PDF',exact:true}).click();assert.equal((await issue).status(),200);await expect(quote.locator('.commercial-message')).toContainText('PDF saved');await idle();
+  await quote.locator('.commercial-editor-actions').getByRole('button',{name:'Download PDF',exact:true}).click();
+  const issueReply=await issue;
+  assert.equal(issueReply.status(),200);
+  await expectPdfNotice(quote.locator('.commercial-message'), await issueReply.json());
+  await idle();
   const sourceQuote=(await state()).documents.find(doc=>doc.kind==='quote');
   async function deferWorkOrderDefaults(){
     let resolveHeld,held;const ready=new Promise(resolve=>resolveHeld=resolve);

@@ -36,7 +36,7 @@
     function stop() { ++generation; for (const audio of Object.values(players)) stopAudio(audio); }
     const unsubscribeAudio = host.CeasefireAudioSettings?.subscribe(enabled => { if (!enabled) stop(); });
     function play(kind) {
-      if (closed || host.CeasefireAudioSettings?.isEnabled() === false) return;
+      if (closed || !host.CeasefireAudioSettings?.isEnabled()) return;
       const audio = players[kind];
       // Seeking a decoded clip can temporarily lower readyState. Check before
       // rewinding, then start that loaded clip directly in this same event.

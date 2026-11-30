@@ -77,7 +77,7 @@ def allows_local_request(role, route, *, read, admin_only):
         return True
     if route == '/api/download-progress':
         return True
-    if route in ('/api/bootstrap', '/api/libraries', '/api/travel/status') or re.fullmatch(
+    if route in ('/api/bootstrap', '/api/libraries', '/api/travel/status', '/api/travel/estimate') or re.fullmatch(
             r'/api/download-progress/[A-Za-z0-9_-]{32}', route):
         return read
     if _under(route, '/api/quotes') or route == '/api/quote-report':

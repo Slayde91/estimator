@@ -151,11 +151,21 @@ async function noHorizontalOverflow() {
     assert.notEqual(row.arena, 'Game arena', row.locale);
     assert.ok(row.painted, row.locale + ' redraws the canvas in the selected language');
   }
-  const gameButtonFill = await page.locator('#play-hub [data-game="fireline"]').evaluate(button => getComputedStyle(button).backgroundImage);
-  assert.match(gameButtonFill, /rgb\(230, 0, 36\)/);
-  for (const selector of ['#play-actions [data-game-action="start"]', '#play-pause']) {
-    await expect(page.locator(selector)).toHaveCSS("background-image", gameButtonFill);
+  const buttons = ['#settings-play-button', '#play-hub [data-game="fireline"]', '#play-actions [data-game-action="start"]', '#play-pause', '#play-resume'];
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "cyberpunk-classifire");
+  for (const selector of buttons) {
+    await expect(page.locator(selector)).toHaveCSS("background-color", "rgb(205, 0, 25)");
+    await expect(page.locator(selector)).toHaveCSS("background-image", "none");
   }
+  // Check the Rouge et Noir gradient without changing the stored appearance during gameplay.
+  const gradients = await page.evaluate(selectors => {
+    const root = document.documentElement, appearance = root.dataset.theme;
+    try {
+      root.dataset.theme = "ceasefire";
+      return selectors.map(selector => getComputedStyle(document.querySelector(selector)).backgroundImage);
+    } finally { root.dataset.theme = appearance; }
+  }, buttons);
+  for (const gradient of gradients) assert.match(gradient, /rgb\(230, 0, 36\)/);
   evidence.checks.redStartAndPauseButtons = true;
   await expect(page.locator("#play-game-subtitle")).toContainText("Pink Foam Monster");
   await start();

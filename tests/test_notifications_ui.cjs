@@ -61,6 +61,7 @@ helper.textContent = 'Translated revision saved'; observer();
 assert.equal(helper.hidden, true, 'Refreshing a dismissed helper-status does not show it again');
 assert.equal(helper.children.length, 0, 'A dismissed helper receives no hidden interactive control');
 console.log('Notification persistence, navigation, dismissal, recovery and progress checks passed.');
+window.CeasefireAudioSettings = {isEnabled: () => true};
 const scrolls = [], frames = [];
 let errorTop, hit;
 document.hidden = false;

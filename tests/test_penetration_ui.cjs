@@ -789,7 +789,7 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     h.control('O').value='123.456789012345';await h.control('O').emit('input');await h.audit.addToSchedule();h.control('O').value='99';await h.control('O').emit('input');const pending=deferred();let sent;h.context.fetch=(path,options)=>{sent={path,body:JSON.parse(options.body)};return pending.promise;};const saving=h.audit.download(kind);await flush();
     assert.equal(h.byId(`penetration-${kind==='pdf'?'pdf':'excel'}`).getAttribute('aria-busy'),'true');assert.equal(h.byId(`penetration-${kind==='pdf'?'excel':'pdf'}`).getAttribute('aria-busy'),'false');
     assert.equal(sent.body.draft.rows[0].inputs.O,123.456789012345);assert.equal(sent.body.composer,undefined);assert.equal(sent.body.download.project_token,'original-token');assert.equal(sent.body.project_details.client,'Original client');h.target.project_token='later';h.details.client='Later';h.pricing.rates.original.price=99;h.api.applyProject(await h.api.prepareDefaults());
-    pending.resolve({ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:`C:/Original/report.${kind}`,filename:`report.${kind}`,destination:'project'})});await saving;assert.match(h.byId('penetration-schedule-message').textContent,/C:\/Original\/report/);assert.match(h.byId('penetration-schedule-message').textContent,/later changes are not included/);
+    pending.resolve({ok:true,headers:{get:()=> 'application/json'},json:async()=>({saved:true,path:`C:/Original/report.${kind}`,filename:`report.${kind}`,destination:'project'})});await saving;assert.equal(h.byId('penetration-schedule-message').textContent,`report.${kind}`);
   });
   await check('The composer Firestopping Schedule action exports the independent schedule even with invalid composer fields',async h=>{
     h.audit.state.draft.rows[0].inputs.T='SCHEDULE ONLY';h.audit.state.draft.rows[0].inputs.O=4.123456789012345;await h.audit.addToSchedule();
@@ -832,9 +832,9 @@ async function check(name,fn){const h=harness();h.api.applyProject(await h.api.p
     h.audit.state.draft.rows[0].inputs.T='LATER ITEM';h.pricing.rates.original.price=2;
     pending.resolve(referenceFileResponse(kind));
     const receipt=await saving;assert.equal(receipt.destination,kind==='pdf'?'temporary':'project');
-    const notice=h.byId('penetration-message').textContent;assert.match(notice,/later changes are not included/);assert.doesNotMatch(notice,/undefined/);
+    const notice=h.byId('penetration-message').textContent;if(kind==='pdf')assert.match(notice,/later changes are not included/);assert.doesNotMatch(notice,/undefined/);
     if(kind==='pdf'){assert.match(notice,/opened for viewing/);assert.equal(h.temporary.viewers[0].url,'blob:current-item');assert.equal(h.temporary.downloads.length,0);}
-    else {assert.match(notice,/File saved to C:\/Fixture\/CLASSIFIRE-Firestopping-Item.xlsx/);assert.equal(h.temporary.viewers.length,0);assert.equal(h.temporary.downloads.length,0);}
+    else {assert.equal(notice,'CLASSIFIRE-Firestopping-Item.xlsx');assert.equal(h.temporary.viewers.length,0);assert.equal(h.temporary.downloads.length,0);}
     assert.equal(h.audit.state.schedule.draft.rows[0].inputs.T,'SCHEDULE ONLY');assert.equal(h.audit.state.diagramChange.filename,'current.png');
   });
   await check('Current-item export validity is independent of Schedule invalid fields',async h=>{

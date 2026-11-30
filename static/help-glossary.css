@@ -1,4 +1,19 @@
 #view-help .help-grid { margin-bottom:18px; }
+#view-help .workspace-title-row { gap:12px; }
+#main { --help-yellow:#ffd800; }
+#quick-start-guide { margin-block:12px; padding:16px 20px; border:1px solid var(--line); border-inline-start:4px solid var(--help-yellow); background:var(--paper); color:var(--ink); }
+#quick-start-guide:focus-visible { outline:2px solid var(--help-yellow); outline-offset:2px; }
+.quick-start-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; color:var(--muted); font-size:13px; }
+#quick-start-title { margin:6px 0; font-size:18px; }
+#quick-start-instruction { margin:0; max-inline-size:80ch; }
+#quick-start-guide .actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0 0; }
+@media screen {
+  #main #quick-start-guide + .quick-start-target { outline:2px solid var(--help-yellow); outline-offset:1px; box-shadow:0 0 12px 2px rgb(255 216 0 / 65%); }
+  #view-help :is(.help-card > h2, .help-glossary > summary, .help-glossary-group > h3)::before {
+    content:""; display:inline-block; inline-size:3px; block-size:.85em; margin-inline-end:.5em; vertical-align:-.04em; background:var(--help-yellow);
+  }
+}
+@media print { #quick-start-guide, #quick-start-launch { display:none !important; } }
 #view-help .help-card ol, #view-help .help-card ul { padding-inline:1.4em 0; margin-block:0; }
 #view-help .help-card li { font-size:14px; max-inline-size:74ch; }
 .help-glossary { margin-bottom:18px; }

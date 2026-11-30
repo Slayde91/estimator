@@ -34,7 +34,7 @@ async function workspaceTitleMeasurements(page, output) {
       if(name==='Takeoffs Steel')reference.set(width,geometry);
       else {
         const peer=reference.get(width),context=name+' at '+width+': '+JSON.stringify(geometry);
-        assert.ok(Math.abs(geometry.top-peer.top)<1,context+' title position');
+        assert.ok(Math.abs(geometry.top-peer.top)<1,context+' title position, expected '+peer.top);
         assert.equal(geometry.height,22,context+' title height');
         assert.equal(geometry.inlineStart,peer.inlineStart,context+' left edge within workspace');
         assert.equal(geometry.rowY,peer.rowY,context+' heading row top');

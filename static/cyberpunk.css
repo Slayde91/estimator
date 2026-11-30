@@ -348,7 +348,7 @@ html:root[data-theme="cyberpunk-classifire"] :is(#penetration-input-groups,#pene
 @media screen {
   html:root[data-theme="cyberpunk-classifire"]
     :is(button,.button,[role="button"]):hover:not(:disabled,[aria-disabled="true"],
-      .project-title-button,[data-directory-record],.header-project-name,.dash-view-records,.library-record-link,
+      .project-title-button,[data-directory-record],.header-project-name,.dash-view-records,.library-record-link,.documentation-group-toggle,:where(#document-theme-toggle),
       .dash-data-table .dash-record-link,:where(#forms-root) .record-title-link,
       :is(.project-card-menu,.commercial-card-menu) .text-button,
       .section-navigation-menu *,.calculator-navigation-menu *) {

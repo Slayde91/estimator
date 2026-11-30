@@ -4,6 +4,7 @@ function harness({blocked=false, type='application/pdf', ok=true, size=100, proj
   const viewer={closed:false,opener:{},location:{replace:value=>calls.push(['view',value])},close(){this.closed=true;}};
   const context={window:{open:()=>{calls.push(['open']);return blocked?null:viewer;},
     CeasefireTheme:{preferredDocumentTheme:()=>'forest', downloadHeaders:()=>({'X-Estimator-Document-Theme':'forest','X-Estimator-PDF-Palette':'selected'})},
+    CeasefireNotifications:{downloadBlob(blob,filename){downloads.push(filename);return {filename,destination:'browser'};}},
     CeasefireProject:{downloadTarget(){return {project_token:projectToken};}},
     CeasefireDocumentation:{downloadHeaders(){throw Error('Must not create project history');}},
     CeasefireActivity:{begin:()=>()=>calls.push(['end'])}},
@@ -42,7 +43,6 @@ function harness({blocked=false, type='application/pdf', ok=true, size=100, proj
   assert.equal(fallbackResult.destination,'browser');
   assert.deepEqual(fallback.downloads,['CLASSIFIRE-Pricing.xlsx']);
   assert.deepEqual(fallback.calls.filter(c=>c[0]==='fetch')[1][2],{configuration:{captured:true}});
-  fallback.timers.forEach(fn=>fn());assert.deepEqual(fallback.revoked,['blob:temporary']);
   const blocked=harness({blocked:true});await assert.rejects(blocked.api.save('/api/technical/item.pdf',{}),/Allow a new PDF tab/);
   assert.equal(blocked.calls.some(c=>c[0]==='fetch'),false);
   for(const options of [{ok:false},{type:'text/html'},{size:0}]){

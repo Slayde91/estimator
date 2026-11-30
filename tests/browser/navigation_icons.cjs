@@ -1,4 +1,4 @@
-const {cycleTheme,themeColors, modernThemes}=require('./theme_navigation.cjs');
+const {cycleTheme,selectTheme,themeColors, modernThemes}=require('./theme_navigation.cjs');
 const {assertPreviewHeaderIcons,views}=require('./preview_header_helpers.cjs');
 const {createNewProject}=require('./project_actions.cjs');
 const {chromium,expect}=require('@playwright/test');
@@ -42,7 +42,8 @@ async function verifyHomeDashboard(theme){
     const reply=await page.request.get(`http://127.0.0.1:${info.port}/icons/${file}`);assert.equal(reply.status(),200);assert.equal(reply.headers()['content-type'],'image/jpeg');assert.equal(hash(await reply.body()),digest);
     const dimensions=spawnSync(python,['-c',"from PIL import Image; import sys; im=Image.open(sys.argv[1]); assert im.width==int(sys.argv[2]), im.size",path.join(root,'static/icons',file),String(size)],{encoding:'utf8',windowsHide:true});assert.equal(dimensions.status,0,dimensions.stderr);
   }
-  for(const theme of ['ceasefire','midnight','ocean',...modernThemes]){
+  await selectTheme(page, 'ocean');
+  for(const theme of ['ocean','ceasefire','midnight',...modernThemes]){
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     if (modernThemes.includes(theme)) {
       await expect(page.locator('html')).toHaveAttribute('data-theme-layout','sidebar');

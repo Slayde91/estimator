@@ -735,7 +735,10 @@
             ...(record.diagram?.available ? {} : { diagram: null }) };
         }
         const result = await window.CeasefireDownloads.save(path, payload, { button });
-        if (current()) message(pane, result.preview ? "Item Details opened for viewing. Use the viewer's Save button to keep a copy." : "Item Details download prepared: {0}", false, [result.filename]);
+        if (current()) {
+          window.CeasefireNotifications?.rememberDownload?.(result);
+          message(pane, result.preview ? "Item Details opened for viewing. Use the viewer's Save button to keep a copy." : "{0}", false, [result.filename]);
+        }
         return result;
       } catch (error) {
         if (current()) message(pane, "Item Details were not downloaded. {0}", true, [() => window.CeasefireI18n?.translate(error.message) || error.message]);

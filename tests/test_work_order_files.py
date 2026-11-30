@@ -11,6 +11,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from estimator.catalog import ValidationError
 from estimator.commercial_documents import CommercialDocuments, default_fields
+from estimator.company_settings import DEFAULTS
 from estimator.document_theme import document_theme
 from tests.test_commercial_documents import Projects
 from tests.commercial_ready_fixtures import complete_quote, complete_work_order
@@ -62,9 +63,9 @@ class WorkOrderFileTests(unittest.TestCase):
             colours = {tuple(values) for values, op in page.get_contents().operations if op in (b'rg', b'RG')}
             self.assertLessEqual(colours, {(0, 0, 0), (1, 1, 1)})
         self.assertIn('Page 1 of', pages[0].extract_text())
-        self.assertTrue(pages[0].images)
-        for image in pages[0].images:
-            self.assertEqual({rgb for _, rgb in image.image.convert('RGB').getcolors()}, {(0, 0, 0), (255, 255, 255)})
+        with Image.open(BytesIO(base64.b64decode(DEFAULTS['logo'].split(',', 1)[1]))) as original_logo:
+            expected_logo = original_logo.convert('RGB').tobytes()
+        self.assertTrue(any(image.image.convert('RGB').tobytes() == expected_logo for image in pages[0].images))
         self.assertIn('Source drawing', pages[-1].extract_text())
         self.assertIn(([0, 0, 1], b'rg'), pages[-1].get_contents().operations)
         self.assertEqual(self.store.read_attachment(self.workspace, document['id'], attachment['id'])[1], drawing.getvalue())

@@ -1,5 +1,9 @@
 /* Application chrome only. Keep the original controls and their event owners. */
+.app-header .brand-mark { display: none; }
 @media screen {
+  [data-theme-layout="sidebar"] .modern-pane-compact .app-header .brand-logo,
+  [data-theme="ocean"] .modern-pane-compact .app-header .brand::after { display: none; }
+  [data-theme-layout="sidebar"] .modern-pane-compact .app-header .brand-mark { display: block; width: 26px; height: 26px; object-fit: contain; }
   .app-header {
     --header-logo-width: 250px;
     grid-template-columns: minmax(460px, 1fr) fit-content(60%);
@@ -229,9 +233,14 @@
 #modern-pane-toggle { display:none; }
 
 @media screen {
+  html:not([data-theme-layout="sidebar"]) .app-header .header-project-identity {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+  }
   html:not([data-theme-layout="sidebar"]) .app-header #modern-pane-toggle {
     position: absolute;
-    top: 7px;
+    top: calc(100% + 2px);
     right: max(4px, env(safe-area-inset-right));
     z-index: 1;
     display: grid;
@@ -251,26 +260,36 @@
     html:not([data-theme-layout="sidebar"]) .app-header { padding-right: max(30px, calc((100vw - 1600px) / 2), calc(26px + env(safe-area-inset-right))); }
   }
   html:not([data-theme-layout="sidebar"]) .modern-pane-compact .app-header {
+    --header-logo-width: 120px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
     min-height: 0;
-    padding: 4px max(44px, calc(36px + env(safe-area-inset-right))) 4px 8px;
+    padding: 4px max(44px, calc(36px + env(safe-area-inset-right))) 4px max(44px, calc(36px + env(safe-area-inset-left)));
 
     & .brand-stack { display: contents; }
-    & :is(.brand, .header-project-identity, .workspace-save-status, .nav-page-label) { display: none; }
+    & .brand { position: absolute; top: 4px; left: max(8px, calc((100% - 1600px) / 2), env(safe-area-inset-left)); }
+    & :is(.header-project-name, .workspace-save-status, .nav-page-label) { display: none; }
+    & .header-project-identity { display: contents; }
     & .header-status-row { display: grid; justify-items: center; align-self: stretch; padding: 0; }
     & #header-tagline { max-width: 100%; }
     & .header-navigation-stack, & #header-destinations { width: fit-content; }
+    & .header-navigation-stack { min-height: calc(var(--header-logo-width) / 3); }
     & #header-destinations { zoom: 1; }
     & nav { display: flex; justify-content: center; padding: 2px; gap: 2px; }
     & .nav-icon { --nav-art-size: 18px; width: 36px; min-width: 0; height: 32px; min-height: 0; padding: 4px; }
 
+    @media (max-width: 700px) {
+      padding-top: calc(var(--header-logo-width) / 3 + 8px);
+    }
     @media (max-width: 500px) {
       & nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     }
+  }
+  @media (max-width: 880px) {
+    html:not([data-theme-layout="sidebar"]) #main { padding-right: calc(32px + env(safe-area-inset-right)); }
   }
 }
 
@@ -357,16 +376,17 @@
     & .app-header .brand { flex: 1; min-width: 0; }
     & .app-header .brand-logo { width: 154px; max-width: 100%; height: auto; }
     & #modern-pane-toggle {
+      position: absolute;
+      left: calc(100% + 2px);
+      top: 8px;
       display: grid;
       place-items: center;
-      align-self: flex-start;
-      width: 28px;
-      height: 28px;
+      width: 24px;
+      height: 26px;
       padding: 4px;
-      flex-shrink: 0;
       color: var(--pane-muted);
-      background: transparent;
-      border: 0;
+      background: var(--pane-surface);
+      border: 1px solid var(--pane-border);
       border-radius: 6px;
     }
     & #modern-pane-toggle svg { width: 16px; height: 16px; }
@@ -524,11 +544,14 @@
       background: var(--pane-hover); color: var(--pane-hover-ink); border-color: var(--pane-focus);
     }
 
+    @media (max-width: 880px) {
+      & #main { padding-left: 30px; }
+    }
     & body.modern-pane-compact {
       --modern-pane-width: 60px;
       & .app-header { padding: 8px 5px; }
-      & .app-header .brand-stack { min-height: 0; padding: 0 0 6px; justify-content: flex-end; margin-bottom: 6px; }
-      & .app-header :is(.brand, .header-project-identity, .header-status-row, .nav-page-label) { display: none; }
+      & .app-header .brand-stack { min-height: 0; padding: 0 0 6px; gap: 0; margin-bottom: 6px; }
+      & .app-header :is(.header-project-identity, .header-status-row, .nav-page-label) { display: none; }
       & #header-navigation-stack nav .nav-icon { justify-content: center; padding: 9px 0; }
       @media (width > 800px) {
         & #header-project-actions { flex-direction: column; gap: 6px; left: 9px; }

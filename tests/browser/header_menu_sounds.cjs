@@ -101,6 +101,7 @@ async function noDownloadAudio() {
     await route.continue();
   });
   await page.addInitScript(() => {
+    localStorage.setItem('ceasefire.audio.enabled','true');
     window.qaMenuAudio = { media: [], calls: [], playing: [], pointers: [], csp: [] };
     document.addEventListener("pointerenter", event => {
       if (event.target.matches?.(".app-header nav button")) {

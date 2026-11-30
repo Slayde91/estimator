@@ -10,6 +10,9 @@ async function expandPanels(host, ...labels) {
 }
 async function checkLinkedRecordAppearance(link) {
   const assert = require('node:assert/strict');
+  const {expect} = require('@playwright/test');
+  const page = link.page();
+  await page.mouse.move(0, 0);
   const appearances = await link.evaluate((button,modernThemes) => {
     const panel = button.closest('.commercial-side-panel');
     const root = document.documentElement, previous = root.getAttribute('data-theme');
@@ -37,9 +40,13 @@ async function checkLinkedRecordAppearance(link) {
   for (const style of appearances) {
     assert.equal(style.color, style.ink, style.theme);
     assert.equal(style.underline, 'rgb(200, 16, 46)', style.theme);
-    assert.equal(style.line, 'underline', style.theme);
+    assert.equal(style.line, 'none', style.theme);
     assert.ok(['start','left'].includes(style.align), style.theme);
     assert.equal(style.weight, style.panelWeight, style.theme);
   }
+  await link.hover();
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
 }
 module.exports = {expandPanels, checkLinkedRecordAppearance};

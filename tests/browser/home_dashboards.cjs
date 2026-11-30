@@ -1,4 +1,5 @@
 'use strict';
+const { expectPdfNotice } = require('./pdf_notice.cjs');
 
 const {chromium, expect} = require('@playwright/test');
 const {spawn} = require('node:child_process');
@@ -223,11 +224,13 @@ async function checkProjectAndOrderSources(page, admin) {
       if (kind === 'Purchase Order') await pane.getByLabel('Supplier company',{exact:true}).fill('Dashboard supplier');
       const action = kind === 'Quote' ? 'Download PDF' : 'Save';
       await pane.locator('.commercial-editor-actions').getByRole('button',{name:action,exact:true}).click();
-      await expect(pane.locator('.commercial-message')).toContainText(kind === 'Quote' ? 'PDF saved' : 'Document saved.',{timeout:30000});
       if (kind === 'Quote') {
+        await expectPdfNotice(pane.locator('.commercial-message'));
         // The PDF receipt precedes the background save of its linked project file.
         await window.waitForFunction(()=>!globalThis.CeasefireDownloads.hasPendingOperation()
           && !globalThis.CeasefireProject.hasPendingOperation());
+      } else {
+        await expect(pane.locator('.commercial-message')).toContainText('Document saved.',{timeout:30000});
       }
       await pane.locator('.commercial-editor-actions').getByRole('button',{name:'Back to '+kind+'s',exact:true}).click();
     }

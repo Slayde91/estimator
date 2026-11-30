@@ -73,7 +73,7 @@ function harness({legacySave=true}={}) {
   };
   const window = {ClassifirePersonalSignature:{choose:async()=>({version:1,strokes:[[[0,0],[1,1]]],ratio:3}),png:()=>canvasData},crypto:{randomUUID:()=> '00000000-0000-4000-8000-'+String(++serial).padStart(12,'0')},
     addEventListener(k,fn){(events[k]||=[]).push(fn);},CeasefireProject:{details:()=>copy(project),requireCreatedProject:()=>true,downloadTarget:()=>({project_token:'saved-project'})},
-    CeasefireDownloads:{save:async path=>({saved:true,path:'C:/Projects/INSTALLATION_CERTIFICATE-R1.pdf'})},
+    CeasefireDownloads:{save:async path=>({saved:true,filename:'INSTALLATION_CERTIFICATE-R1.pdf',path:'C:/Projects/INSTALLATION_CERTIFICATE-R1.pdf'})},
     dispatchEvent(event){for(const fn of events[event.type]||[])fn(event);return true;},
     CeasefireDialogs:{confirm:async()=>approve},CeasefireActivity:{begin:()=>()=>{}}};
   const context={setTimeout:fn=>{const id=++serial;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),window,document:{querySelector:()=>({click:()=>byId('documentation-tab').visited=true}),getElementById:id=>id==='certification-save'&&!legacySave?null:byId(id),createElement:element},fetch,console,Date,JSON,Object,Array,Number,Error,encodeURIComponent,CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}}};
@@ -122,7 +122,7 @@ async function check(name,fn,{open=true,legacySave=true}={}){const h=harness({le
     await h.api.open();fieldNames.forEach(key=>h.field(key,'Edited '+key));await h.generate();
     assert.equal(h.documents.size,1);const doc=[...h.documents.values()][0];assert.equal(doc.revisions.length,1);
     assert.deepEqual(Object.keys(doc.fields),fieldNames);assert.equal(h.api.hasUnsavedChanges(),false);
-    assert.match(h.byId('certification-status').textContent,/Revision 1 saved/);
+    assert.equal(h.byId('certification-status').textContent,'INSTALLATION_CERTIFICATE-R1.pdf');
     const links=h.byId('certification-revisions').children[0].children[1].children[0].children[2].children;
     assert.equal(links[0].href,'/api/certifications/'+doc.id+'/revisions/1.pdf?workspace='+h.api.sessionId());
     assert.equal(links[0].target,'_blank');assert.equal(links[0].rel,'noopener');
@@ -196,7 +196,7 @@ async function check(name,fn,{open=true,legacySave=true}={}){const h=harness({le
     h.field('project','Lost committed response');await h.save();h.loseNextGeneratedReply();await h.generate();
     assert.equal([...h.documents.values()][0].revisions.length,1);assert.equal(h.api.hasPendingOperation(),true);
     await h.generate();assert.equal([...h.documents.values()][0].revisions.length,1);
-    assert.equal(h.api.hasPendingOperation(),false);assert.match(h.byId('certification-status').textContent,/Revision 1 saved/);
+    assert.equal(h.api.hasPendingOperation(),false);assert.equal(h.byId('certification-status').textContent,'INSTALLATION_CERTIFICATE-R1.pdf');
   });
   await check('Second click in a browser double-click does not create a second fast revision',async h=>{
     h.field('project','Fast document');h.fillRequired();await h.saveSignature();await h.byId('certification-generate').emit('click',{detail:1});

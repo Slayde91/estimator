@@ -23,6 +23,12 @@ function fixture(initial = {}, commandOverride) {
     physicalPlacing: false, gesture: null, pendingViewport: null,
     session: { session_id: "session-A", revision: 7 }, ...initial };
   // DOM methods are not application draft data and cannot be structured-cloned.
+  state.graphicIds = state.graphicSelected ? [state.graphicSelected] : [];
+  Object.defineProperty(state,"graphicSelected",{
+    enumerable:true,
+    get() { return this.graphicIds.length === 1 ? this.graphicIds[0] : null; },
+    set(id) { this.graphicIds = id ? [id] : []; },
+  });
   Object.defineProperty(state,"ui",{value:{viewport:element},enumerable:false});
   const originals = [{id:"document-A",sha256:"a".repeat(64)}, {id:"document-B",sha256:"b".repeat(64)}];
   const snapshot = { graphics: { version:1, records:[] }, items:[], calibrations:[], transfers:[] };

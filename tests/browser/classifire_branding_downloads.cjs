@@ -22,6 +22,7 @@ async function reply(action, suffix){const pending=page.waitForResponse(r=>r.req
   browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1280,height:900}});page.setDefaultTimeout(45000);
   page.on('pageerror', error=>errors.push(error.message));
   await page.addInitScript(()=>{
+    localStorage.setItem('ceasefire.ui.theme.v1','ceasefire');
     window.downloadProgressEvidence=[];window.brandingCsp=[];
     document.addEventListener('securitypolicyviolation', e=>window.brandingCsp.push(e.effectiveDirective));
     document.addEventListener('DOMContentLoaded',()=>new MutationObserver(records=>{
@@ -69,6 +70,8 @@ async function reply(action, suffix){const pending=page.waitForResponse(r=>r.req
   assert.equal(bar.value,0);assert.equal(bar.accent,'rgb(24, 134, 76)');
   await page.screenshot({path:path.join(output,'document-progress-preparing.png')});release();
   const saved=await (await pending).json();assert.equal(saved.saved,true);assert.equal(saved.destination,'project');
+  await expect(page.locator('#calculator-message')).toHaveText(saved.filename);
+  await expect(page.locator('#calculator-message a.notification-file-link')).toHaveAttribute('href',saved.download_url);
   assert.ok(path.relative(output,saved.path)&&!path.relative(output,saved.path).startsWith('..'));assert.equal(fs.readFileSync(saved.path).subarray(0,2).toString(),'PK');
   await expect(page.locator('.document-download-progress')).toHaveCount(0);await idle();
   const progress=await page.evaluate(()=>window.downloadProgressEvidence);assert.ok(progress.includes(100));evidence.confirmedDownload={file:path.basename(saved.path),progress,bar};

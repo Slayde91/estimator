@@ -163,6 +163,8 @@ async function controls() {
   const info = await ready; assert.notEqual(info.port, 8765, 'Use disposable fixture storage, never the live server'); origin = `http://127.0.0.1:${info.port}`;
   const sourceBefore = sha(info.fixture); browser = await chromium.launch({ headless: true });
   page = await browser.newPage({ viewport: { width: 1600, height: 1100 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
+  // The register colour and keyboard-focus checks exercise the Rouge et Noir palette.
+  await page.addInitScript(()=>localStorage.setItem('ceasefire.ui.theme.v1','ceasefire'));
   const debuggerSession = await page.context().newCDPSession(page), scripts = new Map();
   debuggerSession.on('Debugger.scriptParsed', event => scripts.set(event.scriptId, event.url));
   await debuggerSession.send('Debugger.enable');

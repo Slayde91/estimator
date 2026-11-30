@@ -729,8 +729,11 @@
       const later = state.version !== captured.version || JSON.stringify(state.record.configuration) !== JSON.stringify(payload.configuration)
         || state.invalid.size > 0 || stamp() !== capturedStamp || JSON.stringify(state.diagramChange) !== capturedDiagram;
       const note = later ? " Your later edits are still here and are not included." : "";
-      message(saved.preview ? "Item Details {0} opened for viewing. Use the viewer's Save button to keep a copy.{1}" : "File saved to {0}.{1}", false,
-        [saved.preview ? kind.toUpperCase() : saved.path, note]);
+      if (saved.preview) message("Item Details {0} opened for viewing. Use the viewer's Save button to keep a copy.{1}", false, [kind.toUpperCase(), note]);
+      else {
+        window.CeasefireNotifications?.rememberDownload?.(saved);
+        message("{0}", false, [saved.filename]);
+      }
       return saved;
     } catch (error) {
       if (current(captured)) message("Item Details were not downloaded. {0}", true, [() => window.CeasefireI18n?.translate(error.message) || error.message]);

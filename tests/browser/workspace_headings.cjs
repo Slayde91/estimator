@@ -1,4 +1,4 @@
-const {previewTheme, modernThemes, themeColors}=require('./theme_navigation.cjs');
+const {previewTheme, modernThemes, themeColors, themeIds}=require('./theme_navigation.cjs');
 // Exercise the real heading/tab controls against a disposable fixture only.
 const {chromium,expect}=require('@playwright/test');
 const {spawn}=require('node:child_process');
@@ -90,6 +90,73 @@ function assertAligned(actual,peer,context){
  }
 }
 async function stateSnapshot(){return page.evaluate(()=>({calculators:window.CeasefireCalculators.projectSnapshot(),penetration:window.CeasefirePenetrations.projectSnapshot(),configuration:window.CeasefireProject.configuration(),details:window.CeasefireProject.details()}));}
+async function verifyTabCasing() {
+ const originalTheme=await page.locator('html').getAttribute('data-theme'), viewport=page.viewportSize();
+ const mainTabs=[
+   ['#takeoff-pages',()=>chooseTakeoff(page,'steel')],
+   ['#library-pages',()=>chooseLibrary(page,'pricing')],
+   ['#scheduler-root .scheduler-tabs',()=>page.locator('nav [data-view="scheduler"]').click()],
+   ['#contacts-root .contacts-tabs',()=>page.locator('#contacts-navigation-toggle').click()],
+   ['#project-pages',()=>openProjectSection(page,'quotes')],
+   ['#document-pages',()=>openProjectSection(page,'documentation')],
+   ['#forms-root .forms-tabs',()=>openProjectSection(page,'forms')],
+ ];
+ for (const [selector,open] of mainTabs) {
+   await open(); await idle();
+   const tabs=page.locator(selector);
+   await expect(tabs).toBeVisible();
+   const buttons=tabs.locator(':scope > button');
+   assert.ok(await buttons.count()>=2,selector);
+   for (const button of await buttons.all()) {
+     const label=(await button.getAttribute('aria-label')) || (await button.textContent()).trim();
+     await expect(button).toHaveAccessibleName(label);
+   }
+   for (const appearance of themeIds) {
+     await page.evaluate(previewTheme,appearance);
+     for (const width of [1440,320]) {
+       await page.setViewportSize({width,height:900});
+       const issues=await tabs.evaluate(nav => {
+         const issues=[];
+         for(const button of nav.querySelectorAll(':scope > button')) {
+           button.focus();
+           button.scrollIntoView({block:'nearest',inline:'nearest'});
+           const box=button.getBoundingClientRect(), strip=nav.getBoundingClientRect();
+           const label=button.textContent.trim();
+           if(getComputedStyle(button).textTransform!=='uppercase' ||
+              button.innerText.trim()!==label.toLocaleUpperCase(document.documentElement.lang||'en')) issues.push(label+' case');
+           if(button.scrollWidth>button.clientWidth+1 || box.left<Math.max(strip.left,0)-1 ||
+              box.right>Math.min(strip.right,innerWidth)+1 || box.bottom>strip.bottom+1) issues.push(label+' clipped');
+         }
+         return issues;
+       });
+       assert.deepEqual(issues,[],selector+' '+appearance+' '+width+'px');
+     }
+   }
+   await page.setViewportSize(viewport); await page.evaluate(previewTheme,originalTheme);
+ }
+ // The commercial workspaces move the same project navigation to each page.
+ for (const section of ['quotes','quote','work-orders','purchase-orders','invoices','statements']) {
+   await openProjectSection(page,section);
+   await expect(page.locator(`#project-pages [data-project-section="${section}"]`)).toHaveCSS('text-transform','uppercase');
+ }
+ const chooseLanguage=async code=>{
+   await page.locator('nav [data-view="settings"]').click();
+   await page.locator('#application-language-toggle').click();
+   await page.locator(`#application-language-menu [data-language-code="${code}"]`).click();
+   await expect(page.locator('#application-language')).toHaveValue(code);
+ };
+ await chooseLanguage('es');
+ await openProjectSection(page,'forms');
+ for(const name of ['Templates','Records']) {
+   const translated=await page.evaluate(term=>window.CeasefireI18n.translate(term),name);
+   assert.notEqual(translated,name);
+   const tab=page.locator('#forms-root .forms-tabs').getByRole('button',{name:translated,exact:true});
+   assert.equal(await tab.innerText(),translated.toLocaleUpperCase('es'));
+   await tab.click(); await expect(tab).toHaveAttribute('aria-pressed','true');
+ }
+ await chooseLanguage('en');
+ evidence.uppercaseTabs={workspaces:mainTabs.length, appearances:themeIds.length, widths:[1440,320], commercialPages:6};
+}
 (async()=>{
  info=await ready;assert.notEqual(info.port,8765);browser=await chromium.launch({headless:true});
  page=await browser.newPage({viewport:{width:1915,height:1000},permissions:['geolocation'],geolocation:{latitude:-33,longitude:151,accuracy:10}});page.setDefaultTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
@@ -99,6 +166,28 @@ async function stateSnapshot(){return page.evaluate(()=>({calculators:window.Cea
  await expect(page.locator('#calculator-steel-hub')).toHaveCount(0);await expect(page.locator('#calculator-kind-pages button').first()).toHaveText('Firestopping');
  await headingBefore('.penetration-banner-heading','#calculator-kind-pages');
  await prepareProjectForSave(page);const saving=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/project/save-as');await clickProjectControl(page,'Save');assert.equal((await saving).status(),200);await idle();
+ await verifyTabCasing();
+ if(process.argv.includes('--tab-casing')) {
+   assert.deepEqual(errors,[]);
+   console.log('PASS workspace tabs', evidence.uppercaseTabs);
+   return;
+ }
+ await page.locator('nav [data-view="help"]').click();
+ for(const theme of themeIds) {
+   await page.evaluate(previewTheme,theme);
+   for(const width of [1915,390,320]) {
+     await page.setViewportSize({width,height:884});
+     await page.evaluate(()=>scrollTo(0,0));
+     const title=await bounds('#help-heading'), action=await bounds('#quick-start-launch');
+     assert.ok(title.width>0 && action.width>0 && action.height>0 && (title.bottom<=action.y+1 || title.right<=action.x+1),
+       'Help heading and Quick Start occupy separate space in '+theme+' at '+width);
+     assert.ok(action.x>=0 && action.right<=width+1,'Quick Start fits the viewport');
+     await page.locator('#quick-start-launch').click({trial:true});
+   }
+ }
+ // The fixed yellow, 18px title/22px line and white estimate subheadings below
+ // are the Rouge et Noir style. Other appearances use their own title typography.
+ await page.evaluate(previewTheme,'ceasefire');
  evidence.workspaceTitles=await workspaceTitleMeasurements(page,output);
  await page.setViewportSize({width:1915,height:1000});
  const quotePositions=new Map(),firePositions=new Map();

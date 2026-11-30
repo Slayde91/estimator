@@ -3,6 +3,7 @@
   const records = new Map();
   const presentations = new WeakMap();
   const downloads = new Map();
+  const browserFiles = new Map();
   let navigationKey = null;
   const noticeSelector = '.message, [data-notification="true"]';
   const candidate = element => element.id !== 'project-folder' && !element.hasAttribute('data-notification-passive') && !element.closest?.('noscript');
@@ -53,7 +54,7 @@
     if (!current || current.sounded || presentations.get(element) !== current ||
         element.hasAttribute('data-notification-silent') ||
         !bleep || bleep.readyState < 3 || document.hidden ||
-        window.CeasefireAudioSettings?.isEnabled() === false || element.hidden ||
+        !window.CeasefireAudioSettings?.isEnabled() || element.hidden ||
         !element.isConnected || !element.getClientRects?.().length) return;
     if (!visibleAtDestination(element, element.getBoundingClientRect())) return;
     current.sounded = true;
@@ -72,13 +73,45 @@
     soundVisible(element, current);
   }
   function rememberDownload(receipt) {
-    if (!receipt || typeof receipt.filename !== 'string' || !/\.(pdf|xlsx)$/i.test(receipt.filename) ||
+    if (receipt?.destination === 'browser' && browserFiles.has(receipt.download_url)) {
+      receipt = browserFiles.get(receipt.download_url).receipt;
+    } else if (!receipt || typeof receipt.filename !== 'string' || /[\\/]/.test(receipt.filename) || !/\.(pdf|xlsx)$/i.test(receipt.filename) ||
         !/^\/api\/download-files\/[A-Za-z0-9_-]{32}$/.test(receipt.download_url || '') ||
         (/\.xlsx$/i.test(receipt.filename) && receipt.open_url !== receipt.download_url + '/open') ||
         (/\.pdf$/i.test(receipt.filename) && receipt.open_url)) return;
     downloads.delete(receipt.download_url);
     downloads.set(receipt.download_url, {...receipt});
     while (downloads.size > 256) downloads.delete(downloads.keys().next().value);
+  }
+  function releaseUnusedBrowserFiles() {
+    for (const [url, entry] of browserFiles) {
+      if (!entry.downloadComplete) continue;
+      const linked = [...records.keys()].some(element => !element.hidden && element.isConnected &&
+        [...element.querySelectorAll('a.notification-file-link')].some(link => link.getAttribute('href') === url));
+      if (linked) continue;
+      URL.revokeObjectURL(url);
+      downloads.delete(url);
+      browserFiles.delete(url);
+    }
+  }
+  function downloadBlob(blob, name) {
+    const filename = String(name).split(/[\\/]/).pop();
+    const url = URL.createObjectURL(blob);
+    const receipt = {filename, destination: 'browser', download_url: url};
+    const entry = {receipt, inlinePdf: blob.type === 'application/pdf', downloadComplete: false};
+    browserFiles.set(url, entry);
+    rememberDownload(receipt);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename;
+    try {
+      document.body.append(link); link.click();
+    } finally {
+      link.remove();
+      // Keep the browser's initial download alive, then retain the URL only
+      // while a visible notification can still be used to retrieve the file.
+      setTimeout(() => { entry.downloadComplete = true; releaseUnusedBrowserFiles(); }, 60000);
+    }
+    return receipt;
   }
   async function openWorkbook(receipt) {
     if (!/^\/api\/download-files\/[A-Za-z0-9_-]{32}$/.test(receipt?.download_url || '') ||
@@ -95,7 +128,7 @@
     if (fresh || record.downloadSource !== source) {
       record.downloadSource = source;
       const available = [...downloads.values()].reverse(), exact = available.filter(item => item.path && source.includes(item.path));
-      record.downloads = available.filter(item => source.includes(item.path) || source.includes(item.filename))
+      record.downloads = available.filter(item => (item.path && source.includes(item.path)) || source.includes(item.filename))
         .filter(item => !exact.some(other => other.filename === item.filename) || exact.includes(item));
     }
     const render = () => {
@@ -116,10 +149,12 @@
       }
       const walker = document.createTreeWalker(element, 4), nodes = [];
       while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest('a,button')) nodes.push(walker.currentNode);
-      function fileLink(chosen, label) {
+      function fileLink(chosen) {
         const link = document.createElement('a'); link.className = 'notification-file-link';
-        link.href = chosen.download_url; link.textContent = label;
-        if (/\.pdf$/i.test(chosen.filename)) { link.target = '_blank'; link.rel = 'noopener'; }
+        link.href = chosen.download_url; link.textContent = chosen.filename;
+        if (/\.pdf$/i.test(chosen.filename) && (chosen.destination !== 'browser' || browserFiles.get(chosen.download_url)?.inlinePdf)) {
+          link.target = '_blank'; link.rel = 'noopener';
+        } else if (chosen.destination === 'browser') link.download = chosen.filename;
         else {
           link.addEventListener('click', async event => {
             event.preventDefault();
@@ -142,7 +177,7 @@
         if (!match) continue;
         const parts = [];
         do {
-          parts.push(document.createTextNode(remaining.slice(0, match.offset)), fileLink(match.item, match.label));
+          parts.push(document.createTextNode(remaining.slice(0, match.offset)), fileLink(match.item));
           remaining = remaining.slice(match.offset + match.label.length);
           match = choose(remaining);
         } while (match);
@@ -237,10 +272,12 @@
       if (mutation.type === 'attributes' && mutation.attributeName === 'hidden' && !target.hidden) collect(target);
       for (const node of mutation.addedNodes) collect(node);
     }
-    for (const element of records.keys()) if (element.isConnected === false) records.delete(element);
+    let removed = false;
+    for (const element of records.keys()) if (element.isConnected === false) { records.delete(element); removed = true; }
     for (const element of changed) refreshNotice(element);
+    if (browserFiles.size && (changed.size || removed)) releaseUnusedBrowserFiles();
   }
-  window.CeasefireNotifications = { show, setUnsaved, presentInline, navigate, clear, rememberDownload, openWorkbook };
+  window.CeasefireNotifications = { show, setUnsaved, presentInline, navigate, clear, rememberDownload, openWorkbook, downloadBlob };
   // Only selection tabs participate. Action buttons and download progress keep
   // their normal lifecycle, including long preparation and retry operations.
   document.addEventListener('click', event => {

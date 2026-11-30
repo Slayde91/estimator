@@ -1,0 +1,57 @@
+{
+  "Quick Start": [
+    "빠른 시작",
+    "Mabilis na pagsisimula",
+    "Bắt đầu nhanh"
+  ],
+  "The starting prices are placeholders. In Main Library, enter your supplier prices, markups and labour rates, then select Save pricing before preparing an estimate.": [
+    "초기 가격은 예시입니다. 견적을 작성하기 전에 기본 라이브러리에 공급가, 할증률, 인건비 단가를 입력하고 ‘가격 저장’을 선택하세요.",
+    "Halimbawa lamang ang mga panimulang presyo. Sa Pangunahing library, ilagay ang mga presyo ng supplier, mga patong at singil sa paggawa, at piliin ang «I-save ang presyo» bago gumawa ng pagtataya.",
+    "Giá ban đầu chỉ là giá mẫu. Trước khi lập dự toán, hãy nhập giá của nhà cung cấp, mức cộng thêm và đơn giá nhân công trong Thư viện chính, rồi chọn «Lưu đơn giá»."
+  ],
+  "Choose your language, appearance and document theme. Set audio to your preference.": [
+    "언어, 화면 모양, 문서 테마를 선택하세요. 원하는 대로 소리를 켜거나 끄세요.",
+    "Piliin ang wika, hitsura at tema ng dokumento. I-on o i-off ang tunog ayon sa gusto mo.",
+    "Chọn ngôn ngữ, giao diện và chủ đề tài liệu. Bật hoặc tắt âm thanh theo ý bạn."
+  ],
+  "Enter your company and contact details, add your logo and save. Check the organisation’s time zone below.": [
+    "회사 정보와 연락처를 입력하고 로고를 추가한 뒤 저장하세요. 아래에서 조직의 시간대를 확인하세요.",
+    "Ilagay ang mga detalye ng kumpanya at impormasyon sa pakikipag-ugnayan, idagdag ang logo at i-save. Tingnan sa ibaba ang time zone ng organisasyon.",
+    "Nhập thông tin công ty và liên hệ, thêm logo rồi lưu. Kiểm tra múi giờ của tổ chức ở bên dưới."
+  ],
+  "Choose the currency for your estimates and invoices, then save.": [
+    "견적서와 청구서에 사용할 통화를 선택한 뒤 저장하세요.",
+    "Piliin ang salapi para sa mga pagtataya at invoice, pagkatapos ay i-save.",
+    "Chọn loại tiền cho dự toán và hóa đơn rồi lưu."
+  ],
+  "Enter the bank details that should appear on invoices, then save.": [
+    "청구서에 표시할 계좌 정보를 입력한 뒤 저장하세요.",
+    "Ilagay ang mga detalye ng bangko na dapat lumitaw sa mga invoice, pagkatapos ay i-save.",
+    "Nhập thông tin tài khoản ngân hàng cần hiển thị trên hóa đơn rồi lưu."
+  ],
+  "Add your name, role, qualifications and signature for project documents, then save.": [
+    "프로젝트 문서에 사용할 이름, 직책, 자격 및 서명을 입력한 뒤 저장하세요.",
+    "Ilagay ang pangalan, tungkulin, mga kwalipikasyon at lagda mo para sa mga dokumento ng proyekto, pagkatapos ay i-save.",
+    "Thêm họ tên, chức vụ, bằng cấp và chữ ký dùng cho tài liệu dự án rồi lưu."
+  ],
+  "Check the prefixes and starting numbers for your projects and documents. Save any changes.": [
+    "프로젝트와 문서 번호의 접두사와 시작 번호를 확인하세요. 변경한 내용은 저장하세요.",
+    "Suriin ang mga prefix at panimulang numero para sa mga proyekto at dokumento. I-save ang mga pagbabago.",
+    "Kiểm tra tiền tố và số bắt đầu của dự án và tài liệu. Lưu các thay đổi, nếu có."
+  ],
+  "Review team members and assign the appropriate account type to each person.": [
+    "팀원 목록을 확인하고 각 팀원에게 적절한 계정 유형을 지정하세요.",
+    "Suriin ang mga miyembro ng team at italaga ang angkop na uri ng account sa bawat isa.",
+    "Kiểm tra danh sách thành viên nhóm và gán loại tài khoản phù hợp cho từng người."
+  ],
+  "Select New Lead, enter the name, phone, company, email and site address, then save the lead.": [
+    "‘새 잠재 고객’을 선택하고 이름, 전화번호, 회사, 이메일과 현장 주소를 입력한 뒤 저장하세요.",
+    "Piliin ang «Bagong potensyal na kliyente». Ilagay ang pangalan, telepono, kumpanya, email at address ng site, pagkatapos ay i-save ang kliyente.",
+    "Chọn «Thêm khách hàng tiềm năng», nhập tên, số điện thoại, công ty, email và địa chỉ công trình rồi lưu khách hàng tiềm năng."
+  ],
+  "Find the saved lead and select Convert on its card or table row. CLASSIFIRE creates the project in your linked folder.": [
+    "저장한 잠재 고객을 찾은 뒤 카드나 표의 해당 행에서 ‘전환’을 선택하세요. CLASSIFIRE가 연결된 폴더에 프로젝트를 만듭니다.",
+    "Hanapin ang naka-save na potensyal na kliyente at piliin ang «I-convert» sa card o sa hilera nito sa talahanayan. Gagawa ang CLASSIFIRE ng proyekto sa naka-link na folder.",
+    "Tìm khách hàng tiềm năng đã lưu và chọn «Chuyển đổi» trên thẻ hoặc dòng tương ứng trong bảng. CLASSIFIRE sẽ tạo dự án trong thư mục đã liên kết."
+  ]
+}

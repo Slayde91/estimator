@@ -1,4 +1,4 @@
-const { cycleTheme, modernThemes } = require('./theme_navigation.cjs');
+const { cycleTheme, selectTheme, modernThemes } = require('./theme_navigation.cjs');
 "use strict";
 // Exact user-supplied image in every theme; disposable server and browser only.
 const {chromium,expect}=require("@playwright/test"),{chooseTakeoff}=require("./section_navigation.cjs");
@@ -35,7 +35,8 @@ async function checkToolbarIcons(page, theme) {
   const response=await page.request.get(`http://127.0.0.1:${info.port}/icons/takeoff-measure.png`);assert.equal(response.status(),200);assert.equal(response.headers()["content-type"],"image/png");assert.equal(hash(await response.body()),expected,"HTTP serves the exact original user image");
   const control=page.getByRole("button",{name:"Measure",exact:true}),image=control.locator("img");await expect(control).toBeVisible();await expect(image).toHaveJSProperty("naturalWidth",1430);await expect(image).toHaveJSProperty("naturalHeight",1044);
   const fingerprint=await page.evaluate(()=>window.CeasefireTakeoffs.projectFingerprint());
-  for(const theme of ["ceasefire","midnight","ocean",...modernThemes]){
+  await selectTheme(page, 'ocean');
+  for(const theme of ["ocean","ceasefire","midnight",...modernThemes]){
     await expect(page.locator("html")).toHaveAttribute("data-theme",theme);await control.scrollIntoViewIfNeeded();
     await checkToolbarIcons(page,theme);
     const appearance=await image.evaluate(el=>({src:el.getAttribute("src"),filter:getComputedStyle(el).filter,blend:getComputedStyle(el).mixBlendMode,width:el.naturalWidth,height:el.naturalHeight,buttonBackground:getComputedStyle(el.parentElement).backgroundColor}));

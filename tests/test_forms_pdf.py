@@ -9,21 +9,20 @@ from estimator.forms_pdf import render_form_pdf
 
 
 class FormPdfTests(unittest.TestCase):
-    def test_monochrome_form_prints_coloured_photo_and_header_in_black_and_white(self):
+    def test_monochrome_form_preserves_logo_colour_only_in_its_logo_placement(self):
         original = BytesIO()
         Image.new('RGB', (80, 40), 'orange').save(original, format='PNG')
         encoded = b64encode(original.getvalue()).decode()
-        template = {'id':'t', 'version':1, 'name':'Inspection', 'settings':{},
+        template = {'id':'t', 'version':1, 'name':'Inspection', 'settings':{'header_layout':[{'kind':'logo'}]},
                     'fields':[{'id':'photo', 'type':'photo', 'label':'Site photograph'}]}
         entry = {'id':'e', 'version':1, 'created_by_name':'Tester', 'template':template,
                  'values':{'photo':[{'name':'Site.png', 'type':'image/png', 'data':encoded}]}}
         def page(theme):
-            return PdfReader(BytesIO(render_form_pdf(entry, theme, {}, [], lambda _: {}))).pages[0]
+            return PdfReader(BytesIO(render_form_pdf(entry, theme, {'logo':encoded}, [], lambda _: {}))).pages[0]
         mono = page('monochrome')
         self.assertIn('Site photograph', mono.extract_text())
-        self.assertTrue(mono.images)
-        for image in mono.images:
-            self.assertEqual({rgb for _, rgb in image.image.convert('RGB').getcolors()}, {(0, 0, 0), (255, 255, 255)})
+        colours = [{rgb for _, rgb in image.image.convert('RGB').getcolors()} for image in mono.images]
+        self.assertCountEqual(colours, [{(255, 165, 0)}, {(0, 0, 0), (255, 255, 255)}])
         self.assertTrue(all(tuple(args) in {(0, 0, 0), (1, 1, 1)} for args, op in
                             mono.get_contents().operations if op in (b'rg', b'RG')))
         self.assertEqual(page('ocean').images[0].image.convert('RGB').getpixel((0, 0)), (255, 165, 0))

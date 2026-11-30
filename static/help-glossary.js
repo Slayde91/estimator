@@ -100,3 +100,103 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root?.document) mount(root.document, root.CeasefireTakeoffShortcuts);
 })(typeof window === "object" ? window : null);
+
+// The guide sits beside the real controls so people can edit and save as they go.
+(function () {
+  if (typeof document === "undefined") return;
+  const launch = document.getElementById('quick-start-launch');
+  if (!launch) return;
+  const guide = document.getElementById('quick-start-guide');
+  const title = document.getElementById('quick-start-title');
+  const instruction = document.getElementById('quick-start-instruction');
+  const progress = document.getElementById('quick-start-progress');
+  const back = document.getElementById('quick-start-back');
+  const next = document.getElementById('quick-start-next');
+  const steps = [
+    {view:'pricing', target:'#library-pricing > .card', title:'Pricing Library',
+      copy:'The starting prices are placeholders. In Main Library, enter your supplier prices, markups and labour rates, then select Save pricing before preparing an estimate.'},
+    {view:'settings', target:'[aria-labelledby="application-settings-heading"]', title:'Application Settings', admin:true,
+      copy:'Choose your language, appearance and document theme. Set audio to your preference.'},
+    {view:'settings', target:'#company-settings-form', title:'Company Details', admin:true,
+      copy:'Enter your company and contact details, add your logo and save. Check the organisation’s time zone below.'},
+    {view:'settings', target:'#currency-card', title:'Currency', admin:true,
+      copy:'Choose the currency for your estimates and invoices, then save.'},
+    {view:'settings', target:'#invoice-bank-card', title:'Bank Account', admin:true,
+      copy:'Enter the bank details that should appear on invoices, then save.'},
+    {view:'settings', target:'[aria-labelledby="personal-details-heading"]', title:'Personal Details',
+      copy:'Add your name, role, qualifications and signature for project documents, then save.'},
+    {view:'settings', target:'[aria-labelledby="project-details-settings-heading"]', title:'Document numbering',
+      copy:'Check the prefixes and starting numbers for your projects and documents. Save any changes.'},
+    {view:'settings', target:'#settings-team-members', title:'Team members', admin:true,
+      copy:'Review team members and assign the appropriate account type to each person.'},
+    {view:'contacts', target:'#contacts-root', title:'New Lead',
+      copy:'Select New Lead, enter the name, phone, company, email and site address, then save the lead.'},
+    {view:'contacts', target:'#contacts-root', title:'Convert',
+      copy:'Find the saved lead and select Convert on its card or table row. CLASSIFIRE creates the project in your linked folder.'},
+  ];
+  let available = [], index = -1, target, navigating = false;
+  const visibility = new MutationObserver(() => {
+    if (!navigating && !guide.hidden && guide.closest('[hidden]')) end(false);
+  });
+  function end(restoreFocus) {
+    visibility.disconnect();
+    target?.classList.remove('quick-start-target');
+    guide.hidden = true;
+    if (restoreFocus && target) {
+      const control = target.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled])');
+      if (control?.getClientRects().length) control.focus({preventScroll:true});
+      else document.getElementById('main').focus({preventScroll:true});
+    }
+    launch.closest('.page-heading').after(guide);
+    index = -1;
+    target = null;
+  }
+  async function go(to) {
+    if (navigating) return;
+    if (to === available.length) { end(true); return; }
+    const step = available[to];
+    if (!step) return;
+    navigating = true;
+    try {
+      if (step.view !== available[index]?.view && !await window.ClassifireQuickStartNavigation.open(step.view)) return;
+      const element = document.querySelector(step.target);
+      if (!element?.getClientRects().length) { end(false); return; }
+      target?.classList.remove('quick-start-target');
+      target = element.closest('.card') || element;
+      target.before(guide);
+      target.classList.add('quick-start-target');
+      guide.hidden = false;
+      index = to;
+      window.CeasefireI18n.text(title, step.title);
+      window.CeasefireI18n.text(instruction, step.copy);
+      progress.textContent = (index + 1) + ' / ' + available.length;
+      window.CeasefireI18n.text(next, index === available.length - 1 ? 'Finish' : 'Next');
+      back.disabled = index === 0;
+      visibility.disconnect();
+      for (let parent = guide.parentElement; parent; parent = parent.parentElement) {
+        visibility.observe(parent, {attributes:true, attributeFilter:['hidden']});
+        if (parent.classList.contains('view')) break;
+      }
+      const header = document.querySelector('.app-header').getBoundingClientRect();
+      const bounds = guide.getBoundingClientRect();
+      const overlaps = header.right > bounds.left && header.left < bounds.right;
+      guide.style.scrollMarginBlockStart = (overlaps ? Math.max(0,header.bottom) + 12 : 12) + 'px';
+      guide.scrollIntoView({block:'start'});
+      guide.focus({preventScroll:true});
+    } finally {
+      navigating = false;
+    }
+  }
+  launch.addEventListener('click', async () => {
+    await window.ClassifireAccess?.ready;
+    if (launch.closest('[hidden]')) return;
+    available = steps.filter(step => !step.admin || window.ClassifireAccess?.can('admin'));
+    await go(0);
+  });
+  next.addEventListener('click', () => go(index + 1));
+  back.addEventListener('click', () => go(index - 1));
+  document.getElementById('quick-start-close').addEventListener('click', () => { if (!navigating) end(true); });
+  guide.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !navigating) { event.preventDefault(); end(true); }
+  });
+})();

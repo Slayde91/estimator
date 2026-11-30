@@ -20,7 +20,8 @@ const evidence = [], errors = [];
 async function checkHomeLink() {
   const logo = page.getByRole('link', {name:'CLASSIFIRE home'});
   await expect(logo).toHaveAccessibleDescription('');
-  await expect(logo.locator('img')).toHaveAttribute('alt','CLASSIFIRE');
+  await expect(logo.locator('.brand-logo')).toHaveAttribute('alt','CLASSIFIRE');
+  await expect(logo.locator('.brand-mark')).toHaveAttribute('alt','');
   await expect(page.locator('#brand-credit, #brand-credit-description')).toHaveCount(0);
   for (const keyboard of [false, true]) {
     await page.getByRole('button',{name:'Help',exact:true}).click();

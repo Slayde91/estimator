@@ -1,0 +1,79 @@
+{
+  "Quick Start": [
+    "快速入门",
+    "त्वरित शुरुआत",
+    "Inicio rápido",
+    "البدء السريع",
+    "เริ่มต้นใช้งาน"
+  ],
+  "The starting prices are placeholders. In Main Library, enter your supplier prices, markups and labour rates, then select Save pricing before preparing an estimate.": [
+    "初始价格仅供占位。请先在“主价格库”中输入供应商报价、加价率和人工费率，并选择“保存定价”，再编制估算。",
+    "शुरुआती कीमतें केवल उदाहरण हैं। अनुमान बनाने से पहले मुख्य लाइब्रेरी में अपने आपूर्तिकर्ताओं के दाम, मार्कअप और मज़दूरी की दरें दर्ज करें और «मूल्य सहेजें» चुनें।",
+    "Los precios iniciales son de ejemplo. Antes de preparar un presupuesto, introduce en la Biblioteca principal los precios de tus proveedores, los recargos y las tarifas de mano de obra y selecciona «Guardar precios».",
+    "الأسعار الأولية أمثلة مؤقتة. قبل إعداد تقدير، أدخل أسعار المورّدين ونسب الزيادة وأجور العمالة في «المكتبة الرئيسية»، ثم اختر «حفظ التسعير».",
+    "ราคาเริ่มต้นเป็นเพียงค่าตัวอย่าง ก่อนจัดทำประมาณการ ให้ใส่ราคาจากผู้จำหน่าย อัตราบวกเพิ่ม และอัตราค่าแรงในคลังหลัก แล้วเลือก «บันทึกราคา»"
+  ],
+  "Choose your language, appearance and document theme. Set audio to your preference.": [
+    "选择语言、界面外观和文档主题，并按需要开启或关闭声音。",
+    "अपनी भाषा, ऐप का स्वरूप और दस्तावेज़ की थीम चुनें। आवाज़ अपनी पसंद के अनुसार चालू या बंद करें।",
+    "Elige el idioma, la apariencia y el tema de los documentos. Activa o desactiva el audio según prefieras.",
+    "اختر اللغة والمظهر ونسق المستندات، ثم فعّل الصوت أو أوقفه حسب تفضيلك.",
+    "เลือกภาษา รูปลักษณ์ และธีมเอกสาร แล้วเปิดหรือปิดเสียงตามต้องการ"
+  ],
+  "Enter your company and contact details, add your logo and save. Check the organisation’s time zone below.": [
+    "填写公司信息和联系方式，添加徽标后保存。请核对下方的公司时区。",
+    "अपनी कंपनी और संपर्क का विवरण दर्ज करें, लोगो जोड़ें और सहेजें। नीचे संगठन का समय क्षेत्र जाँचें।",
+    "Introduce los datos de la empresa y de contacto, añade tu logotipo y guarda los cambios. Comprueba la zona horaria de la organización más abajo.",
+    "أدخل بيانات الشركة ومعلومات الاتصال وأضف الشعار ثم احفظ. تحقّق أدناه من المنطقة الزمنية للمؤسسة.",
+    "ใส่ข้อมูลบริษัทและข้อมูลติดต่อ เพิ่มโลโก้แล้วบันทึก ตรวจสอบเขตเวลาขององค์กรด้านล่าง"
+  ],
+  "Choose the currency for your estimates and invoices, then save.": [
+    "选择估算和发票所用的币种，然后保存。",
+    "अनुमानों और चालानों के लिए मुद्रा चुनें, फिर सहेजें।",
+    "Elige la moneda para los presupuestos y las facturas y guarda los cambios.",
+    "اختر العملة المستخدمة في التقديرات والفواتير، ثم احفظ.",
+    "เลือกสกุลเงินสำหรับประมาณการและใบแจ้งหนี้ แล้วบันทึก"
+  ],
+  "Enter the bank details that should appear on invoices, then save.": [
+    "填写要在发票上显示的银行账户信息，然后保存。",
+    "चालानों पर दिखाए जाने वाले बैंक खाते का विवरण दर्ज करें, फिर सहेजें।",
+    "Introduce los datos bancarios que deben aparecer en las facturas y guarda los cambios.",
+    "أدخل البيانات المصرفية التي تريد إظهارها على الفواتير، ثم احفظ.",
+    "ใส่ข้อมูลบัญชีธนาคารที่ต้องการให้แสดงในใบแจ้งหนี้ แล้วบันทึก"
+  ],
+  "Add your name, role, qualifications and signature for project documents, then save.": [
+    "填写用于项目文档的姓名、职务和资质，添加签名后保存。",
+    "परियोजना के दस्तावेज़ों के लिए अपना नाम, पद, योग्यताएँ और हस्ताक्षर जोड़ें, फिर सहेजें।",
+    "Añade tu nombre, cargo, cualificaciones y firma para los documentos del proyecto y guarda los cambios.",
+    "أضف اسمك ومنصبك ومؤهلاتك وتوقيعك لاستخدامها في مستندات المشاريع، ثم احفظ.",
+    "ใส่ชื่อ ตำแหน่ง คุณวุฒิ และลายเซ็นสำหรับเอกสารโครงการ แล้วบันทึก"
+  ],
+  "Check the prefixes and starting numbers for your projects and documents. Save any changes.": [
+    "核对项目与文档编号的前缀和起始序号，更改后请保存。",
+    "परियोजनाओं और दस्तावेज़ों के लिए उपसर्ग और शुरुआती संख्याएँ जाँचें। कोई बदलाव किया हो तो सहेजें।",
+    "Revisa los prefijos y los números iniciales de los proyectos y documentos. Guarda los cambios.",
+    "تحقّق من بادئات أرقام المشاريع والمستندات وأرقام بدايتها. احفظ أي تغييرات.",
+    "ตรวจสอบคำนำหน้าและเลขเริ่มต้นของโครงการและเอกสาร หากมีการแก้ไขให้บันทึก"
+  ],
+  "Review team members and assign the appropriate account type to each person.": [
+    "核对团队成员，为每位成员分配适当的账户类型。",
+    "टीम के सदस्यों की सूची देखें और हर व्यक्ति के लिए उपयुक्त खाता प्रकार चुनें।",
+    "Revisa los miembros del equipo y asigna a cada persona el tipo de cuenta adecuado.",
+    "راجع أعضاء الفريق وعيّن نوع الحساب المناسب لكل شخص.",
+    "ตรวจสอบรายชื่อสมาชิกทีมและกำหนดประเภทบัญชีที่เหมาะสมให้แต่ละคน"
+  ],
+  "Select New Lead, enter the name, phone, company, email and site address, then save the lead.": [
+    "选择“新建销售线索”，填写姓名、电话、公司、电子邮件和现场地址，然后保存该线索。",
+    "«नया संभावित ग्राहक» चुनें। नाम, फ़ोन, कंपनी, ईमेल और साइट का पता दर्ज करके संभावित ग्राहक को सहेजें।",
+    "Selecciona «Nuevo cliente potencial», introduce el nombre, teléfono, empresa, correo electrónico y dirección de la obra, y guarda el cliente potencial.",
+    "اختر «عميل محتمل جديد»، وأدخل الاسم ورقم الهاتف والشركة والبريد الإلكتروني وعنوان الموقع، ثم احفظ العميل المحتمل.",
+    "เลือก «เพิ่มลูกค้าเป้าหมาย» ใส่ชื่อ เบอร์โทร บริษัท อีเมล และที่อยู่หน้างาน แล้วบันทึกลูกค้าเป้าหมาย"
+  ],
+  "Find the saved lead and select Convert on its card or table row. CLASSIFIRE creates the project in your linked folder.": [
+    "找到已保存的销售线索，在其卡片或表格行中选择“转换”。CLASSIFIRE 会在关联的文件夹中创建项目。",
+    "सहेजे गए संभावित ग्राहक को ढूँढें और उसके कार्ड या तालिका की पंक्ति में «बदलें» चुनें। CLASSIFIRE लिंक किए गए फ़ोल्डर में परियोजना बनाता है।",
+    "Busca el cliente potencial guardado y selecciona «Convertir» en su tarjeta o fila de la tabla. CLASSIFIRE creará el proyecto en la carpeta vinculada.",
+    "ابحث عن العميل المحتمل المحفوظ واختر «تحويل» من بطاقته أو من صفّه في الجدول. ينشئ CLASSIFIRE المشروع في المجلد المرتبط.",
+    "ค้นหาลูกค้าเป้าหมายที่บันทึกไว้ แล้วเลือก «แปลง» บนการ์ดหรือแถวในตาราง CLASSIFIRE จะสร้างโครงการในโฟลเดอร์ที่เชื่อมโยงไว้"
+  ]
+}

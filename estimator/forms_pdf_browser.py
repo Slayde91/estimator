@@ -13,6 +13,7 @@ from reportlab.platypus import Image, PageBreak, Paragraph, Spacer
 
 from .catalog import ValidationError
 from .document_theme import is_monochrome
+from .monochrome_pdf import CompanyLogoReader, monochrome_image
 
 _engines = BoundedSemaphore(2)
 
@@ -48,9 +49,8 @@ def _html(item):
                 f'text-align:{align};margin:{style.spaceBefore}pt 0 {style.spaceAfter}pt">{markup}</p>')
     if isinstance(item,Image):
         image_bytes = item.form_image.getvalue()
-        if is_monochrome():
+        if is_monochrome() and not isinstance(item._img, CompanyLogoReader):
             from PIL import Image as PILImage
-            from .monochrome_pdf import monochrome_image
             with PILImage.open(BytesIO(image_bytes)) as image:
                 printed = BytesIO()
                 monochrome_image(image).save(printed, format='PNG')

@@ -30,7 +30,7 @@ async function reveal(kind){
 }
 async function revisions(kind,count){await documentation();await reveal(kind);const button=page.locator(`button[data-revisions-kind="${kind}"]`);await expect(button).toHaveText(`View Revisions (${count})`);await button.click();
   await expect(button.locator('.documentation-revision-count')).toHaveCount(count>0?1:0);
-  if(count>0)await expect(button.locator('.documentation-revision-count')).toHaveCSS('color','rgb(255, 221, 83)');
+  if(count>0)await expect(button.locator('.documentation-revision-count')).toHaveCSS('color','rgb(255, 255, 255)');
   await expect(button).toHaveAttribute('aria-expanded','true');await expect(page.locator('#documentation-revisions-pane')).toBeVisible();await expect(page.locator('#documentation-revisions-list a:not([download])')).toHaveCount(count);}
 async function snapshots(){return page.evaluate(()=>({calculators:window.CeasefireCalculators.projectSnapshot(),penetration:window.CeasefirePenetrations.projectSnapshot(),
   configuration:window.CeasefireProject.configuration(),details:window.CeasefireProject.details()}));}
@@ -130,6 +130,17 @@ function checkCompanions(project,folder){
       for(const theme of themeIds){
         await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
         await page.mouse.move(0,0);
+        for (const rows of ['#documentation-pdf-rows', '#documentation-xlsx-rows']) {
+          const group = page.locator(rows).getByRole('button',{name:'Schedules',exact:true});
+          const surface = group.locator('xpath=ancestor::th');
+          const background = await surface.evaluate(cell => getComputedStyle(cell).backgroundColor);
+          await expect(group).toHaveCSS('color','rgb(255, 255, 255)');
+          await group.hover();
+          await expect(group).toHaveCSS('color','rgb(255, 216, 0)');
+          await expect(group).toHaveCSS('text-decoration-line','underline');
+          await expect(group).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+          await expect(surface).toHaveCSS('background-color',background);
+        }
         await expect.poll(()=>buttons.evaluateAll(controls=>[...new Set(controls.map(button=>getComputedStyle(button).backgroundColor))]))
           .toEqual(['rgb(22, 116, 71)']);
         await sample.hover();
@@ -173,7 +184,8 @@ function checkCompanions(project,folder){
   await page.locator('#settings-navigation-toggle').click();
   const palette=page.locator('#document-theme-toggle');
   for(let i=0;i<7&&await palette.getAttribute('data-palette')!=='monochrome';i++)await palette.click();
-  await expect(page.locator('#document-theme-name')).toHaveText('Monochrome');
+  await expect(palette).toHaveAttribute('data-palette','monochrome');
+  await expect(palette).toHaveAccessibleName(/Document theme: Monochrome\./);
   const estimateTwo=await download('estimate.summary.pdf','/api/quote-report',{expectedTheme:'monochrome'});assert.equal(estimateOne.revision,1);assert.equal(estimateTwo.revision,2);assert.notEqual(estimateOne.id,estimateTwo.id);
   const register=await download('calculator.steel_board.register.xlsx','/api/calculators/steel_board/register.xlsx',{expectedTheme:'ceasefire'});assert.equal(register.revision,1);assert.equal(register.filename,'STEEL_SCHEDULE_BOARD-R1.xlsx');
   assert.deepEqual(await snapshots(),baseline);checks.push('Two real PDF revisions and one real XLSX use original validated exporters with all calculation data unchanged');

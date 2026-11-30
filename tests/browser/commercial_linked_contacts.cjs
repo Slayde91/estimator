@@ -1,6 +1,7 @@
 'use strict';
 // Real directory edits and project links in a disposable server, never port 8765.
 const {expandPanels}=require('./record_disclosures.cjs');
+const {previewTheme,themeIds}=require('./theme_navigation.cjs');
 const {chromium,expect}=require('@playwright/test'),{spawn,spawnSync}=require('node:child_process');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {createNewProject,openProjectSection}=require('./project_actions.cjs');
@@ -50,6 +51,19 @@ const checks=[],errors=[];
  await expect(introduction).toHaveValue(originalIntro+' Unsaved refresh test');
  await introduction.fill(originalIntro);
  const cards=left.locator('.commercial-linked-contact');await expect(cards).toHaveCount(2);await expect(cards.first()).toHaveAttribute('data-contact-id',primary.id);
+ await expandPanels(left,'Linked Contacts');
+ const contactLink=cards.first().getByRole('button',{name:primary.name,exact:true});
+ const currentTheme=await page.locator('html').getAttribute('data-theme');
+ for(const theme of themeIds){
+   await page.evaluate(previewTheme,theme);
+   await page.mouse.move(0,0);
+   await expect(contactLink).toHaveCSS('text-decoration-line','none');
+   await contactLink.hover();
+   await expect(contactLink).toHaveCSS('text-decoration-line','underline');
+ }
+ await page.mouse.move(0,0);
+ await expect(contactLink).toHaveCSS('text-decoration-line','none');
+ await page.evaluate(previewTheme,currentTheme);
  await expect(cards.first()).toContainText('Site contact');
  await expect(cards.nth(1)).toHaveAttribute('data-contact-id',participant.id);await expect(cards.nth(1)).toContainText('Consultant');await expect(cards.nth(1)).toContainText('Billing contact');await expect(left).not.toContainText('Unlinked Employee');
  checks.push('Exact-ID primary-first contacts include explicit participant roles once each, without adding unrelated company employees.');

@@ -1,7 +1,8 @@
 # Settings layout and linked-record search
 
-Use the Appearance button in Settings to cycle through themes. Modern Simple
-uses a neutral palette. Modern Simple Crimson pairs a white sidebar with the
+New browser profiles start in English, with audio off and the CLASSIFIRE appearance.
+Use the Appearance button in Settings to cycle through themes. Minimalist
+uses a neutral palette. Crimson pairs a white sidebar with the
 CLASSIFIRE charcoal workspace and crimson buttons. Indigo uses indigo and teal
 accents, and Deep Purple uses plum accents. These themes keep navigation in a
 left pane, which can expand on a narrow screen. The browser remembers the
@@ -10,9 +11,11 @@ selected theme for the next session.
 When the top navigation collapses to icons, the rotating tagline appears just
 below them. In sidebar themes it appears at the top of the page content.
 
-Use **Document Theme** in Settings to choose a palette for new PDF exports.
-Choose **Monochrome** for black-and-white printing. Original PDF pages from
-uploaded covers, attachments and drawings retain their colours. Drawing exports
+New PDF exports use the CLASSIFIRE palette by default. Use **Document Theme**
+in Settings to choose a different palette independently of Appearance.
+Choose **Monochrome** for black-and-white printing with company logos in their
+original colours. Original PDF pages from uploaded covers, attachments and
+drawings retain their colours. Drawing exports
 that reproduce the takeoff viewer also retain the saved markup colours.
 Previously saved PDF revisions keep the appearance they had when issued.
 

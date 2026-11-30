@@ -16,6 +16,7 @@ from feature_client import StaffConnection
 from estimator.catalog import ValidationError
 from estimator.reference_library import ReferenceLibrary, ReferenceNotFound
 from estimator.server import create_server
+from estimator.technical_library_edits import ManualTechnicalLibrary
 from scripts.install_reference_library import install
 
 
@@ -88,17 +89,19 @@ class ReferenceLibraryTests(unittest.TestCase):
             self.assertEqual(validate.call_count, 2)
 
     def test_server_accepts_requests_while_installed_library_is_preparing(self):
-        started, resume, finished = threading.Event(), threading.Event(), threading.Event()
+        started, resume, refresh_queued = threading.Event(), threading.Event(), threading.Event()
         def prepare(kind):
-            self.assertEqual(kind, 'penetration')
             started.set()
             resume.wait(10)
-            finished.set()
-        with patch('estimator.technical_library_edits.ManualTechnicalLibrary.listing', side_effect=prepare):
+        # The pricing worker has its own tests. Observe the handoff so no worker
+        # is left using the temporary library when this test tears it down.
+        with (
+            patch.object(ManualTechnicalLibrary, 'listing', side_effect=prepare) as listing,
+            patch.object(ManualTechnicalLibrary, 'queue_main_price_refresh', side_effect=refresh_queued.set),
+        ):
             server = create_server(0, self.root.parent / 'test.sqlite3', library_directory=self.root, warm_libraries=True)
             try:
                 self.assertTrue(started.wait(2))
-                self.assertFalse(finished.is_set())
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
@@ -107,6 +110,7 @@ class ReferenceLibraryTests(unittest.TestCase):
                     try:
                         connection.request('GET', '/')
                         self.assertEqual(connection.getresponse().status, 200)
+                        self.assertFalse(refresh_queued.is_set())
                     finally:
                         connection.close()
                 finally:
@@ -114,8 +118,10 @@ class ReferenceLibraryTests(unittest.TestCase):
                     thread.join()
             finally:
                 resume.set()
+                queued = refresh_queued.wait(5)
                 server.server_close()
-            self.assertTrue(finished.wait(2))
+            self.assertTrue(queued, 'Library preparation did not hand off the pricing refresh.')
+            listing.assert_called_once_with('penetration')
 
     def test_search_filters_pagination_and_source_preservation(self):
         self.assertEqual(self.library.listing('penetration', search='COPPER sealant')['total'], 1)

@@ -1,6 +1,6 @@
 const {fillProjectDetails}=require('./project_actions.cjs');
 const { referenceExport } = require('./reference_export.cjs');
-const { cycleTheme, selectTheme, modernThemes } = require('./theme_navigation.cjs');
+const { cycleTheme, selectTheme, themeIds } = require('./theme_navigation.cjs');
 const { chooseLibrary } = require('./section_navigation.cjs');
 const {checkAllowances} = require('./calculator_toolbar_layout.cjs');
 const { clickProjectControl } = require('./project_actions.cjs');
@@ -205,12 +205,13 @@ async function openProjectCopy() {
   // The later explicit Top Save validates it into the portable JPEG.
   await editorExport('xlsx','shared-unsaved-repeat',sharedBefore.configuration,pendingDiagram);
   const editorToggle=page.locator('[aria-controls="library-editor-document-actions"]'),editorMenu=page.locator('#library-editor-document-actions');
-  await selectTheme(page, 'ocean');
-  for(const theme of ['ocean','ceasefire','midnight',...modernThemes]) {
+  await selectTheme(page, themeIds[0]);
+  for(const theme of themeIds) {
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
-    for(const width of [1146,390]) {
+    for(const width of [1146,390,320]) {
       await page.setViewportSize({width,height:1000});await editorToggle.click();await expect(editorMenu).toBeVisible();
-      const bounds=await editorMenu.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,'Library item Document menu remains within the viewport');
+      const bounds=await editorMenu.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,
+        `Library item Document menu stays in view for ${theme} at ${width}px: ${JSON.stringify(bounds)}`);
       await expect(editorMenu.getByRole('button',{name:'Item Details',exact:true})).toHaveCount(2);
       await page.screenshot({path:path.join(output,`library-item-documents-${theme}-${width}.png`)});await page.keyboard.press('Escape');
     }

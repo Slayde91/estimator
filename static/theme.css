@@ -453,6 +453,9 @@
     & :is(button,input,select,textarea) { font-family:inherit; }
     & .click-smoke-layer, & :is(.workspace-header-art,.project-evidence-art,.home-laser-art) { display:none; }
     & #main .workspace-title-accent::after { content:none; }
+    @media (max-width:350px) {
+      & #main #pricing-heading-slot .workspace-title-accent { font-size:1.5rem; }
+    }
     & #main :is(.page-heading,.dash-top,.takeoff-workspace-heading,.calculator-workspace-heading) :is(h1,h2):first-child {
       color:var(--ink); font-size:clamp(1.55rem,2.2vw,2rem); font-weight:650;
       letter-spacing:-.035em; line-height:1.18; text-transform:none;

@@ -337,15 +337,19 @@ const ready = new Promise((resolve,reject)=>{
     assert.ok(fullWidth(client,billing) && fullWidth(billing,abn) && fullWidth(abn,primary),JSON.stringify(fields));
     for(const control of Object.values(fields))assert.ok(control.left>=box.pane.left && control.right<=box.pane.right,JSON.stringify(fields));
     assert.equal(box.list.width,0,'The register remains hidden on the detail page');
-    const next=page.locator('#project-pane-next-action'),due=page.locator('#project-pane-follow-up-date');
+    const firstAction=rows.first();
+    const next=firstAction.getByLabel('Next action',{exact:true});
+    // The date field's label identifies the visible editor in both native and enhanced mode.
+    const due=firstAction.getByLabel('Follow-up due',{exact:true});
     const original=await next.inputValue();await next.fill('');
     const empty=await next.boundingBox(),date=await due.boundingBox();
+    const alignment=JSON.stringify({viewport:width,nextAction:empty,followUpDue:date});
     const contactGroup=await pane.getByRole('group',{name:'Contact Details',exact:true}).boundingBox();
     assert.ok(empty.y>=contactGroup.y+contactGroup.height);
     if(Math.abs(date.y-empty.y)<=1){
-      assert.ok(date.x>=empty.x+empty.width-1 && date.width<=175);
+      assert.ok(date.x>=empty.x+empty.width-1 && date.width<=175,alignment);
     }else{
-      assert.ok(date.y>=empty.y+empty.height && Math.abs(date.x-empty.x)<=1);
+      assert.ok(date.y>=empty.y+empty.height && Math.abs(date.x-empty.x)<=1,alignment);
     }
     await next.fill('Call');assert.equal((await next.boundingBox()).height,empty.height);
     await next.fill('A longer follow-up action that needs more room.\n'.repeat(9));assert.ok((await next.boundingBox()).height>empty.height);

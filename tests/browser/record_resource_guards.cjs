@@ -33,6 +33,22 @@ const assert=require('node:assert/strict'),path=require('node:path');
   }
   const attach=()=>page.evaluate(()=>{window.helper?.close();window.helper=ClassifireRecordResources.attach(document.getElementById('resources'),{owner:{kind:'contacts',id:'a3318d52-adad-4176-9468-b4183ea00a6d'},canEdit:()=>true});});
   await attach();const host=page.locator('#resources'),create=host.getByRole('button',{name:'New note',exact:true});
+  await expect(create).toBeEnabled();
+  const notesHeading=host.locator('summary').filter({hasText:/^Notes \(/}),filesHeading=host.locator('summary').filter({hasText:/^Files \(/});
+  const notesPanel=notesHeading.locator('..'),filesPanel=filesHeading.locator('..');
+  await notesHeading.locator('span').hover();
+  await page.mouse.down();
+  await page.evaluate(()=>helper.refresh());
+  await page.mouse.up();
+  await expect(notesPanel).toHaveJSProperty('open',false);
+  await notesHeading.press('Enter');
+  await filesHeading.focus();
+  await page.keyboard.down('Space');
+  await page.evaluate(()=>helper.refresh());
+  await expect(filesHeading).toBeFocused();
+  await page.keyboard.up('Space');
+  await expect(filesPanel).toHaveJSProperty('open',false);
+  await filesHeading.press('Enter');
   for (const name of ['New note','Add files']) {
     const control=host.getByRole('button',{name,exact:true});
     await expect(control).toHaveAttribute('title',name);
@@ -50,12 +66,13 @@ const assert=require('node:assert/strict'),path=require('node:path');
   assert.equal(await page.evaluate(()=>testConfirms.at(-1)[0]),'Notes or Files changed. Save this note using the latest record?');
   await page.evaluate(()=>confirmAnswers.push(true));await done.click();await expect(note).toHaveCount(0);
   assert.deepEqual(await page.evaluate(()=>testState.notes.map(row=>row.title).sort()),['Concurrent note','Unsaved local note']);
+  await expect(notesHeading).toHaveText('Notes (2)');
   await page.evaluate(()=>{window.failRead=true;});await attach();await expect(host.locator('[role="status"]')).toHaveText('The record resources are unavailable.');await expect(create).toBeDisabled();
   await page.evaluate(()=>{window.failRead=false;window.holdRead=true;window.readAborted=false;});await attach();await expect(host.locator('[role="status"]')).toHaveText('The request could not be completed.');await expect(create).toBeDisabled();assert.equal(await page.evaluate(()=>readAborted),true,'Timed out reads abort and retain disabled mutation controls');
   await page.evaluate(()=>{window.ClassifireAccess.user.id='actor-a';window.holdRead=true;window.releaseRead=null;});await attach();await page.waitForFunction(()=>typeof releaseRead==='function');
   await page.evaluate(()=>{ClassifireAccess.user.id='actor-b';releaseRead();});await page.waitForTimeout(70);
   await expect(create).toBeDisabled();await expect(host.locator('summary').first()).toHaveText('Notes (0)');assert.equal(await host.getByRole('button',{name:'Concurrent note',exact:true}).count(),0,'Old-account response must not repaint the new account');
   await page.evaluate(()=>helper.close());await expect(host.locator('details')).toHaveCount(0);
-  console.log('PASS record resource helper: explicit conflict review preserves text/other notes; failed/timed-out reads disable mutations; late old-account responses are ignored; close cleans panels.');
+  console.log('PASS record resource helper: pointer and keyboard activation survive refresh, counts update, conflicts preserve edits, failed reads disable mutations and close cleans panels.');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

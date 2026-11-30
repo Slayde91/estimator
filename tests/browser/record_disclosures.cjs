@@ -1,16 +1,18 @@
 'use strict';
 const {modernThemes}=require('./theme_navigation.cjs');
+const {expect} = require('@playwright/test');
 
 async function expandPanels(host, ...labels) {
   for (const label of labels) {
     const summary = host.locator('summary').filter({hasText:new RegExp('^' + label + '(?: \\(\\d+\\))?$')});
+    const panel = summary.locator('..');
     await summary.waitFor({state:'visible'});
-    if (!await summary.evaluate(node => node.parentElement.open)) await summary.click();
+    if (await panel.getAttribute('open') === null) await summary.click();
+    await expect(panel).toHaveJSProperty('open', true);
   }
 }
 async function checkLinkedRecordAppearance(link) {
   const assert = require('node:assert/strict');
-  const {expect} = require('@playwright/test');
   const page = link.page();
   await page.mouse.move(0, 0);
   const appearances = await link.evaluate((button,modernThemes) => {

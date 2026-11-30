@@ -15,8 +15,15 @@
     let alive=true,busy=false,loaded=false,version=0,state={notes:[],files:[]},readTicket=0,noteEditor=null;
     const requests=new Set();
     const actor=window.ClassifireAccess?.user?.id || null;
-    const notes=node('details','card commercial-side-panel record-resource-panel'),files=node('details','card commercial-side-panel record-resource-panel');
-    notes.open=files.open=options.initiallyExpanded !== false;host.append(notes,files);
+    function panel(label) {
+      const details=node('details','card commercial-side-panel record-resource-panel'),heading=node('summary');
+      heading.append(node('span','',label),document.createTextNode(' (0)'));
+      details.append(heading);
+      details.open=options.initiallyExpanded !== false;
+      return details;
+    }
+    const notes=panel('Notes'),files=panel('Files');
+    host.append(notes,files);
     const current=()=>alive && host.isConnected && actor===(window.ClassifireAccess?.user?.id || null) && (options.isCurrent?.() ?? true);
     const editable=()=>current() && loaded && !!owner && !busy && (options.canEdit?.() ?? (!window.ClassifireAccess || window.ClassifireAccess.can('edit')));
     const query=()=>new URLSearchParams(owner || {}).toString();
@@ -39,7 +46,12 @@
         throw error;
       } finally {clearTimeout(timeout);requests.delete(controller);}
     }
-    function summary(label,count) {const item=node('summary');item.append(node('span','',label),document.createTextNode(' ('+count+')'));return item;}
+    function resetContents(details,count) {
+      // Keep the focused or pressed summary mounted while an asynchronous refresh completes.
+      const heading=details.firstElementChild;
+      heading.lastChild.data=' ('+count+')';
+      while(heading.nextSibling)heading.nextSibling.remove();
+    }
     const values = rows => rows.map(({author,updated_at,...note})=>note);
     async function refresh() {
       if(!owner || !current())return;
@@ -109,9 +121,10 @@
     }
     function paint() {
       if(!alive)return;
-      const notesOpen=notes.open,filesOpen=files.open;
+      resetContents(notes,state.notes.length);
+      resetContents(files,state.files.length);
       const create=window.ClassifireFormControls.iconButton('New note','add',()=>openNote(null));create.disabled=!editable();
-      notes.replaceChildren(summary('Notes',state.notes.length),create);
+      notes.append(create);
       const ordered=[...state.notes].sort((a,b)=>b.updated_at.localeCompare(a.updated_at));
       for(const item of !showAllNotes ? ordered.slice(0,3) : ordered){
         const row=node('article','record-resource-note'),title=node('button','text-button project-title-button');title.type='button';title.textContent=item.title;title.addEventListener('click',()=>openNote(item));title.disabled=!editable();
@@ -125,7 +138,7 @@
       if(ordered.length>3)notes.append(button(showAllNotes?'Show less':'View all notes',()=>{showAllNotes=!showAllNotes;paint();},'text-button'));
       const input=node('input');input.type='file';input.multiple=true;input.hidden=true;
       input.addEventListener('change',()=>void upload([...input.files]));
-      const add=window.ClassifireFormControls.iconButton('Add files','add',()=>input.click());add.disabled=!editable();files.replaceChildren(summary('Files',state.files.length),add,input);
+      const add=window.ClassifireFormControls.iconButton('Add files','add',()=>input.click());add.disabled=!editable();files.append(add,input);
       for(const item of state.files){
         const row=node('div','record-resource-file'),link=node('a');link.textContent=item.name;link.href='/api/record-resources/file?'+query()+'&file='+encodeURIComponent(item.id);link.download=item.name;
         link.addEventListener('click',event=>{if(!current())event.preventDefault();});
@@ -145,7 +158,6 @@
       }
       files.append(hint);
       if(!owner)message('Save this record before adding Notes or Files.');
-      notes.open=notesOpen;files.open=filesOpen;
     }
     paint();queueMicrotask(()=>{if(current()){paint();void refresh();}});
     return {pending:()=>busy,dirty:noteDirty,fingerprint:()=>noteEditor?.fingerprint() || '',leave,refresh,

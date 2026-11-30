@@ -42,9 +42,13 @@ async function activePaint(label){
  const activeColor=theme==='ceasefire'?'rgb(255, 224, 102)':(await themeColors(page,['theme-focus']))['theme-focus'];
  const active=page.locator('#takeoffs-workspace button:is(.active,.takeoff-tool-active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true])').filter({visible:true});
  for(const button of await active.all())await expect(button).toHaveCSS('border-color',activeColor);
- const values=await active.evaluateAll(nodes=>nodes.map(node=>{
-  const s=getComputedStyle(node);return{name:node.getAttribute('aria-label')||node.title||node.textContent.trim(),border:s.borderColor,shadow:s.boxShadow,outline:s.outlineColor,outlineStyle:s.outlineStyle};
- }));
+ const values=await active.evaluateAll(async nodes=>{
+  // The border can reach its final colour before the inset shadow finishes.
+  await Promise.allSettled(nodes.flatMap(node=>node.getAnimations().filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished)));
+  return nodes.map(node=>{
+   const s=getComputedStyle(node);return{name:node.getAttribute('aria-label')||node.title||node.textContent.trim(),border:s.borderColor,shadow:s.boxShadow,outline:s.outlineColor,outlineStyle:s.outlineStyle};
+  });
+ });
  assert.ok(values.length,'Active tools exist: '+label);
  for(const value of values){assert.equal(value.border,activeColor,JSON.stringify(value));assert.ok(value.shadow.includes(activeColor),JSON.stringify(value));if(value.outlineStyle!=='none')assert.equal(value.outline,activeColor,JSON.stringify(value));}
  evidence.activeTools.push({label,values});

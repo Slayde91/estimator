@@ -191,8 +191,12 @@ class AccessTests(unittest.TestCase):
                     self.access.authorize(travel, '/api/travel/route')
                     self.assertIsNotNone(travel.crm_request_id)
                     self.assert_denied(409, self.handler(token, 'POST', manager), '/api/travel/route')
+                    self.access.authorize(travel, '/api/travel/estimate')
+                    self.assertIsNone(travel.crm_request_id)
+                    self.assert_denied(409, self.handler(token, 'POST', manager), '/api/travel/estimate')
                 else:
                     self.assert_denied(403, travel, '/api/travel/route')
+                    self.assert_denied(403, travel, '/api/travel/estimate')
                 self.assert_denied(403, self.handler(token, 'POST', worker), '/api/libraries/technical')
                 self.assert_denied(403, self.handler(token), '/api/company-settings')
                 if kind != 'estimator':

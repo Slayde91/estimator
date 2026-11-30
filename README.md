@@ -607,9 +607,17 @@ python scripts/import_linz_addresses.py "C:\Downloads\nz-addresses.zip"
 
 The importer builds a SQLite search index at `.runtime/linz-addresses.sqlite3`. If you start CLASSIFIRE with a custom `--database` path, pass `--output` to the importer and place `linz-addresses.sqlite3` beside that database. CLASSIFIRE tries the local index first for NZ national matches and queries the live LINZ service when it finds none. Run the same import command with a fresh export to update the index.
 
+## Estimate driving distance and time
+
+In **Estimates → Access & Travel**, Driving Distance and Estimated ETA show the one-way road distance and typical driving time from your device’s current location to the project’s **Site Address**. Allow location access in your browser to see the figures. Travel charges are calculated separately.
+
+Australian and New Zealand routes work by default with an internet connection. Enter a street number, street name and locality for the site. CLASSIFIRE looks up the site in the relevant national address service (G-NAF or LINZ), then sends your current coordinates and the site coordinates to the FOSSGIS OSRM driving service. The public service is intended for occasional lookups, and CLASSIFIRE caches recent results in memory. [FOSSGIS routing service and usage policy](https://routing.openstreetmap.de/about.html)
+
+If your organisation already uses openrouteservice, setting `OPENROUTESERVICE_API_KEY` in the server environment selects HeiGIT’s geocoder and driving directions after restart.
+
 ## Google Maps travel information
 
-Access & Travel includes a temporary route panel using the project Site Address. Map links work without an API key. Driving estimates require Google Maps Platform billing, Routes API and a server key restricted to that API. Open the setup guide from Settings or `/maps-setup.html`.
+The separate Google Maps integration supports map links and explicit route lookups. Map links work without an API key. Google driving estimates require Google Maps Platform billing, Routes API and a server key restricted to that API.
 
 The application server reads `CEASEFIRE_GOOGLE_MAPS_API_KEY` at startup. Configure it in the application account's environment before launching the app; never put it in source, browser storage or project files. The key is never returned through the status or route endpoints. Without a key, the interface shows setup instructions and makes no Google API calls.
 

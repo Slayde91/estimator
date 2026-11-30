@@ -103,3 +103,140 @@
   window.CeasefireTravel={attach(card){if(!card)return;if(!panel)build();card.append(panel);refresh();status();}};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',status,{once:true});else status();
 })();
+
+// Display-only estimate. Refreshing it does not participate in project saves.
+(() => {
+  'use strict';
+  const summary = document.getElementById('estimate-route-summary');
+  if (!summary) return;
+  const distance = document.getElementById('estimate-route-distance');
+  const eta = document.getElementById('estimate-route-eta');
+  const status = document.getElementById('estimate-route-status');
+  const refreshButton = document.getElementById('estimate-route-refresh');
+  const attribution = document.getElementById('estimate-route-attribution');
+  const messages = {
+    missing_destination: 'Enter a Site Address in Project Details.',
+    address_not_found: 'Could not locate the project Site Address.',
+    location_prompt: 'Select Refresh to use your current location.',
+    location_denied: 'Location access is blocked. Allow it in your browser’s site settings, then retry.',
+    location_unavailable: 'Your current location is unavailable. Try again.',
+    locating: 'Getting your current location…',
+    loading: 'Checking the driving route…',
+    unavailable: 'The driving route is unavailable.',
+  };
+  let siteAddress, project, timer, request, result, permission, wasVisible = false;
+  const isVisible = () => summary.isConnected && !document.hidden && !summary.closest('[hidden]');
+
+  function render() {
+    const state = result?.status || (siteAddress ? 'loading' : 'missing_destination');
+    summary.dataset.routeState = state;
+    status.hidden = state === 'ok';
+    if (!status.hidden) window.CeasefireI18n.text(status, messages[state]);
+    attribution.hidden = state !== 'ok';
+    refreshButton.disabled = ['missing_destination', 'loading', 'locating'].includes(state);
+    if (status.hidden) refreshButton.removeAttribute('aria-describedby');
+    else refreshButton.setAttribute('aria-describedby', status.id);
+    if (state !== 'ok') {
+      distance.textContent = eta.textContent = '—';
+      return;
+    }
+    const sources = new Set(Array.isArray(result.address_sources) ? result.address_sources : []);
+    sources.add(result.provider ?? 'openrouteservice');
+    for (const item of attribution.querySelectorAll('[data-route-credit]')) {
+      item.hidden = !sources.has(item.dataset.routeCredit);
+    }
+    const unit = (value, name, digits = 0) => new Intl.NumberFormat(document.documentElement.lang, {
+      style: 'unit', unit: name, unitDisplay: 'short', maximumFractionDigits: digits
+    }).format(value);
+    distance.textContent = unit(result.distance_m / 1000, 'kilometer', result.distance_m < 100 ? 3 : 1);
+    const minutes = Math.ceil(result.duration_s / 60);
+    const hours = Math.floor(minutes / 60);
+    const parts = [];
+    if (hours) parts.push(unit(hours, 'hour'));
+    if (!hours || minutes % 60) parts.push(unit(minutes % 60, 'minute'));
+    eta.textContent = parts.join(' ');
+  }
+
+  async function lookup(allowPrompt = false) {
+    timer = null;
+    const current = new AbortController();
+    request = current;
+    const active = () => request === current && isVisible();
+    try {
+      if (!active()) return;
+      if (!navigator.geolocation) { result = {status: 'location_unavailable'}; return; }
+      if (!allowPrompt && !permission && navigator.permissions?.query) {
+        try {
+          permission = await navigator.permissions.query({name: 'geolocation'});
+          permission.onchange = () => {
+            if (permission.state !== 'granted' || !request) refresh(true);
+          };
+        } catch { /* Some browsers require a user gesture without a permissions query. */ }
+      }
+      if (!active()) return;
+      if (permission?.state === 'denied') { result = {status: 'location_denied'}; return; }
+      if (permission?.state !== 'granted' && !allowPrompt) { result = {status: 'location_prompt'}; return; }
+      result = {status: 'locating'};
+      render();
+      let position;
+      try {
+        position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject,
+          {maximumAge: 0, timeout: 12000, enableHighAccuracy: false}));
+      } catch (error) {
+        if (active()) result = {status: error?.code === 1 ? 'location_denied' : 'location_unavailable'};
+        return;
+      }
+      if (!active()) return;
+      const {latitude, longitude} = position.coords;
+      if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+          !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+        result = {status: 'location_unavailable'}; return;
+      }
+      result = {status: 'loading'};
+      render();
+      const response = await fetch('/api/travel/estimate', { method: 'POST', cache: 'no-store',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({origin: {latitude, longitude}, site_address: siteAddress}), signal: current.signal });
+      const data = await response.json();
+      if (!active()) return;
+      if (!response.ok || !['ok','address_not_found','missing_destination','unavailable'].includes(data?.status) ||
+          (data.status === 'ok' && ![data.distance_m, data.duration_s].every(value => Number.isFinite(value) && value >= 0))) {
+        throw new Error();
+      }
+      result = data;
+    } catch {
+      if (request !== current) return;
+      result = {status: 'unavailable'};
+    } finally {
+      if (request === current) { request = null; render(); }
+    }
+  }
+
+  function refresh(reset = false, allowPrompt = false) {
+    const address = document.getElementById('site-address').value.trim();
+    const context = window.CeasefireProject?.runtimeContext?.();
+    const visible = isVisible();
+    if (reset || address !== siteAddress || context !== project || visible !== wasVisible) {
+      clearTimeout(timer); timer = null;
+      request?.abort(); request = null;
+      siteAddress = address; project = context; wasVisible = visible; result = null;
+      render();
+    }
+    if (visible && address && !result && !request && !timer) {
+      if (allowPrompt) lookup(true);
+      else timer = setTimeout(lookup, 350);
+    }
+  }
+  refreshButton.addEventListener('click', () => refresh(true, true));
+  document.addEventListener('input', event => { if (event.target.id === 'site-address') refresh(); });
+  document.addEventListener('visibilitychange', () => refresh());
+  window.addEventListener('ceasefire:languagechange', render);
+  window.ClassifireEstimateTravel = {
+    attach(heading, section) {
+      heading.append(summary);
+      section.append(attribution);
+      summary.hidden = false;
+    },
+    refresh,
+  };
+})();

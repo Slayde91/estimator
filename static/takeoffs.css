@@ -456,6 +456,7 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 #takeoffs-workspace { --takeoff-control-size:42px; }
 #takeoffs-workspace :is(.takeoff-tool-rail,.takeoff-markup-rail,.takeoff-presentation-tools,.takeoff-page-controls) button,
 #takeoffs-workspace :is(.takeoff-markup-settings,.takeoff-physical-details) :is(.takeoff-visibility-button,.takeoff-default-button),
+#takeoffs-workspace .takeoff-appearance-actions > :is(.icon-only,.takeoff-markup-delete),
 #takeoffs-workspace .takeoff-viewer-top :is(.takeoff-scale-anchor,.takeoff-source-documents,.takeoff-search-controls) > button,
 #takeoffs-workspace .takeoff-register > .takeoff-register-controls:not(.takeoff-bulk) > :is(.takeoff-icon-button,.takeoff-undo-button,.takeoff-physical-icon-action) {
   box-sizing:border-box; width:var(--takeoff-control-size); min-width:var(--takeoff-control-size); max-width:var(--takeoff-control-size);
@@ -516,7 +517,10 @@ dialog.takeoff-column-filter{position:fixed;box-sizing:border-box;width:280px;ma
 .takeoff-markup-settings .takeoff-rich-toolbar button, .takeoff-dialog .takeoff-graphic-text .takeoff-rich-toolbar button { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; min-width:38px; min-height:38px; padding:6px; }
 .takeoff-markup-settings .takeoff-rich-editor { background:#fff; color:#171717; border-color:#777; }
 .takeoff-rich-editor:focus-visible { outline:2px solid #71c9ff; outline-offset:2px; }
-:root[data-theme="midnight"] .takeoff-rich-toolbar button img { filter:brightness(0) invert(1); }
+.takeoff-rich-toolbar button img { filter:brightness(0) invert(1); }
+:root:is([data-theme="ocean"],[data-theme-layout="sidebar"]) .takeoff-rich-toolbar button:has(img):enabled {
+  background-color:var(--theme-icon-surface,#242932);
+}
 @container(max-width:450px) {
   .takeoff-viewer-top .takeoff-navigation { flex-basis:100%; }
   .takeoff-viewer-top .takeoff-search-controls { flex-wrap:wrap; flex-basis:100%; }

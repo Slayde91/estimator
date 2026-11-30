@@ -2966,7 +2966,8 @@ window.CeasefireScheduleColumns = (() => {
     state.action = true; updateStatus();
     try {
       const saved = await window.CeasefireDownloads.save(endpoint(entry.definition.id, "template"), {}, { button });
-      message(uiCopy("Schedule template saved to {0}. Complete its input columns, then use Import Schedule.", [saved.path]));
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message(uiCopy("{0}", [saved.filename]));
       return saved;
     } catch (error) { message(uiCopy("Could not export the template. {0}", [error.message]), true); if (strict) throw error; }
     finally { state.action = false; updateStatus(); }
@@ -2980,15 +2981,15 @@ window.CeasefireScheduleColumns = (() => {
     const focused = document.activeElement;
     if ((focused?.dataset?.calculatorCell || focused?.dataset?.calculatorCustomCell) && focused.dataset.calculatorSheet === entry.sheet) focused.blur();
     if ((!strict && current() !== entry) || (strict && state.entries.get(entry.definition.id) !== entry) || entry.invalid.size) { if (strict) throw new Error("The calculator changed while preparing the download. Try again."); return; }
-    const id = entry.definition.id, snapshot = clone(entry.inputs), revision = entry.revision;
+    const id = entry.definition.id, snapshot = clone(entry.inputs);
     const projectDetails = includeProjectDetails ? clone(window.CeasefireProject?.details() || {}) : null;
     const previousLabel = button.getAttribute("aria-label") || label;
     state.action = true; updateStatus();
     window.CeasefireI18n.attr(button, "aria-label", "Preparing {0}…", [window.CeasefireI18n.term(label)]); button.setAttribute("aria-busy", "true");
     try {
       const saved = await window.CeasefireDownloads.save(endpoint(id, action), { inputs: snapshot, ...(projectDetails ? { project_details: projectDetails } : {}) }, { button });
-      const changed = (!strict && current() !== entry) || (strict && state.entries.get(id) !== entry) || entry.revision !== revision || projectDetails && JSON.stringify(projectDetails) !== JSON.stringify(window.CeasefireProject?.details() || {});
-      message(uiCopy("{0} saved to {1} using the {2} draft captured when you clicked Download.{3}", [window.CeasefireI18n.term(label), saved.path, entry.definition.title, window.CeasefireI18n.term(changed ? " Your current draft was kept; later edits are not included." : "")]));
+      window.CeasefireNotifications?.rememberDownload?.(saved);
+      message(uiCopy("{0}", [saved.filename]));
       return saved;
     } catch (error) { message(uiCopy("Could not download the {0}. {1}", [window.CeasefireI18n.term(label), error.message]), true); if (strict) throw error; }
     finally { button.setAttribute("aria-label", previousLabel); button.removeAttribute("aria-busy"); state.action = false; updateStatus(); }

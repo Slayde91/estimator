@@ -49,6 +49,29 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_estimate_route_uses_current_browser_coordinates_and_project_site(self):
+        route = '/api/travel/estimate'
+        origin = {'latitude': -33.86, 'longitude': 151.21}
+        site = '12 Example Road\nExample Town'
+        measured = {'status': 'ok', 'distance_m': 18400, 'duration_s': 1510}
+        with patch.object(Store, 'company_registration') as company:
+            with patch('estimator.server.SiteRouteService._json') as upstream:
+                status, _, data = self.request('POST', route, {'origin': origin, 'site_address': ''})
+                self.assertEqual((status, json.loads(data)), (200, {'status': 'missing_destination'}))
+                invalid_origins = (None, '4 Example Lane', {'address': '4 Example Lane'},
+                                   {'latitude': True, 'longitude': 0}, {**origin, 'latitude': 91},
+                                   {**origin, 'longitude': -181}, {**origin, 'extra': True})
+                for invalid in invalid_origins:
+                    self.assertEqual(self.request('POST', route, {'origin': invalid, 'site_address': site})[0], 400)
+                for body in ({'site_address': site}, {'origin': origin}, {'origin': origin, 'site_address': 'a' * 401}):
+                    self.assertEqual(self.request('POST', route, body)[0], 400)
+                upstream.assert_not_called()
+            with patch('estimator.server.SiteRouteService.lookup', return_value=measured) as lookup:
+                status, _, data = self.request('POST', route, {'origin': origin, 'site_address': site})
+                self.assertEqual((status, json.loads(data)), (200, measured))
+                lookup.assert_called_once_with(origin, site)
+            company.assert_not_called()
+
     def test_bootstrap_calculation_save_and_reopen_round_trip(self):
         status, _, payload = self.request("GET", "/api/bootstrap")
         self.assertEqual(status, 200)

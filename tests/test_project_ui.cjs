@@ -641,7 +641,7 @@ async function penetrationCheck(name, fn) {
     assert.deepEqual(sent.body.download,{project_token:'authorized'});
     h.byId('client').value = 'Client changed after click';
     pending.resolve(fileResponse(action === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf')); await download;
-    if (action !== 'xlsx') assert.match(h.byId('calculator-message').textContent, /later edits are not included/);
+    assert.equal(h.byId('calculator-message').textContent, action === 'xlsx' ? 'report.xlsx' : 'report.pdf');
     assert.equal(h.byId('client').value, 'Client changed after click'); assert.deepEqual(copy(entry.inputs), inputs); assert.equal(h.calc.dirty(entry), true);
     const next = deferred(); h.context.fetch = (path, options) => { sent = { path, body: JSON.parse(options.body) }; return next.promise; };
     const downloadAgain = ({ schedule: h.calc.downloadSchedulePdf, summary: h.calc.downloadMaterialsSummaryPdf, xlsx: h.calc.downloadExcelRegister })[action]();

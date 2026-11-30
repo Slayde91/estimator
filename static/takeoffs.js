@@ -12,6 +12,9 @@
   // capture the shared chosen defaults explicitly when they are created.
   const calloutDefaults = () => ({ stroke_enabled: true, stroke_color: "#FF3300", fill_color: "#FFDD33", font_color: "#000000", stroke_width: 4, fill_enabled: true, opacity: .75 });
   const state = { session: null, saved: null, opening: null, active: false, mode: "steel", document: null, page: 1,
+    graphicIds: [],
+    get graphicSelected() { return this.graphicIds.length === 1 ? this.graphicIds[0] : null; },
+    set graphicSelected(id) { this.graphicIds = id ? [id] : []; },
     zoom: 1, tool: "select", points: [], countEntries: [], countGeneration: 0, countDefaultLength: null, countDefaultItem: null, countFields: null, countQueue: Promise.resolve(), countFinishing: false, countContinuation: null, countSelection: new Map(), traceCursor: null, markupMenu: null, selected: new Set(), hovered: null, hidden: new Set(), collapsed: new Set(),
     search: "", filter: "", sort: "mark", group: "", offset: 0, showDeleted: false, deletedOffset: 0, deletedHistory: null, calibration: "", calibrationContext: null, calibrationSelections: new Map(), busy: false, queue: Promise.resolve(),
     registerColumnFilters: new Map(), registerFilterSession: null,
@@ -851,7 +854,7 @@
     if (!result) return;
     if (sessionId !== state.session?.session_id || revision !== state.session.revision) throw new Error("The project changed. Open Tools again.");
     if (result.action === "add-source") { await upload([new File([result.blob], result.filename, { type: "application/pdf" })]); }
-    else if (result.saved) message(`PDF copy saved to ${result.path}.`);
+    else if (result.saved) message(result.filename);
     else throw new Error("The PDF file save could not be confirmed.");
   }
   async function open() { build(); state.active = true; await ensureSession(); renderData(); scheduleLinkedThickness(true); return !state.document || await renderPage() === true; }
@@ -1020,7 +1023,7 @@
     const sessionId = state.session?.session_id, scope = state.physicalScope, revision = state.session?.revision;
     const saved = await window.CeasefireDownloads.save(`/api/takeoffs/sessions/${sessionId}/physical/export/${format === "xlsx" ? "register-xlsx" : format}`, { scope, ...(format === "pdf" || format === "xlsx" || confirmation !== null ? { expected_revision: revision } : {}), ...(confirmation !== null ? { confirmation } : {}) }, { button });
     if (sessionId !== state.session?.session_id || scope !== state.physicalScope || revision !== state.session?.revision) return saved;
-    message(`Saved ${saved.filename} to ${saved.path}.`);
+    message(saved.filename);
     return saved;
   }
   function ensurePhysicalUI() {
@@ -2088,8 +2091,8 @@
   async function clearDrawingSelection() {
     state.lastDrawingClick = null;
     const savingSettings = state.settingsEditor?.applying;
-    if (state.tool !== "select" || state.busy && !savingSettings || state.modal || state.gesture || state.physicalPlacing || !(state.selected.size || state.physicalSelected.size || state.legendSelected || state.annotationSelected || state.signatureSelected || state.graphicSelected || state.settingsOpen)) return;
-    const intent = () => JSON.stringify([pageDisplayKey(),signatureMode(),state.tool,state.graphicSelected,state.signatureSelected,state.annotationSelected,state.legendSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]), before=intent();
+    if (state.tool !== "select" || state.busy && !savingSettings || state.modal || state.gesture || state.physicalPlacing || !(state.selected.size || state.physicalSelected.size || state.legendSelected || state.annotationSelected || state.signatureSelected || state.graphicIds.length || state.settingsOpen)) return;
+    const intent = () => JSON.stringify([pageDisplayKey(),signatureMode(),state.tool,state.graphicIds,state.signatureSelected,state.annotationSelected,state.legendSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]), before=intent();
     if (!await discardEditor() || before!==intent()) return;
     state.selected.clear(); state.countSelection.clear(); state.legendSelected = null; state.annotationSelected = null; state.graphicSelected = null; state.signatureSelected = null; state.graphicSelected = null; state.controlPoint = null; state.controlMenu = false; state.markupMenu = null; state.hovered = null;
     state.settingsOpen = false; state.settingsEditor = null;
@@ -2387,7 +2390,7 @@
     message(`Pasted ${reply.created_item_ids.length} new unconfirmed ${copied.area ? "surface" : "Length"} markup${reply.created_item_ids.length === 1 ? "" : "s"} as separate register items. The register now uses the destination drawing scale.`);
   }
   const pdfPasteContext = () => JSON.stringify([pageDisplayKey(),signatureMode(),currentDocument()?.sha256,state.viewport?.transform,state.renderId,state.tool]);
-  const pdfSelectionIntent = () => JSON.stringify([state.graphicSelected,state.signatureSelected,state.annotationSelected,state.legendSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]);
+  const pdfSelectionIntent = () => JSON.stringify([state.graphicIds,state.graphicSelected,state.signatureSelected,state.annotationSelected,state.legendSelected,[...state.selected],[...state.physicalSelected],state.settingsOpen,state.settingsEditor?.key]);
   const clipboardIntent = () => [state.pdfMarkupClipboard,state.annotationClipboard,state.physicalClipboard,state.lengthClipboard];
   async function copyPdfMarkup() {
     const before=pdfPasteContext(), previousClipboard=clipboardIntent(), id=graphicsUI?.selected()?.id || selectedSignature()?.id;
@@ -2434,15 +2437,27 @@
     if(before!==pdfPasteContext() || state.tool!=="select") return;
     const value=graphicsUI?.records().find(v=>v.id===id && v.kind==="stamp" && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page);
     if(!value) return;
-    state.controlPoint=null;state.controlMenu=false;state.markupMenu={pdf:{id,context:before,revision:state.session.revision,version:value.version,point:G.transform(point,state.viewport.transform)}};renderOverlay();
+    if (!state.graphicIds.includes(id)) await graphicsUI.select(id, false);
+    if (before !== pdfPasteContext() || !state.graphicIds.includes(id)) return;
+    state.controlPoint=null;state.controlMenu=false;state.markupMenu={pdf:{id,context:before,revision:state.session.revision,version:value.version,selection:JSON.stringify(state.graphicIds),point:G.transform(point,state.viewport.transform)}};renderOverlay();
     state.ui.overlay.querySelector('.takeoff-stamp-actions button')?.focus({preventScroll:true});
   }
   function renderStampMenu(overlay) {
     const reference=state.markupMenu?.pdf;if(!reference || state.gesture)return;
-    const valid=()=>reference.context===pdfPasteContext() && reference.revision===state.session?.revision && graphicsUI?.records().some(v=>v.id===reference.id && v.kind==="stamp" && v.version===reference.version && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page);
+    const valid=()=>reference.context===pdfPasteContext() && reference.revision===state.session?.revision && reference.selection===JSON.stringify(state.graphicIds) && graphicsUI?.records().some(v=>v.id===reference.id && v.kind==="stamp" && v.version===reference.version && signatureInWorkspace(v) && v.document_id===state.document && v.page===state.page);
     if(!valid()){state.markupMenu=null;return;}
     const menu=node("div","takeoff-control-menu takeoff-markup-menu takeoff-stamp-actions");menu.setAttribute("role","menu");window.CeasefireI18n.attr(menu, "aria-label", "Stamp actions");
-    const resume=uiButton("Continue Stamp",async()=>{if(!valid())throw new Error("The Stamp changed. Open its menu again.");state.markupMenu=null;await graphicsUI.continueStamp(reference.id);});resume.setAttribute("role","menuitem");menu.append(resume);appendPlanMenu(overlay,reference.point,menu,170);
+    const action = (label, run) => {
+      const item = uiButton(label, async () => {
+        if (!valid()) throw new Error("The Stamp changed. Open its menu again.");
+        state.markupMenu = null;
+        await run();
+      });
+      item.setAttribute("role", "menuitem");
+      return item;
+    };
+    menu.append(action("Continue Stamp", () => graphicsUI.continueStamp(reference.id)), action("Delete", graphicsUI.remove));
+    appendPlanMenu(overlay, reference.point, menu, 170);
   }
   function planContextMenu(event) {
     if (state.points.length || !["select", "pan", "text"].includes(state.tool)) { event.preventDefault(); event.stopImmediatePropagation(); cancelTrace(); }
@@ -2472,7 +2487,7 @@
       if (key === "v" && state.lengthClipboard) { event.preventDefault(); if (!state.busy && !state.modal) void safely(pasteLengthMarkups); return; }
     }
     const undoPoint = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z";
-    if (["Delete", "Backspace"].includes(event.key) && graphicsUI?.selected() && state.tool === "select" && !state.points.length) { event.preventDefault(); if (!state.busy && !state.modal) void safely(graphicsUI.remove); return; }
+    if (["Delete", "Backspace"].includes(event.key) && state.graphicIds.length && state.tool === "select" && !state.points.length) { event.preventDefault(); if (!state.busy && !state.modal) void safely(graphicsUI.remove); return; }
     if (undoPoint && graphicsUI?.selected() && !state.points.length) { event.preventDefault(); if (!state.busy && !state.modal) void safely(undoLastEdit); return; }
     if (event.key === "Enter" && graphicsUI?.isTool()) { event.preventDefault(); void safely(graphicsUI.finish); return; }
     if (["Delete", "Backspace"].includes(event.key) && selectedSignature() && state.tool === "select" && !state.points.length) { event.preventDefault(); if (!state.busy && !state.modal) void safely(deleteSignature); return; }
@@ -2506,7 +2521,8 @@
     renderOverlay(); window.CeasefireProject?.changed?.();
   }
   function beginSelectionGesture(event) {
-    if (state.tool !== "select" || state.mode === "physical" || event.button !== 0 || state.busy || state.modal || !state.viewport || state.gesture) return;
+    if (state.tool !== "select" || event.button !== 0 || state.busy || state.modal || !state.viewport || state.gesture) return;
+    if (state.mode === "physical" && (event.target !== state.ui.overlay || state.physicalPlacing || !graphicsUI?.visibleStamps().length)) return;
     if (event.target.closest?.(".takeoff-control-point,.takeoff-control-menu,.takeoff-count-hit,.takeoff-drawing-legend,.takeoff-legend-handle,.takeoff-free-callout")) return;
     state.controlPoint = null; state.controlMenu = false; state.markupMenu = null;
     const hit = event.target.closest?.("[data-item-id]"), id = hit?.dataset.itemId;
@@ -2546,13 +2562,20 @@
           const box = G.bounds([gesture.initial, gesture.current]);
           if (!gesture.additive) { state.selected.clear(); state.countSelection.clear(); }
           let enclosed = 0, markers = 0;
-          for (const item of drawableItems()) {
+          for (const item of state.mode === "physical" ? [] : drawableItems()) {
             if (isCount(item)) {
               const members = item.member_ids.filter((member, index) => G.enclosed([item.geometry.points[index]], box));
               if (!members.length) continue;
               state.countSelection.set(item.id, new Set([...selectedCountMemberIds(item), ...members])); state.selected.add(item.id); markers += members.length;
             } else if (G.enclosed(item.geometry.points, box)) { state.selected.add(item.id); enclosed++; }
           }
+          const stamps = graphicsUI?.visibleStamps().filter(stamp => G.enclosed(X.coordinates(stamp), box)) || [];
+          if (stamps.length && !state.selected.size) {
+            const existing = gesture.additive ? graphicsUI.visibleStamps().filter(stamp => state.graphicIds.includes(stamp.id)) : [];
+            await graphicsUI.select([...new Set([...existing, ...stamps].map(stamp => stamp.id))], false);
+            return;
+          }
+          if (!gesture.additive || state.selected.size) state.graphicSelected = null;
           renderSelection(); message(`${markers} Count marker${markers === 1 ? "" : "s"} and ${enclosed} other markup${enclosed === 1 ? "" : "s"} selected${gesture.additive ? " in addition to the existing selection" : ""}.`);
         } else {
           await command("move_items", { item_ids: gesture.ids, delta_pdf: gesture.delta }, () => { if (state.session?.session_id !== gesture.sessionId || state.session.revision !== gesture.revision) throw new Error("The takeoff changed before the move could apply. Repeat the move."); return true; });
@@ -2945,6 +2968,11 @@
       }
     }
   }
+  function renderMarquee(overlay, convert) {
+    if (state.gesture?.kind !== "marquee" || !state.gesture.moved) return;
+    const [left, top, right, bottom] = G.bounds([state.gesture.initial, state.gesture.current].map(convert));
+    overlay.append(svg("rect", { x:left, y:top, width:right-left, height:bottom-top, class:"takeoff-marquee" }));
+  }
   function renderOverlay() {
     if (!state.ui) return;
     state.ui.tools?.visibility?.setAttribute("aria-pressed", String(state.markupsHidden));
@@ -2957,7 +2985,7 @@
     // Keep the existing hint and its exact height until pointer capture ends:
     // collapsing it mid-gesture moves the canvas under the pointer.
     if (state.ui.controlStatus && !state.gesture) state.ui.controlStatus.hidden = true;
-    if (state.mode === "physical") { renderPhysicalOverlay(overlay); renderSignatures(overlay); graphicsUI?.paint(overlay); renderPendingTrace(overlay); renderStampMenu(overlay); return; }
+    if (state.mode === "physical") { renderPhysicalOverlay(overlay); renderSignatures(overlay); graphicsUI?.paint(overlay); renderPendingTrace(overlay); renderMarquee(overlay,convert); renderStampMenu(overlay); return; }
     for (const item of drawableItems()) {
       const pointDrag = state.gesture?.kind === "point" && state.gesture.moved && state.gesture.reference.itemId === item.id;
       let geometry = pointDrag ? state.gesture.geometry : state.gesture?.kind === "move" && state.gesture.moved && state.gesture.ids.includes(item.id) ? G.translateGeometry(item.geometry, state.gesture.delta) : item.geometry;
@@ -2986,7 +3014,7 @@
     renderPendingTrace(overlay);
     renderFreeCallouts(overlay);
     renderSignatures(overlay); graphicsUI?.paint(overlay);
-    if (state.gesture?.kind === "marquee" && state.gesture.moved) { const box = G.bounds([state.gesture.initial, state.gesture.current].map(convert)); overlay.append(svg("rect", { x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1], class: "takeoff-marquee" })); }
+    renderMarquee(overlay,convert);
     renderControlPoints(overlay);
     renderMarkupMenu(overlay); renderStampMenu(overlay);
     renderDrawingLegend(overlay);
@@ -5262,7 +5290,7 @@
     const sessionId = state.session.session_id, revision = state.session.revision;
     const saved = await window.CeasefireDownloads.save(`/api/takeoffs/sessions/${sessionId}/export/${format}`, { selected_ids: ids });
     if (state.session?.session_id !== sessionId || state.session.revision !== revision) return saved;
-    message(`Saved ${saved.filename} to ${saved.path}.`);
+    message(saved.filename);
   }
   function downloadMarkup(kind, button = document.activeElement) { return downloadTakeoff("markup-pdf", "all", button, kind); }
   async function documentationExport({ action, mode, scope, confirmation, markupKind, operation } = {}, button) {
@@ -5349,7 +5377,8 @@
       const saved = await window.CeasefireDownloads.save(`/api/takeoffs/sessions/${sessionId}/export/${pdf ? format : "register-xlsx"}`, payload, { button });
       if (state.session?.session_id !== sessionId || state.session.revision !== revision || mode !== state.mode || mode === "physical" && scope !== state.physicalScope) return saved;
       const laterCalculatorEdits = calculatorFingerprints.some(fingerprint => fingerprint !== window.CeasefireCalculators?.projectFingerprint?.());
-      message(`Saved ${saved.filename} to ${saved.path}.${laterCalculatorEdits ? " Later calculator edits are not included; review the current draft before relying on this file." : ""}`, laterCalculatorEdits);
+      message(saved.filename);
+      if (laterCalculatorEdits) window.CeasefireDialogs.message("Later edits are not included and still need saving.", true);
       return saved;
     } finally { endSound?.(); working(false); }
   }

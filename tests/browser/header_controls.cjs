@@ -1,4 +1,4 @@
-const {themeIds}=require('./theme_navigation.cjs');
+const {selectTheme,themeIds}=require('./theme_navigation.cjs');
 // Layout and guarded navigation use disposable fixtures, never the live project.
 const { chromium, expect } = require('@playwright/test');
 const { chooseCalculator } = require('./calculator_actions.cjs');
@@ -99,7 +99,8 @@ async function inspectHeader(width) {
     await expect(page.locator('#cursor-position')).toHaveCount(0);
     await page.locator('#theme-toggle').click();
   }
-  await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','cyberpunk-classifire');
+  await selectTheme(page,'ceasefire');
   // Compare fully initialized drafts, including the lazily loaded composer.
   await page.evaluate(async () => { await window.CeasefireCalculators.completeProjectSnapshot(); await window.CeasefirePenetrations.completeProjectSnapshot(); }); await idle();
   await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await idle();

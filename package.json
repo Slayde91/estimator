@@ -14,6 +14,7 @@
     "test:takeoffs-pdf-area": "node tests/browser/pdf_area_tools.cjs",
     "test:pdf-tools": "node tests/browser/pdf_tools.cjs",
     "test:help-glossary": "node tests/browser/help_glossary.cjs",
+    "test:quick-start": "node tests/browser/quick_start.cjs && node tests/browser/quick_start.cjs --standard",
     "test:takeoffs-signatures": "node tests/browser/signatures.cjs",
     "test:takeoffs-area-copy-visibility": "node tests/browser/area_copy_visibility.cjs",
     "test:takeoffs-icons": "node tests/browser/takeoff_icon_contract.cjs",

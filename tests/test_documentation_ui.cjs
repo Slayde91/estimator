@@ -231,6 +231,10 @@ async function check(name,fn){await fn(harness());passed++;console.log('ok - '+n
       assert.deepEqual(copy(await h.api.downloadHeaders(path)),{});assert.equal(h.api.hasPendingOperation(),false);
     }
     assert.equal(h.calls.length,0);
+    const issuance=identity(10);
+    const commercial=await h.api.downloadHeaders('/api/commercial/issue',{request_id:issuance});
+    assert.equal(commercial['X-Estimator-Documentation-Request'],issuance);
+    await h.api.downloadCompleted(commercial,{saved:true});
     for(const path of ['/api/quote-report','/api/pricing/export','/api/calculators/ductwork/register.xlsx','/api/penetration/report.pdf','/api/technical/item.pdf','/api/takeoffs/sessions/a/pdf-tools']){
       const headers=await h.api.downloadHeaders(path);assert.equal(headers['X-Estimator-Document-Theme'],'forest');assert.equal(headers['X-Estimator-Documentation-Workspace'],token(1));assert.match(headers['X-Estimator-Documentation-Request'],/^30000000-/);
       assert.equal(h.api.hasPendingOperation(),true);await h.api.downloadCompleted(headers,{saved:true});assert.equal(h.api.hasPendingOperation(),false);

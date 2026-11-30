@@ -1,0 +1,72 @@
+{
+  "Report a map error": [
+    "报告地图错误",
+    "नक्शे में गड़बड़ी की सूचना दें",
+    "Informar de un error en el mapa",
+    "الإبلاغ عن خطأ في الخريطة",
+    "แจ้งข้อผิดพลาดของแผนที่"
+  ],
+  "From Current Location:": [
+    "从当前位置出发：",
+    "वर्तमान स्थान से:",
+    "Desde la ubicación actual:",
+    "من الموقع الحالي:",
+    "จากตำแหน่งปัจจุบัน:"
+  ],
+  "Driving Distance": [
+    "行驶距离",
+    "ड्राइविंग दूरी",
+    "Distancia por carretera",
+    "مسافة القيادة",
+    "ระยะทางขับรถ"
+  ],
+  "Select Refresh to use your current location.": [
+    "选择“刷新”以使用您的当前位置。",
+    "अपने वर्तमान स्थान का उपयोग करने के लिए “ताज़ा करें” चुनें।",
+    "Selecciona «Actualizar» para usar tu ubicación actual.",
+    "اختر «تحديث» لاستخدام موقعك الحالي.",
+    "เลือก “รีเฟรช” เพื่อใช้ตำแหน่งปัจจุบันของคุณ"
+  ],
+  "Estimated ETA": [
+    "预计行车时间",
+    "अनुमानित यात्रा समय",
+    "Tiempo estimado de viaje",
+    "مدة القيادة المقدّرة",
+    "เวลาขับรถโดยประมาณ"
+  ],
+  "Enter a Site Address in Project Details.": [
+    "请在项目详情中输入现场地址。",
+    "परियोजना विवरण में कार्यस्थल का पता दर्ज करें।",
+    "Introduce la dirección de la obra en los detalles del proyecto.",
+    "أدخل عنوان الموقع في تفاصيل المشروع.",
+    "ระบุที่อยู่หน้างานในรายละเอียดโครงการ"
+  ],
+  "Could not locate the project Site Address.": [
+    "无法找到项目现场地址。",
+    "परियोजना स्थल का पता नहीं मिल सका।",
+    "No se pudo localizar la dirección de la obra.",
+    "تعذّر تحديد عنوان موقع المشروع.",
+    "ไม่พบที่อยู่หน้างานของโครงการ"
+  ],
+  "Location access is blocked. Allow it in your browser’s site settings, then retry.": [
+    "位置访问权限已被阻止。请在浏览器的网站设置中允许访问，然后重试。",
+    "स्थान की अनुमति बंद है। ब्राउज़र की साइट सेटिंग में इसकी अनुमति दें, फिर दोबारा कोशिश करें।",
+    "El acceso a la ubicación está bloqueado. Permítelo en la configuración del sitio de tu navegador y vuelve a intentarlo.",
+    "الوصول إلى موقعك محظور. اسمح به في إعدادات الموقع في متصفحك، ثم أعد المحاولة.",
+    "การเข้าถึงตำแหน่งถูกบล็อก อนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์แล้วลองอีกครั้ง"
+  ],
+  "Your current location is unavailable. Try again.": [
+    "无法获取您的当前位置。请重试。",
+    "आपका वर्तमान स्थान उपलब्ध नहीं है। फिर से कोशिश करें।",
+    "No se ha podido obtener tu ubicación actual. Vuelve a intentarlo.",
+    "تعذّر الحصول على موقعك الحالي. أعد المحاولة.",
+    "ไม่สามารถระบุตำแหน่งปัจจุบันของคุณได้ โปรดลองอีกครั้ง"
+  ],
+  "Getting your current location…": [
+    "正在获取您的当前位置…",
+    "आपका वर्तमान स्थान प्राप्त किया जा रहा है…",
+    "Obteniendo tu ubicación actual…",
+    "جارٍ تحديد موقعك الحالي…",
+    "กำลังระบุตำแหน่งปัจจุบันของคุณ…"
+  ]
+}

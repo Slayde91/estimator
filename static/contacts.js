@@ -1350,11 +1350,29 @@
     }
     const file = el("input");
     file.type = "file"; file.accept = ".xlsx"; file.hidden = true;
-    const download = el("a", "button excel-button calculator-document-action");
+    const download = button("", async () => {
+      menu.open = false;
+      download.disabled = true;
+      try {
+        const response = await fetch(`/api/contacts/${kind}/template.xlsx`);
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null);
+          throw new Error(failure?.error || window.CeasefireI18n.translate('The file could not be prepared ({0}).', [response.status]));
+        }
+        const workbook = await response.blob();
+        const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"\\/]+\.xlsx)"/i)?.[1];
+        if (workbook.type !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || !filename)
+          throw new Error('The server returned an unexpected file type.');
+        if (!workbook.size) throw new Error('The prepared file is empty.');
+        const receipt = window.CeasefireNotifications.downloadBlob(workbook, filename);
+        window.CeasefireDialogs.message({i18nSource:'{0}', i18nArgs:[receipt.filename]});
+      } catch (error) {
+        window.CeasefireDialogs.message(error.message, true);
+      } finally {
+        download.disabled = false;
+      }
+    }, "button excel-button calculator-document-action");
     download.append(...fileLabel("⇩", "Export Template"));
-    download.href = `/api/contacts/${kind}/template.xlsx`;
-    download.download = "";
-    download.addEventListener("click", () => { menu.open = false; });
     const upload = button("", () => {menu.open = false; file.click();}, "button excel-button calculator-document-action");
     upload.append(...fileLabel("⇧", "Import Template"));
     options.append(upload, download);

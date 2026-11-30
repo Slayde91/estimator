@@ -32,12 +32,28 @@ const ready = new Promise((resolve, reject) => {
   assert.notEqual(port, 8765);
   browser = await chromium.launch({headless: true, ...(process.env.CEASEFIRE_BROWSER_EXECUTABLE ? {executablePath:process.env.CEASEFIRE_BROWSER_EXECUTABLE} : {})});
   const page = await browser.newPage({viewport: {width: 1101, height: 884}});
+  await page.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1','ceasefire'));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:' + port + '/');
   await page.waitForFunction(() => window.CeasefireDesktop?.status()?.ready);
   await page.locator('button[data-view="contacts"]').click();
   const root=page.locator('#contacts-root');
+  const doc=root.locator('.contacts-document');
+  async function exportTemplate(filename) {
+    await doc.locator('summary').click();
+    const next=page.waitForEvent('download');
+    await doc.getByText('Export Template').click();
+    const download=await next;
+    assert.equal(download.suggestedFilename(),filename);
+    const notice=page.locator('#app-message'), link=notice.getByRole('link',{name:filename,exact:true});
+    await expect(link).toHaveAttribute('href',/^blob:/);
+    await expect(link).toHaveAttribute('download',filename);
+    const again=page.waitForEvent('download');
+    await link.click();
+    assert.equal((await again).suggestedFilename(),filename);
+    return download;
+  }
   await expect(root.getByRole('heading',{name:'Leads',exact:true})).toBeVisible();
   await expect(root.locator('.project-kanban-column h2')).toHaveText(['New','Qualified','Converted','Disqualified']);
   await expect(page.locator('#contacts-navigation-menu [data-contacts-section]')).toHaveCount(3);
@@ -46,6 +62,14 @@ const ready = new Promise((resolve, reject) => {
   await root.getByRole('button',{name:'Companies',exact:true}).click();await expect(root.getByRole('heading',{name:'Companies',exact:true})).toBeVisible();
   await expect(root.getByRole('searchbox',{name:'Search companies',exact:true})).toBeVisible();
   await expect(root.getByText('No matching companies.',{exact:true})).toBeVisible();
+  await exportTemplate('CLASSIFIRE-Accounts-Template.xlsx');
+  const templateRoute='**/api/contacts/accounts/template.xlsx';
+  await page.route(templateRoute, route=>route.fulfill({contentType:'text/html',body:'Sign in'}));
+  await doc.locator('summary').click();
+  await doc.getByText('Export Template').click();
+  await expect(page.locator('#app-message')).toContainText('The server returned an unexpected file type.');
+  await expect(page.locator('#app-message a')).toHaveCount(0);
+  await page.unroute(templateRoute);
   const directoryBeforeLanguages=await page.evaluate(async()=>await (await fetch('/api/contacts/directory')).json());
   for(const [locale,heading,newCompany] of [['zh-Hans','公司','新建公司'],['hi','कंपनियाँ','नई कंपनी'],['es','Empresas','Nueva empresa'],['ar','الشركات','شركة جديدة'],['th','บริษัท','บริษัทใหม่'],['ko','회사','새 회사'],['tl','Mga kumpanya','Bagong kumpanya'],['vi','Công ty','Công ty mới'],['fr','Entreprises','Nouvelle entreprise'],['bn','কোম্পানিসমূহ','নতুন কোম্পানি'],['ur','کمپنیاں','نئی کمپنی']]){
     await page.evaluate(locale=>window.CeasefireI18n.setLanguage(locale,false),locale);
@@ -145,12 +169,7 @@ const ready = new Promise((resolve, reject) => {
   const contactPane=page.getByRole('complementary',{name:'Edit Contact',exact:true});
   await expect(contactPane.getByLabel('Name',{exact:true})).toHaveValue('Robin Sample');
   await contactPane.getByRole('button',{name:'Cancel'}).click();
-  const doc=root.locator('.contacts-document');
-  await doc.locator('summary').click();
-  const download=page.waitForEvent('download');
-  await doc.getByText('Export Template').click();
-  const file=await download;
-  if (!file.suggestedFilename().includes('Contacts-Template.xlsx')) throw Error(file.suggestedFilename());
+  const file=await exportTemplate('CLASSIFIRE-Contacts-Template.xlsx');
   const template=path.join(tmp,'template.xlsx');
   await file.saveAs(template);
   execFileSync(py,['-c',"from openpyxl import load_workbook; import sys; book=load_workbook(sys.argv[1]); book.active.append(['Imported Sample','04080','Sample Company','Assistant','sample@example.test']); book.save(sys.argv[1])",template],{cwd,windowsHide:true});

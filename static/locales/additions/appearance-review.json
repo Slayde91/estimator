@@ -1,4 +1,14 @@
 {
+  "Minimalist": [
+    "미니멀",
+    "Minimalista",
+    "Tối giản"
+  ],
+  "Crimson": [
+    "진홍",
+    "Krimson",
+    "Đỏ thẫm"
+  ],
   "Document Theme": ["문서 테마", "Tema ng dokumento", "Chủ đề tài liệu"],
   "Document theme: {0}. Next theme: {1}.": ["문서 테마: {0}. 다음 테마: {1}.", "Tema ng dokumento: {0}. Susunod na tema: {1}.", "Chủ đề tài liệu: {0}. Chủ đề tiếp theo: {1}."],
   "Collapse navigation": ["탐색 메뉴 접기", "Paliitin ang nabigasyon", "Thu gọn thanh điều hướng"],

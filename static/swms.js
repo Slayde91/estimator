@@ -287,7 +287,8 @@
           const saved = state.model.documents.find(row => row.id === editor.id);
           if (saved) { state.editor = copy(saved); state.editor.pendingIssue = null; changed(); renderEditor(); }
         }
-        notice(result?.cancelled ? "PDF download cancelled." : result?.saved ? "SWMS PDF saved." : "SWMS PDF prepared.");
+        if (result?.saved) window.CeasefireNotifications?.rememberDownload(result);
+        notice(result?.cancelled ? "PDF download cancelled." : result?.filename || "SWMS PDF prepared.");
       }
     } finally { if (current()) lock(false); }
   }

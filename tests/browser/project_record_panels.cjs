@@ -118,7 +118,12 @@ const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()
   const contact=page.locator('#project-contact-participants .commercial-linked-contact');
   await expect(contact).toContainText('Accounts manager');await expect(contact).toContainText('5550100');await expect(contact).toContainText('sidebar@example.test');
   await expect(page.locator('#project-contact-participants').getByLabel('Role',{exact:true})).toBeVisible();
-  await contact.getByRole('button',{name:'Sidebar contact',exact:true}).click();const contactEditor=page.getByRole('dialog',{name:'Edit Contact',exact:true});await expect(contactEditor).toBeVisible();await contactEditor.getByRole('button',{name:'Cancel',exact:true}).click();
+  const contactTitle=contact.getByRole('button',{name:'Sidebar contact',exact:true});
+  await page.mouse.move(0,0);
+  await expect(contactTitle).toHaveCSS('text-decoration-line','none');
+  await contactTitle.hover();
+  await expect(contactTitle).toHaveCSS('text-decoration-line','underline');
+  await contactTitle.click();const contactEditor=page.getByRole('dialog',{name:'Edit Contact',exact:true});await expect(contactEditor).toBeVisible();await contactEditor.getByRole('button',{name:'Cancel',exact:true}).click();
   const companyDirectory=await read('/api/contacts/directory'),account=companyDirectory.accounts.find(row=>row.company==='Panel owner A');
   assert.ok(account);await company.getByRole('button',{name:'Panel owner A',exact:true}).click();
   const editor=page.getByRole('dialog',{name:'Edit Company',exact:true});await expect(editor).toBeVisible();

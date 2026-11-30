@@ -3,6 +3,7 @@ const {expect} = require('@playwright/test');
 
 async function observeQuoteSound(page) {
   await page.addInitScript(() => {
+    localStorage.setItem('ceasefire.audio.enabled','true');
     window.quoteSound = {attempts:0, playing:0};
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (...args) {

@@ -1,4 +1,5 @@
 const {fillProjectDetails}=require('./project_actions.cjs');
+const {expectPdfNotice}=require('./pdf_notice.cjs');
 const {chromium, expect: baseExpect} = require('@playwright/test');
 const expect = baseExpect.configure({timeout:30000});
 const {spawn} = require('node:child_process');
@@ -197,7 +198,7 @@ async function run(edition) {
     const reference = saved.swms.documents[0].reference;
     assert.equal(path.basename(result.path), reference + '-1.pdf');
     assert.equal(result.documentation.item.filename, reference + '-1.pdf');
-    await expect(host.locator('.swms-message')).toContainText('SWMS PDF saved.'); await idle();
+    await expectPdfNotice(host.locator('.swms-message'), result); await idle();
     await expect(host.locator('.project-kanban')).toHaveCount(0);
     await expect(host.locator('.swms-revisions a')).toHaveCount(1);
     assert.equal(await page.evaluate(()=>JSON.parse(window.CeasefireSWMS.projectFingerprint()).editor.pendingIssue),null);
@@ -219,7 +220,7 @@ async function run(edition) {
     assert.match(archived.headers()['content-disposition'], /inline/);
     assert.ok(archived.headers()['content-disposition'].includes(secondName));
     assert.deepEqual(await archived.body(), fs.readFileSync(secondResult.path));
-    await expect(host.locator('.swms-message')).toContainText('SWMS PDF saved.'); await idle();
+    await expectPdfNotice(host.locator('.swms-message'), secondResult); await idle();
     await page.evaluate(()=>{window.originalSWMSDownload=window.CeasefireDownloads.save;window.CeasefireDownloads.save=async()=>({cancelled:true});});
     await host.getByRole('button',{name:'Download PDF',exact:true}).first().click();
     await expect(host.locator('.swms-message')).toContainText('PDF download cancelled.');

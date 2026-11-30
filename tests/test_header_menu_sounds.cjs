@@ -45,8 +45,14 @@ function target() {
     emit(name, data = {}) { for (const listener of events.get(name) || []) listener(data); },
   };
 }
+function enabledAudioHost() {
+  const host = target();
+  host.CeasefireAudioSettings = createAudioSettings(host);
+  host.CeasefireAudioSettings.setEnabled(true);
+  return host;
+}
 function harness() {
-  const buttons = [target(), target(), target()], outside = target(), host = target(), players = [], operations = [];
+  const buttons = [target(), target(), target()], outside = target(), host = enabledAudioHost(), players = [], operations = [];
   host.Audio = class {
     constructor() { this.readyState = 4; this.currentTime = 0; this.paused = true; players.push(this); }
     load() { operations.push(["load", this.src]); }
@@ -163,7 +169,7 @@ test("the exact supplied MP3 bytes are retained and the module is loaded before 
 });
 
 function audioHarness() {
-  const host = target(), document = target(), motion = target(), players = [], calls = [];
+  const host = enabledAudioHost(), document = target(), motion = target(), players = [], calls = [];
   document.hidden = false; document.takeoffsActive = true;
   document.body = { classList: { contains(name) { assert.equal(name, "takeoffs-active"); return document.takeoffsActive; } } };
   motion.matches = false;
@@ -209,7 +215,7 @@ function element(parent, { control = false, zone = "", brand = false } = {}) {
 }
 
 test("Takeoff zoom uses the standard tool sound while transfers and library schedule buttons stay silent", () => {
-  const h = audioHarness(), settings = h.host.CeasefireAudioSettings = createAudioSettings(h.host);
+  const h = audioHarness(), settings = h.host.CeasefireAudioSettings;
   createFeedback(h.document, h.host, h.menu);
   const takeoff = element(null, {zone: "takeoff"});
   const zoom = element(takeoff, {control: true, zone: "zoom"});
@@ -232,7 +238,7 @@ test("Takeoff zoom uses the standard tool sound while transfers and library sche
 });
 
 test("Quote acceptance preloads once and shares the audio preference and page lifecycle", () => {
-  const h = audioHarness(), settings = h.host.CeasefireAudioSettings = createAudioSettings(h.host);
+  const h = audioHarness(), settings = h.host.CeasefireAudioSettings;
   const sounds = createFeedback(h.document, h.host, h.menu);
   sounds.prepareQuote(); sounds.prepareQuote();
   const [clip] = h.players.filter(player => player.src === '/sounds/money.mp3');
@@ -327,7 +333,7 @@ test("A component-owned tab can restart the decoded Card clip on a rapid second 
 test("The technician shell preloads only the card clip and respects the audio preference", () => {
   const portal=fs.readFileSync(path.join(__dirname,"../static/scheduler-only.html"),"utf8");
   assert.match(portal,/src="\/audio-settings\.js"[\s\S]*src="\/header-menu-sounds\.js"[\s\S]*src="\/scheduler-only\.js"/);
-  const h=audioHarness(), preference=h.host.CeasefireAudioSettings=createAudioSettings(h.host);
+  const h=audioHarness(), preference=h.host.CeasefireAudioSettings;
   h.document.body.id="staff-scheduler-page";
   const feedback=createFeedback(h.document,h.host,h.menu);
   assert.deepEqual(h.players.map(audio=>audio.src),["/sounds/card.mp3"]);
@@ -429,7 +435,7 @@ test("download compatibility hooks never access audio or register deferred playb
 });
 
 test("muting immediately stops header, Takeoff and logo clips without replay after re-enable", () => {
-  const h=audioHarness(),preference=h.host.CeasefireAudioSettings=createAudioSettings(h.host),button=target();
+  const h=audioHarness(),preference=h.host.CeasefireAudioSettings,button=target();
   const header=create({querySelectorAll:()=>[button]},h.host),feedback=createFeedback(h.document,h.host,header);
   feedback.navigationOpened("header");assert.ok(h.players.some(audio=>!audio.paused));
   const count=h.plays().length;preference.setEnabled(false);assert.ok(h.players.every(audio=>audio.paused));

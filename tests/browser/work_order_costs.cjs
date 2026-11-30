@@ -1,4 +1,5 @@
 'use strict';
+const { expectPdfNotice } = require('./pdf_notice.cjs');
 
 const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
@@ -30,7 +31,9 @@ async function test() {
   const po=page.locator('#commercial-purchase-order-root');
   async function save(host,pdf=false) {
     await button(host.locator('.commercial-editor-actions'),pdf?'Download PDF':'Save').click();
-    await expect(host.locator('.commercial-message')).toContainText(pdf?'PDF saved':'Document saved.');
+    const notice = host.locator('.commercial-message');
+    if (pdf) await expectPdfNotice(notice);
+    else await expect(notice).toContainText('Document saved.');
   }
   await openProjectSection(page,'quote'); await button(quote,'New Quote').click();
   await button(quote,'Add custom row').click();

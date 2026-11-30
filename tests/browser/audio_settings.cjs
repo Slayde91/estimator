@@ -11,7 +11,7 @@ let text='',logs='',browser;server.stderr.on('data',chunk=>logs+=chunk);
 const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error('Fixture exit '+code));});server.stdout.on('data',chunk=>{text+=chunk;if(text.includes('\n')){clearTimeout(timer);resolve(JSON.parse(text.split('\n')[0]));}});});
 (async()=>{
  const {port}=await ready;assert.notEqual(port,8765);
- browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1213,height:884}});
+ browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1213,height:884},locale:'fr-FR'});
  await context.addInitScript(()=>{
   window.qaAudio=[];
   window.Audio=class extends EventTarget{
@@ -22,9 +22,16 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
  const base='http://127.0.0.1:'+port;await page.goto(base+'/');await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready);
- await expect.poll(()=>page.evaluate(()=>window.qaAudio.reduce((count,audio)=>count+audio.calls,0))).toBeGreaterThan(0);
+ assert.equal(await page.evaluate(()=>window.qaAudio.reduce((count,audio)=>count+audio.calls,0)),0);
  const initial=await page.evaluate(()=>({details:window.CeasefireProject.details(),configuration:window.CeasefireProject.configuration()}));
- await page.getByRole('button',{name:'Settings',exact:true}).click();const audio=page.getByRole('checkbox',{name:'Enable audio',exact:true});await expect(audio).toBeChecked();
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.locator('#application-language-code')).toHaveText('EN');
+ const audio=page.getByRole('checkbox',{name:'Enable audio',exact:true});await expect(audio).not.toBeChecked();
+ await expect(page.locator('#audio-status')).toHaveText('Audio disabled');
+ assert.equal(await page.evaluate(()=>window.qaAudio.reduce((count,audio)=>count+audio.calls,0)),0,'Opening Settings in a fresh profile is silent');
+ await audio.check();await expect(page.locator('#audio-status')).toHaveText('Audio enabled');
+ await page.getByRole('button',{name:'Home',exact:true}).hover();
+ await expect.poll(()=>page.evaluate(()=>window.qaAudio.reduce((count,audio)=>count+audio.calls,0))).toBeGreaterThan(0);
  await audio.uncheck();await expect(page.locator('#audio-status')).toHaveText('Audio disabled');
  assert.ok(await page.evaluate(()=>window.qaAudio.every(audio=>audio.paused&&audio.currentTime===0)),'Mute stops every active clip immediately');
  const mutedCalls=await page.evaluate(()=>window.qaAudio.reduce((count,audio)=>count+audio.calls,0));
@@ -43,5 +50,5 @@ const ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Err
  await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(audio).not.toBeChecked();
  assert.deepEqual(await page.evaluate(()=>({details:window.CeasefireProject.details(),configuration:window.CeasefireProject.configuration()})),initial,'Audio is presentation-only');
  await page.screenshot({path:path.join(output,'audio-disabled-settings.png'),fullPage:false});
- assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,fixturePort:port,checks:['enabled default','immediate stop','all current sound gates','persisted reload','new-window pre-playback mute','cross-window updates','keyboard toggle','fresh interaction after enable','Project data unchanged'],errors},null,2));console.log('PASS audio Settings: '+output);
+ assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,fixturePort:port,checks:['silent default','English on first use with a French browser','immediate stop','all current sound gates','persisted reload','new-window pre-playback mute','cross-window updates','keyboard toggle','fresh interaction after enable','Project data unchanged'],errors},null,2));console.log('PASS audio Settings: '+output);
 })().catch(error=>{console.error(error);console.error(logs);process.exitCode=1;}).finally(async()=>{await browser?.close();server.kill();});

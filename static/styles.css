@@ -599,6 +599,11 @@ option[data-status]:enabled:hover { background-color:#000; color:#fff; }
 @media(max-width:880px){.estimate-banner-heading>.actions{width:100%}#firestopping-document-actions{right:0;left:auto}}
 
 .project-estimate-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:0 0 20px}.project-estimate-controls>.field{min-width:110px;max-width:100%;flex:0 0 220px}.project-card-estimate{margin-top:12px;font-size:11px}.project-card-estimate select{margin-top:5px;font-size:12px}#project-estimate-dialog .actions{margin-top:20px}
+/* These workspace tabs keep the same casing across application appearances. */
+:is(#takeoff-pages, #library-pages, #project-pages, #document-pages,
+    #scheduler-root .scheduler-tabs, #contacts-root .contacts-tabs, #forms-root .forms-tabs) > button {
+  text-transform:uppercase !important;
+}
 /* Keep the explicit creation action red while retaining the compact picker shortcut. */
 .project-estimate-controls>#project-estimate-create{background:#d0001b;border-color:#f24b67;color:#fff}
 .project-estimate-controls>#project-estimate-create:hover:not(:disabled){background:#b60018;border-color:#ff6377;color:#fff}
@@ -772,6 +777,10 @@ option[data-status]:enabled:hover { background-color:#000; color:#fff; }
 .project-workspace-links .commercial-side-panel{min-width:0;margin:0;padding:14px}
 .project-workspace-layout .commercial-side-panel>summary{font-weight:700;cursor:pointer}
 .commercial-side-panel>.project-title-button{display:block;margin-top:10px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+:is(.project-workspace-side, .contacts-record-left, .commercial-work-layout > .commercial-sidebar:first-child) :is(.project-title-button, .record-title-link) {
+  text-decoration-line: none;
+  &:enabled:hover { text-decoration-line: underline; }
+}
 .project-workspace-layout .project-link-status:empty{display:none}
 .project-party-cards{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
 .project-party-cards>li{min-width:0}

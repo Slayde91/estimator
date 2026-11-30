@@ -6,7 +6,7 @@ const {renderDrawing} = require("./viewer_helpers.cjs"), {settingsSettled} = req
 const {spawn} = require("node:child_process"), fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
 const root=path.resolve(__dirname,"../.."), output=path.join(root,".runtime/browser-qa",`annotation-controls-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||"python",[path.join(__dirname,"fixtures.py"),"--directory",output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||"python",[path.join(__dirname,"fixtures.py"),"--directory",output,"--sample-reference-library","--sample-floor-record"],{cwd:root,windowsHide:true});
 let logs="",browser,page,info,stage="startup"; const errors=[],evidence={};
 server.stderr.on("data",value=>logs+=value);
 const ready=new Promise((resolve,reject)=>{let text="";const timer=setTimeout(()=>reject(Error(logs||"Fixture timeout")),120000);server.stdout.on("data",value=>{text+=value;if(text.includes("\n")){clearTimeout(timer);try{resolve(JSON.parse(text.split("\n")[0]));}catch(error){reject(error);}}});server.on("error",reject);server.on("exit",code=>{clearTimeout(timer);reject(Error(`Fixture ${code}: ${logs}`));});});
@@ -17,6 +17,7 @@ async function point(x,y){const overlay=page.locator(".takeoff-overlay");await o
 (async()=>{
   info=await ready;assert.notEqual(info.port,8765);browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1440,height:1050}});page.setDefaultTimeout(45000);page.on("pageerror",error=>errors.push(String(error)));
   await page.addInitScript(() => {
+    localStorage.setItem('ceasefire.audio.enabled','true');
     window.qaDrawingSounds = { calls: [], playing: [] };
     const nativePlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (...args) {
@@ -45,7 +46,7 @@ async function point(x,y){const overlay=page.locator(".takeoff-overlay");await o
   await expect(field("K").locator('option[value="Copper Pipes"]')).toHaveText("Unlagged Copper Pipes");await expect(field("K").locator('option[value="Steel Pipes"]')).toHaveText("Unlagged Steel Pipes");
   await expect(field("T")).toHaveJSProperty("tagName","TEXTAREA");await expect(field("U")).toHaveJSProperty("tagName","TEXTAREA");
   const before=(await field("T").boundingBox()).height;await field("T").fill(Array.from({length:8},(_,i)=>`Recorded detail ${i}`).join("\n"));assert.ok((await field("T").boundingBox()).height>before);
-  await field("P").selectOption("Plasterboard wall");await expect(field("M")).toHaveValue("Vertical");await field("P").selectOption("Plasterboard ceiling");await expect(field("M")).toHaveValue("Horizontal");
+  await field("P").selectOption("Concrete/masonry wall");await expect(field("M")).toHaveValue("Vertical");await field("P").selectOption("Concrete/masonry floor");await expect(field("M")).toHaveValue("Horizontal");
   evidence.form=await page.locator("#penetration-row-fields").evaluate(el=>[...el.querySelectorAll(".penetration-field-pair")].map(pair=>[...pair.querySelectorAll("[data-penetration-field]")].map(field=>field.dataset.penetrationField)));
   await page.screenshot({path:path.join(output,"firestopping-details.png")});
   await page.getByRole("tab",{name:"Other",exact:true}).click();

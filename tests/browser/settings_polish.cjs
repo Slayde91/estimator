@@ -1,7 +1,7 @@
 'use strict';
 // Real UI against fixture-owned storage; no live projects or preferences touched.
 const {chromium,expect}=require('@playwright/test');
-const {themeColors, modernThemes}=require('./theme_navigation.cjs');
+const {themeColors, modernThemes, selectTheme}=require('./theme_navigation.cjs');
 const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {openProjectSection,createNewProject}=require('./project_actions.cjs');
@@ -57,6 +57,8 @@ async function checkDocumentCoverRows() {
   });
   await page.goto(`http://127.0.0.1:${info.port}/`);await idle();await page.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(page.locator('#company-settings-status')).toHaveText('Saved');
+  await selectTheme(page,'ceasefire');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   await expect(page.locator('#view-settings #cover-sheets-settings')).toHaveCount(0);
   await expect(page.locator('#view-documentation #cover-sheets-settings')).toHaveCount(1);
   await expect(page.locator('#view-settings > section').last()).toHaveClass(/play-settings-card/);
@@ -98,7 +100,7 @@ async function checkDocumentCoverRows() {
     assert.ok(samples[i].every((channel,index)=>Math.abs(channel-expected[index])<=3),name+' screenshot colour');
   }
   checks.push('Midnight wordmark uses the theme ink and edge colours');
-  for(const theme of ['midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire','ceasefire']){
+  for(const theme of ['midnight',...modernThemes,'cyberpunk','cyberpunk-classifire','ocean','ceasefire']){
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     const save = page.locator('#save-current-project');
     let background = 'rgb(208, 0, 27)', ink = 'rgb(255, 255, 255)';

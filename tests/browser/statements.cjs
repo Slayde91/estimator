@@ -1,4 +1,5 @@
 const {chromium, expect} = require('@playwright/test');
+const { expectPdfNotice } = require('./pdf_notice.cjs');
 const {spawn, execFileSync} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const {once} = require('node:events');
@@ -72,7 +73,7 @@ async function run() {
     const response=await printed;
     assert.equal(response.status(),200,await response.text());
     const result=await response.json();
-    await expect(panel.getByRole('link',{name:'Open PDF'})).toHaveAttribute('href',result.download_url);
+    await expectPdfNotice(panel.locator('p.message'),result);
     return result;
   }
   const saved=await printSelected();

@@ -624,12 +624,18 @@ async function check(label, test) { await test(); passed++; console.log(`ok - ${
   await check('A late calculator edit retains the actual saved receipt and warns that newer edits are not included',async()=>{
     const h=harness(),value=blank(),body=deferred();value.items=[{id:'a',mode:'steel',fields:{mark:'A'}}];h.audit.accept(response(value));
     let fingerprint='before',downloads=0,fetches=0;
+    const alerts=[];
+    h.context.window.CeasefireDialogs={message:(text,error)=>alerts.push({text,error})};
     h.context.window.CeasefireCalculators={captureTakeoffTarget:async()=>({inputs:{},schedule_rows:1,fingerprint}),projectFingerprint:()=>fingerprint};
     h.context.fetch=async()=>{fetches++;return{ok:true,blob:()=>body.promise};};
     h.context.URL={createObjectURL(){downloads++;return'blob:unused';}};
     const dom=attachMinimalDom(h);dom.ui.target={value:'steel_vermiculite'};dom.ui.root=dom.element();dom.ui.status=dom.element();
     const pending=h.audit.downloadTakeoff('schedule-xlsx');await flush();assert.equal(fetches,1);fingerprint='manual-edit';body.resolve({});
-    const saved=await pending;assert.equal(saved.saved,true);assert.match(dom.ui.message.textContent,/Saved fixture-output to fixture\/output/);assert.match(dom.ui.message.textContent,/Later calculator edits are not included/);assert.equal(fingerprint,'manual-edit');assert.equal(downloads,0);assert.equal(h.audit.state.busy,false);
+    const saved=await pending;
+    assert.equal(saved.saved,true);
+    assert.equal(dom.ui.message.textContent,saved.filename);
+    assert.deepEqual(alerts,[{text:'Later edits are not included and still need saving.',error:true}]);
+    assert.equal(fingerprint,'manual-edit');assert.equal(downloads,0);assert.equal(h.audit.state.busy,false);
   });
   await check('PDF-space round trips preserve original coordinates at rotations, crop offsets and UserUnit scales',()=>{
     for(const matrix of [[2,0,0,-2,-30,200],[0,3,3,0,-120,-60],[-4,0,0,4,900,-24],[0,-.25,-.25,0,200,100]])

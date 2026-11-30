@@ -186,6 +186,21 @@ class TakeoffGraphicTests(unittest.TestCase):
         self.assertNotEqual(second, first['created_graphic_id'])
         self.assertEqual(len(self.case.session['snapshot']['graphics']['records']), 2)
 
+    def test_delete_stamps_is_atomic_scoped_and_undoable(self):
+        first, second = self.create('stamp'), self.create('stamp')
+        elsewhere, rectangle = self.create('stamp', mode='duct'), self.create()
+        before = deepcopy(self.case.session['snapshot'])
+        for invalid in ([first, first], [first, rectangle], [first, elsewhere], [first, str(uuid4())]):
+            with self.assertRaises(ValidationError):
+                self.command('delete_stamps', graphic_ids=invalid)
+        deleted = self.command('delete_stamps', graphic_ids=[first, second])['snapshot']
+        self.assertEqual(deleted['revision'], before['revision'] + 1)
+        self.assertEqual([v['id'] for v in deleted['graphics']['records']], [elsewhere, rectangle])
+        self.assertEqual(self.case.service.open(deleted)['snapshot'], deleted)
+        restored = self.command('undo')['snapshot']
+        self.assertEqual([v['id'] for v in restored['graphics']['records']], [first, second, elsewhere, rectangle])
+        self.assertEqual(self.case.service.open(restored)['snapshot'], restored)
+
     def test_edit_delete_and_undo_keep_identity_and_fresh_versions_without_other_state_changes(self):
         identifier = self.create('textbox')
         self.command('update_graphic', graphic_id=identifier, changes={'text': 'Changed é', 'appearance': {'font_size': 10, 'stroke_color': '#13579B'}})

@@ -1,0 +1,52 @@
+{
+  "Report a map error": [
+    "지도 오류 신고",
+    "Mag-ulat ng pagkakamali sa mapa",
+    "Báo lỗi bản đồ"
+  ],
+  "From Current Location:": [
+    "현재 위치에서:",
+    "Mula sa kasalukuyang lokasyon:",
+    "Từ vị trí hiện tại:"
+  ],
+  "Driving Distance": [
+    "주행 거리",
+    "Layo ng biyahe",
+    "Quãng đường lái xe"
+  ],
+  "Select Refresh to use your current location.": [
+    "현재 위치를 사용하려면 ‘새로고침’을 선택하세요.",
+    "Piliin ang “I-refresh” para gamitin ang kasalukuyan mong lokasyon.",
+    "Chọn “Làm mới” để dùng vị trí hiện tại của bạn."
+  ],
+  "Estimated ETA": [
+    "예상 주행 시간",
+    "Tinatayang oras ng biyahe",
+    "Thời gian lái xe ước tính"
+  ],
+  "Enter a Site Address in Project Details.": [
+    "프로젝트 세부 정보에 현장 주소를 입력하세요.",
+    "Ilagay ang address ng lugar ng proyekto sa mga detalye ng proyekto.",
+    "Nhập địa chỉ công trình trong phần chi tiết dự án."
+  ],
+  "Could not locate the project Site Address.": [
+    "프로젝트 현장 주소를 찾을 수 없습니다.",
+    "Hindi mahanap ang address ng lugar ng proyekto.",
+    "Không tìm thấy địa chỉ công trình."
+  ],
+  "Location access is blocked. Allow it in your browser’s site settings, then retry.": [
+    "위치 정보 접근이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용한 후 다시 시도하세요.",
+    "Naka-block ang access sa lokasyon. Payagan ito sa mga setting ng site sa browser, pagkatapos ay subukan muli.",
+    "Quyền truy cập vị trí đã bị chặn. Hãy cho phép trong phần cài đặt trang web của trình duyệt rồi thử lại."
+  ],
+  "Your current location is unavailable. Try again.": [
+    "현재 위치를 확인할 수 없습니다. 다시 시도하세요.",
+    "Hindi matukoy ang kasalukuyan mong lokasyon. Subukan muli.",
+    "Không xác định được vị trí hiện tại của bạn. Hãy thử lại."
+  ],
+  "Getting your current location…": [
+    "현재 위치를 확인하는 중…",
+    "Tinutukoy ang kasalukuyan mong lokasyon…",
+    "Đang xác định vị trí hiện tại của bạn…"
+  ]
+}

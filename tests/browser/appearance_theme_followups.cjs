@@ -136,7 +136,7 @@ async function calculatorAppearance(id,name){
  // Initialize each real workspace once before checking that theme changes do not alter models.
  await main();await chooseCalculator(page,'Steel (spray)');await idle();await chooseCalculator(page,'Firestopping');await idle();await chooseTakeoff(page,'physical');await idle();if(!alignmentOnly)await seedRegisterParity(page,fixture);
  let mainDaysBefore;if(!alignmentOnly){await main();await expect(page.locator('#labour-breakdown')).toHaveAttribute('aria-busy','false');mainDaysBefore=(await page.locator('.labour-table tr.labour-total > td').textContent()).trim();}
- await settings();
+ await theme('ceasefire');
  if(!alignmentOnly){
   // Exercise the transparent fallback explicitly; the saved company default may
   // be an opaque uploaded logo and is independent of CLASSIFIRE's header brand.

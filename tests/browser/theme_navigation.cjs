@@ -1,5 +1,5 @@
 const modernThemes = ['modern-simple','modern-simple-crimson','modern-colour','modern-plum'];
-const themeIds = ['ceasefire','midnight','ocean',...modernThemes,'cyberpunk','cyberpunk-classifire'];
+const themeIds = ['cyberpunk-classifire','ocean','ceasefire','midnight',...modernThemes,'cyberpunk'];
 
 // Exercise the visible Settings control, then return through the main navigation.
 // Keeps each existing browser test on its original workspace and draft.
@@ -15,6 +15,13 @@ async function cycleTheme(page) {
     if (await destination.getAttribute('aria-expanded') === 'true') await destination.press('Escape');
     await page.mouse.move(0, 0);
   }
+}
+async function selectTheme(page, id) {
+  for (const _ of themeIds) {
+    if (await page.locator('html').getAttribute('data-theme') === id) return;
+    await cycleTheme(page);
+  }
+  throw new Error('Theme unavailable: ' + id);
 }
 async function themeColors(page, names) {
   return page.evaluate(names => {
@@ -41,4 +48,4 @@ function previewTheme(theme) {
   else root.removeAttribute('data-theme-layout');
   document.querySelector('.app-header')?.classList.toggle('app-top-bar',!sidebar);
 }
-module.exports = { cycleTheme, themeColors, previewTheme, modernThemes, themeIds };
+module.exports = { cycleTheme, selectTheme, themeColors, previewTheme, modernThemes, themeIds };

@@ -1,4 +1,5 @@
 'use strict';
+const { expectPdfNotice } = require('./pdf_notice.cjs');
 
 // Exercise the board against a real disposable Project, including its issued Quote rows.
 const assert = require('node:assert/strict');
@@ -157,7 +158,7 @@ async function test() {
   await editorAction(quote, 'Download PDF').click();
   const issued = await issuing;
   assert.equal(issued.status(), 200, await issued.text());
-  await expect(quote.locator('.commercial-message')).toContainText('PDF saved');
+  await expectPdfNotice(quote.locator('.commercial-message'), await issued.json());
   await page.evaluate(() => window.CeasefireDownloads.finishCurrentProjectSave());
   await editorAction(quote, 'Back to Quotes').click();
   await checkTable(quote, 'Quotes');

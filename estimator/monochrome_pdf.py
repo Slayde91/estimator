@@ -6,6 +6,10 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 
+class CompanyLogoReader(ImageReader):
+    """Identify a logo placement so its original colours survive monochrome printing."""
+
+
 def monochrome_fill(value):
     red, green, blue = colors.toColor(value).rgb()
     return colors.white if .299 * red + .587 * green + .114 * blue > .6 else colors.black
@@ -32,6 +36,8 @@ class MonochromeCanvas(Canvas):
         super().setStrokeColor(ink, alpha)
 
     def drawImage(self, image, *args, **kwargs):
+        if isinstance(image, CompanyLogoReader):
+            return super().drawImage(image, *args, **kwargs)
         source = image if isinstance(image, ImageReader) else ImageReader(image)
         printed = self._print_images.get(source)
         if printed is None:

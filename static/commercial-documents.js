@@ -3666,7 +3666,7 @@
       if (latest) adoptSaved(copy(latest));
       else renderBoard();
       window.CeasefireNotifications?.rememberDownload?.(result);
-      message(`PDF saved as ${result?.filename || latest?.last_number || "the numbered document"}.`, false,
+      message(result.filename, false,
         {scrollToMessage: operation.editor === state.editor && state.kind === "invoice"});
     } catch (error) {
       const text = error.message.includes("document workspace belongs to a different project")

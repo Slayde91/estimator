@@ -297,7 +297,7 @@ async function run() {
   }, receipt.documentation.item.url);
   assert.match(signedReportText,/Comments Seal checked at the marked location\. Record site condition before signing\. Name Inspection signer/);
   await idle();
-  const savedFile = page.locator('#app-message').getByRole('link', {name:receipt.path, exact:true});
+  const savedFile = page.locator('#app-message').getByRole('link', {name:receipt.filename, exact:true});
   await expect(savedFile).toBeVisible();
   await expect(savedFile).toHaveAttribute('href', receipt.download_url);
   await expect(savedFile).toHaveAttribute('target', '_blank');

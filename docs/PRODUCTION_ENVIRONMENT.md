@@ -9,6 +9,7 @@ The full browser edition can start with no application-specific environment vari
 | Australian address lookup | `CLASSIFIRE_GNAF_URL` | Optional. With both G-NAF variables unset, the keyless national feature layer is used. | Base URL or existing `/suggest` endpoint of a compatible gnaf-autocomplete instance. Use HTTPS for a remote instance. Plain HTTP is supported on loopback. |
 | Australian address lookup | `CLASSIFIRE_GNAF_API_KEY` | Optional. Required by providers that authenticate requests. | Sent in the server-side API key header. With only this variable set, the app uses the hosted gnaf-autocomplete endpoint. |
 | Travel calculations | `CEASEFIRE_GOOGLE_MAPS_API_KEY` | Optional for startup. Required for a Google driving-route lookup. | Enables Google Routes on explicitly requested journeys. Restrict the key to the required API and keep it in the launching process environment. |
+| Estimate driving distance and time | `OPENROUTESERVICE_API_KEY` | Optional provider override. | With this unset, Access & Travel uses G-NAF (Australia) or LINZ (New Zealand) for address coordinates and public FOSSGIS OSRM for driving distance and time. Setting the key selects HeiGIT geocoding and openrouteservice directions. |
 | Calculator evidence | `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` | Optional override for source runs. | Absolute path to reviewed calculator evidence. Calculators check the dataset identity and digest. The frozen edition uses its bundled evidence. The Windows packager takes an explicit `--calculator-evidence` input. |
 
 ## Operating system

@@ -73,6 +73,8 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
   browser = await chromium.launch({headless:true});
   const context = await browser.newContext({viewport:{width:1575,height:884},permissions:['geolocation'],geolocation:{latitude:-33.8688,longitude:151.2093,accuracy:10}});
   page = await context.newPage();
+  // This fixture checks the Rouge et Noir colours for scheduler controls and payroll tables.
+  await page.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1', 'ceasefire'));
   // Street imagery is mocked: these tests never send even synthetic coordinates to OSM.
   await page.route('**/api/scheduler/map-tile?*',route => route.fulfill({status:503,contentType:'application/json',body:'{"error":"Offline map fixture"}'}));
   page.setDefaultTimeout(15000);
@@ -355,6 +357,8 @@ assert.deepEqual(readSchedulerClock({dateTime:'2026-11-08T00:00:00.000Z',textCon
       await expect(button).toHaveCSS('width','52px'); await expect(button).toHaveCSS('height','42px');
       const waiting=page.waitForEvent('download'); await button.click(); const download=await waiting;
       assert.equal(download.suggestedFilename(),kind+'-2026-11-02-2026-11-08.'+format);
+      await expect(reports.getByRole('status')).toHaveText(download.suggestedFilename());
+      await expect(reports.getByRole('status').getByRole('link')).toHaveText(download.suggestedFilename());
       const target=path.join(output,download.suggestedFilename()); await download.saveAs(target);
       if (format==='xlsx') {
         const script="from openpyxl import load_workbook; import json,sys; print(json.dumps(list(load_workbook(sys.argv[1],read_only=True).active.values)))";

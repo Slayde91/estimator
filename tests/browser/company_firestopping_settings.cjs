@@ -1,5 +1,6 @@
 // Full browser interactions against a disposable fixture; never port 8765.
 const {chromium,expect}=require('@playwright/test');
+const {selectTheme}=require('./theme_navigation.cjs');
 const {chooseCalculator}=require('./calculator_actions.cjs');
 const {referenceFixtureArgs,verifyWorkstationCatalogue}=require('./reference_fixture.cjs');
 const {clickProjectControl,prepareProjectForSave}=require('./project_actions.cjs');
@@ -35,7 +36,7 @@ async function inputGroup(group){await page.locator(`#penetration-input-groups [
   await expect(page.locator('#company-settings-status')).toHaveText('Saved');
   const saved=await (await page.request.get(`http://127.0.0.1:${fixture.port}/api/company-settings`)).json();
   assert.equal(saved.email,'pdf@example.test');assert.ok(saved.logo.startsWith('data:image/png;base64,'));
-  await page.locator('#theme-toggle').click();await expect(page.locator('html')).toHaveAttribute('data-theme','midnight');
+  await selectTheme(page,'ceasefire');await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   await page.screenshot({path:path.join(output,'settings.png')});
   await page.reload({waitUntil:'domcontentloaded'});await idle();await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(page.locator('#company-email')).toHaveValue('pdf@example.test');
   evidence.companyRoundtrip=true;

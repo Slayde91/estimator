@@ -105,10 +105,51 @@ class SavedQuoteTests(unittest.TestCase):
             self.assertEqual((name,data), (files[0].name,files[0].read_bytes()))
             with self.assertRaises(ValidationError):
                 read(**{**source, 'document':str(uuid.uuid4())}, pdf=items[0]['id'])
+        # Older active downloads used independent issue and archive request IDs.
+        with self.library.commercial._connect() as db:
+            receipt = db.execute('SELECT id,filename,pdf FROM commercial_issued WHERE filename=?',
+                                 (files[0].name,)).fetchone()
+            db.execute('UPDATE commercial_issued SET request_id=? WHERE id=?', (str(uuid.uuid4()), receipt['id']))
+        for source in (active, selector()):
+            self.assertEqual(read(**source)['items'], items)
+            self.assertEqual(read(**source, pdf=receipt['id']), (files[0].name, files[0].read_bytes()))
+        # An independent receipt with the same name and length still counts if the PDF differs.
+        with self.library.commercial._connect() as db:
+            distinct = receipt['pdf'].replace(b'%PDF-1.', b'%PDF-2.', 1)
+            self.assertNotEqual(distinct, receipt['pdf'])
+            db.execute('UPDATE commercial_issued SET pdf=? WHERE id=?', (distinct, receipt['id']))
+        self.assertCountEqual(read(**selector())['items'], [*items, {'id':receipt['id'], 'filename':receipt['filename']}])
         # A portable archive still opens on a machine without issue receipts.
         with self.library.commercial._connect() as db:
             db.execute('DELETE FROM commercial_issued')
         self.assertEqual(read(**selector(), pdf=items[2]['id'])[1], files[-3].read_bytes())
+
+    def test_old_quote_archive_numbers_can_differ_from_the_printed_issue(self):
+        from estimator.commercial_revisions import revisions
+        document = self.document
+        reference = document['reference']
+        # Earlier archives numbered even the original; the printed quote starts without a suffix.
+        with patch('estimator.project_documentation.revision_filename',
+                   side_effect=lambda kind, filename, revision: f'{reference}-{revision}.pdf'):
+            for _ in range(2):
+                reply = self.perform('issue', id=document['id'], version=document['version'], kind='quote',
+                                     request_id=str(uuid.uuid4()))
+                self.source['revision'] = reply['revision']
+                document = reply['result']['document']
+        with self.library.commercial._connect() as db:
+            receipt = db.execute('SELECT id,filename,pdf FROM commercial_issued WHERE number=?',
+                                 (document['last_number'],)).fetchone()
+            self.assertEqual(receipt['filename'], f'{reference}-1.pdf')
+            db.execute('UPDATE commercial_issued SET request_id=? WHERE id=?', (str(uuid.uuid4()), receipt['id']))
+        workspace = self.library.load(self.source['file_id'])['certification_workspace_id']
+        for owner in ({'workspace':workspace}, {'file':self.source['file_id'], 'revision':self.source['revision']}):
+            query = {key:[value] for key, value in {**owner, 'document':document['id']}.items()}
+            items = revisions(self.library.commercial, self.library, query)['items']
+            self.assertEqual([row['filename'] for row in items], [f'{reference}-2.pdf', f'{reference}-1.pdf'])
+            for identity, name in [(items[0]['id'], f'{reference}-2.pdf'), (receipt['id'], receipt['filename'])]:
+                self.assertEqual(revisions(self.library.commercial, self.library, {**query, 'pdf':[identity]}),
+                                 (name, receipt['pdf']))
+
     def test_standalone_invoice_updates_only_its_saved_file_and_rejects_stale_revisions(self):
         fields = self.perform('defaults',kind='invoice')['result']['fields']
         fields['invoice']['rows'] = [{'line_id':str(uuid.uuid4()),'description':'Item','quantity':'2','unit_price':'50',

@@ -10,13 +10,21 @@
 #view-settings .language-field{grid-column:2;display:block;max-width:none;margin:0}
 #view-settings #application-language-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #view-settings #theme-toggle{grid-column:2;grid-row:1;justify-self:start}
-#view-settings .document-theme-control{display:flex;align-items:center;gap:10px}
-#document-theme-toggle[data-palette]{background:var(--print-accent,#bd0018);border-color:var(--print-accent,#bd0018);color:white}
+#view-settings .settings-control.document-theme-control{position:relative;display:flex;align-items:center;justify-self:start;width:fit-content}
+/* Match the accent used by the PDF renderer, independently of the application skin. */
+#view-settings #document-theme-toggle[data-palette]{background:var(--print-accent,#bd0018);border-color:var(--print-accent,#bd0018);color:white;box-shadow:none}
 #document-theme-toggle[data-palette="midnight"]{--print-accent:#244a75}
 #document-theme-toggle[data-palette="ocean"]{--print-accent:#155e75}
 #document-theme-toggle[data-palette="forest"]{--print-accent:#166534}
 #document-theme-toggle[data-palette="slate"]{--print-accent:#334155}
 #document-theme-toggle[data-palette="cyberpunk"]{--print-accent:#006970}
+#document-theme-toggle[data-palette="monochrome"]{--print-accent:#000}
+#document-theme-name{display:none;position:absolute;z-index:2;inset-block-start:100%;inset-inline-end:0;width:max-content;max-width:14em;padding:4px 8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.85rem}
+.document-theme-control:hover #document-theme-name,#document-theme-toggle:focus-visible + #document-theme-name{display:block}
+#document-theme-toggle[data-tooltip-dismissed] + #document-theme-name{display:none}
+@media(max-width:600px){
+  html:where(:not([data-theme-layout="sidebar"],[data-theme|="cyberpunk"])) #document-theme-name{inset-inline-start:0;inset-inline-end:auto}
+}
 #view-settings #company-settings-form{max-width:none}
 #company-settings-form input,#organization-timezone-form select{box-sizing:border-box;height:42px}
 #view-settings .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}

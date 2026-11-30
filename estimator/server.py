@@ -22,10 +22,11 @@ from .calculator import fields, labour_breakdown
 from .estimate_composition import calculate
 from .catalog import ROOT, configuration_catalog, effective_catalog, pricing_labels, validate_configuration, ValidationError
 from .active_pricing import active_configuration
-from .quote_details import compile_work_summary
+from .quote_details import compile_work_summary, validate_quote_details
 from .storage import PricingConflict, Store, WORKFLOWS
 from .edition import excluded_route, features, render_index, require_project_edition, validate_edition
 from .travel import TravelService, TravelError
+from .site_route import SiteRouteService
 from .address_search import COUNTRY_BY_CURRENCY, AddressSearch, matching_addresses, search_input
 from .download_filenames import download_filename, download_header, document_filename
 from .revision_filenames import revision_filename
@@ -53,6 +54,7 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
     from .scheduler_http import SchedulerHTTP
     from .contacts_http import ContactsHTTP
     travel = TravelService()
+    site_routes = SiteRouteService()
     address_search = AddressSearch(linz_index=store.path.with_name('linz-addresses.sqlite3'))
     takeoffs = takeoff_http = None
     if capabilities['takeoffs']:
@@ -804,6 +806,11 @@ def create_server(port=8765, database=None, project_dialogs=None, library_direct
                         if pending:
                             result['scan_pending'] = True
                         self.send_payload(200, result)
+                elif route == '/api/travel/estimate' and self.command == 'POST':
+                    if not isinstance(body, dict) or set(body) != {'origin', 'site_address'}:
+                        raise ValidationError('Include the current location and project Site Address only.')
+                    destination = validate_quote_details(body)['site_address']
+                    self.send_payload(200, site_routes.lookup(body['origin'], destination))
                 elif route == '/api/travel/route':
                     if self.command != 'POST':
                         self.send_payload(405, {'error': 'Method not allowed.'})

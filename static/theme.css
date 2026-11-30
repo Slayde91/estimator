@@ -84,12 +84,12 @@
   :root[data-theme="midnight"] :is(.gear-symbol,.calculator-symbol-button,.penetration-group) { color:var(--ink); }
   /* White CLASSI and dark mark squares through the original alpha mask.
      The notch excludes the red square; FIRE and the print artwork retain red. */
-  :root[data-theme="midnight"] .app-header .brand { position:relative; }
   :root[data-theme="midnight"] .app-header .brand::after { content:''; position:absolute; inset:0; pointer-events:none; background:#fff; mask:url('/classifire-logo.png') center / contain no-repeat; clip-path:polygon(0 0,12.8% 0,12.8% 40%,19% 40%,19% 0,68% 0,68% 100%,0 100%); }
   :root[data-theme="midnight"] footer { color:var(--muted); }
   /* Tint only application controls; retained drawing pixels and artwork bytes stay unchanged. */
   :root[data-theme="midnight"] :is(.takeoff-icon-button img,.takeoff-transfer-icon,.calculator-document-icon) { filter:brightness(0) invert(1); }
-  :root:is([data-theme="cyberpunk"],[data-theme="cyberpunk-classifire"]) .calculator-document-icon { filter:brightness(0) invert(1); }
+  :root:is([data-theme="cyberpunk"],[data-theme="cyberpunk-classifire"]) .calculator-document-icon,
+  :root[data-theme="modern-simple-crimson"] .pricing-document-menu .calculator-document-icon { filter:brightness(0) invert(1); }
   :root[data-theme="midnight"] .takeoff-action-icon { color:#fff; }
   :root[data-theme="midnight"] :is(input,select)[aria-invalid=true] { background:#fff2f2; color:#7d1019; border-color:#a20b16; }
   :root[data-theme="midnight"] :is(.calculator-error,.penetration-field-error) { color:#ffb4be; }
@@ -199,7 +199,8 @@
   :root[data-theme]:not([data-theme="ceasefire"],[data-theme-layout="sidebar"]) {
     --theme-wordmark:linear-gradient(var(--theme-edge),var(--theme-edge)) 13.85% top / 6.5% 40% no-repeat,
                      linear-gradient(to right,var(--ink) 68%,var(--theme-edge) 68%);
-    & :is(.app-header .brand-logo,#classifire-boot img) { opacity:0; }
+    & :is(body:not(.modern-pane-compact) .app-header .brand-logo,#classifire-boot img),
+    &:is([data-theme="midnight"],[data-theme="cyberpunk"]) .app-header .brand-logo { opacity:0; }
     & .app-header .brand::after, & #classifire-boot::after {
       content:""; position:absolute; inset:0; pointer-events:none; clip-path:none;
       background:var(--theme-wordmark);
@@ -248,7 +249,6 @@
     & .app-header nav .nav-icon:hover .takeoff-navigation-image { filter:invert(1) contrast(1.2); }
     & :is(.section-navigation-menu,.section-navigation-subgroup,.calculator-navigation-menu) { border-color:var(--theme-border); }
 
-    & .app-header .brand { position:relative; }
     &[data-brand-boot="pending"], &[data-brand-boot="pending"] body { background:var(--canvas)!important; }
 
     & :is(#company-settings-save,#settings-play-button,#view-play button[data-game],#play-actions [data-game-action="start"],
@@ -491,6 +491,10 @@
     }
     & #main :is(.record-list-table,.table-scroll,.dash-table-wrap,.library-results) {
       font-variant-numeric:tabular-nums;
+    }
+    & :where(#project-list,.commercial-card,.contacts-results) :is(.project-title-button,[data-directory-record],.record-title-link) {
+      text-decoration-line:none; text-decoration-color:currentColor;
+      &:enabled:hover { text-decoration-line:underline; }
     }
     & :is(.record-list-table,.contacts-table,.dash-data-table,.pricing-table,.forms-table) thead th {
       background:var(--theme-soft); color:var(--ink); border-color:var(--line); font-weight:600;

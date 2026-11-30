@@ -1,5 +1,6 @@
 // Exercise two real progress claims and their issue, approval and payment on a disposable project.
 const {chromium, expect: baseExpect} = require('@playwright/test');
+const { expectPdfNotice } = require('./pdf_notice.cjs');
 const {spawn, execFileSync} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const {once} = require('node:events');
@@ -36,9 +37,10 @@ async function issue(pane, {fromBottom = false} = {}) {
   const file = await reply.json();
   assert.equal(file.saved, true);
   const notice = pane.locator('.commercial-message');
-  await expect(notice).toContainText('PDF saved');
+  await expectPdfNotice(notice, file);
+  await expect(pane.locator('.commercial-revisions')).toHaveJSProperty('open', false);
+  await expect(pane.locator('.commercial-revisions summary')).toHaveText('Revisions (1)');
   if (fromBottom) {
-    await expect(notice.getByRole('link')).toHaveAttribute('href', file.download_url);
     await expect.poll(() => notice.evaluate(element => {
       const bounds = element.getBoundingClientRect();
       return bounds.top >= document.querySelector('.app-header').getBoundingClientRect().bottom

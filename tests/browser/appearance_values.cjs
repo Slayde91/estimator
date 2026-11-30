@@ -145,7 +145,7 @@ async function assertLabels(item, state) {
   await expect(page.locator(`[data-value-item-id="${count.id}"]`)).toHaveCount(2);
   assert.deepEqual(await page.locator(`[data-value-item-id="${count.id}"]`).evaluateAll(elements => elements.map(el => Number(el.dataset.value))),[6123.456789,6123.456789]);
   await page.screenshot({path:path.join(output,'steel-count-cited-values.png')});
-  await require('./theme_navigation.cjs').cycleTheme(page);
+  await require('./theme_navigation.cjs').selectTheme(page, 'midnight');
   await expect(page.locator('html')).toHaveAttribute('data-theme','midnight');
   const colors=await page.locator('.takeoff-bulk,.takeoff-register tr.selected td').evaluateAll(nodes=>nodes.map(el=>{const css=getComputedStyle(el);return{color:css.color,background:css.backgroundColor};}));
   const luminance=color=>{const rgb=color.match(/[\d.]+/g).slice(0,3).map(Number).map(value=>{value/=255;return value<=.04045?value/12.92:((value+.055)/1.055)**2.4;});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};

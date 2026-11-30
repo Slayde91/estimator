@@ -12,6 +12,8 @@ async function idle(){await expect(page.locator('#calculator-grid')).toHaveAttri
 async function tab(name){await page.locator('#calculator-pages').getByRole('button',{name,exact:true}).click();await idle();}
 (async()=>{
  const info=await ready;assert.notEqual(info.port,8765);browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1146,height:764}});page.setDefaultTimeout(60000);
+ // Layout and heading-colour assertions below cover the Rouge et Noir appearance.
+ await page.addInitScript(() => localStorage.setItem('ceasefire.ui.theme.v1', 'ceasefire'));
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(`http://127.0.0.1:${info.port}/`);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
  await expect(page.locator('.calculator-sheet-footer')).toHaveCount(0);await expect(page.locator('#calculator-option-lists')).toHaveCount(1);
  await chooseCalculator(page,'Steel (spray)');await idle();const before=await page.evaluate(()=>window.CeasefireCalculators.completeProjectSnapshot());

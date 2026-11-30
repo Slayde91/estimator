@@ -7,7 +7,7 @@ const { chooseTakeoff } = require('./section_navigation.cjs');
 const {openCurrentProjectDetails, openProjectSection } = require('./project_actions.cjs');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), assert = require('node:assert/strict');
-const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `themes-${Date.now()}`);
+const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `themes-${Date.now()}-${process.pid}`);
 fs.mkdirSync(output, { recursive:true });
 const measureAsset='static/icons/takeoff-measure.png',measureSha256='fc053970adcdb00965ae9aba71063f1b659a2391f57a39f8301ed0573f1d8130';
 // Sentence typing is silent; the CLASSIFIRE brand phrase retains its own clip.
@@ -16,6 +16,15 @@ const assets = ['tests/browser/themes.cjs','static/theme.js','static/theme.css',
 assets.push('static/laser.css','static/cyberpunk.css','static/icons/cyberpunk-controls.svg');
 const hashes = () => Object.fromEntries(assets.map(name => [name,crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex')]));
 const assetHashes = hashes();
+const pdfPalettes = [
+  ['ceasefire','CLASSIFIRE','rgb(189, 0, 24)'],
+  ['midnight','Midnight','rgb(36, 74, 117)'],
+  ['ocean','Ocean','rgb(21, 94, 117)'],
+  ['forest','Forest','rgb(22, 101, 52)'],
+  ['slate','Slate','rgb(51, 65, 85)'],
+  ['cyberpunk','Cyberpunk','rgb(0, 105, 112)'],
+  ['monochrome','Monochrome','rgb(0, 0, 0)'],
+];
 assert.equal(assetHashes[measureAsset],measureSha256,'Measure retains the exact original user image bytes');
 const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'], { cwd:root, windowsHide:true });
 let logs='', browser, page, serverExit=null;
@@ -151,11 +160,14 @@ async function compareStatusBoxes(id) {
 }
 async function theme(id) {
   const view = await page.locator('.view:not([hidden])').getAttribute('id');
-  await settings();
+  if (view !== 'view-settings') await settings();
+  // Leaving Home schedules a dashboard resume write. Settle that navigation
+  // before measuring requests made by the appearance controls themselves.
+  await page.evaluate(() => window.ClassifireDashboardResume?.flush());
   const beforeThemeRequests = mutationRequests.length;
   for(let i=0;i<themeIds.length && await page.locator('html').getAttribute('data-theme')!==id;i++) await page.locator('#theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme',id);
-  assert.equal(mutationRequests.length, beforeThemeRequests, 'The theme control itself sends no mutation request');
+  assert.deepEqual(mutationRequests.slice(beforeThemeRequests), [], 'The theme control itself sends no mutation request');
   if(view !== 'view-settings') {
     const destination=page.locator(`nav [data-view="${view.replace('view-','')}"]`);
     await destination.click();
@@ -165,6 +177,51 @@ async function theme(id) {
     await page.mouse.move(0,0);
   }
   await idle();
+}
+async function verifyDocumentPalettes(appearance) {
+  const control = page.locator('#document-theme-toggle'), tooltip = page.locator('#document-theme-name');
+  const mutationsBefore = mutationRequests.length;
+  const workbookAccent = await page.evaluate(() => window.CeasefireTheme.downloadHeaders('xlsx')['X-Estimator-Document-Theme']);
+  const tooltipVisible = () => tooltip.evaluate(node => {
+    const css = getComputedStyle(node), box = node.getBoundingClientRect();
+    return css.visibility === 'visible' && Number(css.opacity) > 0 && box.width > 0 && box.height > 0;
+  });
+  const checkColours = async rgb => {
+    await expect(control).toHaveCSS('background-color',rgb);
+    await expect(control.locator('svg path').first()).toHaveCSS('stroke','rgb(255, 255, 255)');
+  };
+  for (const [index,[id,name,rgb]] of pdfPalettes.entries()) {
+    const [nextId,nextName] = pdfPalettes[(index+1)%pdfPalettes.length];
+    await page.locator('#theme-toggle').focus();
+    await page.mouse.move(1,1);
+    await expect(control).toHaveAttribute('data-palette',id);
+    await expect(control).toHaveAccessibleName(`Document theme: ${name}. Next theme: ${nextName}.`);
+    assert.equal(await control.getAttribute('title'),null,'Only the custom palette tooltip appears');
+    await expect(tooltip).toHaveText(name);
+    await expect.poll(tooltipVisible).toBe(false);
+    await checkColours(rgb);
+    await control.hover();
+    await expect.poll(tooltipVisible).toBe(true);
+    await checkColours(rgb);
+    await page.mouse.move(1,1);
+    // A recent theme notification can add its dismiss button to the tab order.
+    // Reach the palette from its actual preceding control using the keyboard.
+    await control.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(control).toBeFocused();
+    await expect.poll(tooltipVisible).toBe(true);
+    await checkColours(rgb);
+    await control.press('Enter');
+    await expect(control).toHaveAttribute('data-palette',nextId);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',appearance);
+    assert.deepEqual(await page.evaluate(() => ({
+      saved:localStorage.getItem('classifire.document.theme.v1'),
+      pdf:window.CeasefireTheme.downloadHeaders()['X-Estimator-Document-Theme'],
+      xlsx:window.CeasefireTheme.downloadHeaders('xlsx')['X-Estimator-Document-Theme'],
+    })), {saved:nextId,pdf:nextId,xlsx:workbookAccent});
+  }
+  assert.deepEqual(mutationRequests.slice(mutationsBefore), [], 'Selecting a document palette only changes a browser preference');
 }
 function luminance(rgb) {
   const channels=rgb.match(/[\d.]+/g).slice(0,3).map(Number);
@@ -237,11 +294,22 @@ async function readableMidnightIcon(control, transfer = false) {
   },[...soundPaths]);
   page=await context.newPage(); watch(page);
   await page.goto(`http://127.0.0.1:${fixture.port}`,{waitUntil:'domcontentloaded'}); await idle();await observeAudioDocument('initial');
-  await settings(); await expect(page.locator('#theme-toggle')).toHaveAccessibleName('Theme: Rouge et Noir. Next theme: Midnight.');
+  await settings(); await expect(page.locator('#theme-toggle')).toHaveAccessibleName('Theme: CLASSIFIRE. Next theme: Ocean.');
+  await expect(page.locator('#document-theme-name')).toHaveText('CLASSIFIRE');
   for (const id of themeIds) {
     await settings();
     await theme(id);
+    await verifyDocumentPalettes(id);
+    if (process.argv.includes('--document-palettes')) continue;
     await compareStatusBoxes(id);
+  }
+  evidence.documentPalettes = {appearances:themeIds,palettes:pdfPalettes.map(([id]) => id),combinations:themeIds.length*pdfPalettes.length};
+  if (process.argv.includes('--document-palettes')) {
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(await page.evaluate(() => window.themeCsp),[]);
+    fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,evidence:evidence.documentPalettes,fixturePort:fixture.port},null,2));
+    console.log(`PASS document palette controls: ${evidence.documentPalettes.combinations} combinations. ${output}`);
+    return;
   }
   evidence.statusBoxParity = {themes:themeIds,widths:[1440,390]};
   await settings();await theme('ceasefire');
@@ -305,7 +373,8 @@ async function readableMidnightIcon(control, transfer = false) {
   }
   await expect(page.locator('#penetration-settings svg')).toHaveCSS('color', tabWhite);
   await theme('cyberpunk-classifire');
-  await settings(); await page.locator('#theme-toggle').focus(); await page.keyboard.press('Enter'); await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire'); await expect(page.locator('#theme-toggle')).toBeFocused();
+  await settings(); await page.locator('#theme-toggle').focus(); await page.keyboard.press('Enter'); await expect(page.locator('html')).toHaveAttribute('data-theme','ocean'); await expect(page.locator('#theme-toggle')).toBeFocused();
+  await page.keyboard.press('Enter'); await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   await page.keyboard.press('Space'); await expect(page.locator('html')).toHaveAttribute('data-theme','midnight'); evidence.keyboard=true;
   await deliberateReload('theme-preference-persistence'); await idle(); await expect(page.locator('html')).toHaveAttribute('data-theme','midnight'); evidence.persistence=true;
   await chooseCalculator(page,'Steel (spray)'); await idle(); await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy','false',{timeout:60000});
@@ -400,7 +469,7 @@ async function readableMidnightIcon(control, transfer = false) {
   // A fresh document with denied storage exercises the real fallback, including
   // an existing saved preference that is inaccessible to the controller.
   await page.addInitScript(() => Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Denied','SecurityError');}}));
-  await deliberateReload('denied-storage-fallback'); await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire'); await settings(); await page.locator('#theme-toggle').click(); await expect(page.locator('html')).toHaveAttribute('data-theme','midnight'); evidence.deniedStorage=true;
+  await deliberateReload('denied-storage-fallback'); await expect(page.locator('html')).toHaveAttribute('data-theme','cyberpunk-classifire'); await settings(); await page.locator('#theme-toggle').click(); await expect(page.locator('html')).toHaveAttribute('data-theme','ocean'); evidence.deniedStorage=true;
   assert.deepEqual(hashes(),assetHashes,'Source assets must remain unchanged during QA'); assert.deepEqual(errors,[]);
   await checkAudioErrors();
   assert.deepEqual(evidence.audioDocuments.map(row=>row.generation),[0,1,2],'All three real documents must have error-free decoded media');

@@ -465,7 +465,7 @@
     }
     const notes = panel("Notes",0), files = panel("Files",0), revisions = panel("Revisions");
     right.append(notes, files, history.element, revisions);
-    const revisionList = el("ul"), revisionStatus = el("p");
+    const revisionHeading = revisions.querySelector("summary"), revisionList = el("ul"), revisionStatus = el("p");
     revisionList.className = "commercial-revision-links";
     revisionStatus.className = "helper"; revisionStatus.setAttribute("role","status");
     revisions.classList.add("commercial-revisions"); revisions.append(revisionList, revisionStatus);
@@ -476,22 +476,30 @@
     }
     async function refreshRevisions() {
       const ticket = ++revisionRequest;
-      if (!revisions.open || !panelCurrent()) return;
-      const current = () => ticket === revisionRequest && revisions.open && panelCurrent();
+      if (!panelCurrent()) return;
+      const current = () => ticket === revisionRequest && panelCurrent();
       revisionList.replaceChildren(); revisionMessage("Loading…");
       try {
         const links = await options.readRevisions();
         if (!current()) return;
+        window.ClassifireDocumentBoard.setCountedLabel(revisionHeading, "Revisions", links.length);
+        revisionMessage(links.length ? "" : "No revisions have been generated for this document.");
+        if (!revisions.open) return;
         for (const {filename,url} of links) {
           const row = el("li"), link = el("a", filename);
           link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
           link.translate = false; link.title = filename;
           row.append(link); revisionList.append(row);
         }
-        revisionMessage(links.length ? "" : "No revisions have been generated for this document.");
-      } catch (error) {if (current()) revisionMessage(error.message);}
+      } catch (error) {
+        if (current()) {
+          window.ClassifireDocumentBoard.setCountedLabel(revisionHeading, "Revisions", "—");
+          revisionMessage(error.message);
+        }
+      }
     }
-    revisions.addEventListener("toggle",refreshRevisions);
+    revisions.addEventListener("toggle",()=>{if (revisions.open) void refreshRevisions();});
+    void refreshRevisions();
     const costs = options.kind === 'work_order' ? window.ClassifireWorkOrderCosts.attach(right, {
       estimate: () => options.fields.order.estimated_cost, currency: () => options.fields.currency || "AUD",
       purchases: options.purchaseOrderCost, labour: options.readLabour, current: panelCurrent

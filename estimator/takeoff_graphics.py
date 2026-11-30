@@ -203,6 +203,14 @@ def validate_graphics(snapshot):
             seen.add(hole['id'])
 
 
+def validate_stamp_group(stamps):
+    scopes = {(stamp['document_id'], stamp['source_sha256'], stamp['page'],
+               'walls_floors' if stamp['mode'] in ('wall', 'slab') else stamp['mode'])
+              for stamp in stamps}
+    if len(stamps) < 2 or len(scopes) != 1 or any(stamp['kind'] != 'stamp' for stamp in stamps):
+        raise ValidationError('Select stamps on the same drawing page and workspace.')
+
+
 def apply_graphic(snapshot, request, *, load_event=None):
     if request['op'] == 'create_graphic':
         proposal = object_fields(request['graphic'], GRAPHIC_FIELDS - {'id', 'version', 'initial_pages'}, 'New PDF markup', REQUIRED_GRAPHIC_FIELDS - {'id', 'version'})
@@ -219,8 +227,19 @@ def apply_graphic(snapshot, request, *, load_event=None):
             raise ValidationError(f'A project supports at most {MAX_VISUAL_RECORDS} PDF markups, signatures and free call-outs combined.')
         snapshot.setdefault('graphics', {'version': 1, 'records': []})['records'].append(record)
         return record['id']
-    identifier = identity(request['graphic_id'], 'PDF markup ID')
     records = snapshot.get('graphics', {}).get('records', [])
+    if request['op'] == 'delete_stamps':
+        requested = request['graphic_ids']
+        if not isinstance(requested, list) or not 2 <= len(requested) <= MAX_VISUAL_RECORDS:
+            raise ValidationError('Select a group of stamps to delete.')
+        ids = {identity(value, 'PDF markup ID') for value in requested}
+        stamps = [record for record in records if record['id'] in ids]
+        if len(stamps) != len(requested):
+            raise ValidationError('Select distinct stamps that still exist.')
+        validate_stamp_group(stamps)
+        records[:] = [record for record in records if record['id'] not in ids]
+        return None
+    identifier = identity(request['graphic_id'], 'PDF markup ID')
     record = next((value for value in records if value['id'] == identifier), None)
     if record is None:
         raise ValidationError('The selected PDF markup no longer exists.')
@@ -270,7 +289,7 @@ def validate_history(event, *, load_event=None):
     new = {record['id']: record for record in event['after'].get('graphics', {}).get('records', [])}
     if event['before']['revision'] == 0 and old:
         raise ValidationError('The initial audit state cannot contain unrecorded PDF markups.')
-    controlled = ('create_graphic', 'create_textbox', 'create_stamp', 'update_graphic', 'delete_graphic', 'initial_pages')
+    controlled = ('create_graphic', 'create_textbox', 'create_stamp', 'update_graphic', 'delete_graphic', 'delete_stamps', 'initial_pages')
     if event['op'] in controlled:
         ignored = ('graphics', 'signatures', 'revision') if event['op'] == 'initial_pages' else ('graphics', 'revision')
         projection = lambda state: {key: value for key, value in state.items() if key not in ignored}
@@ -303,6 +322,10 @@ def validate_history(event, *, load_event=None):
         validate_linked_history(event, 'graphics', changed, load_event)
     if event['op'] == 'delete_graphic' and (added or changed or len(removed) != 1):
         raise ValidationError('A PDF markup deletion must remove exactly one retained identity.')
+    if event['op'] == 'delete_stamps':
+        if added or changed:
+            raise ValidationError('Deleting stamps cannot add or edit other PDF markups.')
+        validate_stamp_group([old[identifier] for identifier in removed])
     for identifier in old.keys() & new.keys():
         if graphic_binding(old[identifier]) != graphic_binding(new[identifier]):
             raise ValidationError('A PDF markup source or tool identity cannot be rewritten in audit history.')

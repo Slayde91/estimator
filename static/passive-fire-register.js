@@ -253,7 +253,8 @@
           ...window.ClassifireRegisterPlans?.exportContext(snapshot)}, {button});
       if (result?.saved) {
         setStatus('');
-        window.CeasefireDialogs.message({i18nSource:'File saved to {0}.{1}', i18nArgs:[result.path, '']});
+        window.CeasefireNotifications?.rememberDownload?.(result);
+        window.CeasefireDialogs.message({i18nSource:'{0}', i18nArgs:[result.filename]});
       }
     } catch(error) { setStatus(error.message); }
     finally {

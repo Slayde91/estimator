@@ -1,4 +1,4 @@
-const {modernThemes}=require('./theme_navigation.cjs');
+const {modernThemes,selectTheme}=require('./theme_navigation.cjs');
 // Exercise the new appearance through the Settings control on a private fixture.
 const {chromium, expect} = require('@playwright/test');
 const {spawn} = require('node:child_process');
@@ -398,6 +398,8 @@ async function verify() {
   const settings = page.locator('nav [data-view=settings]'), toggle = page.locator('#theme-toggle');
   await settings.click();
   await expect(toggle).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','cyberpunk-classifire');
+  await selectTheme(page,'ceasefire');
   await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   const defaultFont = await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily);
   const palette = () => page.evaluate(() => {
@@ -411,7 +413,7 @@ async function verify() {
     return colours;
   });
   const brandColours = await palette();
-  for (const theme of ['midnight','ocean',...modernThemes,'cyberpunk']) {
+  for (const theme of ['midnight',...modernThemes,'cyberpunk']) {
     await toggle.click();
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
   }
@@ -431,7 +433,7 @@ async function verify() {
   assert.ok(toolbar.every(icon=>icon.image.includes('/icons/cyberpunk-controls.svg')));
   assert.equal(new Set(toolbar.map(icon=>icon.position)).size,toolbar.length);
   assert.notEqual(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily),defaultFont);
-  assert.equal(await page.evaluate(()=>window.CeasefireTheme.downloadHeaders()['X-Estimator-Document-Theme']),'cyberpunk');
+  assert.equal(await page.evaluate(()=>window.CeasefireTheme.downloadHeaders()['X-Estimator-Document-Theme']),'ceasefire');
   const layout = () => page.evaluate(() => {
     const selectors = ['.app-header nav','.nav-button[data-view=settings]','#view-settings .settings-preferences-grid','#view-settings .card','#theme-toggle'];
     return selectors.map(selector => {
@@ -472,7 +474,7 @@ async function verify() {
   await settings.click();
   await toggle.focus();
   await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-label','Theme: CLASSIFIRE. Next theme: Rouge et Noir.');
+  await expect(toggle).toHaveAttribute('aria-label','Theme: CLASSIFIRE. Next theme: Ocean.');
   await page.reload();
   await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);
   await settings.click();
@@ -554,6 +556,8 @@ async function verify() {
   await expect(download.locator('.download-format-icon')).not.toHaveCSS('background-color','rgb(255, 255, 255)');
   await settings.click();
   await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','ocean');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme','ceasefire');
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily),defaultFont);

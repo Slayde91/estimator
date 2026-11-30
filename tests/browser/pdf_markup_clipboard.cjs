@@ -31,6 +31,69 @@ async function snapshot(){await idle();return page.evaluate(()=>window.Ceasefire
 async function command(action,op){const pending=page.waitForResponse(r=>r.url().endsWith("/commands")&&r.request().postDataJSON()?.op===op);pending.catch(()=>{});await action();const response=await pending,value=await response.json();assert.equal(response.status(),200,JSON.stringify(value));await idle();return value;}
 async function response(action,endpoint){const pending=page.waitForResponse(r=>(r.url().endsWith(endpoint)||(endpoint==="/api/project/save"&&r.url().endsWith("/api/project/save"))));pending.catch(()=>{});await action();const r=await pending,v=await r.json();assert.equal(r.status(),200,JSON.stringify(v));await expect(page.locator("#takeoffs-workspace")).not.toHaveAttribute("aria-busy","true");return v;}
 function invariant(value,baseline){for(const key of ["documents","items","calibrations","transfers","physical","service_plans","image_extractions"])assert.deepEqual(value[key],baseline[key],`PDF-only markup preserves ${key}`);}
+async function stampSelectionJourney() {
+  const selected = page.locator('.takeoff-graphic[aria-pressed="true"]');
+  const button = name => page.getByRole("button", {name, exact:true});
+  await page.locator(".takeoff-markup-rail").getByRole("button",{name:"Stamp", exact:true}).click();
+  const first = await command(async () => {
+    await clickAt(.27,.55);
+    const modal = page.getByRole("dialog",{name:"Stamp",exact:true});
+    await modal.getByLabel("Stamp text",{exact:true}).fill("A");
+    await modal.getByRole("button",{name:"Create stamp",exact:true}).click();
+  }, "create_stamp");
+  const second = await command(() => clickAt(.49,.55), "create_graphic");
+  const outside = await command(() => clickAt(.79,.55), "create_graphic");
+  const a = graphic(first.created_graphic_id), b = graphic(second.created_graphic_id), c = graphic(outside.created_graphic_id);
+  await button("Select").click();
+  // Each hit polygon encloses the painted stamp and receives real mouse events.
+  const hit = stamp => stamp.locator('[data-graphic-part="move"]');
+  await hit(a).click(); await hit(b).click({modifiers:["Control"]});
+  await expect(selected).toHaveCount(2);
+  await hit(a).click({modifiers:["Shift"]}); await expect(selected).toHaveCount(1);
+  await dragBox([.20,.68],[.65,.35]); await expect(selected).toHaveCount(2);
+  await expect(c).toHaveAttribute("aria-pressed","false");
+  await hit(a).click({button:"right"});
+  const deleted = await command(() => page.getByRole("menuitem",{name:"Delete",exact:true}).click(), "delete_stamps");
+  assert.deepEqual(deleted.snapshot.graphics.records.map(v=>v.id), [outside.created_graphic_id]);
+  await command(() => button("Undo last edit").click(), "undo");
+  await expect(a).toHaveCount(1); await expect(b).toHaveCount(1); await expect(c).toHaveCount(1);
+  await hit(c).click({button:"right"});
+  await command(() => page.getByRole("menuitem",{name:"Delete",exact:true}).click(),"delete_graphic");
+  await expect(c).toHaveCount(0); await expect(a).toHaveCount(1); await expect(b).toHaveCount(1);
+  await select("graphic", first.created_graphic_id);
+  const sizes = await panel().locator(".takeoff-appearance-actions button").evaluateAll(buttons => buttons.map(button => {
+    const box = button.getBoundingClientRect(); return [box.width, box.height];
+  }));
+  assert.deepEqual(sizes, [[42,42],[42,42]]);
+  await hit(b).click({modifiers:["Control"]});
+  await expect(selected).toHaveCount(2);
+  await command(() => viewport().press("Delete"), "delete_stamps");
+  await expect(selected).toHaveCount(0);
+  check("Modifier clicks and a drag box select stamps; context Delete targets one or the selected group, one Undo restores the group, and stamp action buttons measure 42 × 42");
+}
+async function markupControlsJourney() {
+  const text = await insert("textbox");
+  const toolbar = panel().getByRole("toolbar");
+  for (const name of ["Bullet list","Numbered list"]) {
+    await expect(toolbar.getByRole("button",{name,exact:true}).locator("img")).toHaveCSS("filter","brightness(0) invert(1)");
+  }
+  await command(() => panel().getByRole("button",{name:"Delete markup",exact:true}).click(),"delete_graphic");
+  await expect(graphic(text.id)).toHaveCount(0);
+  await page.getByRole("button",{name:"Signatures",exact:true}).click();
+  const pad=page.getByRole("dialog",{name:"Signatures",exact:true});
+  await ink(pad);
+  await pad.getByRole("checkbox",{name:"Remember this signature on this computer",exact:true}).uncheck();
+  await pad.getByRole("button",{name:"Insert signature",exact:true}).click();
+  await command(() => clickAt(.2,.65),"create_signature");
+  const actions = panel().locator(".takeoff-appearance-actions button");
+  await expect(actions).toHaveCount(3);
+  for (const button of await actions.all()) {
+    await expect(button).toHaveCSS("width", "42px");
+    await expect(button).toHaveCSS("height", "42px");
+  }
+  await command(() => panel().getByRole("button",{name:"Delete signature",exact:true}).click(),"delete_signature");
+  check("Textbox list icons are white and signature visibility, redraw and delete buttons each measure 42 × 42");
+}
 function sourcePoint(u,v){return [view[0]+u*(view[2]-view[0]),view[1]+v*(view[3]-view[1])];}
 async function screen(point){const u=(point[0]-view[0])/(view[2]-view[0]),v=(point[1]-view[1])/(view[3]-view[1]),n=[[u,1-v],[v,u],[1-u,v],[1-v,1-u]][rotation/90];const overlay=page.locator(".takeoff-overlay");await overlay.scrollIntoViewIfNeeded();await overlay.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-200));const box=await overlay.boundingBox(),p=[box.x+box.width*n[0],box.y+box.height*n[1]];assert.equal(await page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest(".takeoff-overlay"),p),true,"Native pointer reaches source drawing");return p;}
 async function clickAt(u,v,options){await page.mouse.click(...await screen(sourcePoint(u,v)),options);}
@@ -106,6 +169,8 @@ async function measureJourney(calculators){
 }
 (async()=>{
   info=await ready;assert.notEqual(info.port,8765);const originalPdf=hash(info.area_fixture);browser=await chromium.launch({headless:true});page=await browser.newPage({viewport:{width:1600,height:1100}});page.setDefaultTimeout(30000);page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().endsWith("/commands"))requests.push(r.postDataJSON());});await page.addInitScript(()=>{window.qaCsp=[];document.addEventListener("securitypolicyviolation",e=>window.qaCsp.push(e.effectiveDirective));});await page.goto(`http://127.0.0.1:${info.port}/`);await ensureSavedProject(page);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);await page.getByRole("button",{name:"Takeoffs",exact:true}).click();await chooseTakeoff(page,"wall");await renderDrawing(page,()=>page.locator("#takeoff-upload").setInputFiles(info.area_fixture),1);await fit();const baseline=await snapshot(),calculators=await page.evaluate(()=>window.CeasefireCalculators.completeProjectSnapshot());view=baseline.documents[0].pages[0].view;
+  await stampSelectionJourney();
+  if (process.argv.includes("--stamp-selection")) { await markupControlsJourney(); assert.deepEqual(errors,[]); return; }
   const records={};for(const kind of Object.keys(labels)){records[kind]=await insert(kind);await clipboard("graphic",records[kind]);}check("Every graphic kind copies by native Ctrl+C/V with fresh identity, retained appearance/content and exact pointer-centred source geometry");
   const rich=records.textbox;assert.ok(rich.text_content.blocks.some(b=>b.runs.some(r=>r.bold&&r.italic&&r.underline)));assert.ok(rich.text_content.blocks.some(b=>b.kind==="bullet"));assert.ok(rich.text_content.blocks.some(b=>b.kind==="number"));assert.equal(rich.text,await page.evaluate(c=>window.CeasefireTakeoffAnnotations.text(c),rich.text_content));check("Textbox creation captures bold, italic, underline and both list kinds as bounded rich content with exact plain projection");
   const imageStamp=await insert("stamp",true);await clipboard("graphic",imageStamp,.74,.58);check("Embedded image Stamp copies preserve the exact verified image payload");

@@ -1,5 +1,6 @@
 'use strict';
 const {chromium,expect}=require('@playwright/test');
+const {clickProjectControl,fillProjectDetails}=require('./project_actions.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
@@ -37,6 +38,8 @@ let activeBrowser;
   await expect(page.locator('#new a')).toHaveCount(3);await expect(page.locator('#new .notification-dismiss')).toHaveCount(1);
   assert.deepEqual(await page.locator('#new a').evaluateAll(items=>items.map(item=>item.getAttribute('href'))),['/api/download-files/'+'B'.repeat(32),'/api/download-files/'+'C'.repeat(32),'/api/download-files/'+'B'.repeat(32)]);
   await expect(page.locator('#exact a')).toHaveAttribute('href','/api/download-files/'+'A'.repeat(32));
+  await expect(page.locator('#exact a')).toHaveText('Report.pdf');
+  await expect(page.locator('#exact')).not.toContainText('C:/Old/');
   await page.locator('#new a').nth(1).click();await expect.poll(()=>opened.length).toBe(1);
   assert.deepEqual(opened[0],{url:'http://notification.test/api/download-files/'+'C'.repeat(32)+'/open',body:'{}'});
   await page.evaluate(()=>{notice('old','Report.pdf');window.CeasefireI18n.setLanguage('en',false);});
@@ -57,6 +60,34 @@ let activeBrowser;
   const popup=page.waitForEvent('popup');await page.locator('#pdf-open a').click();const viewer=await popup;
   await expect(viewer).toHaveURL('http://notification.test/api/download-files/'+'B'.repeat(32));await viewer.close();
 
+  // Browser-only files have no native receipt. Their notification links keep
+  // the captured bytes available even after the initial download has settled.
+  await page.evaluate(()=>{
+    window.downloadSettled=[];const original=window.setTimeout;
+    window.setTimeout=(fn,delay,...args)=>delay===60000?window.downloadSettled.push(fn):original(fn,delay,...args);
+    const literal=document.createElement('p');literal.id='browser-file';literal.className='message';
+    document.querySelector('main').append(literal);
+  });
+  for(const filename of ['Schedule template.xlsx','Form template.json','Daily report.pdf']){
+    const initial=page.waitForEvent('download');
+    const href=await page.evaluate(name=>{
+      const blob=new Blob(['captured document'],{type:name.endsWith('.pdf')?'application/pdf':'application/octet-stream'});
+      const file=window.CeasefireNotifications.downloadBlob(blob,'folder/'+name);
+      const element=document.querySelector('#browser-file');
+      window.CeasefireI18n.text(element,'{0}',[file.filename]);window.CeasefireNotifications.show(element);
+      return file.download_url;
+    },filename);
+    assert.equal((await initial).suggestedFilename(),filename);
+    const file=page.locator('#browser-file a');await expect(file).toHaveText(filename);
+    await expect(page.locator('#browser-file')).toHaveText(filename);await expect(file).toHaveAttribute('href',href);
+    await page.evaluate(()=>window.downloadSettled.shift()());
+    assert.equal(await page.evaluate(async url=>(await fetch(url)).text(),href),'captured document');
+    if(filename.endsWith('.pdf'))await expect(file).toHaveAttribute('target','_blank');
+    else {const next=page.waitForEvent('download');await file.click();assert.equal((await next).suggestedFilename(),filename);}
+    await page.locator('#browser-file .notification-dismiss').click();
+    await expect.poll(()=>page.evaluate(url=>fetch(url).then(()=>true,()=>false),href)).toBe(false);
+  }
+
   // Actual application export: no mocked save response, file or notification.
   const output=path.join(root,'.runtime/browser-qa','saved-download-links-'+Date.now());fs.mkdirSync(output,{recursive:true});
   const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
@@ -72,10 +103,36 @@ let activeBrowser;
     const exported=app.waitForResponse(response=>new URL(response.url()).pathname==='/api/pricing/export'&&response.request().method()==='POST');
     await app.locator('#export-pricing').click();const response=await exported;assert.equal(response.status(),200,await response.text());const receipt=await response.json();
     assert.equal(receipt.destination,'downloads');assert.ok(fs.statSync(receipt.path).size>0);assert.equal(fs.readFileSync(receipt.path).subarray(0,2).toString(),'PK');
-    const file=app.locator('#app-message a.notification-file-link');await expect(file).toHaveText(receipt.path);await expect(file).toHaveAttribute('href',receipt.download_url);
+    const file=app.locator('#app-message a.notification-file-link');await expect(file).toHaveText(receipt.filename);await expect(file).toHaveAttribute('href',receipt.download_url);
+    await expect(app.locator('#app-message')).toHaveText(receipt.filename);
     let opening=null;await app.route('**/api/download-files/*/open',async route=>{opening={url:route.request().url(),body:route.request().postData()};await route.fulfill({contentType:'application/json',body:'{"opened":true}'});});
     await file.click();await expect.poll(()=>opening?.body).toBe('{}');assert.equal(new URL(opening.url).pathname,receipt.open_url);
     assert.equal(fs.existsSync(info.project),false,'Reference Excel keeps its existing no-Project exception');
+    // A folder write failure falls back to the captured workbook in this browser.
+    await app.route('**/api/pricing/export',route=>route.request().postDataJSON().download
+      ?route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'The download could not be saved. Check the destination folder permissions and available disk space, then try again.'})})
+      :route.continue());
+    await app.locator('.pricing-document-menu [data-document-menu-toggle]').click();
+    const fallback=app.waitForEvent('download');await app.locator('#export-pricing').click();
+    const fallbackFile=await fallback,fallbackName=fallbackFile.suggestedFilename();await expect(file).toHaveText(fallbackName);
+    await expect(file).toHaveAttribute('download',fallbackName);await expect(file).toHaveAttribute('href',/^blob:/);
+    const repeated=app.waitForEvent('download');await file.click();
+    const workbook=fs.readFileSync(await (await repeated).path());
+    assert.equal(workbook.subarray(0,2).toString(),'PK');assert.deepEqual(workbook,fs.readFileSync(await fallbackFile.path()));
+
+    // The estimate Breakdown follows the same filename-only rule. Its link serves
+    // the exact PDF that CLASSIFIRE saved in the disposable project directory.
+    await app.getByRole('button',{name:'Estimates',exact:true}).hover();
+    await app.getByRole('group',{name:'Choose an estimate',exact:true}).getByRole('button',{name:'Estimate',exact:true}).click();
+    await fillProjectDetails(app,{client:'Download notices fixture','site-address':'1 Example Street'});
+    await clickProjectControl(app,'Save');await expect(app.locator('#project-save-state')).toHaveText('Saved project',{timeout:30000});
+    await app.locator('[aria-controls="firestopping-document-actions"]').click();
+    const generated=app.waitForResponse(res=>new URL(res.url()).pathname==='/api/quote-report'&&res.request().method()==='POST');
+    await app.locator('#download-quote-pdf').click();const pdf=await (await generated).json();
+    await expect(app.locator('#app-message')).toHaveText(pdf.filename);
+    await expect(file).toHaveAttribute('href',pdf.download_url);
+    const downloaded=await app.request.get(new URL(pdf.download_url,app.url()).href);
+    assert.deepEqual(await downloaded.body(),fs.readFileSync(pdf.path));
     fs.writeFileSync(path.join(output,'receipt.json'),JSON.stringify({receipt,opening},null,2));await app.close();
   }finally{server.kill();await browser.close();}
   assert.deepEqual(errors,[]);console.log('Saved download links passed: actual native Pricing workbook and clickable notice, PDF new page, Excel action, multiple filenames, receipt collisions, language rerender, untrusted text, failure and dismissal.');

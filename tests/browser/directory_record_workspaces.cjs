@@ -30,6 +30,15 @@ const checks=[],errors=[];
  for(const [kind,id,label]of owners){
   let pane=await open(kind,label);const before=await api('/api/contacts/directory');
   await checkRecordTrim(page,pane,kind,output);
+  if (kind==='leads') {
+    const left=pane.locator('.contacts-record-left');
+    await expandPanels(left,'Linked Contacts');
+    const linkedContact=left.getByRole('button',{name:contact.name,exact:true});
+    await page.mouse.move(0,0);
+    await expect(linkedContact).toHaveCSS('text-decoration-line','none');
+    await linkedContact.hover();
+    await expect(linkedContact).toHaveCSS('text-decoration-line','underline');
+  }
   const rail=pane.locator('.contacts-record-right'), refresh=pane.locator('.contacts-record-toolbar').getByRole('button',{name:'Refresh Records',exact:true}).first();
   for(const refreshButton of await pane.getByRole('button',{name:'Refresh Records',exact:true}).all()) {
     await expect(refreshButton).toHaveClass(/app-refresh-button/);await expect(refreshButton.locator('[aria-hidden="true"]')).toHaveText('↻');
@@ -37,6 +46,7 @@ const checks=[],errors=[];
   if(kind==='accounts'){
     await page.evaluate(()=>{
       const original=HTMLMediaElement.prototype.play;
+      window.CeasefireAudioSettings.setEnabled(true);
       window.notificationSounds=0;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/sounds/radiobleep.mp3')){window.notificationSounds++;return Promise.resolve();}

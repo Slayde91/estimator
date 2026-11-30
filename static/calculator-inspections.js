@@ -359,7 +359,11 @@
       for (const node of rootFor(kind).querySelectorAll('[data-inspection-action="pdf"]')) node.disabled = true;
       const result = await window.CeasefireDownloads.save('/api/project/' + definitions[kind].endpoint,
         {register:snapshot,project_details:window.CeasefireProject.details(),...window.ClassifireRegisterPlans?.exportContext(snapshot)}, {button:trigger});
-      if (result?.saved) { status(kind,''); window.CeasefireDialogs.message({i18nSource:'File saved to {0}.{1}',i18nArgs:[result.path,'']}); }
+      if (result?.saved) {
+        status(kind,'');
+        window.CeasefireNotifications?.rememberDownload?.(result);
+        window.CeasefireDialogs.message({i18nSource:'{0}',i18nArgs:[result.filename]});
+      }
     } catch(error) { status(kind,error.message); }
     finally { state.exporting = false; for (const node of rootFor(kind).querySelectorAll('[data-inspection-action="pdf"]')) node.disabled = false; }
   }

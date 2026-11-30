@@ -1,5 +1,5 @@
 const { referenceExport } = require('./reference_export.cjs');
-const { cycleTheme, modernThemes } = require('./theme_navigation.cjs');
+const { cycleTheme, selectTheme, modernThemes } = require('./theme_navigation.cjs');
 // Document controls exercise real handlers against fixture-owned project/storage.
 const { chromium, expect } = require('@playwright/test');
 const { chooseLibrary } = require('./section_navigation.cjs');
@@ -37,8 +37,11 @@ async function snapshot() { await idle(); return page.evaluate(() => ({ calculat
   await page.keyboard.press('End'); await expect(page.locator('#import-pricing')).toBeFocused();
   await page.keyboard.press('Home'); await expect(page.locator('#export-pricing')).toBeFocused();
   await page.keyboard.press('Escape'); await expect(toggle).toBeFocused(); await expect(menu).toBeHidden();
-  for (const theme of ['ceasefire', 'midnight', 'ocean', ...modernThemes]) {
+  await selectTheme(page, 'ocean');
+  for (const theme of ['ocean', 'ceasefire', 'midnight', ...modernThemes]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const whiteIcon = ['ceasefire', 'midnight', 'modern-simple-crimson'].includes(theme);
+    await expect(toggle.locator('img')).toHaveCSS('filter', whiteIcon ? 'brightness(0) invert(1)' : 'none');
     for (const width of [1146, 752, 390]) {
       await page.setViewportSize({ width, height: 900 }); await toggle.click();
       await expect(menu.getByRole('button')).toHaveCount(2);
@@ -85,6 +88,6 @@ async function snapshot() { await idle(); return page.evaluate(() => ({ calculat
   // Live reference downloads use temporary output and must retain exact project bytes.
   assert.equal(fs.readFileSync(info.project).equals(projectBytes),true,'Temporary reference export preserves the exact saved project bytes'); assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({completed:true,layouts:evidence,exported:path.basename(target),keyboard:true,importChooser:true,draftsPreserved:true,savedProjectPreserved:true,errors},null,2));
-  console.log(`PASS pricing Document keyboard, native export/import chooser, adjacent scope and 15 theme/viewport layouts; Firestopping heading menu and saved drafts preserved. Evidence: ${output}`);
+  console.log(`PASS pricing Document icon, keyboard, native export/import chooser, adjacent scope and ${evidence.length} theme/viewport layouts; Firestopping heading menu and saved drafts preserved. Evidence: ${output}`);
 })().catch(async error=>{console.error(error);console.error(logs.slice(-4000));if(page)await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});process.exitCode=1;})
 .finally(async()=>{fs.writeFileSync(path.join(output,'server.log'),logs);if(browser)await browser.close();server.kill();});

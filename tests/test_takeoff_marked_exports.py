@@ -333,7 +333,14 @@ class TakeoffMarkedPDFTests(unittest.TestCase):
         self.assertEqual(sha256(source.read_bytes()).hexdigest(), original_hash)
         self.assertEqual(self.case.service.get(self.case.session['session_id'])['snapshot'], before)
 
-    def test_monochrome_report_renders_marks_and_branding_but_preserves_source_ink(self):
+    def test_monochrome_report_keeps_the_company_logo_in_colour_and_preserves_source_ink(self):
+        import base64
+        from PIL import Image
+        from estimator.company_settings import DEFAULTS
+        logo = BytesIO()
+        Image.new('RGB', (24, 12), (0, 90, 200)).save(logo, 'PNG')
+        self.case.store.save_company_settings({
+            **DEFAULTS, 'logo': 'data:image/png;base64,' + base64.b64encode(logo.getvalue()).decode()})
         ids = self.create_marks()
         with document_theme('monochrome', custom_pdf_palette=True):
             payload = self.export(ids)[0]
@@ -343,9 +350,9 @@ class TakeoffMarkedPDFTests(unittest.TestCase):
                        if op in (b'RG', b'rg')]
             self.assertIn((.7, .7, .7), colours)  # Original drawing linework
             self.assertTrue(all(r == g == b for r, g, b in colours), colours)
-            self.assertTrue(page.images)
-            for image in page.images:
-                self.assertEqual(image.image.convert('L').histogram()[1:255], [0] * 254)
+            logos = [image.image.convert('RGB') for image in page.images if image.image.size == (24, 12)]
+            self.assertEqual(len(logos), 1)
+            self.assertEqual(logos[0].getcolors(), [(24 * 12, (0, 90, 200))])
 
     def test_selection_scope_is_explicit_and_other_pages_remain_unmarked(self):
         ids = self.create_marks(); payload = self.export([ids[1]])[0]; reader = PdfReader(BytesIO(payload))

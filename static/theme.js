@@ -16,15 +16,15 @@
   if (!root || document.getElementById('theme-toggle')?.dataset.themeReady === 'true') return;
   const documentThemesOnly = document.currentScript?.hasAttribute('data-document-themes-only');
   const themes = [
+    { id: 'cyberpunk-classifire', name: 'CLASSIFIRE', documentTheme: 'ceasefire' },
+    { id: 'ocean', name: 'Ocean' },
     { id: 'ceasefire', name: 'Rouge et Noir' },
     { id: 'midnight', name: 'Midnight' },
-    { id: 'ocean', name: 'Ocean' },
-    { id: 'modern-simple', name: 'Modern Simple', layout: 'sidebar', documentTheme: 'slate' },
-    { id: 'modern-simple-crimson', name: 'Modern Simple Crimson', layout: 'sidebar', documentTheme: 'ceasefire' },
+    { id: 'modern-simple', name: 'Minimalist', layout: 'sidebar', documentTheme: 'slate' },
+    { id: 'modern-simple-crimson', name: 'Crimson', layout: 'sidebar', documentTheme: 'ceasefire' },
     { id: 'modern-colour', name: 'Indigo', layout: 'sidebar', documentTheme: 'ocean' },
     { id: 'modern-plum', name: 'Deep Purple', layout: 'sidebar', documentTheme: 'slate' },
     { id: 'cyberpunk', name: 'Cyberpunk' },
-    { id: 'cyberpunk-classifire', name: 'CLASSIFIRE', documentTheme: 'ceasefire' },
   ];
   const key = 'ceasefire.ui.theme.v1';
   const documentThemes = [['ceasefire','CLASSIFIRE'], ['midnight','Midnight'], ['ocean','Ocean'],
@@ -53,7 +53,7 @@
   // The technician portal uses the document palettes with its own page layout.
   if (!documentThemesOnly) applyAppearance(themes[current]);
   const appearanceAccent = () => themes[current].documentTheme || themes[current].id;
-  const printAccent = () => preferredDocumentTheme || appearanceAccent();
+  const printAccent = () => preferredDocumentTheme || 'ceasefire';
   window.CeasefireTheme = {
     documentThemes, preferredDocumentTheme: () => preferredDocumentTheme,
     downloadHeaders(format = 'pdf') {
@@ -74,15 +74,10 @@
       const [id, name] = documentThemes[index], next = documentThemes[(index + 1) % documentThemes.length][1];
       printButton.dataset.palette = id;
       const names = [name, next].map(term => () => window.CeasefireI18n?.translate(term) || term);
-      for (const attribute of ['aria-label', 'title']) uiAttr(printButton, attribute, 'Document theme: {0}. Next theme: {1}.', names);
+      uiAttr(printButton, 'aria-label', 'Document theme: {0}. Next theme: {1}.', names);
       if (printLabel) uiText(printLabel, name);
-      if (announce) {
-        const notice = document.getElementById('document-theme-status');
-        if (notice) {
-          uiText(notice, '{0} theme selected.', [names[0]]);
-          window.CeasefireNotifications?.show(notice);
-        }
-      }
+      const notice = document.getElementById('document-theme-status');
+      if (announce && notice) uiText(notice, '{0} theme selected.', [names[0]]);
     }
     function apply(announce) {
       const theme = themes[current], next = themes[(current + 1) % themes.length];
@@ -100,10 +95,19 @@
       }
     }
     apply(false);
+    const showPrintTooltip = () => { delete printButton.dataset.tooltipDismissed; };
+    printButton?.addEventListener('pointerenter', showPrintTooltip);
+    printButton?.addEventListener('focus', showPrintTooltip);
+    document.addEventListener?.('keydown', event => {
+      if (event.key === 'Escape' && (printButton?.matches(':hover, :focus-visible') || printLabel?.matches(':hover'))) {
+        printButton.dataset.tooltipDismissed = '';
+      }
+    });
     printButton?.addEventListener('click', () => {
       const index = documentThemes.findIndex(([id]) => id === printAccent());
       preferredDocumentTheme = documentThemes[(index + 1) % documentThemes.length][0];
       try { window.localStorage.setItem(documentKey, preferredDocumentTheme); } catch (_) {}
+      showPrintTooltip();
       updatePrintButton(true);
     });
     button.dataset.themeReady = 'true';

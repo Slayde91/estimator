@@ -1963,7 +1963,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   pdfResponse.resolve(fileSaved());await downloading;
   assert.equal(pdfPath,`/api/calculators/${id}/report.pdf`);assert.equal(pdfBody.inputs.CALCULATOR.B9,2.3456789);
   assert.equal(entry.inputs.CALCULATOR.B9,9);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
-  assert.deepEqual(pdfBody.download,{project_token:'saved-project'});assert.match(byId('calculator-message').textContent,/saved to C:\/Projects\/APPENDIX A.pdf/);assert.match(byId('calculator-message').textContent,/later edits are not included/);
+  assert.deepEqual(pdfBody.download,{project_token:'saved-project'});assert.equal(byId('calculator-message').textContent,'APPENDIX A.pdf');
   }passed++;
 
   // Materials/summary PDFs use their separate endpoint for all calculators and capture every exact draft input.
@@ -1980,12 +1980,11 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
     pending.resolve(fileSaved(`ceasefire-${id}-materials-summary.pdf`));await run;
     assert.equal(path,`/api/calculators/${id}/summary.pdf`);assert.equal(headers.Accept,'application/json');
     assert.deepEqual(body,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789},'EXTRA BOARDS':{D6:7.654321987}},project_details:{},download:{project_token:'saved-project'}});
-    assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Projects/ceasefire-${id}-materials-summary.pdf`));
+    assert.equal(byId('calculator-message').textContent,`ceasefire-${id}-materials-summary.pdf`);
     assert.equal(entry.inputs.CALCULATOR.B9,9.87654321);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
     assert.equal(audit.state.action,false);assert.equal(byId('calculator-summary-pdf').disabled,false);
     assert.equal(byId('calculator-summary-pdf').getAttribute('aria-label'),'Product Summary');
     assert.equal(byId('calculator-summary-pdf').getAttribute('aria-busy'),undefined);
-    assert.match(byId('calculator-message').textContent,/later edits are not included/);
   }passed++;
 
   // Every calculator's Excel register receives its complete clicked draft, including hidden settings and exact decimals.
@@ -2001,7 +2000,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
     pendingRegister.resolve(fileSaved('APPENDIX A.xlsx'));await registerRun;
     assert.equal(registerPath,`/api/calculators/${id}/register.xlsx`);assert.equal(registerHeaders.Accept,'application/json');
     assert.deepEqual(registerBody,{inputs:{CALCULATOR:{B9:2.3456789},SETTINGS:{D37:0.123456789}},download:{project_token:'saved-project'}});
-    assert.match(byId('calculator-message').textContent,/saved to C:\/Projects\/APPENDIX A.xlsx/);
+    assert.equal(byId('calculator-message').textContent,'APPENDIX A.xlsx');
     assert.equal(entry.inputs.CALCULATOR.B9,9.87654321);assert.equal(JSON.parse(entry.saved).CALCULATOR.B9,2.3456789);
     assert.equal(audit.state.action,false);assert.equal(byId('calculator-excel').disabled,false);assert.equal(byId('calculator-pdf').disabled,false);
     assert.equal(byId('calculator-excel').getAttribute('aria-busy'),undefined);assert.equal(byId('calculator-excel').getAttribute('aria-label'),`${id==='ductwork'?'Duct':'Steel'} Schedule`);
@@ -2032,7 +2031,7 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
   audit.state.entries.set('ductwork',switchedEntry);audit.state.current='ductwork';
   switchedRegister.resolve(fileSaved(filename));await switchedRun;
   assert.equal(audit.current(),switchedEntry);assert.equal(switchedEntry.inputs.CALCULATOR.B9,99);assert.equal(entry.inputs.CALCULATOR.B9,4.1234567);assert.equal(switchedBody.inputs.CALCULATOR.B9,4.1234567);
-  assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Projects/${filename}`));assert.match(byId('calculator-message').textContent,/current draft was kept/);
+  assert.equal(byId('calculator-message').textContent,filename);
   }passed++;
 
   // Every calculator export captures its destination at click time. A later
@@ -2060,10 +2059,10 @@ const deadline = setTimeout(() => { console.error(`Calculator UI checks stalled 
       assert.deepEqual(sent.body.project_details,withDetails?{project_no:'CF-before'}:undefined);
       projectToken='project-after-save-as';projectNo='CF-after';
       pending.resolve(fileSaved(filename,'project',`C:/Before/${filename}`));await firstRun;
-      assert.ok(byId('calculator-message').textContent.includes(`saved to C:/Before/${filename}`));assert.equal(audit.state.action,false);
+      assert.equal(byId('calculator-message').textContent,filename);assert.equal(audit.state.action,false);
       pending=deferred();const secondRun=download();await flush();assert.deepEqual(sent.body.download,{project_token:'project-after-save-as'});
       projectToken=null;projectNo='';pending.resolve(fileSaved(filename,'project',`C:/After/${filename}`));await secondRun;
-      assert.ok(byId('calculator-message').textContent.includes(`saved to C:/After/${filename}`));
+      assert.equal(byId('calculator-message').textContent,filename);
       let unsavedRequests=0;audit.setFetch(async()=>{unsavedRequests++;return fileSaved(filename);});await download();
       assert.equal(unsavedRequests,0);assert.match(byId('calculator-message').textContent,/Save the current project/);
       assert.equal(entry.inputs.CALCULATOR.B9,7.123456789012345);assert.equal(entry.inputs.SETTINGS.B6,.123456789012345);

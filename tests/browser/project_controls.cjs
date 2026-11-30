@@ -97,7 +97,8 @@ function contrast(a,b) {
   const beforeThemes = await snapshot(), save = page.locator('#save-current-project');
   await page.getByRole('button',{name:'Settings',exact:true}).click(); await idle();
   evidence.appearance = [];
-  for (const theme of ['ceasefire','midnight','ocean']) {
+  await page.locator('#theme-toggle').click();
+  for (const theme of ['ocean','ceasefire','midnight']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     const palette = theme === 'ceasefire' ? {
       'theme-raised':'rgb(255, 255, 255)', accent:'rgb(17, 24, 39)', 'theme-button':'rgb(208, 0, 27)',
@@ -137,7 +138,7 @@ function contrast(a,b) {
     await expect(button).toHaveCSS('height','42px');
     await page.locator('#theme-toggle').click();
   }
-  for (const current of ['cyberpunk','cyberpunk-classifire']) {
+  for (const current of ['cyberpunk','cyberpunk-classifire','ocean']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme',current);
     await page.locator('#theme-toggle').click();
   }

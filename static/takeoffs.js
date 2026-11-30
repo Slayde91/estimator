@@ -861,18 +861,35 @@
     else if (result.saved) message(result.filename);
     else throw new Error("The PDF file save could not be confirmed.");
   }
-  async function open() { build(); state.active = true; await ensureSession(); renderData(); scheduleLinkedThickness(true); return !state.document || await renderPage() === true; }
+  async function open() {
+    build(); state.active = true;
+    // Keep a mode button from becoming disabled between pointer-down and click
+    // when the newly rendered drawing starts its background evidence write.
+    const opening = state.openingWorkspace = Symbol();
+    refreshNavigation();
+    try {
+      await ensureSession();
+      if (state.openingWorkspace !== opening) return false;
+      renderData(); scheduleLinkedThickness(true);
+      return !state.document || await renderPage() === true;
+    } finally {
+      if (state.openingWorkspace === opening) {
+        state.openingWorkspace = null;
+        refreshNavigation();
+      }
+    }
+  }
   function refreshNavigation() {
     for (const host of [$("takeoff-navigation-menu"), $("takeoff-pages")]) {
       for (const choice of host?.querySelectorAll("[data-mode]") || []) {
-        choice.disabled = !!(state.busy || state.physicalPlacing || state.navigationBusy || !labels[choice.dataset.mode]);
+        choice.disabled = !!(state.busy || state.physicalPlacing || state.navigationBusy || state.openingWorkspace || !labels[choice.dataset.mode]);
         choice.setAttribute("aria-pressed", String(inWorkspace(choice.dataset.mode) && (!choice.dataset.physicalScope || choice.dataset.physicalScope === state.physicalScope)));
       }
     }
   }
   async function selectWorkspace(mode, scope) {
     if (mode === "walls_floors") mode = isArea() ? state.mode : "wall";
-    if (!labels[mode] || scope && (mode !== "physical" || !["defect_reports", "service_plans"].includes(scope)) || state.busy || state.physicalPlacing || state.navigationBusy) return false;
+    if (!labels[mode] || scope && (mode !== "physical" || !["defect_reports", "service_plans"].includes(scope)) || state.busy || state.physicalPlacing || state.navigationBusy || state.openingWorkspace) return false;
     state.navigationBusy = true; refreshNavigation();
     try {
       build(); await ensureSession();
@@ -5428,7 +5445,7 @@
     resetPlanInteraction();
     cancelSelectionGesture(); state.autoScalePages?.clear(); if (state.settingsEditor) clearTimeout(state.settingsEditor.timer); state.settingsOpen = false; state.settingsDirty = false; state.settingsEditor = null;
     const physical = state.physicalUI; state.physicalUI = null; physical?.destroy(); state.physicalSelected.clear(); state.physicalVisible.clear(); state.physicalHovered = null; state.physicalPreviews.clear(); state.physicalScope = "defect_reports"; state.physicalDetailsOpen = false; state.physicalPlacing = false;
-    state.generation = (state.generation || 0) + 1; state.opening = null; ++state.renderId; ++state.searchId; state.pending?.cancel?.(); void releaseDocuments();
+    state.generation = (state.generation || 0) + 1; state.opening = null; state.openingWorkspace = null; ++state.renderId; ++state.searchId; state.pending?.cancel?.(); void releaseDocuments();
     state.session = null; state.railKey = null; state.pageError = null; state.saved = prepared.saved; state.document = null; state.page = 1; state.calibration = ""; state.calibrationContext = null; state.calibrationSelections.clear(); state.viewportSelection = ""; state.calibrationTarget = null; state.viewportsOpen = false; state.selected.clear(); state.hidden.clear(); state.points = []; state.pendingViewport = null; state.zoomAnchor = null; state.retraceId = null; state.exclusionItemId = null; state.formDirty = false; state.tool = "select"; state.viewport = null; state.searchHits = []; state.resultMap.clear();
     if (prepared.session) accept(prepared.session);
     if (!preservePrevious && prior && prior !== state.session?.session_id) void discardPreparedSession(prior);

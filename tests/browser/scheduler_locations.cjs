@@ -1,5 +1,6 @@
 // Deterministic GPS/permission/timer acceptance. Only disposable accounts and synthetic Sydney points.
 const {chromium,expect} = require('@playwright/test');
+const {themeColors} = require('./theme_navigation.cjs');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname,'../..'), output = path.join(root,'.runtime/browser-qa',`scheduler-locations-${Date.now()}`);
@@ -80,7 +81,10 @@ async function expectSchedulerRole(admin) {
   });
   await page.goto(base+'/');await page.waitForFunction(()=>window.CeasefireDesktop?.status()?.ready);
   await page.locator('#scheduler-navigation').click();
-  await page.getByRole('button',{name:'Clock in',exact:true}).click();let modal=page.locator('dialog[open]');
+  const actionColour = (await themeColors(page, ['theme-button']))['theme-button'];
+  const clockIn = page.getByRole('button',{name:'Clock in',exact:true});
+  await expect(clockIn).toHaveCSS('background-color',actionColour);
+  await clockIn.click();let modal=page.locator('dialog[open]');
   await modal.getByRole('button',{name:'Clock in',exact:true}).click();await expect(modal).toContainText('Location access is blocked');
   assert.equal(requests.filter(row=>row.action==='clock/in').length,0);
   await page.evaluate(()=>window.__gpsMode='stale');await modal.getByRole('button',{name:'Clock in',exact:true}).click();await expect(modal).toContainText('old or invalid location');
@@ -129,7 +133,7 @@ async function expectSchedulerRole(admin) {
   await expect(openClock).not.toHaveAttribute('aria-description',/.+/);
   checks.push('a failed scheduled check keeps its warning and waits half an hour before automatically retrying and saving the next fix');
   await page.clock.fastForward(60000);
-  const clockOut=page.getByRole('button',{name:'Clock out',exact:true});await expect(clockOut).toHaveCSS('background-color','rgb(23, 103, 178)');await clockOut.click();
+  const clockOut=page.getByRole('button',{name:'Clock out',exact:true});await expect(clockOut).toHaveCSS('background-color',actionColour);await clockOut.click();
   await expect(page.getByRole('button',{name:'Clock in',exact:true})).toBeVisible();
   assert.equal(points.length,5);assert.ok(requests.find(row=>row.action==='clock/out').payload.location);
   assert.equal(requests.filter(row=>row.action==='locations').length,3,'Clock-out must carry its final fix without an extra periodic write');

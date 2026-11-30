@@ -167,6 +167,18 @@ async function idle() {
   await projects(); await page.locator('#project-search').fill('');
   await expect(page.locator('.project-list-row')).toHaveCount(6);
   await page.screenshot({path:path.join(output,'projects-list-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:300,height:844});
+  for(const locale of ['en','ar']){
+    await page.evaluate(language=>window.CeasefireI18n.setLanguage(language,false),locale);
+    await toggle.click();
+    const [view,columns,menu]=await Promise.all([
+      picker.locator('summary').boundingBox(),toggle.boundingBox(),chooser.locator('.commercial-menu-options').boundingBox()
+    ]);
+    if(locale==='en')assert.ok(columns.y>=view.y+view.height,'Columns wraps below View at 300px');
+    assert.ok(menu.x>=0 && menu.x+menu.width<=300,'Columns menu fits at 300px in '+locale+': '+JSON.stringify(menu));
+    await toggle.press('Escape');
+  }
+  await page.evaluate(()=>window.CeasefireI18n.setLanguage('en',false));
   for(const width of [1254,390,320]){
     await page.setViewportSize({width,height:844});
     await toggle.click();

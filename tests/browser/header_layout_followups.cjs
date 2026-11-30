@@ -22,14 +22,17 @@ async function navigationScale(){
   // Flush lazy CSSOM attribute serialization before restoring an absent style.
   const restore=s=>{for(const[name,value,priority]of s.properties)if(value)s.node.style.setProperty(name,value,priority);else s.node.style.removeProperty(name);if(s.attribute===null&&s.node.style.length===0){s.node.getAttribute('style');s.node.removeAttribute('style');}};
   if(buttons.some(b=>getComputedStyle(b).boxSizing!=='border-box'))throw Error('Scale probe requires the original border-box button sizing');
-  const nav=el.querySelector('nav'),wrapperStyle=save(el,['zoom','width','max-width']),navStyle=save(nav,['width','max-width']),styles=[wrapperStyle,navStyle,...buttons.map(b=>save(b,['width','height']))],artwork=buttons.map(b=>b.querySelector('svg').outerHTML),actualBefore=measure();
+  const nav=el.querySelector('nav'),wrapperStyle=save(el,['zoom','width','max-width']),navStyle=save(nav,['width','max-width','flex-wrap']),styles=[wrapperStyle,navStyle,...buttons.map(b=>save(b,['width','height']))],artwork=buttons.map(b=>b.querySelector('svg').outerHTML),actualBefore=measure();
   let naturalUnscaled,controlledUnscaled,controlledPrevious,controlledScaled;
   try{
    el.style.zoom='1';if(innerWidth<=720)el.style.width='100%';naturalUnscaled=measure();
-   // Font engines round auto-sized glyph advances differently at smaller sizes.
-   // Hold original boxes and wrap width while measuring CSS scale; responsive
-   // wrapping is checked independently on the restored real layout.
-   el.style.width=(naturalUnscaled.wrapper.width+8)+'px';el.style.maxWidth='none';nav.style.width=(naturalUnscaled.nav.width+8)+'px';nav.style.maxWidth='none';
+   // A wrap breakpoint can move a whole row when the browser rounds scaled
+   // widths. Measure flex controls on one line, retaining the mobile grid.
+   // The untouched responsive navigation is checked before and after the probe.
+   const flex=getComputedStyle(nav).display==='flex';
+   if(flex)nav.style.flexWrap='nowrap';
+   el.style.width=flex?'max-content':naturalUnscaled.wrapper.width+'px';el.style.maxWidth='none';
+   nav.style.width=flex?'max-content':naturalUnscaled.nav.width+'px';nav.style.maxWidth='none';
    for(const[index,b]of buttons.entries()){b.style.width=naturalUnscaled.buttons[index].width+'px';b.style.height=naturalUnscaled.buttons[index].height+'px';}
    controlledUnscaled=measure();el.style.zoom=".65";controlledPrevious=measure();el.style.zoom=".78";controlledScaled=measure();
   }finally{for(const s of styles)restore(s);}

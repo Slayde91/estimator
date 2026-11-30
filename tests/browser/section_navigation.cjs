@@ -19,7 +19,9 @@ async function chooseTakeoff(page, name, { waitForSelection = true } = {}) {
 }
 async function chooseLibrary(page, kind) {
   // Keyboard opening also works when a viewport change leaves the pointer on the toggle.
-  await page.locator('#library-navigation-toggle').press('ArrowDown');
+  const toggle = page.locator('#library-navigation-toggle');
+  await toggle.waitFor({state:'visible'});
+  await toggle.press('ArrowDown');
   const choice = page.locator(`#library-navigation-menu [data-library-kind="${kind}"]`);
   await expect(choice).toBeVisible();
   await choice.click();

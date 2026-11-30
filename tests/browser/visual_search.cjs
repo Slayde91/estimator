@@ -79,7 +79,10 @@ function contrast(a,b){const luminance=rgb=>{const c=rgb.match(/[\d.]+/g).slice(
   const marker=page.locator(`.takeoff-physical-marker-hit[data-physical-id="${service.id}"]`);await marker.scrollIntoViewIfNeeded();const markerBox=await marker.boundingBox();
   await response(async()=>{await page.mouse.move(markerBox.x+markerBox.width/2,markerBox.y+markerBox.height/2);await page.mouse.down();await page.mouse.move(markerBox.x+markerBox.width/2+24,markerBox.y+markerBox.height/2+18,{steps:16});await page.mouse.up();},'/physical/apply');await settingsSettled(page);
   after=await snapshot();const moved=after.service_plans.services[0];assert.notDeepEqual(moved.annotation.point,service.annotation.point);assert.deepEqual(moved.evidence,service.evidence);assert.equal(moved.quantity,2);assert.deepEqual(after.service_plans.barriers,barriersBeforeDrag);evidence.serviceMarkerDragPreservesEvidenceAndQuantity=true;evidence.serviceMarkerDragPreservesBarriers=true;
-  await page.locator(`tr[data-physical-id="${service.id}"] .takeoff-row-link`).click();const details=page.getByRole('complementary',{name:'Item Details',exact:true});await expect(details).toBeVisible();
+  // Edit opens the inspector directly. The record link also navigates and refits the source drawing.
+  await page.locator(`tr[data-physical-id="${service.id}"]`).getByRole('button',{name:'Edit',exact:true}).click();
+  const details=page.getByRole('complementary',{name:'Item Details',exact:true});
+  await expect(details.getByLabel('Service ID in Item Details',{exact:true})).toHaveValue(service.id);
   await response(async()=>{const size=details.getByLabel('Service Size (mm)',{exact:true});await size.fill('32');await size.press('Tab');},'/physical/apply');await settingsSettled(page);after=await snapshot();assert.equal(after.service_plans.services[0].quantity,2);assert.equal(after.service_plans.services[0].fields.size,'32');evidence.serviceFieldsEditable=true;
   await page.screenshot({path:path.join(output,'visible-service-callout.png'),fullPage:true});
   const download=waitForTakeoffDownload(page);await page.evaluate(()=>window.CeasefireTakeoffs.downloadDrawing());const saved=await download;const marked=path.join(output,saved.suggestedFilename());await saved.saveAs(marked);

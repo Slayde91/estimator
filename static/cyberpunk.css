@@ -294,7 +294,7 @@ html:root[data-theme|="cyberpunk"]:not([data-theme="ceasefire"]) {
 @media (max-width:570px) {
   html:root[data-theme|="cyberpunk"] .app-header .nav-button.nav-icon { padding-inline:2px; }
   html:root[data-theme|="cyberpunk"] .app-header .nav-icon > span.nav-page-label {
-    font-family:var(--cy-ui); font-size:.67rem; overflow-wrap:normal; hyphens:auto;
+    font-family:var(--cy-ui); font-size:.67rem; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; hyphens:auto;
   }
 }
 

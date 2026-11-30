@@ -84,7 +84,7 @@
     project.value = prepared.library_drafts && clone(prepared.library_drafts); project.records = readyRecords(prepared); project.saved = JSON.stringify(project.value); projectChanged();
   }
   async function completeProjectSnapshot() {
-    document.activeElement?.blur?.();
+    if (document.activeElement?.closest?.("#firestopping-library-editor")) document.activeElement.blur();
     clearTimeout(state.timer);
     if (state.diagramReading) throw new Error("Wait for the library diagram to finish loading before saving the project.");
     const calculation = state.calculation;

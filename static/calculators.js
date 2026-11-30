@@ -2182,6 +2182,7 @@ window.CeasefireScheduleColumns = (() => {
     if (!entry?.result || entry !== current()) return;
     settingsWidthObserver?.disconnect();
     const grid = $("calculator-grid"), result = entry.result, metadata = displayMetadata(entry), page = pageDefinition(entry);
+    entry.scheduleTheme = null;
     const sectionSpacing = Boolean(result.section_spacing ?? metadata.section_spacing);
     grid.classList.toggle("calculator-grid-expanded", Boolean(metadata.expand_tables));
     grid.classList.toggle("calculator-steel-lookup", entry.definition.id === "steel_vermiculite" && entry.sheet === "CALCULATOR");
@@ -2402,6 +2403,7 @@ window.CeasefireScheduleColumns = (() => {
       grid.append(sample);
       choiceFont = window.getComputedStyle(sample).font;
       sample.remove();
+      entry.scheduleTheme = document.documentElement.dataset.theme;
     }
     const headRow = node("tr");
     if (syntheticLine) { const heading = uiNode("th", "calculator-line-number", "Line"); heading.scope = "col"; heading.dataset.scheduleColumn = "virtual:line"; headRow.append(heading); }
@@ -2701,11 +2703,15 @@ window.CeasefireScheduleColumns = (() => {
     while (map.size > limit) map.delete(map.keys().next().value);
   }
 
+  function scheduleThemeMatches(theme) {
+    return !theme || theme === document.documentElement.dataset.theme;
+  }
+
   function retainPage(entry) {
     const cache = entry && navigationCache(entry);
     if (!cache || state.gridEntry !== entry || entry.invalid.size || entry.pendingResult || entry.needsRender || cache.sheets.get(entry.sheet) !== entry.result || entry.renderedPage !== currentPage(entry)) return;
     const grid = $("calculator-grid");
-    retainRecent(cache.pages, currentPage(entry), { nodes: [...grid.children], result: entry.result, signature: entry.choiceSignature,
+    retainRecent(cache.pages, currentPage(entry), { nodes: [...grid.children], result: entry.result, signature: entry.choiceSignature, scheduleTheme: entry.scheduleTheme,
       factorButtons: entry.factorView ? [...$("calculator-pages").children] : null,
       totals: entry.productTotalsElement, steelNotes: entry.boardSteelNotesElement, scrollLeft: grid.scrollLeft, scrollTop: grid.scrollTop,
       optionNodes: [...$("calculator-option-lists").children], optionLists: new Map(state.optionLists), optionKeys: state.optionKeys,
@@ -2737,7 +2743,7 @@ window.CeasefireScheduleColumns = (() => {
     if (result) {
       state.calculating = false;
       entry.result = result; latestCells(entry, result);
-      if (view && view.result === result) {
+      if (view && view.result === result && scheduleThemeMatches(view.scheduleTheme)) {
         const grid = $("calculator-grid"); grid.replaceChildren(...view.nodes);
         if (view.factorButtons) {
           $("calculator-pages").replaceChildren(...view.factorButtons);
@@ -2748,7 +2754,7 @@ window.CeasefireScheduleColumns = (() => {
         grid.classList.toggle("calculator-grid-expanded", view.expanded);
         grid.classList.toggle("calculator-steel-lookup", entry.definition.id === "steel_vermiculite" && entry.sheet === "CALCULATOR");
         grid.scrollLeft = view.scrollLeft; grid.scrollTop = view.scrollTop;
-        entry.productTotalsElement = view.totals; entry.boardSteelNotesElement = view.steelNotes; entry.choiceSignature = view.signature;
+        entry.productTotalsElement = view.totals; entry.boardSteelNotesElement = view.steelNotes; entry.choiceSignature = view.signature; entry.scheduleTheme = view.scheduleTheme;
         entry.renderedSheet = entry.sheet; entry.renderedPage = page; entry.needsRender = false; state.gridEntry = entry;
         refreshScheduleDeleteControls(entry);
         syncScheduleColumns(entry);
@@ -2864,8 +2870,10 @@ window.CeasefireScheduleColumns = (() => {
     window.CeasefireProposalCalculators?.showWorkbook?.();
     if (id === state.current && Boolean(current()?.factorView) === factorView && state.gridEntry === current() && current()?.result && !current().needsRender
         && displayPages(current().definition, factorView).some(page => page.id === currentPage(current()))) {
-      refreshScheduleDeleteControls(current());
-      $("calculator-workspace").hidden = false; renderChoices(); return true;
+      $("calculator-workspace").hidden = false;
+      if (scheduleThemeMatches(current().scheduleTheme)) refreshScheduleDeleteControls(current());
+      else renderGrid(current());
+      renderChoices(); return true;
     }
     try {
       let entry = state.entries.get(id);
@@ -3064,7 +3072,7 @@ window.CeasefireScheduleColumns = (() => {
   $("calculator-summary-pdf").addEventListener("click", downloadMaterialsSummaryPdf);
   window.addEventListener("beforeunload", (event) => { if ([...state.entries.values()].some((entry) => dirty(entry) || entry.invalid.size)) { event.preventDefault(); event.returnValue = ""; } });
   function projectSnapshot() {
-    document.activeElement?.blur?.();
+    if (document.activeElement?.closest?.("#calculator-workspace")) document.activeElement.blur();
     if (state.action) throw new Error("Wait for the current calculator action to finish.");
     if ([...state.entries.values()].some((entry) => entry.invalid.size)) throw new Error("Correct the invalid calculator inputs before saving a project.");
     return Object.fromEntries([...state.entries].map(([id, entry]) => [id, { inputs: clone(entry.inputs), ...scheduleState(entry) }]));

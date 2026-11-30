@@ -2814,7 +2814,8 @@
     let projectWritten = false;
     projectBusy(true, "save-current-project");
     try {
-      document.activeElement?.blur?.();
+      // A download can save in the background while the user is editing another field.
+      if (!automatic) document.activeElement?.blur?.();
       if (inputProblem()) throw new Error(inputProblem());
       // Validate the project pricing draft without applying it yet. Cancelling
       // Save As or a failed write must retain the exact current editing state.

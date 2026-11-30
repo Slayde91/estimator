@@ -21,6 +21,15 @@ const ready=new Promise((resolve,reject)=>{let value='';const timer=setTimeout((
 async function idle(){await expect(page.locator('#calculator-grid')).toHaveAttribute('aria-busy','false',{timeout:60000});await page.waitForFunction(()=>!window.CeasefireActivity?.active);}
 async function draft(){return page.evaluate(()=>window.CeasefireCalculators.completeProjectSnapshot());}
 async function tab(label){await page.locator('#calculator-pages').getByRole('button',{name:label,exact:true}).click();await idle();}
+async function appearance(theme){
+ await page.locator('.nav-button[data-view="settings"]').click();
+ const root=page.locator('html'),toggle=page.locator('#theme-toggle');
+ const first=await root.getAttribute('data-theme');
+ while(await root.getAttribute('data-theme')!==theme){
+  await toggle.click();
+  assert.notEqual(await root.getAttribute('data-theme'),first,`Appearance theme ${theme} is available`);
+ }
+}
 async function screenshot(name){
  // Focused horizontal regions may scroll the page. Compose full-page evidence
  // from its real top so a sticky header is not painted over a middle section.
@@ -62,6 +71,15 @@ async function geometry(title,width){
  const info=await ready;assert.notEqual(info.port,8765);evidence.fixturePort=info.port;
  browser=await chromium.launch({headless:true,...(process.env.CEASEFIRE_BROWSER_CHANNEL?{channel:process.env.CEASEFIRE_BROWSER_CHANNEL}:{})});evidence.toolchain.browser=browser.version();page=await browser.newPage({viewport:{width:1146,height:850}});page.setDefaultTimeout(60000);page.on('pageerror',error=>errors.push(error.message));
  await page.goto(`http://127.0.0.1:${info.port}/`);await page.waitForFunction(()=>window.CeasefireDesktop?.status().ready);await page.waitForFunction(()=>!window.CeasefireActivity?.active);
+ // Keep one schedule on screen and a second one in the navigation cache.
+ await appearance('modern-simple');
+ await chooseCalculator(page,'Duct');await idle();await tab('SCHEDULE');
+ await chooseCalculator(page,'Steel (spray)');await idle();const beforeTheme=await draft();
+ await appearance('cyberpunk-classifire');
+ await chooseCalculator(page,'Steel (spray)');await idle();await geometry('Reopened spray after theme change',1146);
+ await chooseCalculator(page,'Duct');await idle();await geometry('Cached duct after theme change',390);
+ assert.deepEqual(await draft(),beforeTheme,'Refreshing schedule widths preserves calculator inputs');
+ await page.setViewportSize({width:1146,height:850});
  await chooseCalculator(page,'Steel (spray)');await idle();await expect(page.locator('#calculator-sheet-title')).toHaveText('SCHEDULE');
  await expect(page.locator('#calculator-pages').getByRole('button',{name:'START',exact:true})).toHaveCount(0);await expect(page.locator('#calculator-pages').getByRole('button',{name:'Factor Calcs',exact:true})).toHaveCount(0);
  await tab('SETTINGS');await page.locator('[data-calculator-settings-section="A9"]').click();

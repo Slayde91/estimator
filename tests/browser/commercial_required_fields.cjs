@@ -90,10 +90,29 @@ async function rich(host,key,text,collapse=false){const details=host.locator(`de
  await work.getByLabel('Description of works',{exact:true}).fill('');
  order=(await saved(work)).find(row=>row.kind==='work_order');
  assert.equal(order.fields.order.description,'');assert.equal(order.status,'In progress');
+ // Start editing just before the exported PDF's background project save captures the form.
+ await page.waitForFunction(()=>!window.CeasefireDownloads.hasPendingOperation());
+ await page.evaluate(()=>{
+   const project=window.CeasefireProject, save=project.saveAfterDownload;
+   project.saveAfterDownload=async target=>{
+     project.saveAfterDownload=save;
+     await new Promise(resolve=>{window.resumeRequiredFieldsProjectSave=resolve;});
+     return save(target);
+   };
+ });
  await downloadWork(work);
+ const startDate=work.getByLabel('Proposed start date',{exact:true});
+ await page.waitForFunction(()=>typeof window.resumeRequiredFieldsProjectSave==='function');
+ await startDate.focus();
+ const textDate=await startDate.evaluate(input=>input.type==='text');
+ if(textDate)await page.keyboard.press('ControlOrMeta+a');
+ await page.evaluate(()=>window.resumeRequiredFieldsProjectSave());
+ await page.waitForFunction(()=>!window.CeasefireDownloads.hasPendingOperation());
+ await expect(startDate).toBeFocused();
  const persisted=(await model()).documents.find(row=>row.id===order.id);assert.equal(persisted.status,'In progress');assert.equal(persisted.fields.signatures.progress_by,undefined);
  checks.push('Save and PDF preserve the signed stage and blank fields without manufacturing a progress signature');
- await work.getByLabel('Proposed start date',{exact:true}).fill('');
+ if(textDate)await page.keyboard.press('Delete');else await startDate.fill('');
+ await expect(startDate).toHaveValue('');
  await work.getByRole('button',{name:'Clear Prepared by',exact:true}).click();
  await page.getByRole('dialog',{name:'Clear section and later sections?',exact:true}).getByRole('button',{name:'Clear section',exact:true}).click();
  await idle();

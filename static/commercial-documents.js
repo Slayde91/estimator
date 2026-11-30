@@ -3582,13 +3582,11 @@
     setDisabled(true);
     try {
       if(!operation.editor.source) {
-        // Let an invoice PDF finish its in-flight project snapshot before recording a receipt.
-        if (payment) {
-          state.syncingProject = true;
-          try { await window.CeasefireDownloads?.finishCurrentProjectSave?.(); }
-          finally { state.syncingProject = false; }
-          assertDocumentOperation(operation);
-        }
+        // A previous PDF may still be writing this project when the next document is saved.
+        state.syncingProject = true;
+        try { await window.CeasefireDownloads?.finishCurrentProjectSave?.(); }
+        finally { state.syncingProject = false; }
+        assertDocumentOperation(operation);
         validateRecipient(operation.editor);
         await window.CeasefireProjectPane?.beforeProjectSave?.();
       }

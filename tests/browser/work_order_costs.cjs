@@ -18,7 +18,7 @@ server.stderr.on('data',chunk=>{logs+=chunk;});
 const button = (host,name) => host.getByRole('button',{name,exact:true});
 async function test() {
   const [line] = await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(90000)});
-  const {port} = JSON.parse(line), base='http://127.0.0.1:'+port;
+  const {port, project} = JSON.parse(line), base='http://127.0.0.1:'+port;
   assert.notEqual(port,8765);
   browser=await chromium.launch();
   const context=await browser.newContext({viewport:{width:1600,height:960}});
@@ -40,12 +40,41 @@ async function test() {
   const lineItem=quote.locator('.commercial-lines tbody tr').last();
   await lineItem.getByRole('combobox').fill('Site works');
   await lineItem.locator('input').last().fill('100');
+  // Hold the PDF's project-save response while the user creates the linked Work Order.
+  let releaseQuoteSave;
+  const quoteSaveHeld = new Promise(resolve => { releaseQuoteSave = resolve; });
+  await page.route('**/api/project/save', async route => {
+    const response = await route.fetch();
+    await quoteSaveHeld;
+    await route.fulfill({response});
+  }, {times:1});
+  const quoteProjectSave = page.waitForRequest('**/api/project/save');
   await save(quote,true);
+  await quoteProjectSave;
   await openProjectSection(page,'work-orders'); await button(wo,'New Work Order').click();
   const quoteSelect=wo.getByLabel('Linked Quote',{exact:true});
   await quoteSelect.selectOption(await quoteSelect.locator('option:not([value=""])').first().getAttribute('value'));
   await wo.getByLabel('Estimated cost (including GST)',{exact:true}).fill('200');
-  await save(wo);
+  // Observe when this save joins the actual outstanding promise, without changing it.
+  await page.evaluate(() => {
+    const downloads = window.CeasefireDownloads, finish = downloads.finishCurrentProjectSave;
+    downloads.finishCurrentProjectSave = () => {
+      const pending = finish();
+      window.workOrderWaitedForQuoteSave = Boolean(pending);
+      downloads.finishCurrentProjectSave = finish;
+      return pending;
+    };
+  });
+  try {
+    await button(wo.locator('.commercial-editor-actions'),'Save').click();
+    await expect.poll(() => page.evaluate(() => window.workOrderWaitedForQuoteSave),
+      {message:'Work Order Save must wait for the Quote PDF project save'}).toBe(true);
+  } finally { releaseQuoteSave(); }
+  await expect(wo.locator('.commercial-message')).toContainText('Document saved.');
+  const documents = JSON.parse(fs.readFileSync(project, 'utf8')).commercial_documents.documents;
+  const savedOrder = documents.find(doc => doc.kind === 'work_order');
+  assert.equal(savedOrder.fields.order.quote_id, documents.find(doc => doc.kind === 'quote').id);
+  assert.equal(Number(savedOrder.fields.order.estimated_cost), 200);
   await openProjectSection(page,'purchase-orders'); await button(po,'New Purchase Order').click();
   const link=po.getByLabel('Linked Work Order',{exact:true});
   await link.selectOption(await link.locator('option:not([value=""])').first().getAttribute('value'));

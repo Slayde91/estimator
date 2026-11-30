@@ -27,15 +27,11 @@ async function seedRegisterParity(page,fixture) {
   });
 }
 
-async function settled(control) {
-  await control.evaluate(async el => {
+async function appearance(control) {
+  async function measure(el) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     await Promise.all(el.getAnimations({subtree:true}).map(animation => animation.finished.catch(() => {})));
-  });
-}
-async function appearance(control) {
-  await settled(control);
-  return control.evaluate(el => {
+    if (!el.isConnected || el.closest('html.app-busy, [aria-busy="true"], [data-cursor-role="busy"]')) return null;
     const css = getComputedStyle(el), box = el.getBoundingClientRect();
     const properties = ['backgroundColor','backgroundImage','color','borderTopWidth','borderTopStyle','borderTopColor','borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft','fontFamily','fontSize','fontWeight','lineHeight','boxShadow','outlineColor','outlineWidth','outlineStyle','outlineOffset','opacity','cursor'];
     const icon = el.querySelector('svg') || el.querySelector('img') || el.querySelector('.button-symbol');
@@ -47,7 +43,13 @@ async function appearance(control) {
       else if (icon.matches('.button-symbol') && !icon.children.length) Object.assign(glyph,{text:icon.textContent,fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,lineHeight:style.lineHeight});
     }
     return {width:box.width,height:box.height,css:Object.fromEntries(properties.map(key => [key,css[key]])),glyph};
-  });
+  }
+  let sample;
+  await expect.poll(async () => {
+    sample = await control.evaluate(measure);
+    return sample !== null;
+  }, {message:'Read the register control after the application finishes updating', timeout:30000}).toBe(true);
+  return sample;
 }
 async function states(page,control) {
   await control.click({trial:true});

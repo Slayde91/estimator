@@ -863,8 +863,6 @@
   }
   async function open() {
     build(); state.active = true;
-    // Keep a mode button from becoming disabled between pointer-down and click
-    // when the newly rendered drawing starts its background evidence write.
     const opening = state.openingWorkspace = Symbol();
     refreshNavigation();
     try {
@@ -879,17 +877,22 @@
       }
     }
   }
+  function workspaceNavigationLocked() {
+    // Restored PDFs must finish rendering before switching modes. An empty
+    // workspace can share its pending session request with the first selection.
+    return state.busy || state.physicalPlacing || state.navigationBusy || Boolean(state.openingWorkspace && state.document);
+  }
   function refreshNavigation() {
     for (const host of [$("takeoff-navigation-menu"), $("takeoff-pages")]) {
       for (const choice of host?.querySelectorAll("[data-mode]") || []) {
-        choice.disabled = !!(state.busy || state.physicalPlacing || state.navigationBusy || state.openingWorkspace || !labels[choice.dataset.mode]);
+        choice.disabled = workspaceNavigationLocked() || !labels[choice.dataset.mode];
         choice.setAttribute("aria-pressed", String(inWorkspace(choice.dataset.mode) && (!choice.dataset.physicalScope || choice.dataset.physicalScope === state.physicalScope)));
       }
     }
   }
   async function selectWorkspace(mode, scope) {
     if (mode === "walls_floors") mode = isArea() ? state.mode : "wall";
-    if (!labels[mode] || scope && (mode !== "physical" || !["defect_reports", "service_plans"].includes(scope)) || state.busy || state.physicalPlacing || state.navigationBusy || state.openingWorkspace) return false;
+    if (!labels[mode] || scope && (mode !== "physical" || !["defect_reports", "service_plans"].includes(scope)) || workspaceNavigationLocked()) return false;
     state.navigationBusy = true; refreshNavigation();
     try {
       build(); await ensureSession();

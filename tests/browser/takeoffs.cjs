@@ -223,7 +223,9 @@ async function boardJourney(info) {
   await expect(page.locator(`[data-calculator-sheet="CALCULATOR"][data-calculator-cell="A${citedBinding.row}"]`)).toHaveValue('BOARD-CITED');
   await expect(page.locator(`[data-calculator-sheet="CALCULATOR"][data-calculator-cell="F${citedBinding.row}"]`)).toHaveValue('21.75');
   await screenshot('confirmed-board-schedule.png');
-  await source.click();
+  // The selected row can survive a calculator visit. Wait for the source's
+  // restored drawing and render proof before opening its item editor.
+  await renderDrawing(page, () => source.click(), 1);
   await expect(page.locator(`tr[data-item-id="${citedId}"]`).getByRole('checkbox',{name:/^Select /})).toBeChecked();
   await openItemSettings(page,citedId);
   await expect(page.locator('.takeoff-markup.selected')).toHaveCount(1);
@@ -461,7 +463,10 @@ async function boardJourney(info) {
   try {
     await page.getByRole('button', { name: 'Takeoffs', exact: true }).click();
     await bounded(sourceStarted, 'Reopened source request');
-    await chooseTakeoff(page, 'duct');
+    // The saved Duct register is already selected while its PDF is being restored.
+    const ductTab = page.locator('#takeoff-pages [data-mode="duct"]');
+    await expect(ductTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(ductTab).toBeDisabled();
     viewing = viewRegisterItem(page, ductId).then(() => { viewingComplete = true; }); viewing.catch(() => {});
     // Establish every former readiness condition while the source is held.
     await expect(page.locator('.takeoff-viewport')).toBeFocused();

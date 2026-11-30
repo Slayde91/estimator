@@ -307,15 +307,30 @@ async function checkWorkspaceTabs(info) {
     const library = await geometry('#library-navigation-menu');
     await mobile.locator('#library-navigation-menu').getByRole('button', { name: 'Technical Library', exact: true }).tap();
     await expect(mobile.locator('#library-technical')).toBeVisible();
-    await mobile.locator('#takeoff-navigation-toggle').tap(); await idle(mobile);
-    await expect(mobile.locator('#takeoff-navigation-menu')).toBeVisible();
-    const takeoffs = await geometry('#takeoff-navigation-menu');
-    await mobile.locator('#penetration-navigation-toggle').tap();
-    await expect(mobile.locator('#penetration-navigation-menu')).toBeVisible();
-    const penetrations = await geometry('#takeoff-navigation-menu');
-    await mobile.screenshot({ path: path.join(output, `touch-takeoff-menu-${width}.png`) });
-    await mobile.locator('#penetration-navigation-menu').getByRole('button', { name: 'Service Plans', exact: true }).tap();
+    // The touch disclosure must work while a new, empty Takeoff session is opening.
+    let releaseSession;
+    const gate = new Promise(resolve => { releaseSession = resolve; });
+    const sessionUrl = '**/api/takeoffs/sessions';
+    await mobile.route(sessionUrl, async route => { await gate; await route.continue(); }, { times: 1 });
+    const sessionRequested = mobile.waitForRequest(sessionUrl);
+    let takeoffs, penetrations;
+    try {
+      await mobile.locator('#takeoff-navigation-toggle').tap();
+      await sessionRequested;
+      await expect(mobile.locator('#takeoff-navigation-menu')).toBeVisible();
+      takeoffs = await geometry('#takeoff-navigation-menu');
+      const disclosure = mobile.locator('#penetration-navigation-toggle');
+      await expect(disclosure).toBeEnabled();
+      await disclosure.tap();
+      await expect(mobile.locator('#penetration-navigation-menu')).toBeVisible();
+      penetrations = await geometry('#takeoff-navigation-menu');
+      await mobile.screenshot({ path: path.join(output, `touch-takeoff-menu-${width}.png`) });
+      await mobile.locator('#penetration-navigation-menu').getByRole('button', { name: 'Service Plans', exact: true }).tap();
+    } finally {
+      releaseSession();
+    }
     await idle(mobile); await expect(mobile.locator('.takeoff-physical-register')).toBeVisible();
+    await expect(mobile.locator('#view-takeoffs > .takeoff-workspace-heading')).toContainText('Service Plans');
     await expect(mobile.locator('#takeoff-navigation-menu')).toBeHidden();
     assert.deepEqual(await mobile.evaluate(() => window.qaCsp), []);
     evidence.touch.push({ width, technicalLibraryToServicePlans: true, library, takeoffs, penetrations });

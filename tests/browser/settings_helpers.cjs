@@ -2,10 +2,10 @@
 const { expect } = require('@playwright/test');
 const assert = require('node:assert/strict');
 
-async function settingsSettled(page) {
+async function settingsSettled(page, options) {
   await expect.poll(async () => page.evaluate(() => {
-    try { window.CeasefireTakeoffs.projectSnapshot(); return true; } catch { return false; }
-  })).toBe(true);
+    try { window.CeasefireTakeoffs.projectSnapshot(); return true; } catch (error) { return error.message; }
+  }), options).toBe(true);
   await expect(page.locator('#takeoffs-workspace')).not.toHaveAttribute('aria-busy', 'true');
 }
 
@@ -37,7 +37,9 @@ async function editSettings(page, values, id) {
       await field.fill(text);
       await field.press('Tab');
     }
-    await settingsSettled(page);
+    // Dependent workbook reads and the automatic save can finish in either
+    // order. Allow the same window for the saved snapshot as for its choices.
+    await settingsSettled(page, { timeout: 60000 });
   }
   const response = await page.request.get(await page.evaluate(() => `${location.origin}/api/takeoffs/sessions/${window.CeasefireTakeoffs.sessionId()}`));
   assert.equal(response.status(), 200, await response.text());

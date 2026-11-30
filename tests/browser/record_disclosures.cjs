@@ -15,7 +15,9 @@ async function checkLinkedRecordAppearance(link) {
   const assert = require('node:assert/strict');
   const page = link.page();
   await page.mouse.move(0, 0);
-  const appearances = await link.evaluate((button,modernThemes) => {
+  const readAppearances = (button,modernThemes) => {
+    // An async sidebar refresh can replace the link after the locator resolves.
+    if (!button.isConnected) return null;
     const panel = button.closest('.commercial-side-panel');
     const root = document.documentElement, previous = root.getAttribute('data-theme');
     const previousLayout = root.getAttribute('data-theme-layout');
@@ -38,7 +40,12 @@ async function checkLinkedRecordAppearance(link) {
       if (previous === null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', previous);
     }
-  },modernThemes);
+  };
+  let appearances;
+  await expect.poll(async () => {
+    appearances = await link.evaluate(readAppearances, modernThemes);
+    return appearances !== null;
+  }, {message:'Measure a connected linked record'}).toBe(true);
   for (const style of appearances) {
     assert.equal(style.color, style.ink, style.theme);
     assert.equal(style.underline, 'rgb(200, 16, 46)', style.theme);

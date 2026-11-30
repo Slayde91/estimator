@@ -240,6 +240,9 @@ html:root[data-theme|="cyberpunk"]:not([data-theme="ceasefire"]) {
       border:1px solid var(--cy-column-heading);
     }
   }
+  &[data-theme="cyberpunk-classifire"] .documentation-pdf-table tr[data-document-kind] > td:nth-child(n+4) {
+    border-inline-start:1px solid transparent;
+  }
   & dialog::backdrop { background:var(--cy-backdrop); }
   & ::selection { background:var(--cy-action); color:var(--cy-action-ink); }
 
@@ -281,6 +284,7 @@ html:root[data-theme|="cyberpunk"]:not([data-theme="ceasefire"]) {
 }
 
 @media (max-width:759px) {
+  html:root[data-theme|="cyberpunk"] #application-language-menu { inset-inline-start:auto; inset-inline-end:0; }
   html:root[data-theme|="cyberpunk"] #view-settings .settings-preferences-grid > section {
     display:flex; min-width:0; align-items:center; justify-content:space-between; gap:10px;
     margin:0; padding:9px 2px; border-bottom:1px solid var(--cy-line);

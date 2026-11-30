@@ -4,6 +4,7 @@ const {spawn}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chooseCalculator}=require('./calculator_actions.cjs');
 const {chooseTakeoff}=require('./section_navigation.cjs');
+const {themeColors,previewTheme}=require('./theme_navigation.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`workspace-layout-followups-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
 const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
@@ -24,7 +25,12 @@ async function noOverflow(context){const layout=await page.evaluate(()=>({docume
   const fields=page.locator('#penetration-row-fields'),add=page.locator('#penetration-add-to-schedule');
   await expect(inputTabs.getByRole('tab').last()).toHaveId('penetration-settings');
   const gearArt=await settings.locator('svg').innerHTML();
+  await expect(add).toBeDisabled();
+  const theme=await page.locator('html').getAttribute('data-theme');
+  await expect(add).toHaveCSS('border-top-color',(await themeColors(page,['theme-border']))['theme-border']);
+  await page.evaluate(previewTheme,'ceasefire');
   await expect(add).toHaveCSS('border-top-color','rgb(255, 255, 255)');
+  await page.evaluate(previewTheme,theme);
   for(const width of [1915,1011,631,390,320]){
     await page.setViewportSize({width,height:884});
     await details.focus();await details.press('End');await expect(settings).toBeFocused();

@@ -8,7 +8,7 @@ const {chooseTakeoff,chooseLibrary}=require('./section_navigation.cjs');
 const {assertPreviewHeaderIcons}=require('./preview_header_helpers.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`header-layout-followups-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',v=>logs+=v);
 const ready=new Promise((resolve,reject)=>{let data='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',v=>{data+=v;if(data.includes('\n')){clearTimeout(timer);resolve(JSON.parse(data.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}`));});});
 const errors=[],evidence={layouts:[],views:[],languages:[]};

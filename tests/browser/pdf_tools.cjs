@@ -10,7 +10,7 @@ const hashes=()=>Object.fromEntries(assets.map(value=>[value,hash(path.join(root
 function py(source,args=[]){const run=spawnSync(python,["-c",source,...args],{cwd:root,windowsHide:true,encoding:"utf8",timeout:120000});assert.equal(run.status,0,run.stderr||run.stdout);return run.stdout.trim()?JSON.parse(run.stdout):null;}
 py("from pathlib import Path\nimport sys\nfrom tests.test_takeoff_pdf_tools import drawing\nroot=Path(sys.argv[1])\n(root/'Alpha.pdf').write_bytes(drawing('Alpha',125))\n(root/'Beta.pdf').write_bytes(drawing('Beta',4))",[output]);
 const files=[path.join(output,"Alpha.pdf"),path.join(output,"Beta.pdf")],originalHashes=files.map(hash);
-const server=spawn(python,[path.join(__dirname,"fixtures.py"),"--directory",output],{cwd:root,windowsHide:true});let browser,page,logs="",sessionId,projectFile;
+const server=spawn(python,[path.join(__dirname,"fixtures.py"),"--sample-reference-library","--directory",output],{cwd:root,windowsHide:true});let browser,page,logs="",sessionId,projectFile;
 server.stderr.on("data",value=>{logs+=value;});
 const ready=new Promise((resolve,reject)=>{let stdout="";const timer=setTimeout(()=>reject(new Error(`Fixture timeout: ${logs}`)),120000);server.stdout.on("data",value=>{stdout+=value;if(stdout.includes("\n")){clearTimeout(timer);try{resolve(JSON.parse(stdout.split("\n")[0]));}catch(error){reject(error);}}});server.once("error",reject);server.once("exit",code=>{clearTimeout(timer);reject(new Error(`Fixture exited ${code}: ${logs}`));});});
 const idle=()=>settingsSettled(page),snapshot=async()=>{await idle();return page.evaluate(()=>window.CeasefireTakeoffs.projectSnapshot());},record=name=>checks.push(name),dialog=()=>page.getByRole("dialog");

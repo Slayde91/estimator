@@ -2,6 +2,7 @@
 .commercial-controls>.field { flex:1; min-width:200px; }
 .commercial-controls { align-items:flex-end; }
 .commercial-controls>.commercial-sort { flex:0 0 195px; min-width:0; }
+.commercial-sort select { min-height:var(--add-icon-size,42px); }
 .commercial-list { margin:0; }
 .commercial-board { padding-bottom:20px; }
 .commercial-card { overflow-wrap:anywhere; }

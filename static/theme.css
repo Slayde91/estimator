@@ -528,6 +528,7 @@
     }
   }
   @media (max-width:1023px) {
+    html:root[data-theme-layout="sidebar"] #application-language-menu { inset-inline-start:auto; inset-inline-end:0; }
     html:root[data-theme-layout="sidebar"] #view-settings .settings-preferences-grid {
       grid-template-columns:minmax(0,1fr); gap:0;
       & > section { padding-block:10px; }

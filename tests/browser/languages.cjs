@@ -138,7 +138,15 @@ async function snapshot(){await idle();return page.evaluate(()=>({project:window
  await page.locator('#takeoff-navigation-toggle').hover();await page.locator('#takeoff-navigation-menu [data-mode="steel"]').click();await idle();
  await expect(page.locator('.takeoff-viewport')).toHaveCSS('direction','ltr');await page.screenshot({path:path.join(output,'ur-drawing-direction.png')});
  await settings();await chooseLanguage('ur');await page.reload();await idle();await settings();await expect(page.locator('#application-language')).toHaveValue('ur');await expect(page.locator('#language-heading')).toHaveText('زبان');
- await page.setViewportSize({width:390,height:900});await toggle.click();const bounds=await menu.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=390,'globe menu remains inside a narrow viewport');await page.keyboard.press('Escape');await page.setViewportSize({width:1366,height:1000});
- await chooseLanguage('en');await expect(page.locator('#language-heading')).toHaveText('Language');
+ for(const locale of ['ur','en']) {
+   if(locale==='en') await chooseLanguage('en');
+   for(const width of [320,390]) {
+     await page.setViewportSize({width,height:900});await toggle.click();
+     const bounds=await menu.boundingBox();
+     assert.ok(bounds.x>=0 && bounds.x+bounds.width<=width,`Globe menu fits ${locale} at ${width}px`);
+     await page.keyboard.press('Escape');
+   }
+ }
+ await page.setViewportSize({width:1366,height:1000});await expect(page.locator('#language-heading')).toHaveText('Language');
  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({...evidence,errors,passed:true},null,2));console.log(`Languages passed: all twelve locales, globe keyboard menu, immediate updates, canonical state, dynamic Takeoffs, Arabic/Urdu drawing direction, reload persistence. ${output}`);
 })().catch(async e=>{console.error(e);console.error(logs);if(page)await page.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});process.exitCode=1;}).finally(async()=>{await browser?.close();server.kill();});

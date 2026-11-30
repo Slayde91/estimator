@@ -83,6 +83,7 @@ async function workspaceTitleMeasurements(page, output) {
   await openProjectSection(page,'scheduler');
   await record('Scheduler, clocked out','#scheduler-root .page-heading h1');
   await page.getByRole('button',{name:'Clock in',exact:true}).click();
+  await page.context().setGeolocation({latitude:-33,longitude:151,accuracy:10});
   await page.locator('dialog[open]').getByRole('button',{name:'Clock in',exact:true}).click();
   await expect(page.locator('.scheduler-clock-heading')).toBeVisible();
   await record('Scheduler, clocked in','#scheduler-root .page-heading h1');

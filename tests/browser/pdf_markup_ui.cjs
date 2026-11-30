@@ -24,10 +24,9 @@ assets.push("static/header-menu-sounds.js", "tests/helpers/media_preload_guard.c
 const hashes = () => Object.fromEntries(assets.map(file => [file, hash(path.join(root, file))]));
 const sourceBefore = hashes(), evidence = { layouts: [], menus: [], heights: [], textSettings: [], library: [], pointerTargets: [] }, errors = [], csp = [], requests = [], networkFailures = [];
 function contrast(foreground, background) {
-  const luminance = value => {
-    const rgb = value.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
-    assert.ok(rgb, `Rendered contrast requires an opaque colour: ${value}`);
-    const linear = rgb.slice(1).map(Number).map(channel => channel / 255).map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+  const luminance = rgba => {
+    assert.equal(rgba[3], 255, "Rendered contrast requires an opaque colour");
+    const linear = rgba.slice(0,3).map(channel => channel / 255).map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
     return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
   };
   const a = luminance(foreground), b = luminance(background);
@@ -158,11 +157,21 @@ async function makeTextbox() {
   await expect(page.getByLabel("Drawing document", { exact: true })).toHaveValue(documentId);
   await renderDrawing(page, () => page.getByRole("button", { name: "Fit page", exact: true }).click(), 1);
   const textboxTool = rail().getByRole("button", { name: "Textbox", exact: true });
-  const idleBackground = await textboxTool.evaluate(el => getComputedStyle(el).backgroundColor);
+  const appearance = async el => {
+    await Promise.allSettled(el.getAnimations({subtree:true}).filter(a => a instanceof CSSTransition).map(a => a.finished));
+    const css = getComputedStyle(el), context = document.createElement("canvas").getContext("2d");
+    const rgba = value => {
+      context.clearRect(0,0,1,1);
+      context.fillStyle=value;
+      context.fillRect(0,0,1,1);
+      return Array.from(context.getImageData(0,0,1,1).data);
+    };
+    return {background:rgba(css.backgroundColor), color:rgba(getComputedStyle(el.querySelector("svg")).stroke), border:rgba(css.borderColor), shadow:css.boxShadow};
+  };
+  const idleBackground = (await textboxTool.evaluate(appearance)).background;
   await textboxTool.click(); await expect(textboxTool).toHaveClass(/\btakeoff-tool-active\b/); await page.mouse.move(1, 1);
-  await expect(textboxTool).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/);
-  const selectedTool = await textboxTool.evaluate(el => { const css = getComputedStyle(el); return { background: css.backgroundColor, color: getComputedStyle(el.querySelector("svg")).stroke, border: css.borderColor, shadow: css.boxShadow }; });
-  assert.notEqual(selectedTool.background, idleBackground, "Selected right-rail tool has a distinct filled surface");
+  const selectedTool = await textboxTool.evaluate(appearance);
+  assert.notDeepEqual(selectedTool.background, idleBackground, "Selected right-rail tool has a distinct filled surface");
   assert.ok(contrast(selectedTool.color, selectedTool.background) >= 4.5, "Selected right-rail glyph remains readable");
   assert.ok(contrast(selectedTool.border, selectedTool.background) >= 3, "Selected right-rail boundary remains visible");
   assert.notEqual(selectedTool.shadow, "none", "Selected right-rail tool retains its inset indicator");
@@ -205,7 +214,7 @@ async function textSettings(width, currentTheme) {
     assert.equal(pixels.status, 0, pixels.stderr); listIcons.push({ name, screenshot, renderedRange: Number(pixels.stdout) });
   }
   const trash = panel().getByRole("button", { name: "Delete markup", exact: true }); await expect(trash.locator("svg")).toHaveCount(1);
-  await expect(trash).toHaveAttribute("title", "Delete markup"); const t = await box(trash); assert.ok(Math.abs(t.width - 38) < .1 && Math.abs(t.height - 38) < .1);
+  await expect(trash).toHaveAttribute("title", "Delete markup"); const t = await box(trash); assert.ok(Math.abs(t.width - 42) < .1 && Math.abs(t.height - 42) < .1);
   const r = await box(rail()), p = await box(panel()); assert.ok(p.x + p.width <= r.x + .1, "Settings do not cover the right PDF tools");
   const contents = await editor.evaluate(el => ({ colour: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor, width: el.clientWidth, scroll: el.scrollWidth }));
   assert.equal(contents.colour, "rgb(23, 23, 23)"); assert.equal(contents.background, "rgb(255, 255, 255)"); assert.ok(contents.scroll <= contents.width + 1);

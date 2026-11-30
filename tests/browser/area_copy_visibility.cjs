@@ -128,6 +128,9 @@ async function saveLoad(info) {
   await page.route("**/commands", retainFields);
   let { item: wall } = await create("wall", "COPY-WALL", [[100, 200], [260, 200], [260, 320], [100, 320]], 3);
   await select(wall.id); await page.getByRole("button", { name: "Add exclusion", exact: true }).click();
+  // Selecting the surface zooms and pans to its bounds before the tool is armed.
+  await expect(page.locator(".takeoff-viewport")).toHaveAttribute("data-tool", "exclusion");
+  await fit();
   await draw([[140, 240], [180, 240], [180, 280], [140, 280]]);
   let reply = await command(() => dialog("Add excluded opening", { "Exclusion source / reason": "Synthetic window retained by copy" }, "Add exclusion"), "update_item");
   wall = reply.snapshot.items.find(item => item.id === wall.id);

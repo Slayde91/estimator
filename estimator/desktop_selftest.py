@@ -230,8 +230,9 @@ def self_test(data_directory, output_report):
                 # The SVG measurement below targets the Rouge et Noir artwork.
                 # CLASSIFIRE's default header uses a separate masked icon set.
                 assert probe.script('document.documentElement.dataset.theme') == 'cyberpunk-classifire'
-                probe.click('#theme-toggle')
-                probe.wait('document.documentElement.dataset.theme === "ceasefire"')
+                for theme in ('ocean', 'ceasefire'):
+                    probe.click('#theme-toggle')
+                    probe.wait(f'document.documentElement.dataset.theme === "{theme}"')
                 navigation_icons = probe.wait('''(() => {
                     const icons=[...document.querySelectorAll(".app-header nav .nav-icon svg, .app-header nav .nav-icon img")];
                     return icons.length === EXPECTED_ICON_COUNT && icons.map(icon=>{
@@ -279,7 +280,7 @@ def self_test(data_directory, output_report):
                 probe.wait('!document.querySelector("#view-settings").hidden && !document.querySelector("#company-settings-save").disabled && '
                            + notification_text('#company-settings-status') + ' === "Saved" && document.querySelector("#theme-toggle").dataset.themeReady === "true"')
                 assert probe.script('!!document.querySelector("#company-name").value')
-                for theme in ('midnight', 'ocean', 'modern-simple', 'modern-simple-crimson',
+                for theme in ('midnight', 'modern-simple', 'modern-simple-crimson',
                               'modern-colour', 'modern-plum', 'cyberpunk', 'cyberpunk-classifire'):
                     probe.click('#theme-toggle')
                     probe.wait(f'document.documentElement.dataset.theme === "{theme}"')

@@ -107,7 +107,7 @@ async function assertParentControls(page, pane, { hasBarrier = false, keyboard =
   for(let i=0;i<recordBoxes.length;i++){assert.equal(recordBoxes[i].width,38);assert.equal(recordBoxes[i].height,38);if(i){assert.ok(Math.abs(recordBoxes[i].y-recordBoxes[0].y)<1);assert.ok(recordBoxes[i].x>recordBoxes[i-1].x+recordBoxes[i-1].width);}}
   const visibility = actions.getByRole('button', { name: 'Visibility', exact: true });
   let visibilityAlignment;
-  if (await visibility.count()) { const box = await visibility.boundingBox(), row = await actions.boundingBox(), currentToggleBox = await toggle.boundingBox(); assert.equal(box.width,38); assert.equal(box.height,38); assert.ok(Math.abs(box.y-currentToggleBox.y)<1); assert.ok(Math.abs(box.x+box.width-row.x-row.width)<1, 'Visibility is at the far right of Add'); visibilityAlignment = { beforeDismissalToggleY: toggleBox.y, currentToggleY: currentToggleBox.y, visibilityY: box.y }; }
+  if (await visibility.count()) { const box = await visibility.boundingBox(), row = await actions.boundingBox(), currentToggleBox = await toggle.boundingBox(); assert.equal(box.width,42); assert.equal(box.height,42); assert.ok(Math.abs(box.y+box.height/2-currentToggleBox.y-currentToggleBox.height/2)<1); assert.ok(Math.abs(box.x+box.width-row.x-row.width)<1, 'Visibility is at the far right of Add'); visibilityAlignment = { beforeDismissalToggleY: toggleBox.y, currentToggleY: currentToggleBox.y, visibilityY: box.y }; }
   const fields = await pane.locator(':scope > label.field > span').allTextContents();
   if (fields.includes('Status')) assert.equal(fields.at(-1),'Status','Owning Confirmation is the final editable field');
   const appearance = pane.locator('.takeoff-settings-fields');

@@ -27,7 +27,7 @@ class TakeoffDistributionTests(unittest.TestCase):
                           'scripts/import_promat_spray_assessments.py', 'requirements-import.txt',
                          'scripts/build_postal_streets.py', '.env.example',
                          'docs/PRODUCTION_READINESS.md', 'docs/PRODUCTION_ENVIRONMENT.md',
-                         'docs/CRM.md', 'docs/WINDOWS_INSTALLER.md',
+                         'docs/CRM.md',
                          'estimator/__init__.py', 'static/takeoffs.js', 'data/public.json'):
                 path = root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('')
             for name in ('estimator', 'static', 'data'):
@@ -43,7 +43,7 @@ class TakeoffDistributionTests(unittest.TestCase):
                 names = archive.namelist()
                 self.assertFalse(set(names).intersection(private_files))
                 for name in ('.env.example', 'docs/PRODUCTION_READINESS.md', 'docs/PRODUCTION_ENVIRONMENT.md',
-                             'docs/CRM.md', 'docs/WINDOWS_INSTALLER.md'):
+                             'docs/CRM.md'):
                     self.assertIn(name, names)
                 self.assertIn('static/takeoffs.js', names)
                 self.assertIn('docs/TAKEOFFS.md', names)

@@ -128,6 +128,9 @@ async function saveLoad(info) {
   await page.route("**/commands", retainFields);
   let { item: wall } = await create("wall", "COPY-WALL", [[100, 200], [260, 200], [260, 320], [100, 320]], 3);
   await select(wall.id); await page.getByRole("button", { name: "Add exclusion", exact: true }).click();
+  // Selecting the surface zooms and pans to its bounds before the tool is armed.
+  await expect(page.locator(".takeoff-viewport")).toHaveAttribute("data-tool", "exclusion");
+  await fit();
   await draw([[140, 240], [180, 240], [180, 280], [140, 280]]);
   let reply = await command(() => dialog("Add excluded opening", { "Exclusion source / reason": "Synthetic window retained by copy" }, "Add exclusion"), "update_item");
   wall = reply.snapshot.items.find(item => item.id === wall.id);
@@ -170,14 +173,14 @@ async function saveLoad(info) {
   const defaultControl = settings.getByRole("button", { name: "Set as default", exact: true });
   const sizes = await page.evaluate(() => [...document.querySelectorAll(".takeoff-tool-rail .takeoff-visibility-button,#takeoff-markup-settings .takeoff-appearance-actions button")].map(el => {
     const box = el.getBoundingClientRect(), icon = el.querySelector("img,.takeoff-action-icon"), iconBox = icon.getBoundingClientRect();
-    return { label: el.getAttribute("aria-label"), inRail: !!el.closest(".takeoff-tool-rail"), width: box.width, height: box.height, iconWidth: iconBox.width, iconHeight: iconBox.height, mask: getComputedStyle(icon).maskImage, top: box.top, left: box.left };
+    return { label: el.getAttribute("aria-label"), width: box.width, height: box.height, iconWidth: iconBox.width, iconHeight: iconBox.height, mask: getComputedStyle(icon).maskImage, top: box.top, left: box.left };
   }));
-  assert.equal(sizes.length, 3); for (const size of sizes) { assert.equal(size.width, size.inRail ? 42 : 38); assert.equal(size.height, size.width); assert.equal(size.iconWidth, 24); assert.equal(size.iconHeight, 24); }
+  assert.equal(sizes.length, 3); for (const size of sizes) { assert.equal(size.width, 42); assert.equal(size.height, size.width); assert.equal(size.iconWidth, 24); assert.equal(size.iconHeight, 24); }
   const memory = sizes.find(value => value.label === "Set as default"), itemSize = sizes.filter(value => value.label === "Visibility").at(-1);
-  assert.match(memory.mask, /\/icons\/takeoff-set-default\.png/); assert.equal(memory.top, itemSize.top); assert.equal(Math.abs(memory.left - itemSize.left), 46);
+  assert.match(memory.mask, /\/icons\/takeoff-set-default\.png/); assert.equal(memory.top, itemSize.top); assert.equal(Math.abs(memory.left - itemSize.left), itemSize.width + 8);
   await defaultControl.click(); await expect(page.locator("#takeoffs-workspace .message")).toContainText("Default appearance saved");
   const styled = (await snapshot()).items.find(item => item.id === wall.id);
-  checks.push("real default/selected-item controls sit together with shared 38px buttons and 24px icons; memory icon saves appearance defaults");
+  checks.push("real default/selected-item controls sit together with shared 42px buttons and 24px icons; memory icon saves appearance defaults");
 
   const beforeVisibility = await snapshot(), beforeVisibilityCommands = requests.length;
   await itemEye.click(); await expect(hit(wall.id)).toHaveCount(0); await expect(label(wall.id)).toHaveCount(0); await expect(hit(floor.id)).toHaveCount(1);

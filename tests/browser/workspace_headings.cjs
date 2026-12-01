@@ -115,7 +115,8 @@ async function verifyTabCasing() {
      await page.evaluate(previewTheme,appearance);
      for (const width of [1440,320]) {
        await page.setViewportSize({width,height:900});
-       const issues=await tabs.evaluate(nav => {
+       // Scheduler can replace its tab strip while a view refresh is completing.
+       await expect.poll(()=>tabs.evaluate(nav => {
          const issues=[];
          for(const button of nav.querySelectorAll(':scope > button')) {
            button.focus();
@@ -127,9 +128,8 @@ async function verifyTabCasing() {
            if(button.scrollWidth>button.clientWidth+1 || box.left<Math.max(strip.left,0)-1 ||
               box.right>Math.min(strip.right,innerWidth)+1 || box.bottom>strip.bottom+1) issues.push(label+' clipped');
          }
-         return issues;
-       });
-       assert.deepEqual(issues,[],selector+' '+appearance+' '+width+'px');
+         return nav.isConnected ? issues : ['Tab strip refreshing'];
+       }),{message:selector+' '+appearance+' '+width+'px'}).toEqual([]);
      }
    }
    await page.setViewportSize(viewport); await page.evaluate(previewTheme,originalTheme);

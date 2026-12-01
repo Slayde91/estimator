@@ -67,8 +67,11 @@ async function test() {
     await expect(card.locator('dl')).toContainText(name+' next visit'); await expect(card.locator('dl')).toContainText('04/01/2099');
     const warning=card.getByRole('button',{name:'Follow-up due',exact:true});
     await expect(warning).toBeVisible();
-    const marker=await warning.boundingBox(),menu=await card.locator('.commercial-card-menu summary').boundingBox();
-    assert.ok(marker.x+marker.width<=menu.x+1);
+    await expect.poll(() => card.evaluate(element => {
+      const marker = element.querySelector('.board-follow-up-due')?.getBoundingClientRect();
+      const menu = element.querySelector('.commercial-card-menu summary')?.getBoundingClientRect();
+      return Boolean(marker?.width && menu?.width && marker.right <= menu.left + 1);
+    }), {message:name + ' due marker fits before the card menu'}).toBe(true);
     await card.locator('.commercial-card-menu summary').click();
     await button(card,'Add follow-up').click();
     const dialog=page.locator('dialog[open]').filter({has:page.locator('.follow-up-action-list')});

@@ -1340,10 +1340,10 @@
       }
       if (!entity.evidence.length) ui.inspector.append(uiNode("p", "takeoff-warning", "No source evidence is linked. Link an original source page. This draft is not approved."));
     }
-    function renderData() {
+    function renderData(preserveFocusedField = false) {
       if (state.destroyed) return;
       const context = inspectorViewContext(), menuView = state.autoRoutine && inspectorMenu?.context === context ? inspectorMenu.view() : null;
-      const focused = state.autoRoutine && state.bindings.has(document.activeElement);
+      const focused = (state.autoRoutine || preserveFocusedField) && state.bindings.has(document.activeElement);
       // Keep a pressed Add option connected until its native click completes.
       const pressedAdd = !!menuView && inspectorMenu.root.contains(state.pointerAction);
       if (pressedAdd) inspectorRefresh = true;
@@ -1369,7 +1369,9 @@
       for (const entries of state.servicesByBarrier.values()) entries.sort((a, b) => displayId(a).localeCompare(displayId(b), "en-AU", { numeric: true }));
       if (oldProject !== snapshot?.project_id || oldScope !== state.scope) { state.selected.clear(); state.inspectedId = null; state.collapsed.clear(); state.columnFilters.clear(); state.filterDialog?.close("cancel"); state.offset = 0; resetPending(); }
       if (state.pending.size && !state.busy && oldKey !== graphKey()) { bridge.notify("The physical draft changed while fields were unfinished. Applying will recheck the record revision; discard unfinished edits to show the current draft.", true); return; }
-      if (!state.pending.size && !state.autoRoutine) renderData();
+      // Opening a linked drawing records its render after the inspector opens.
+      // A drawing-only update can keep the field the user has started editing.
+      if (!state.pending.size && !state.autoRoutine) renderData(oldKey === graphKey() && oldScope === state.scope);
     }
     async function runBridge(action, confirmation) {
       ensureAvailable(); if (confirmation && !await ask(confirmation.title, [], confirmation.text, confirmation.button)) return; setBusy(true);

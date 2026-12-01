@@ -1,6 +1,6 @@
 # CLASSIFIRE environment reference
 
-The full browser edition can start with no application-specific environment variables. Export settings into the server process environment before launch. Restart the server after changing them. Existing shell, installer and Python entry points read that environment directly. The blank [.env.example](../.env.example) is a reference for operators.
+CLASSIFIRE can start without application-specific environment variables. Set any optional variables in the environment of the process that starts the local server, including when using the Windows browser launcher. Restart the server to apply changes. The [.env.example](../.env.example) template lists the available settings.
 
 ## Application settings
 
@@ -10,13 +10,13 @@ The full browser edition can start with no application-specific environment vari
 | Australian address lookup | `CLASSIFIRE_GNAF_API_KEY` | Optional. Required by providers that authenticate requests. | Sent in the server-side API key header. With only this variable set, the app uses the hosted gnaf-autocomplete endpoint. |
 | Travel calculations | `CEASEFIRE_GOOGLE_MAPS_API_KEY` | Optional for startup. Required for a Google driving-route lookup. | Enables Google Routes on explicitly requested journeys. Restrict the key to the required API and keep it in the launching process environment. |
 | Estimate driving distance and time | `OPENROUTESERVICE_API_KEY` | Optional provider override. | With this unset, Access & Travel uses G-NAF (Australia) or LINZ (New Zealand) for address coordinates and public FOSSGIS OSRM for driving distance and time. Setting the key selects HeiGIT geocoding and openrouteservice directions. |
-| Calculator evidence | `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` | Optional override for source runs. | Absolute path to reviewed calculator evidence. Calculators check the dataset identity and digest. The frozen edition uses its bundled evidence. The Windows packager takes an explicit `--calculator-evidence` input. |
+| Calculator evidence | `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` | Optional. | Absolute path to an external directory of reviewed calculator evidence. Each calculator validates the dataset identity and digest before using it. |
 
 ## Operating system
 
 | Variable | Requirement and default | Purpose |
 | --- | --- | --- |
-| `LOCALAPPDATA` | Required for the installed Windows desktop edition's default data directory. Normally supplied by Windows. Optional for source browser mode. | The desktop stores per-user state below this directory. The Windows launcher and forms PDF renderer also search it for installed software. |
+| `LOCALAPPDATA` | Optional. Normally supplied by Windows. | The Windows browser launcher and forms PDF renderer search it for installed software. |
 | `USERPROFILE` | Optional for the Windows launcher's fallback runtime search. | Finds an existing per-user bundled Python when the launcher has not found a suitable installation elsewhere. |
 | `PROGRAMFILES`, `PROGRAMFILES(X86)` | Optional Windows-provided paths. | Additional Edge and Chrome search locations when a forms PDF needs browser-assisted text shaping. |
 | `SystemRoot` | Optional Windows-provided path. Defaults to the standard Windows directory. | Looks up installed CJK fonts for forms PDFs. |
@@ -27,8 +27,6 @@ The full browser edition can start with no application-specific environment vari
 
 | Variable | Requirement and default | Purpose |
 | --- | --- | --- |
-| `CEASEFIRE_BUILD_CONFIG` | Required by the PyInstaller spec. Set automatically by `scripts/build_windows.py`. | Path to its generated packaging configuration. |
-| `RUNNER_TEMP` | Supplied by GitHub Actions for the Windows smoke build. | Temporary installer, frozen build, user-data and smoke-report paths. |
 | `CEASEFIRE_PYTHON` | Optional. Most browser fixtures default to `python`. | Selects the Python interpreter for browser QA and fixture subprocesses. |
 | `CEASEFIRE_BROWSER_EXECUTABLE`, `CEASEFIRE_BROWSER_PATH` | Optional, supported by individual browser tests. | Each points to the executable supported by that test. The default is Playwright's Chromium. |
 | `CEASEFIRE_BROWSER_CHANNEL` | Optional for tests that accept a named browser channel. | Selects an installed Chromium channel for those tests. |
@@ -48,8 +46,8 @@ The full browser edition can start with no application-specific environment vari
 
 ## Storage, networking and access
 
-The source server accepts `--database`, `--library-directory` and `--port`. By default it opens `.runtime/estimator.sqlite3`, uses `.runtime/reference-library` and listens on loopback port 8765. A separate local server port is suitable for QA. The loopback address in the launcher and desktop bridge is part of their security contract.
+The source server accepts `--database`, `--library-directory` and `--port`. By default it opens `.runtime/estimator.sqlite3`, uses `.runtime/reference-library` and listens on loopback port 8765. A separate local server port is suitable for QA. The Windows browser launcher connects to the same loopback server.
 
 Complete the one-time administrator setup on the intended workstation before giving staff access. The application uses named Scheduler staff accounts and stores authentication and role data locally. The CLI and launchers use no database connection string, OAuth callback or environment-provided administrator credentials. See [local staff access](CRM.md#local-staff-access-and-signer-recovery).
 
-The app uses public address and business-register services alongside local lookup data. The optional G-NAF and Google Routes connections above are the only application-managed provider environment settings. New Zealand's local address index and postal imports use file paths and CLI arguments. Browser PDF.js and Tesseract OCR assets are bundled for local use. Review the [production readiness report](PRODUCTION_READINESS.md) before choosing a release artifact.
+The app uses public address and business-register services alongside local lookup data. Optional G-NAF, openrouteservice and Google Routes configuration is listed above. New Zealand's local address index and postal imports use file paths and CLI arguments. Browser PDF.js and Tesseract OCR assets are bundled for local use. Review the [production readiness report](PRODUCTION_READINESS.md) before choosing a release artifact.

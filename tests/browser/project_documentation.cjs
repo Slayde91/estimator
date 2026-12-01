@@ -16,7 +16,7 @@ const ready=new Promise((resolve,reject)=>{let text='';const timer=setTimeout(()
 const errors=[],consoleErrors=[],checks=[],exportReceipts=[],sourceRequests=[],projectMutations=[];const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const sourceFiles=['static/documentation.js','static/documentation.css','static/app.js','static/downloads.js','static/calculators.js','static/penetration.js','static/takeoffs.js',
   'static/libraries.js','static/library-editor.js','static/certification.js','static/index.html','estimator/server.py','estimator/project_documentation.py',
-  'estimator/documentation_catalog.py','estimator/certification_projects.py','estimator/project_library.py','estimator/project_file.py','scripts/build_windows.py'];
+  'estimator/documentation_catalog.py','estimator/certification_projects.py','estimator/project_library.py','estimator/project_file.py','scripts/build.py'];
 const sourceHashes=Object.fromEntries(sourceFiles.map(file=>[file,digest(fs.readFileSync(path.join(root,file)))]));
 const choose=file=>fs.writeFileSync(path.join(output,'dialog-mode.json'),JSON.stringify({file}));
 async function idle(){await page.waitForFunction(()=>{const state=window.CeasefireDesktop?.status();return state?.ready&&!state.busy;},null,{timeout:180000});}

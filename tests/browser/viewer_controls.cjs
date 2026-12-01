@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../..'), output = path.join(root, '.runtime/browser-qa', `viewer-controls-${Date.now()}`);
 fs.mkdirSync(output, { recursive: true });
-const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output], { cwd: root, windowsHide: true });
+const server = spawn(process.env.CEASEFIRE_PYTHON || 'python', [path.join(__dirname, 'fixtures.py'), '--directory', output, '--sample-reference-library'], { cwd: root, windowsHide: true });
 let logs = '', browser, page;
 server.stderr.on('data', value => { logs += value; });
 const ready = new Promise((resolve, reject) => {

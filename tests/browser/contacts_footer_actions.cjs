@@ -61,10 +61,15 @@ async function run(){
     release();release=null;await expect(pane).toHaveCount(0);await page.unroute(saveRoute);
     assert.equal((await api('/api/contacts/directory'))[model.kind].find(row=>row.id===model.record.id)[model.key],'Unsaved '+model.title);
     pane=await open();top=pane.locator('.contacts-record-actions-top');bottom=pane.locator('.contacts-record-actions-bottom');
-    // A rejected refresh restores both action rows without closing the draft.
-    await page.route(directoryRoute,route=>route.fulfill({status:500,json:{error:'Synthetic refresh failure'}}),{times:1});
+    // Report the directory error even while the linked records are still loading.
+    const linksRoute='**/api/contacts/'+(model.kind==='accounts'?'account-links':'contact-links')+'?*';
+    const linksGate=new Promise(resolve=>release=resolve);
+    await page.route(linksRoute,async route=>{await linksGate;await route.continue();});
+    await page.route(directoryRoute,route=>route.fulfill({status:500,json:{error:'Synthetic refresh failure'}}));
     await bottom.getByRole('button',{name:'Refresh Records',exact:true}).click();
     await expect(pane.locator('[data-contacts-notice]')).toContainText('Synthetic refresh failure');
+    await expect(top.getByRole('button',{name:'Refresh Records',exact:true})).toBeDisabled();
+    release();release=null;await page.unroute(linksRoute);
     await expect(top.getByRole('button',{name:'Refresh Records',exact:true})).toBeEnabled();await expect(bottom.getByRole('button',{name:'Save',exact:true})).toBeEnabled();await page.unroute(directoryRoute);
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:1000});

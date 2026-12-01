@@ -127,7 +127,7 @@ function harness({ penetration = false } = {}) {
   assert.ok(appEnd.test(appSource), 'Estimator test hook must replace bootstrap only');
   appSource = appSource.replace(appEnd, `
     globalThis.appAudit = {state, openHeaderProjectDetails, saveProject, loadProject, openNativeProject, newQuote, projectStamp, saveQuote, openQuote, calculate, reportPayload, projectEstimate, downloadFullReport,
-      applyProjectPricing,savePricing,switchPricingScope,useCurrentPricing,loadProjects,linkProjectFolder,openProjectFile,openProjectBrowser,loadProjectFiles,openProjectFolderFile,closeProjectBrowser,projectPricingChanged,resetProjectPricing,pricingInputProblem,updateProjectStatus,showView,requestViewNavigation,requestDocumentsNavigation,requestCalculatorNavigation,uploadProjectFiles,reviewDesktopClose,
+      applyProjectPricing,savePricing,switchPricingScope,useCurrentPricing,loadProjects,linkProjectFolder,openProjectFile,openProjectBrowser,loadProjectFiles,openProjectFolderFile,closeProjectBrowser,projectPricingChanged,resetProjectPricing,pricingInputProblem,updateProjectStatus,showView,requestViewNavigation,requestDocumentsNavigation,requestCalculatorNavigation,uploadProjectFiles,
       renderInputs, selectMainSection, changeProjectStage, changeCurrentProjectStage, renderProjectList, addProjectEstimate, selectEstimate, setRequest(fn) { request = fn; }};
   })();`);
   vm.runInContext(appSource, context);
@@ -259,10 +259,10 @@ async function penetrationCheck(name, fn) {
     await h.app.saveProject();assert.deepEqual(sent.documentation,captured);assert.equal(sent.documentation.workspace_id,sent.certifications.workspace_id);
     assert.equal(acknowledged.length,1);assert.equal(acknowledged[0].value,captured);assert.equal(acknowledged[0].manifest.revision_count,2);
   });
-  await check('Document completion pending blocks Save, New and desktop close without changing current drafts',async h=>{
+  await check('Document completion pending blocks Save and New without changing current drafts',async h=>{
     const before=h.snapshot();let writes=0;h.context.window.CeasefireDocumentation={hasPendingOperation:()=>true,projectFingerprint:()=> 'pending'};
     h.app.setRequest(async()=>{writes++;});await h.app.saveProject();assert.match(h.byId('app-message').textContent,/document download/);
-    await h.app.newQuote();assert.equal(await h.app.reviewDesktopClose(),false);assert.equal(writes,0);assert.deepEqual(h.snapshot(),before);
+    await h.app.newQuote();assert.equal(writes,0);assert.deepEqual(h.snapshot(),before);
   });
   await check('Document history changing during later project preparation stops a mixed Save',async h=>{
     let revision=2,writes=0;const pending=deferred();
@@ -344,28 +344,11 @@ async function penetrationCheck(name, fn) {
     assert.equal(feedback.audioAttempts, 0); assert.equal(button.disabled, false);
     assert.equal(requests, phase === 'snapshot' ? 0 : 1); assert.match(h.byId('app-message').textContent, /cancelled/);
   });
-  await check('Desktop close cancellation keeps all unsaved project and pricing drafts', async h => {
-    h.app.state.initialized = true; const before = h.snapshot();
-    const closing = h.app.reviewDesktopClose(); await flush();
-    assert.equal(h.byId('discard-dialog').open,true);
-    await h.byId('discard-dialog').close('cancel'); assert.equal(await closing,false);
-    assert.deepEqual(h.snapshot(),before);
-  });
-  await check('Desktop close approval is rejected when a draft changes during review', async h => {
-    h.app.state.initialized = true; const closing = h.app.reviewDesktopClose(); await flush();
-    h.byId('client').value = 'Changed while review was open';
-    for (const listener of h.windowListeners.input) listener({});
-    await h.byId('discard-dialog').close('confirm'); assert.equal(await closing,false);
-    assert.match(h.byId('app-message').textContent,/draft changed/);
-    const retry = h.app.reviewDesktopClose(); await flush();
-    await h.byId('discard-dialog').close('confirm'); assert.equal(await retry,true);
-  });
-  await check('Desktop close refuses a pending calculator save or application request', async h => {
+  await check('Pending calculator saves and application requests are reported as busy', async h => {
     h.app.state.initialized = true; h.calc.state.action = true;
-    assert.equal(await h.app.reviewDesktopClose(),false);
-    h.calc.state.action = false; h.app.state.desktopRequests = 1;
-    assert.equal(await h.app.reviewDesktopClose(),false);
-    assert.notEqual(h.byId('discard-dialog').open,true);
+    assert.equal(h.context.window.CeasefireDesktop.status().busy,true);
+    h.calc.state.action = false; h.app.state.pendingRequests = 1;
+    assert.equal(h.context.window.CeasefireDesktop.status().busy,true);
   });
   for (const area of ['Forms', 'Scheduler']) await check(`${area} drafts are visible to sign-out and protected on browser reload`, async h => {
     h.app.state.initialized = true;
@@ -390,33 +373,6 @@ async function penetrationCheck(name, fn) {
     prevented = false;
     for (const listener of h.windowListeners.beforeunload) listener({preventDefault() { prevented = true; }});
     assert.equal(prevented, false);
-  });
-  await check('Desktop close waits for the dashboard location to be saved', async h => {
-    h.app.state.initialized = true;
-    const write = deferred(), messages = [];
-    let saving = false;
-    h.context.window.ClassifireHomeDashboards = {
-      isBusy: () => false, isDirty: () => false, flushResume() { saving = true; return write.promise; }
-    };
-    h.context.window.chrome = {webview:{postMessage: value => messages.push(copy(value))}};
-    const pending = h.context.window.CeasefireDesktop.requestClose('b'.repeat(64));
-    await flush();
-    await h.byId('discard-dialog').close('confirm');
-    await flush();
-    assert.equal(saving, true);
-    assert.deepEqual(messages.map(message => message.action), ['ack']);
-    write.resolve();
-    await pending;
-    assert.equal(messages[1].allowed, true);
-  });
-  await check('Desktop native reply is bounded to an explicit nonce and boolean result', async h => {
-    h.app.state.initialized = true; const messages = [];
-    h.context.window.chrome = {webview:{postMessage: value => messages.push(copy(value))}};
-    await h.context.window.CeasefireDesktop.requestClose('invalid'); assert.equal(messages.length,0);
-    const pending = h.context.window.CeasefireDesktop.requestClose('a'.repeat(64)); await flush();
-    assert.equal(messages[0].action,'ack');
-    await h.byId('discard-dialog').close('cancel'); await pending;
-    assert.deepEqual(messages.at(-1),{type:'ceasefire.close',action:'resolve',nonce:'a'.repeat(64),allowed:false});
   });
   await check('Standard edition cannot navigate into an absent TAKEOFFS workspace', async h => {
     h.app.state.takeoffsEnabled = false; const view = h.app.state.currentView;
@@ -1621,28 +1577,24 @@ async function penetrationCheck(name, fn) {
     pending.resolve(project());await loading;assert.match(h.byId('app-message').textContent,/draft changed while reading/);
     assert.deepEqual(h.snapshot(),before);assert.equal(coverRevision,2);
   });
-  await check('Global cover drafts participate in unload and desktop close reviews without becoming saved project data',async h=>{
+  await check('Global cover drafts protect browser unload without becoming saved project data',async h=>{
     h.app.state.initialized=true;h.app.state.dirty=false;h.app.state.configuration={inventory:{},rates:{}};h.app.state.draft=copy(h.app.state.configuration);
     h.app.state.quoteConfiguration=null;h.app.state.projectPricingDraft=null;h.context.window.CeasefireCalculators.hasUnsavedChanges=()=>false;
     assert.equal(h.context.window.CeasefireDesktop.status().dirty,false);
     let revision=1,pending=false;h.context.window.CeasefireCoverSheets={hasUnsavedChanges:()=>true,hasPendingOperation:()=>pending,fingerprint:()=>String(revision)};
     const stamp=h.app.projectStamp();assert.equal(h.context.window.CeasefireDesktop.status().dirty,true);
     let prevented=false;const event={preventDefault(){prevented=true;}};h.windowListeners.beforeunload[0](event);assert.equal(prevented,true);
-    let closing=h.app.reviewDesktopClose();await flush();assert.equal(h.byId('discard-dialog').open,true);
-    assert.match(h.byId('discard-dialog').querySelector('p').textContent,/cover-sheet edits/);revision++;
-    await h.byId('discard-dialog').close('confirm');assert.equal(await closing,false);assert.equal(h.app.projectStamp(),stamp);
-    pending=true;assert.equal(await h.app.reviewDesktopClose(),false);assert.equal(h.byId('discard-dialog').open,false);
+    revision++;assert.equal(h.app.projectStamp(),stamp);
+    pending=true;assert.equal(h.context.window.CeasefireDesktop.status().busy,true);
   });
-  await check('Personal details protect unload and native close without becoming project data',async h=>{
+  await check('Personal details protect browser unload without becoming project data',async h=>{
     h.app.state.initialized=true;h.app.state.dirty=false;h.app.state.configuration={inventory:{},rates:{}};h.app.state.draft=copy(h.app.state.configuration);
     h.app.state.quoteConfiguration=null;h.app.state.projectPricingDraft=null;h.context.window.CeasefireCalculators.hasUnsavedChanges=()=>false;
     let revision=1,pending=false;h.context.window.CeasefirePersonalDetails={hasUnsavedChanges:()=>true,hasPendingOperation:()=>pending,fingerprint:()=>String(revision)};
     const stamp=h.app.projectStamp();assert.equal(h.context.window.CeasefireDesktop.status().dirty,true);
     let prevented=false;h.windowListeners.beforeunload[0]({preventDefault(){prevented=true;}});assert.equal(prevented,true);
-    const closing=h.app.reviewDesktopClose();await flush();assert.equal(h.byId('discard-dialog').open,true);
-    assert.match(h.byId('discard-dialog').querySelector('p').textContent,/unsaved changes/);revision++;
-    await h.byId('discard-dialog').close('confirm');assert.equal(await closing,false);assert.equal(h.app.projectStamp(),stamp);
-    pending=true;assert.equal(h.context.window.CeasefireDesktop.status().busy,true);assert.equal(await h.app.reviewDesktopClose(),false);
+    revision++;assert.equal(h.app.projectStamp(),stamp);
+    pending=true;assert.equal(h.context.window.CeasefireDesktop.status().busy,true);
   });
   await check('An unrecorded Project follow-up stays dirty independently of the estimate',async h=>{
     const project=h.context.window.CeasefireProject;
@@ -1732,16 +1684,14 @@ async function penetrationCheck(name, fn) {
     assert.equal(h.byId('client').value,'Later canonical client');assert.equal(h.byId('project-pane-client').value,'Later canonical client');
     await pane.beforeProjectSave();assert.equal(h.app.state.dirty,true);
   });
-  await check('Account pane drafts protect unload and close without becoming Project data',async h=>{
+  await check('Account pane drafts protect browser unload without becoming Project data',async h=>{
     h.app.state.initialized=true;h.app.state.dirty=false;h.app.state.configuration={inventory:{},rates:{}};h.app.state.draft=copy(h.app.state.configuration);
     h.app.state.quoteConfiguration=null;h.app.state.projectPricingDraft=null;h.context.window.CeasefireCalculators.hasUnsavedChanges=()=>false;
     let revision=1,pending=false;h.context.window.ClassifireContacts={hasUnsavedChanges:()=>true,hasPendingOperation:()=>pending,fingerprint:()=>String(revision)};
     const stamp=h.app.projectStamp();assert.equal(h.context.window.CeasefireDesktop.status().dirty,true);
     let prevented=false;h.windowListeners.beforeunload[0]({preventDefault(){prevented=true;}});assert.equal(prevented,true);
-    const closing=h.app.reviewDesktopClose();await flush();assert.equal(h.byId('discard-dialog').open,true);
-    assert.match(h.byId('discard-dialog').querySelector('p').textContent,/unsaved changes/);revision++;
-    await h.byId('discard-dialog').close('confirm');assert.equal(await closing,false);assert.equal(h.app.projectStamp(),stamp);
-    pending=true;assert.equal(h.context.window.CeasefireDesktop.status().busy,true);assert.equal(await h.app.reviewDesktopClose(),false);
+    revision++;assert.equal(h.app.projectStamp(),stamp);
+    pending=true;assert.equal(h.context.window.CeasefireDesktop.status().busy,true);
     const calls=h.calls.length;await h.app.loadProject();assert.equal(h.calls.length,calls);assert.match(h.byId('app-message').textContent,/Company action/);
   });
   await check('All view changes review the Account pane while the current Contacts header preserves it',async h=>{

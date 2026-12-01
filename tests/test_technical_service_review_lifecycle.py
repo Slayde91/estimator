@@ -1,4 +1,4 @@
-"""Synthetic private Services decisions survive library and desktop installs."""
+"""Synthetic private Services decisions survive reference library installation."""
 from copy import deepcopy
 import hashlib
 import json
@@ -7,14 +7,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from estimator.catalog import ValidationError
-from estimator.desktop_seed import initialize_data, verified_manifest
 from estimator.firefly_reference_review import PLAN_NAME as REFERENCE_PLAN_NAME, REPORTS, fingerprint
 from estimator.firefly_technical_review import PLAN_NAME as TECHNICAL_PLAN_NAME
 from estimator.reference_library import ReferenceLibrary
 from estimator.technical_service_review import PLAN_NAME, REVIEW_KEY, projection_fingerprint, project as project_services
 from scripts.install_reference_library import install
-from scripts.prepare_desktop_seed import prepare
 from tests.test_reference_library import sample_library
 from test_firefly_technical_review import fixture as firefly_fixture, write_plan as write_technical_plan
 
@@ -141,61 +138,6 @@ class ServicesReviewLifecycleTests(unittest.TestCase):
         self.assertEqual((backup / 'reviews' / PLAN_NAME).read_bytes(), original_review)
         self.assertEqual((destination / 'library.json').read_bytes(), index.read_bytes())
         self.assertEqual(ReferenceLibrary(destination).listing('technical', services='Copper Pipes')['total'], 1)
-
-    def test_factory_seed_and_first_run_preserve_private_services_selection(self):
-        self.basic_library()
-        expected = (self.source / 'reviews' / PLAN_NAME).read_bytes()
-        seed, user = self.root / 'seed', self.root / 'user'
-        prepare(seed, self.source)
-        name = 'reference-library/reviews/' + PLAN_NAME
-        self.assertIn(name, [row['path'] for row in verified_manifest(seed)['files']])
-        self.assertEqual((seed / name).read_bytes(), expected)
-        self.assertTrue(initialize_data(seed, user)['initialized'])
-        self.assertEqual((user / name).read_bytes(), expected)
-        self.assertEqual(ReferenceLibrary(user / 'reference-library').listing('technical', services='Copper Pipes')['total'], 1)
-
-    def test_factory_seed_preserves_all_three_reviews_and_public_projection(self):
-        key = self.all_reviews_library()
-        original_index = (self.source / 'library.json').read_bytes()
-        expected = ReferenceLibrary(self.source)._load()['_technical_public_records'][key]
-        seed, user = self.root / 'all-seed', self.root / 'all-user'
-        prepare(seed, self.source)
-        names = [row['path'] for row in verified_manifest(seed)['files']]
-        for name in (REFERENCE_PLAN_NAME, TECHNICAL_PLAN_NAME, PLAN_NAME):
-            self.assertIn('reference-library/reviews/' + name, names)
-        self.assertTrue(initialize_data(seed, user)['initialized'])
-        installed = user / 'reference-library'
-        self.assertEqual((installed / 'library.json').read_bytes(), original_index)
-        loaded = ReferenceLibrary(installed)._load()
-        self.assertEqual(loaded['_technical_public_records'][key], expected)
-        self.assertEqual(loaded['_technical_discovery'][key]['services'], ['Copper Pipes'])
-
-    def test_services_manifest_path_is_fixed_and_review_binding_is_revalidated(self):
-        self.basic_library()
-        seed = self.root / 'tampered-seed'
-        prepare(seed, self.source)
-        manifest_path = seed / 'manifest.json'
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        entry = next(row for row in manifest['files'] if row['path'].endswith('/' + PLAN_NAME))
-        entry['path'] = 'reference-library/reviews/unapproved-services.json'
-        self.rehash_manifest(manifest, manifest_path)
-        with self.assertRaisesRegex(ValueError, 'unexpected file path'): verified_manifest(seed)
-        entry['path'] = 'reference-library/reviews/' + PLAN_NAME
-        review_path = seed / entry['path']
-        plan = json.loads(review_path.read_text(encoding='utf-8'))
-        plan['items'][0]['item_sha256'] = 'a' * 64
-        payload = json.dumps(plan).encode()
-        review_path.write_bytes(payload)
-        entry.update(size=len(payload), sha256=hashlib.sha256(payload).hexdigest())
-        self.rehash_manifest(manifest, manifest_path)
-        with self.assertRaises(ValidationError): initialize_data(seed, self.root / 'rejected-user')
-        self.assertFalse((self.root / 'rejected-user' / 'reference-library').exists())
-
-    @staticmethod
-    def rehash_manifest(manifest, path):
-        identity = {key: value for key, value in manifest.items() if key != 'id'}
-        manifest['id'] = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
-        path.write_text(json.dumps(manifest), encoding='utf-8')
 
     def test_source_index_change_during_asset_copy_preserves_destination(self):
         self.basic_library()

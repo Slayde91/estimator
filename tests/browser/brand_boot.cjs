@@ -22,8 +22,7 @@ async function page() {
   const value = await browser.newPage({viewport:{width:1280,height:900}}); value.setDefaultTimeout(45000); activePage = value;
   value.on('pageerror', error => errors.push(error.message));
   await value.addInitScript(() => {
-    window.bootNativeMessages = []; window.bootCsp = [];
-    window.chrome ||= {}; window.chrome.webview = {postMessage:value => window.bootNativeMessages.push(value)};
+    window.bootCsp = [];
     document.addEventListener('securitypolicyviolation', event => window.bootCsp.push(event.effectiveDirective));
   });
   return value;
@@ -32,7 +31,6 @@ async function ready(value) {
   await value.waitForFunction(() => window.ClassifireBoot?.state === 'ready');
   await expect(value.locator('#classifire-boot')).toBeHidden();
   await expect(value.locator('#view-home')).toBeVisible();
-  assert.deepEqual(await value.evaluate(() => window.bootNativeMessages), [{type:'classifire.boot',state:'ready'}]);
   assert.deepEqual(await value.evaluate(() => window.bootCsp), []);
 }
 (async () => {
@@ -64,7 +62,7 @@ async function ready(value) {
       evidence[`pending${width}`] = layout;
       await value.screenshot({path:path.join(output,`full-logo-loading-${width}.png`)});
     }
-    assert.deepEqual(await value.evaluate(() => window.bootNativeMessages), []);
+    assert.equal(await value.evaluate(() => window.ClassifireBoot.state),'pending');
     release.resolve(); await ready(value);
     // Later activity or a repeated signal cannot restore startup artwork.
     await value.evaluate(() => { const end=window.CeasefireActivity.begin(); window.ClassifireBoot.ready(); window.ClassifireBoot.failed(); end(); });
@@ -72,7 +70,7 @@ async function ready(value) {
     const icon = await value.request.get(origin+'/classifire-app.ico'); assert.equal(icon.status(),200);
     assert.equal(createHash('sha256').update(await icon.body()).digest('hex'),hash(path.join(root,'static/classifire-app.ico')));
     await value.screenshot({path:path.join(output,'ready-home.png')}); await value.close();
-    evidence.bootstrapGate = {realBootstrapHeld:true,logoUntilFinalReady:true,oneNativeNotification:true,servedIconMatches:true};
+    evidence.bootstrapGate = {realBootstrapHeld:true,logoUntilFinalReady:true,servedIconMatches:true};
   }
   {
     const value = await page(), release = deferred();
@@ -100,7 +98,6 @@ async function ready(value) {
       await value.waitForFunction(() => window.CeasefireDesktop?.status().ready === true);
       assert.equal(await value.evaluate(() => window.ClassifireBoot.state),'pending');
       await expect(value.locator('#classifire-boot img')).toBeVisible();
-      assert.deepEqual(await value.evaluate(() => window.bootNativeMessages), []);
     } finally { release.resolve(); }
     await ready(value); await value.close();
     evidence.fontGate = {bootstrapReadyBeforeFonts:true,logoKeptUntilFontsReady:true};
@@ -114,10 +111,10 @@ async function ready(value) {
     await expect(value.locator('#loading-state')).toBeVisible();
     await expect(value.locator('#loading-state')).toHaveText('The estimator could not be loaded. Reload after the local server is available.');
     assert.equal(await value.evaluate(() => window.CeasefireDesktop.status().ready),false);
-    assert.deepEqual(await value.evaluate(() => window.bootNativeMessages),[{type:'classifire.boot',state:'error'}]);
+    assert.equal(await value.evaluate(() => window.ClassifireBoot.state),'error');
     assert.deepEqual(await value.evaluate(() => window.bootCsp),[]);
     await value.screenshot({path:path.join(output,'recoverable-bootstrap-error.png')}); await value.close();
-    evidence.failure = {nativeArtworkReleased:true,recoveryMessageVisible:true,falseReadyPrevented:true};
+    evidence.failure = {startupScreenHidden:true,recoveryMessageVisible:true,falseReadyPrevented:true};
   }
   assert.deepEqual(errors,[]); assert.equal(hash(path.join(root,'static/classifire-logo.png')),originalLogo);
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,evidence,errors,originalLogo},null,2));

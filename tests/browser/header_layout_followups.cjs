@@ -8,7 +8,7 @@ const {chooseTakeoff,chooseLibrary}=require('./section_navigation.cjs');
 const {assertPreviewHeaderIcons}=require('./preview_header_helpers.cjs');
 const root=path.resolve(__dirname,'../..'),output=path.join(root,'.runtime/browser-qa',`header-layout-followups-${Date.now()}`);
 fs.mkdirSync(output,{recursive:true});
-const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output],{cwd:root,windowsHide:true});
+const server=spawn(process.env.CEASEFIRE_PYTHON||'python',[path.join(__dirname,'fixtures.py'),'--directory',output,'--sample-reference-library'],{cwd:root,windowsHide:true});
 let logs='',browser,page;server.stderr.on('data',v=>logs+=v);
 const ready=new Promise((resolve,reject)=>{let data='';const timer=setTimeout(()=>reject(Error(logs||'Fixture timeout')),120000);server.stdout.on('data',v=>{data+=v;if(data.includes('\n')){clearTimeout(timer);resolve(JSON.parse(data.split('\n')[0]));}});server.once('error',reject);server.once('exit',code=>{clearTimeout(timer);reject(Error(`Fixture exited ${code}`));});});
 const errors=[],evidence={layouts:[],views:[],languages:[]};
@@ -22,14 +22,17 @@ async function navigationScale(){
   // Flush lazy CSSOM attribute serialization before restoring an absent style.
   const restore=s=>{for(const[name,value,priority]of s.properties)if(value)s.node.style.setProperty(name,value,priority);else s.node.style.removeProperty(name);if(s.attribute===null&&s.node.style.length===0){s.node.getAttribute('style');s.node.removeAttribute('style');}};
   if(buttons.some(b=>getComputedStyle(b).boxSizing!=='border-box'))throw Error('Scale probe requires the original border-box button sizing');
-  const nav=el.querySelector('nav'),wrapperStyle=save(el,['zoom','width','max-width']),navStyle=save(nav,['width','max-width']),styles=[wrapperStyle,navStyle,...buttons.map(b=>save(b,['width','height']))],artwork=buttons.map(b=>b.querySelector('svg').outerHTML),actualBefore=measure();
+  const nav=el.querySelector('nav'),wrapperStyle=save(el,['zoom','width','max-width']),navStyle=save(nav,['width','max-width','flex-wrap']),styles=[wrapperStyle,navStyle,...buttons.map(b=>save(b,['width','height']))],artwork=buttons.map(b=>b.querySelector('svg').outerHTML),actualBefore=measure();
   let naturalUnscaled,controlledUnscaled,controlledPrevious,controlledScaled;
   try{
    el.style.zoom='1';if(innerWidth<=720)el.style.width='100%';naturalUnscaled=measure();
-   // Font engines round auto-sized glyph advances differently at smaller sizes.
-   // Hold original boxes and wrap width while measuring CSS scale; responsive
-   // wrapping is checked independently on the restored real layout.
-   el.style.width=(naturalUnscaled.wrapper.width+8)+'px';el.style.maxWidth='none';nav.style.width=(naturalUnscaled.nav.width+8)+'px';nav.style.maxWidth='none';
+   // A wrap breakpoint can move a whole row when the browser rounds scaled
+   // widths. Measure flex controls on one line, retaining the mobile grid.
+   // The untouched responsive navigation is checked before and after the probe.
+   const flex=getComputedStyle(nav).display==='flex';
+   if(flex)nav.style.flexWrap='nowrap';
+   el.style.width=flex?'max-content':naturalUnscaled.wrapper.width+'px';el.style.maxWidth='none';
+   nav.style.width=flex?'max-content':naturalUnscaled.nav.width+'px';nav.style.maxWidth='none';
    for(const[index,b]of buttons.entries()){b.style.width=naturalUnscaled.buttons[index].width+'px';b.style.height=naturalUnscaled.buttons[index].height+'px';}
    controlledUnscaled=measure();el.style.zoom=".65";controlledPrevious=measure();el.style.zoom=".78";controlledScaled=measure();
   }finally{for(const s of styles)restore(s);}
@@ -63,7 +66,7 @@ async function dock(){
   assert.equal(scale.stylesRestored,true,`Scale probe restores every original inline style: ${JSON.stringify(scale.styleRestoration)}`);assert.equal(scale.artworkRestored,true,'Scale probe preserves original SVG artwork');assert.deepEqual(scale.actualAfter,scale.actualBefore,'Real automatic layout is restored exactly after the controlled probe');
   for(const axis of ['width','height']){assert.ok(Math.abs(scale.controlledScaled.nav[axis]-scale.controlledPrevious.nav[axis]*1.2)<1,'Navigation is20% larger than the previous65% layout using the same source boxes');assert.ok(Math.abs(scale.controlledScaled.nav[axis]-scale.controlledUnscaled.nav[axis]*.78)<1,`Navigation ${axis} scales to 78% with the same source boxes at ${width}: ${JSON.stringify({scale,layout})}`);assert.ok(Math.abs(layout.wrapper[axis]-layout.nav[axis])<.1,'Navigation frees its occupied layout space');}
   for(const [index,button]of scale.controlledScaled.buttons.entries())for(const axis of ['width','height']){assert.ok(Math.abs(button[axis]-scale.controlledPrevious.buttons[index][axis]*1.2)<1,'Every button is20% larger than its previous65% box');assert.ok(Math.abs(button[axis]-scale.controlledUnscaled.buttons[index][axis]*.78)<1,`Navigation button ${index} ${axis} scales to 78% at ${width}`);}
-  for(const[index,button]of layout.buttons.entries()){assert.ok(button.width>=40&&button.height>=40,'Real navigation retains native pointer targets');assert.ok(button.x>=layout.nav.x&&button.right<=layout.nav.right+.1&&button.y>=layout.nav.y&&button.bottom<=layout.nav.bottom+.1,'Every wrapped button remains inside the navigation');const label=scale.actualAfter.labels[index];assert.ok(label.x>=button.x&&label.x+label.width<=button.right&&label.y>=button.y&&label.y+label.height<=button.bottom,'Real automatic captions remain contained');}
+  for(const[index,button]of layout.buttons.entries()){assert.ok(button.width>=40&&button.height>=40,'Real navigation retains native pointer targets');assert.ok(button.x>=layout.nav.x&&button.right<=layout.nav.right+.1&&button.y>=layout.nav.y&&button.bottom<=layout.nav.bottom+.1,'Every wrapped button remains inside the navigation');const label=scale.actualAfter.labels[index];assert.ok(label.x>=button.x&&label.x+label.width<=button.right&&label.y>=button.y&&label.y+label.height<=button.bottom,`${layout.labels[index].text} fits its navigation button at ${width}px: ${JSON.stringify({button,label})}`);}
   if(width<=1150)assert.ok(width-layout.nav.right<=(width<=720?14:30)+1,'Responsive navigation keeps its right alignment');
   if(width>1150){const inset=await page.locator('.app-header').evaluate(el=>parseFloat(getComputedStyle(el).paddingRight));assert.ok(Math.abs(layout.header.right-layout.nav.right-inset)<1,'Navigation aligns with the right edge of the header content');assert.ok(layout.brand.right<=layout.nav.x);}
   evidence.layouts.push({width,unscaled,scale,...layout,dock:await dock()});await page.screenshot({path:path.join(output,`header-layout-${width}.png`)});
@@ -73,7 +76,9 @@ async function dock(){
  for(const [name,open]of views){await open();await idle();const before=await dock();await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));const after=await dock();assert.equal(before.y,after.y);assert.equal(before.x,after.x);evidence.views.push({name,dock:after});}
  assert.deepEqual(await snapshot(),baseline,'Layout and navigation retain original drafts, inputs and calculator values');
  await page.locator('nav [data-view="settings"]').click();await idle();
- for(const locale of ['zh-Hans','hi','es','ar','th','ko','tl','vi','en']){await page.locator('#application-language').selectOption(locale);for(const width of [390,320]){await page.setViewportSize({width,height:764});const labels=await page.locator('.app-header .nav-page-label').allTextContents();for(const label of labels)assert.ok(label.trim());const visible=await page.locator('.app-header .nav-page-label').evaluateAll(nodes=>nodes.every(el=>{const r=el.getBoundingClientRect();const button=el.closest('button').getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.top>=button.top&&r.bottom<=button.bottom;}));assert.equal(visible,true,locale+' labels remain visible on phones');
+ for(const locale of ['zh-Hans','hi','es','ar','th','ko','tl','vi','en']){await page.locator('#application-language').selectOption(locale);
+  await expect(page.locator('html')).toHaveAttribute('data-language',locale);
+  for(const width of [390,320]){await page.setViewportSize({width,height:764});const labels=await page.locator('.app-header .nav-page-label').allTextContents();for(const label of labels)assert.ok(label.trim());const visible=await page.locator('.app-header .nav-page-label').evaluateAll(nodes=>nodes.every(el=>{const r=el.getBoundingClientRect();const button=el.closest('button').getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.top>=button.top&&r.bottom<=button.bottom;}));assert.equal(visible,true,locale+' labels remain visible on phones');
   const menus=[];for(const id of ['estimate','calculator','library','takeoff']){const toggle=page.locator(`#${id}-navigation-toggle`),menu=page.locator(`#${id}-navigation-menu`);await toggle.focus();await toggle.press('ArrowDown');await expect(menu).toBeVisible();await expect(menu.getByRole('button').first()).toBeFocused();await page.keyboard.press('End');const last=id==='takeoff'?page.locator('#penetration-navigation-toggle'):id==='calculator'?page.locator('#steel-calculator-navigation-toggle'):menu.getByRole('button').last();await expect(last).toBeFocused();await last.click({trial:true});const bounds=await menu.boundingBox();assert.ok(bounds.x>=-.1&&bounds.x+bounds.width<=width+.1,`${locale} ${id} menu fits at ${width}`);assert.equal(await last.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit);}),true,'Scaled menu has a native pointer target');menus.push({id,...bounds});if(id==='calculator'){await page.keyboard.press('Escape');await expect(page.locator('#steel-calculator-navigation-menu')).toBeHidden();}await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(toggle).toBeFocused();await page.mouse.move(0,0);}
   evidence.languages.push({locale,width,labels,menus,dock:await dock()});}}
  assert.deepEqual(await snapshot(),baseline,'Translated labels preserve canonical values');

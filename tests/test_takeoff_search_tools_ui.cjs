@@ -76,7 +76,7 @@ function focusHarness({ delayedZoom = false } = {}) {
     G: { transform, bounds: points => [Math.min(...points.map(p=>p[0])), Math.min(...points.map(p=>p[1])), Math.max(...points.map(p=>p[0])), Math.max(...points.map(p=>p[1]))] }, positionPage: (...args) => pans.push(args), cancelQueuedZoom() {},
     async renderPage() { ++state.renderId; state.viewport = originalViewport(); state.viewport.transform = [2*state.zoom,0,0,2*state.zoom,10,20]; if (delayedZoom) { const gate=deferred();zooms.push(gate);await gate.promise; } },
   };
-  api = loadFunctions([...keyFunctions, "drawingSearchVisible", "drawingSearchContext", "focusSearchRegion", "focusVisualSearchHit", "selectWorkspace"], env);
+  api = loadFunctions([...keyFunctions, "drawingSearchVisible", "drawingSearchContext", "focusSearchRegion", "focusVisualSearchHit", "workspaceNavigationLocked", "selectWorkspace"], env);
   state.displayKey = api.pageDisplayKey();
   const hit = { document_id: "drawing-a", document_sha256: "source-a", page: 2, point: [15, 25], region: [[10,20],[20,20],[20,30],[10,30]] };
   function finish(index = 0, mutate = () => {}, proof = fits[index].proof) {

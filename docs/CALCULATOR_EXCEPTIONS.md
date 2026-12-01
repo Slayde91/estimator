@@ -165,9 +165,8 @@ imported formulas, original manual values and native Excel oracle stay unchanged
 `estimator/monokote_hollow.py` accepts only the reviewed private dataset with
 SHA-256 `d75eb118a7061df08d2732393719f902e52042f93de9a955ab0c9ac5386840ff`.
 The report PDF and full assessment matrix are not part of the public repository.
-The desktop build installs the separately verified artifact as
-`calculator-evidence/monokote-far4856-issue2.json`. Source QA can explicitly set
-`CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` to an external evidence directory.
+Place the reviewed `monokote-far4856-issue2.json` in the external directory
+configured by `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY`.
 Missing, changed, malformed or redirected evidence withholds affected results;
 it never restores the old manual thickness. Each request verifies the evidence
 before selecting a cached session, and report/Excel exports use the same policy.

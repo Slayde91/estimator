@@ -75,8 +75,8 @@ evidence directory, following the existing Monokote and Perlifoc contract.
 Every request reads and validates a bounded snapshot before cache selection.
 Dataset, source identity, table axes and source hash are checked; changed or
 missing evidence withholds results. The complete report and matrix are not
-included in the public source distribution. Desktop deliverables require all
-three reviewed calculator evidence artifacts.
+included in the public source distribution. Configure the external directory
+with `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY`.
 
 The importer independently compares text-position and coordinate extraction
 for every table cell before writing an exclusive, deterministic private

@@ -41,9 +41,7 @@ linked records remain visible independently of the query. Automatic associations
 unavailable saved links, atomic directory saves and version conflict checks remain
 in force. User-entered record names are not translated.
 
-Desktop packages explicitly include the project pane script and Settings layout
-stylesheet. Browser theme checks exercise the visible Project pane rather than
-the hidden active-workspace controls.
+Browser theme checks exercise the visible Project pane and its Settings layout.
 
 These changes affect presentation, relationship selection and future reference
 formatting. They do not change passive-fire calculations or pricing rules.

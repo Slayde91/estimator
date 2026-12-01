@@ -1,4 +1,4 @@
-"""Reduced desktop edition boundaries without changing any live user data."""
+"""Test the reduced server capabilities using disposable project data."""
 
 import base64
 import builtins

@@ -1,8 +1,7 @@
 """Explicit distribution capabilities, independent of saved user preferences.
 
-The standard desktop distribution intentionally has no TAKEOFFS implementation.
-Edition checks must therefore run before importing that implementation or granting
-access to a project that this distribution cannot preserve.
+The web server enables TAKEOFFS by default. Callers using reduced capabilities
+must be checked before importing TAKEOFFS or opening a project that needs it.
 """
 
 import re

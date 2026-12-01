@@ -103,15 +103,25 @@ async function inspectHeader(width) {
   await selectTheme(page,'ceasefire');
   // Compare fully initialized drafts, including the lazily loaded composer.
   await page.evaluate(async () => { await window.CeasefireCalculators.completeProjectSnapshot(); await window.CeasefirePenetrations.completeProjectSnapshot(); }); await idle();
-  await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); await idle();
+  // The keyboard menu must work while an empty drawing session is still opening.
+  let releaseSession;
+  const sessionGate = new Promise(resolve => { releaseSession = resolve; });
+  const sessionUrl = '**/api/takeoffs/sessions';
+  await page.route(sessionUrl, async route => { await sessionGate; await route.continue(); }, {times:1});
+  const sessionRequested = page.waitForRequest(sessionUrl);
+  try {
+    await page.getByRole('button', { name: 'Takeoffs', exact: true }).click();
+    await sessionRequested;
+    await expect(page.locator('#takeoff-navigation-menu > button, #takeoff-navigation-menu > .section-navigation-branch > button')).toHaveText(['Steel','Duct','Walls/Floors','Penetrations›']);
+    await page.locator('#takeoff-navigation-toggle').focus();
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('End');
+    await expect(page.locator('#penetration-navigation-toggle')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#penetration-navigation-menu').getByRole('button',{name:'Defect Reports',exact:true})).toBeFocused();
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  } finally { releaseSession(); }
+  await page.waitForFunction(() => window.CeasefireTakeoffs.sessionId());
   const initial = await snapshot();
-  await expect(page.locator('#takeoff-navigation-menu > button, #takeoff-navigation-menu > .section-navigation-branch > button')).toHaveText(['Steel','Duct','Walls/Floors','Penetrations›']);
-  await page.locator('#takeoff-navigation-toggle').focus();
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('End');
-  await expect(page.locator('#penetration-navigation-toggle')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#penetration-navigation-menu').getByRole('button',{name:'Defect Reports',exact:true})).toBeFocused();
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await expect(page.locator('#calculators-heading,#libraries-heading,#takeoffs-heading,.library-choices,.takeoff-tab-panel,.takeoff-heading-controls')).toHaveCount(0);
   for (const width of [1600, 1146, 1021, 981, 825, 720, 570, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });

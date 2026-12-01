@@ -1040,7 +1040,10 @@
               displayRows();
               refreshMergeDirectory?.(refreshed);
               showAssociation(); showLinkedContact();
-            } finally { if (isOpen()) await refreshLinks(); }
+            } catch (error) {
+              if (isOpen()) feedback(form, error.message, true);
+            }
+            if (isOpen()) await refreshLinks();
           };
           await Promise.all([refreshDirectory(), resources?.refresh(), timeline?.refresh?.()]);
         } catch (error) {

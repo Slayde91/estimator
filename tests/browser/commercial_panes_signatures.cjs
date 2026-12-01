@@ -136,7 +136,7 @@ async function groupSign(host,key,label,name,dateLabel){await personal(name);con
  const acceptance=page.getByRole('dialog',{name:'Sign and move',exact:true});
  await expect(acceptance.getByRole('heading',{name:'Client acceptance'})).toBeVisible();
  await expect(acceptance.getByLabel('Name',{exact:true})).toHaveValue('Signature Administrator');
- await expect(acceptance.getByLabel('Date',{exact:true})).toHaveValue('2026-11-09');
+ await expect(acceptance.locator('input[type=date]')).toHaveValue('2026-11-09');
  await expect(acceptance.getByLabel('Signature',{exact:true})).toHaveCount(0);
  await acceptance.getByRole('button',{name:'Cancel'}).click();
  await checkQuoteStage('Presented','Engage');

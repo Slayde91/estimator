@@ -9,18 +9,9 @@ Hp/A and converted ESA/M inputs are supported. See the
 [SC902 calculation and evidence policy](docs/NULLIFIRE_SC902.md).
 FIRETEX DFT uses the supplied FC20571/01/C1 and FC21221-01-1-C1 tables, with separate member cases, fire periods and four-sided beam caps. See the [FIRETEX evidence and quantity policy](docs/FIRETEX_ASSESSMENTS.md). Missing or blank FX6010 kit settings automatically use the Australian two-component 18 L kit, 92% volume solids and clearly labelled nominal mass/density estimates from the Australian SDS. Saved numeric custom settings and raw saved inputs remain unchanged; no defaults button is required.
 
-## Windows desktop edition
+## Run CLASSIFIRE in your browser
 
-The separately built Windows installer opens ESTIMATOR in its own window with
-the CEASEFIRE flame icon. It bundles Python, application dependencies and an
-offline WebView2 installer. This standard edition includes estimating,
-calculators and libraries; TAKEOFFS is excluded. Projects containing takeoff
-evidence must be opened in the full edition and cannot be overwritten by the
-standard edition. Installed user data is kept separately from program files
-and retained during upgrades and uninstall. See [installer build and validation
-instructions](docs/WINDOWS_INSTALLER.md).
-
-## Run
+CLASSIFIRE runs on a local Python server. On Windows, the browser application includes estimating, calculators, libraries and Takeoffs.
 
 For deployment, verification and rollback, see the [production readiness report](docs/PRODUCTION_READINESS.md). The [environment reference](docs/PRODUCTION_ENVIRONMENT.md) lists application settings and test and build overrides. The [.env.example](.env.example) template contains optional source-server settings.
 

@@ -23,27 +23,11 @@
   let signedOut=false;
   function reloadSession(afterSignOut=false){
     signedOut=afterSignOut;
-    if(window.chrome?.webview)window.chrome.webview.postMessage({type:'classifire.staff-session'});
-    else location.replace('/');
-  }
-  async function requestClose(nonce){
-    const host=window.chrome?.webview;
-    if(!host || !/^[a-f0-9]{64}$/.test(nonce))return;
-    const auxiliaryPage=document.getElementById('staff-login') || document.getElementById('staff-scheduler-page');
-    const canClose=()=>!!auxiliaryPage && !window.CeasefireScheduler?.hasPendingOperation();
-    let allowed=canClose();
-    if(allowed && window.ClassifireHomeDashboards?.flushResume){
-      host.postMessage({type:'ceasefire.close',action:'ack',nonce,allowed:false});
-      try{
-        await window.ClassifireHomeDashboards.flushResume();
-        allowed=canClose();
-      }catch{allowed=false;}
-    }
-    host.postMessage({type:'ceasefire.close',action:'resolve',nonce,allowed});
+    location.replace('/');
   }
   const accountTypes=[['admin','Administrator'],['estimator','Estimator'],['coordinator','Coordinator'],
     ['technician','Technician'],['technician_plus','Technician+']];
-  window.ClassifireAccess={ready,can,reloadSession,requestClose,accountTypes,get signedOut(){return signedOut;},get user(){return identityUnconfirmed ? null : session.user;},get enabled(){return session.enabled;}};
+  window.ClassifireAccess={ready,can,reloadSession,accountTypes,get signedOut(){return signedOut;},get user(){return identityUnconfirmed ? null : session.user;},get enabled(){return session.enabled;}};
   function el(tag,value,className){const node=document.createElement(tag);if(value!==undefined){node.textContent=value;if(typeof value==='string')window.CeasefireI18n?.text(node,value);}if(className)node.className=className;return node;}
   function text(node,value){node.textContent=value;window.CeasefireI18n?.text(node,value);}
   function reportError(node,error){

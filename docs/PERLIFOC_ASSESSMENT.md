@@ -49,16 +49,14 @@ repository, source ZIP or synthetic test fixtures. The fixed dataset name is
 integer millimetres or null. The production digest is pinned in
 `estimator/perlifoc_assessment.py`, together with the source report digest.
 
-For source installations, set `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` to an
-absolute directory outside the checkout containing the reviewed Perlifoc,
-Monokote and SC902 datasets. Full desktop installers require all three artifacts and verify
-their exact bytes before staging and after freezing. The source distribution
-does not include either private matrix.
+Set `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` to the absolute path of an
+external directory containing the reviewed Perlifoc dataset. Other calculators
+can use their own reviewed datasets in the same directory.
 
 `scripts/import_perlifoc_assessment.py` takes an explicit report and output path
 outside the checkout. Its independent coordinate and text extraction must agree
-on every position before it writes the deterministic dataset. The runtime and
-desktop build reject missing, changed, oversized, malformed or redirected data.
+on every position before it writes the deterministic dataset. The runtime
+rejects missing, changed, oversized, malformed or redirected data.
 Every request verifies the evidence before reusing a calculation cache. A failed
 Perlifoc check never falls back to the older workbook table.
 

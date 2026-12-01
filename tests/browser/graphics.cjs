@@ -14,7 +14,7 @@ const hash = file => crypto.createHash("sha256").update(fs.readFileSync(file)).d
 const hashes = () => Object.fromEntries(assets.map(name => [name, hash(path.join(root, name))]));
 const sourceBefore = hashes(), checks = [], errors = [], requests = [], projectWrites = [], pdfExports = [];
 const check = name => { checks.push(name); console.log(`ok - ${name}`); };
-const server = spawn(python, [path.join(__dirname, "fixtures.py"), "--directory", output], { cwd: root, windowsHide: true });
+const server = spawn(python, [path.join(__dirname, "fixtures.py"), "--sample-reference-library", "--directory", output], { cwd: root, windowsHide: true });
 let browser, page, projectFile, logs = ""; server.stderr.on("data", value => { logs += value; });
 const ready = new Promise((resolve, reject) => {
   let stdout = ""; const timer = setTimeout(() => reject(new Error(`Fixture startup timeout: ${logs}`)), 120000);

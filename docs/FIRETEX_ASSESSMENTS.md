@@ -59,8 +59,8 @@ The old H74 Part C address remains accepted for project compatibility and is exc
 
 SC902 retains its published consumption calculation. Each product pools demand independently, applies its own waste once, then rounds up packs once. Unresolved items withhold that product's complete order; another product's valid order remains available. Full schedule details and PDF/XLSX exports retain product identity, table locator, source hashes and held statuses.
 
-## Private installation and packaging
+## Configuring private evidence
 
-Complete matrices and source PDFs stay outside the repository and source ZIP. Import scripts reproduce the reviewed private JSON from the exact supplied PDF. Runtime and installer gates require the pinned bytes and valid schema; missing or altered evidence withholds only the affected product. Fresh evidence snapshots participate in calculation-cache identity.
+Complete matrices and source PDFs stay outside the repository and source ZIP. Import scripts reproduce the reviewed private JSON from the exact supplied PDF. The calculator checks the pinned bytes and schema. Missing or altered evidence withholds results for the affected product. Fresh evidence snapshots participate in calculation-cache identity.
 
-For source mode set `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` to an absolute directory outside the source checkout, containing the reviewed `firetex-fx5090-fc20571-01-c1.json` and `firetex-fx6010-fc21221-01-1-c1.json` alongside existing authorities. Deliverable installers require all six reviewed assessment files, including the current Promat steel-spray snapshot described in [CALCULATOR_REPORT_UPDATES.md](CALCULATOR_REPORT_UPDATES.md). Keep the SC902 report hash as the historical project compatibility identity; per-product evidence receipts identify the actual thickness sources.
+Set `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY` to an absolute directory outside the source checkout, containing the reviewed `firetex-fx5090-fc20571-01-c1.json` and `firetex-fx6010-fc21221-01-1-c1.json` alongside existing authorities. The same directory can hold the Promat steel-spray evidence described in [CALCULATOR_REPORT_UPDATES.md](CALCULATOR_REPORT_UPDATES.md). Keep the SC902 report hash as the historical project compatibility identity; per-product evidence receipts identify the actual thickness sources.

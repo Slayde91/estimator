@@ -44,7 +44,7 @@ independently checks numeric text rows, and accepts only the pinned final
 dataset digest. It writes a private receipt and never downloads reports or
 writes application state. Install the validated JSON in the external evidence
 directory selected by `CEASEFIRE_CALCULATOR_EVIDENCE_DIRECTORY`; keep it beside
-the other reviewed snapshots. Frozen installers use the same evidence gate.
+the other reviewed snapshots.
 
 Unpublished cells and member-case limits remain explicit. CAFCO and CP2 permit
 using a lower printed temperature conservatively; the result records the

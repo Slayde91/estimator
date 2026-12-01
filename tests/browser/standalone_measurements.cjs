@@ -262,7 +262,19 @@ async function assertDeleteFarLeft(mode) {
   const saved = JSON.parse(fs.readFileSync(info.project, 'utf8')); assert.deepEqual(saved.takeoffs.items, current.items);
   await response(() => clickProjectControl(page, 'Load'), '/api/project/open');
   await page.getByRole('dialog').getByRole('button', { name: 'Load Project', exact: true }).click(); await expect(page.locator('#project-save-state')).toHaveText('Saved project');
-  await page.getByRole('button', { name: 'Takeoffs', exact: true }).click(); assert.deepEqual((await snapshot()).items, current.items); assert.deepEqual(await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot()), calculators);
+  // Reopening a drawing starts a render proof after its PDF bytes arrive. Navigation
+  // must stay locked throughout so a user cannot start a click that the proof cancels.
+  let releaseDrawing;
+  const drawingGate = new Promise(resolve => { releaseDrawing = resolve; });
+  await page.route('**/documents/*/file', async route => { await drawingGate; await route.continue(); }, {times:1});
+  const drawingRequested = page.waitForRequest('**/documents/*/file');
+  await page.getByRole('button', { name: 'Takeoffs', exact: true }).click();
+  try {
+    await drawingRequested;
+    for (const host of ['#takeoff-navigation-menu', '#takeoff-pages'])
+      await expect(page.locator(host + ' [data-mode="steel"]')).toBeDisabled();
+  } finally { releaseDrawing(); }
+  assert.deepEqual((await snapshot()).items, current.items); assert.deepEqual(await page.evaluate(() => window.CeasefireCalculators.completeProjectSnapshot()), calculators);
   await chooseTakeoff(page, 'STEEL'); await expect(page.getByRole('button', { name: 'Count', exact: true })).toHaveCount(0); await expect(page.locator(`.takeoff-register-table tr[data-item-id="${evidence.STEEL.id}"]`)).toHaveCount(1); await expect(page.locator('.takeoff-standalone-register')).toHaveCount(0); evidence.retainedCountsSavedReopened = true;
   // Reopening can finish its PDF proof after the register is already visible.
   // That proof rebuilds rows; settle it before scrolling a narrow-screen row.

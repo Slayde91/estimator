@@ -92,7 +92,13 @@ function libraryFiles(){const directory=path.dirname(path.dirname(info.diagram))
  await openProjectSection(page,'certification');const certificate=page.locator('#certification-new');await expect(certificate).toHaveText('New');await expect(certificate).toHaveAccessibleName('New');await certificate.click();await expect(page.locator('#certification-editor')).toBeVisible();await page.locator('#certification-back').click();await expect(page.locator('#view-documentation')).toBeVisible();
  checks.push('New opens the certificate form. Back returns to Documentation.');
  for(const [section,name,selector,back] of sections){await openProjectSection(page,section);const host=page.locator(selector);await host.getByRole('button',{name,exact:true}).click();await expect(host.locator('.commercial-editor')).toBeVisible();await cancelDraft(host,back);}
- await openProjectSection(page,'swms');await page.getByRole('button',{name:'New SWMS',exact:true}).click();await expect(page.locator('#swms-root .swms-download').first()).toBeVisible();
+ await openProjectSection(page,'swms');
+ const swms=page.locator('#swms-root');
+ const defaultsReady=page.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname==='/api/swms/defaults');
+ await swms.getByRole('button',{name:'New SWMS',exact:true}).click();
+ assert.equal((await defaultsReady).status(),200);
+ // The previous draft's buttons stay visible but disabled while New SWMS loads.
+ await expect(swms.locator('.swms-download').first()).toBeEnabled();
  const peopleSections=page.locator('#swms-root .swms-section').filter({has:page.locator('.swms-people')});
  await expect(peopleSections).toHaveCount(3);
  for(const section of await peopleSections.all()){

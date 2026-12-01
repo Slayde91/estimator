@@ -17,12 +17,25 @@ function contrast(foreground, background) {
 }
 async function assertReadableControl(control) {
   const paint = await control.evaluate(el => {
-    const css = getComputedStyle(el), svg = el.querySelector('svg');
-    return { color: css.color, background: css.backgroundColor, backgroundImage: css.backgroundImage, glyph: svg ? getComputedStyle(svg).stroke : css.color };
+    const css = getComputedStyle(el), svg = el.querySelector('svg'), symbol = el.querySelector('.button-symbol');
+    const glyph = svg ? getComputedStyle(svg).stroke : symbol ? getComputedStyle(symbol).color : css.color;
+    const stops = css.backgroundImage === 'none' ? [null] :
+      (css.backgroundImage.match(/[a-z]+\([^()]*\)/gi) || []).filter(value => CSS.supports('color',value));
+    // Each gradient stop is painted over the button's background colour.
+    const ctx = document.createElement('canvas').getContext('2d');
+    const backgrounds = stops.map(stop => {
+      ctx.clearRect(0,0,1,1);
+      for (const layer of [css.backgroundColor,stop]) {
+        if (layer) { ctx.fillStyle=layer; ctx.fillRect(0,0,1,1); }
+      }
+      const [r,g,b,a] = ctx.getImageData(0,0,1,1).data;
+      if (a!==255) throw Error('Cannot measure control contrast without an opaque painted surface');
+      return `rgb(${r}, ${g}, ${b})`;
+    });
+    return { color: css.color, background: css.backgroundColor, backgroundImage: css.backgroundImage, glyph, backgrounds };
   });
-  const stops = paint.backgroundImage === 'none' ? [paint.background] : paint.backgroundImage.match(/rgba?\([^)]*\)/g) || [];
-  assert.ok(stops.length, 'Control exposes its opaque painted surface');
-  paint.contrast = stops.map(background => ({ background, text: contrast(paint.color, background), glyph: contrast(paint.glyph === 'none' ? paint.color : paint.glyph, background) }));
+  assert.ok(paint.backgrounds.length, 'Control exposes its opaque painted surface');
+  paint.contrast = paint.backgrounds.map(background => ({ background, text: contrast(paint.color, background), glyph: contrast(paint.glyph === 'none' ? paint.color : paint.glyph, background) }));
   for (const value of paint.contrast) { assert.ok(value.text >= 4.5, 'Control text remains readable against every painted gradient stop'); assert.ok(value.glyph >= 4.5, 'Control glyph remains readable against every painted gradient stop'); }
   return paint;
 }
@@ -77,11 +90,7 @@ async function assertPhysicalTools(page) {
   assert.deepEqual(measured.undo.glyph,measured.steelUndo.glyph,'Physical Undo shares the Steel register symbol font and colour');
   assert.equal(measured.undo.glyph.color,measured.undo.style.color,'Undo glyph follows its readable button colour');
   measured.undo.contrast=await assertReadableControl(undo);
-  const background=measured.scheduleUndo.backgroundImage;
-  const stops=background==='none'?[measured.scheduleUndo.style.backgroundColor]:background.match(/rgba?\([^)]*\)/g)||[];
-  assert.ok(stops.length,'Schedule Undo exposes opaque painted colours for contrast');
-  measured.scheduleUndo.contrast=stops.map(stop=>({background:stop,ratio:contrast(measured.scheduleUndo.glyph.color,stop)}));
-  for(const value of measured.scheduleUndo.contrast)assert.ok(value.ratio>=4.5,'Schedule Undo glyph remains readable against every opaque gradient stop');
+  measured.scheduleUndo.contrast=await assertReadableControl(page.locator('#penetration-undo'));
   return measured;
 }
 module.exports = { assertPhysicalTools, assertReadableControl, contrast };
